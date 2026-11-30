@@ -1,5 +1,5 @@
 // Hilfsfunktionen für den Editor: Adressen lesen, Antworten und Weiterleitungen vorbereiten.
-import type { Account, Address, Draft, Message } from "./types";
+import type { Account, Address, Draft, Message, OutgoingAttachment } from "./types";
 
 export type ComposeMode = "new" | "reply" | "reply_all" | "forward";
 
@@ -117,14 +117,14 @@ export function htmlToText(root: Node): string {
   return Array.from(root.childNodes).map(conv).join("").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
 }
 
-export function buildDraft(init: ComposeInit, to: string, cc: string, bcc: string, subject: string, editor: HTMLElement):
-  { draft: Draft; bad: string[] } {
+export function buildDraft(init: ComposeInit, to: string, cc: string, bcc: string, subject: string, editor: HTMLElement,
+  attachments: OutgoingAttachment[] = []): { draft: Draft; bad: string[] } {
   const t = parseAddresses(to), c = parseAddresses(cc), b = parseAddresses(bcc);
   const html = `<!doctype html><html><body style="font-family: Segoe UI, Arial, sans-serif; font-size: 11pt">${editor.innerHTML}</body></html>`;
   return {
     draft: {
       to: t.ok, cc: c.ok, bcc: b.ok, subject, text: htmlToText(editor), html,
-      in_reply_to: init.inReplyTo, references: init.references,
+      in_reply_to: init.inReplyTo, references: init.references, attachments,
     },
     bad: [...t.bad, ...c.bad, ...b.bad],
   };

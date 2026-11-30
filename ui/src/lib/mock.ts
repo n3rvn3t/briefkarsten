@@ -69,7 +69,7 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return args.folder === "INBOX" ? messages : [];
     case "get_message": {
       const summary = messages.find((m) => m.id === args.id)!;
-      return { summary, to: [{ name: "Tobi", email: "tobi@example.org" }], cc: [], reply_to: [], text_body: summary.preview, html_body: null,
+      return { summary, to: [{ name: "Tobi", email: "tobi@example.org" }], cc: [], reply_to: [], text_body: summary.preview, html: null, blocked_remote: false, attachments: [],
         message_id: `${summary.id}@mock`, references: [] } satisfies Message;
     }
   }

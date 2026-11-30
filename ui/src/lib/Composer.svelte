@@ -9,8 +9,9 @@
   import RemoveFormatting from "@lucide/svelte/icons/remove-formatting";
   import SendIcon from "@lucide/svelte/icons/send-horizontal";
   import X from "@lucide/svelte/icons/x";
+  import Paperclip from "@lucide/svelte/icons/paperclip";
   import { buildDraft, type ComposeInit } from "./compose";
-  import type { Account } from "./types";
+  import type { Account, OutgoingAttachment } from "./types";
 
   let { init, accounts, onclose, onsent }: {
     init: ComposeInit;
@@ -34,6 +35,33 @@
   let noSubjectOk = false;
   let linkUrl = $state<string | null>(null);
   let savedRange: Range | null = null;
+  let files = $state<(OutgoingAttachment & { size: number })[]>([]);
+  let picker: HTMLInputElement;
+  const LIMIT = 25 * 1024 * 1024;
+  const total = $derived(files.reduce((n, f) => n + f.size, 0));
+
+  const formatSize = (n: number) =>
+    n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1).replace(".", ",")} MB`;
+
+  function toBase64(buf: ArrayBuffer): string {
+    const bytes = new Uint8Array(buf);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+
+  async function addFiles(list: FileList | null | undefined) {
+    for (const f of Array.from(list ?? [])) {
+      files.push({ name: f.name, mime: f.type || "application/octet-stream", size: f.size, data: toBase64(await f.arrayBuffer()) });
+    }
+    if (picker) picker.value = "";
+  }
+
+  function drop(e: DragEvent) {
+    if (!e.dataTransfer?.files.length) return;
+    e.preventDefault();
+    addFiles(e.dataTransfer.files);
+  }
 
   $effect(() => {
     editor.innerHTML = start.bodyHtml;
@@ -89,7 +117,11 @@
 
   async function send() {
     if (busy) return;
-    const { draft, bad } = buildDraft(start, to, cc, bcc, subject, editor);
+    if (total > LIMIT) {
+      error = `Die Anhänge sind zusammen ${formatSize(total)} groß. Viele Server nehmen höchstens 25 MB an.`;
+      return;
+    }
+    const { draft, bad } = buildDraft(start, to, cc, bcc, subject, editor, files.map(({ name, mime, data }) => ({ name, mime, data })));
     if (bad.length) {
       error = `Diese Adressen sind ungültig: ${bad.join(", ")}`;
       return;
@@ -136,6 +168,8 @@
         <button type="button" onclick={() => (linkUrl = null)} aria-label="Abbrechen"><X size={14} /></button>
       </form>
     {/if}
+    <button onclick={() => picker.click()} title="Datei anhängen"><Paperclip size={16} /> Anhängen</button>
+    <input bind:this={picker} type="file" multiple hidden onchange={(e) => addFiles(e.currentTarget.files)} />
     <button onclick={() => cmd("removeFormat")} title="Formatierung entfernen" aria-label="Formatierung entfernen"><RemoveFormatting size={16} /></button>
   </div>
 
@@ -163,11 +197,27 @@
     <input id="compose-subject" bind:value={subject} />
   </div>
 
-  <div class="editor" bind:this={editor} contenteditable="true" role="textbox" aria-multiline="true"
+  {#if files.length}
+    <div class="files" aria-label="Anhänge">
+      {#each files as f, i (i)}
+        <span class="file"><Paperclip size={13} /> {f.name} <span class="size">{formatSize(f.size)}</span>
+          <button onclick={() => files.splice(i, 1)} aria-label="{f.name} entfernen"><X size={13} /></button></span>
+      {/each}
+      {#if total > LIMIT}<span class="toobig">Zusammen {formatSize(total)}, das ist für viele Server zu groß.</span>{/if}
+    </div>
+  {/if}
+
+  <div class="editor" ondragover={(e) => e.dataTransfer?.types.includes("Files") && e.preventDefault()} ondrop={drop} bind:this={editor} contenteditable="true" role="textbox" aria-multiline="true"
     aria-label="Nachrichtentext" tabindex="0" onpaste={paste}></div>
 </section>
 
 <style>
+  .files { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--border); }
+  .file { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
+  .file .size { color: var(--muted); font-size: 12px; }
+  .file button { display: flex; padding: 2px; border-radius: 4px; color: var(--muted); }
+  .file button:hover { background: var(--hover); color: var(--text); }
+  .toobig { color: #c50f1f; font-size: 13px; align-self: center; }
   .composer { display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .bar { display: flex; align-items: center; gap: 4px; padding: 8px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
   .bar button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 6px; }

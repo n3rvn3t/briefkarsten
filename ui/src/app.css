@@ -198,3 +198,21 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* Schmale Fenster: zuerst Beschriftungen seltener Knöpfe, dann alle außer „Neue E-Mail“ ausblenden. */
 @media (max-width: 1360px) { .ribbon .lbl.opt { display: none; } }
 @media (max-width: 860px) { .ribbon button:not(.primary) .lbl { display: none; } }
+
+/* Anhänge und Hinweise im Lesebereich */
+.attachments { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.att { display: inline-flex; align-items: stretch; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; max-width: 100%; }
+.att button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; color: var(--text); }
+.att button:hover { background: var(--hover); }
+.att .att-save { border-left: 1px solid var(--border); padding: 6px 8px; color: var(--muted); }
+.att-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+.att-size { color: var(--muted); font-size: 12px; }
+.saved, .remote-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 12px;
+  border-radius: 6px; background: var(--accent-soft); font-size: 13px;
+}
+.saved button, .remote-bar button {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 1px solid var(--border);
+  border-radius: 6px; background: var(--pane);
+}
+.remote-bar button { margin-left: auto; }

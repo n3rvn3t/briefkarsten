@@ -20,7 +20,7 @@ const msg: Message = {
   cc: [{ name: null, email: "chef@firma.de" }, { name: null, email: "anna@firma.de" }],
   reply_to: [],
   text_body: "Hallo <Tobi>,\nwie wäre Donnerstag?",
-  html_body: null,
+  html: null, blocked_remote: false, attachments: [],
   message_id: "abc@firma.de",
   references: ["r1@x"],
 };
