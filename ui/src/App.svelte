@@ -726,7 +726,6 @@
         </div>
       {/if}
     </div>
-    <span class="brand">Briefkarsten</span>
     {#each settings.ribbon as id, i (id)}
       {@const item = RIBBON_ITEMS.find((x) => x.id === id)!}
       {@const prev = RIBBON_ITEMS.find((x) => x.id === settings.ribbon[i - 1])}
