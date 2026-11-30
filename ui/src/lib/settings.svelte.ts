@@ -52,6 +52,10 @@ export interface Settings {
   notifications: boolean;
   /** Eingeklappte Konten in der Ordnerleiste. */
   collapsed: string[];
+  /** Signatur je Konto-ID als Klartext. */
+  signatures: Record<string, string>;
+  /** Signatur auch beim Antworten und Weiterleiten einfügen. */
+  signatureOnReply: boolean;
   /** Absender (Adresse) oder Domains („@firma.de“), deren externe Bilder immer geladen werden. */
   trustedImages: string[];
 }
@@ -70,6 +74,8 @@ export const DEFAULTS: Settings = {
   notifications: true,
   trustedImages: [],
   collapsed: [],
+  signatures: {},
+  signatureOnReply: true,
 };
 
 const KEY = "briefkarsten.settings";
@@ -98,9 +104,9 @@ function load(): Settings {
     raw.ribbonSeen = [...DEFAULT_RIBBON];
     const trustedImages = Array.isArray(raw.trustedImages) ? raw.trustedImages.filter((x: unknown) => typeof x === "string") : [];
     const ribbonText = Array.isArray(raw.ribbonText) ? raw.ribbonText.filter((x: string) => known.has(x)) : [...DEFAULT_RIBBON_TEXT];
-    return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, ribbon, ribbonText, trustedImages };
+    return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) }, ribbon, ribbonText, trustedImages };
   } catch {
-    return { ...DEFAULTS, rootFolder: {}, ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [] };
+    return { ...DEFAULTS, rootFolder: {}, signatures: {}, ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [] };
   }
 }
 

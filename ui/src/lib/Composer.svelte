@@ -12,7 +12,8 @@
   import SendIcon from "@lucide/svelte/icons/send-horizontal";
   import X from "@lucide/svelte/icons/x";
   import Paperclip from "@lucide/svelte/icons/paperclip";
-  import { buildDraft, type ComposeInit } from "./compose";
+  import { buildDraft, swapSignature, type ComposeInit } from "./compose";
+  import { settings } from "./settings.svelte";
   import type { Account, OutgoingAttachment } from "./types";
 
   let { init, accounts, onclose, onsent, ondiscarded }: {
@@ -77,6 +78,16 @@
     e.preventDefault();
     addFiles(e.dataTransfer.files);
   }
+
+  // Absenderkonto gewechselt: dessen Signatur einsetzen (nicht beim ersten Lauf).
+  let signedFor = start.accountId;
+  $effect(() => {
+    const id = accountId;
+    if (id === signedFor) return;
+    signedFor = id;
+    swapSignature(editor, settings.signatures[id] ?? "");
+    dirty = true;
+  });
 
   $effect(() => {
     editor.innerHTML = start.bodyHtml;

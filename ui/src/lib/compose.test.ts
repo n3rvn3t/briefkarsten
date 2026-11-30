@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { htmlToText, initCompose, parseAddresses } from "./compose";
+import { htmlToText, initCompose, parseAddresses, swapSignature } from "./compose";
 import type { Account, Message } from "./types";
 
 const me: Account = {
@@ -56,5 +56,27 @@ describe("htmlToText", () => {
     const div = document.createElement("div");
     div.innerHTML = '<p>Danke&nbsp;<b>dir</b>!</p><ul><li>eins</li></ul><p><a href="https://x.de">Link</a></p><blockquote>Zeile 1<br>Zeile 2</blockquote>';
     expect(htmlToText(div)).toBe("Danke dir!\n\n• eins\n\nLink (https://x.de)\n\n> Zeile 1\n> Zeile 2\n");
+  });
+});
+
+describe("Signaturen", () => {
+  it("steht bei neuen Mails am Ende und bei Antworten vor dem Zitat", () => {
+    const neu = initCompose("new", [me], "a1", null, "Viele Grüße\nTobi <T>");
+    expect(neu.bodyHtml).toBe('<p><br></p><p><br></p><div data-signature="1">Viele Grüße<br>Tobi &lt;T&gt;</div>');
+    const re = initCompose("reply", [me], "a1", msg, "Gruß");
+    expect(re.bodyHtml.indexOf("data-signature")).toBeLessThan(re.bodyHtml.indexOf("<hr>"));
+    expect(initCompose("reply", [me], "a1", msg, "  ").bodyHtml).toBe(initCompose("reply", [me], "a1", msg).bodyHtml);
+  });
+
+  it("wird beim Kontowechsel getauscht, entfernt oder vor dem Zitat eingefügt", () => {
+    const ed = document.createElement("div");
+    ed.innerHTML = initCompose("reply", [me], "a1", msg, "Alt").bodyHtml;
+    swapSignature(ed, "Neu");
+    expect(ed.querySelectorAll("[data-signature]").length).toBe(1);
+    expect(ed.querySelector("[data-signature]")!.textContent).toBe("Neu");
+    swapSignature(ed, "");
+    expect(ed.querySelector("[data-signature]")).toBeNull();
+    swapSignature(ed, "Wieder da");
+    expect(ed.querySelector("[data-signature]")!.nextElementSibling!.tagName).toBe("HR");
   });
 });

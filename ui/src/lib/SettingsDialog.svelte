@@ -225,6 +225,10 @@
             </select>
           </label>
           <p class="hint">Unterordner des Stammordners erscheinen direkt in der obersten Ebene, der Stammordner selbst wird ausgeblendet.</p>
+          <label class="sig">Signatur
+            <textarea rows="4" placeholder="Viele Grüße&#10;{a.display_name}" value={settings.signatures[a.id] ?? ""}
+              oninput={(e) => { settings.signatures[a.id] = e.currentTarget.value; save(); }}></textarea>
+          </label>
           {#if confirmRemove === a.id}
             <div class="confirm">
               <span>Konto, Zugangsdaten und lokal gespeicherte Mails entfernen? Auf dem Server bleibt alles erhalten.</span>
@@ -241,6 +245,10 @@
       {:else}
         <p class="hint">Noch kein Konto eingerichtet.</p>
       {/each}
+      {#if accounts.length}
+        <label class="check"><input type="checkbox" bind:checked={settings.signatureOnReply} onchange={save} />
+          Signatur auch beim Antworten und Weiterleiten einfügen</label>
+      {/if}
       {#if error}<div class="error" role="alert">{error}</div>{/if}
     {/if}
   </div>
@@ -283,6 +291,11 @@
   }
   .swatch[aria-pressed="true"] { outline: 2px solid var(--c); outline-offset: 3px; }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  .sig { margin-top: 10px; }
+  textarea {
+    font: inherit; color: var(--text); background: var(--bg); padding: 6px 8px; resize: vertical;
+    border: 1px solid var(--border); border-radius: 6px;
+  }
   select {
     font: inherit; color: var(--text); background: var(--bg); padding: 6px 8px;
     border: 1px solid var(--border); border-radius: 6px;
