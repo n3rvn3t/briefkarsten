@@ -151,3 +151,24 @@ async fn flag_and_delete() {
     let t2 = imap.sync_folder(&trash, t.state).await.unwrap();
     assert!(!t2.present_ids.contains(&tid), "endgültig gelöscht");
 }
+
+/// IDLE meldet eine neu abgelegte Nachricht.
+#[tokio::test]
+async fn idle_sees_new_mail() {
+    let Some((account, creds, _)) = setup() else {
+        eprintln!("BRIEFKARSTEN_TEST_IMAP nicht gesetzt, Test übersprungen");
+        return;
+    };
+    let mut watcher = ImapBackend::new(account.clone(), creds.clone());
+    let mut writer = ImapBackend::new(account, creds);
+    writer.connect().await.unwrap();
+    let inbox = "INBOX".to_string();
+    // Ohne Änderung läuft die Wartezeit ab.
+    assert!(!watcher.idle(&inbox, std::time::Duration::from_secs(1)).await.unwrap());
+    let waiting = tokio::spawn(async move { watcher.idle(&inbox, std::time::Duration::from_secs(20)).await });
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    writer.append("INBOX", b"From: a@example.org\r\nSubject: IDLE-Test\r\n\r\nhallo\r\n", true).await.unwrap();
+    let started = std::time::Instant::now();
+    assert!(waiting.await.unwrap().unwrap(), "IDLE hat die neue Nachricht gemeldet");
+    assert!(started.elapsed() < std::time::Duration::from_secs(10));
+}

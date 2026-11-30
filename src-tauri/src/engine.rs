@@ -40,6 +40,8 @@ pub struct Changed {
 pub trait Notify: Send + Sync {
     fn changed(&self, c: Changed);
     fn error(&self, account_id: &str, message: &str);
+    /// Neue, ungelesene Nachrichten im Posteingang (nicht beim ersten Abgleich).
+    fn new_mail(&self, _account_id: &str, _messages: &[MessageSummary]) {}
 }
 
 type R<T> = std::result::Result<T, String>;
@@ -362,23 +364,8 @@ impl Engine {
         let mut order: Vec<&Folder> = folders.iter().collect();
         order.sort_by_key(|f| f.role != FolderRole::Inbox);
         for folder in order {
-            let path = folder.path.clone();
-            let known = self.store.lock().unwrap().sync_state(account_id, &path).map_err(err)?;
-            let result = self
-                .with_backend(account_id, |b| {
-                    let p = path.clone();
-                    Box::pin(async move { b.sync_folder(&p, known).await })
-                })
-                .await;
-            match result {
-                Ok(sync) => {
-                    let changed = sync.reset || !sync.new_messages.is_empty() || !sync.flag_updates.is_empty();
-                    self.store.lock().unwrap().apply_sync(account_id, &path, &sync).map_err(err)?;
-                    if changed {
-                        notify.changed(Changed { account_id: account_id.into(), folder: Some(path.clone()) });
-                    }
-                }
-                Err(e) => notify.error(account_id, &format!("{}: {e}", folder.name)),
+            if let Err(e) = self.sync_one(account_id, folder, notify).await {
+                notify.error(account_id, &format!("{}: {e}", folder.name));
             }
         }
 
@@ -396,6 +383,71 @@ impl Engine {
             }
         }
         Ok(())
+    }
+
+    /// Gleicht einen Ordner ab und meldet Änderungen und neue Mails.
+    async fn sync_one(&self, account_id: &str, folder: &Folder, notify: &dyn Notify) -> R<()> {
+        let path = folder.path.clone();
+        let known = self.store.lock().unwrap().sync_state(account_id, &path).map_err(err)?;
+        let had_state = known.is_some();
+        let sync = self
+            .with_backend(account_id, |b| {
+                let p = path.clone();
+                Box::pin(async move { b.sync_folder(&p, known).await })
+            })
+            .await?;
+        let changed = sync.reset || !sync.new_messages.is_empty() || !sync.flag_updates.is_empty();
+        self.store.lock().unwrap().apply_sync(account_id, &path, &sync).map_err(err)?;
+        if changed {
+            notify.changed(Changed { account_id: account_id.into(), folder: Some(path.clone()) });
+        }
+        if folder.role == FolderRole::Inbox && had_state && !sync.reset {
+            let fresh: Vec<MessageSummary> = sync.new_messages.iter().filter(|m| !m.seen).cloned().collect();
+            if !fresh.is_empty() {
+                notify.new_mail(account_id, &fresh);
+            }
+        }
+        Ok(())
+    }
+
+    /// Nur den Posteingang abgleichen (nach einer IDLE-Meldung).
+    pub async fn sync_inbox(&self, account_id: &str, notify: &dyn Notify) -> R<()> {
+        let inbox = self.store.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.role == FolderRole::Inbox);
+        let Some(inbox) = inbox else { return self.sync_account(account_id, notify).await };
+        self.sync_one(account_id, &inbox, notify).await?;
+        let missing = self.store.lock().unwrap().missing_bodies(account_id, &inbox.path, PREFETCH_BODIES).map_err(err)?;
+        for id in &missing {
+            self.download_body(account_id, &inbox.path, id).await?;
+        }
+        if !missing.is_empty() {
+            notify.changed(Changed { account_id: account_id.into(), folder: Some(inbox.path.clone()) });
+        }
+        Ok(())
+    }
+
+    /// Eigene Verbindung nur für IMAP IDLE, damit der Abgleich nicht blockiert.
+    /// `None` für Konten ohne IMAP.
+    pub async fn idle_backend(&self, account_id: &str) -> R<Option<(ImapBackend, String)>> {
+        let account = self.account(account_id)?;
+        if !matches!(account.incoming, IncomingConfig::Imap(_)) {
+            return Ok(None);
+        }
+        let inbox = self
+            .store
+            .lock()
+            .unwrap()
+            .folders(account_id)
+            .map_err(err)?
+            .into_iter()
+            .find(|f| f.role == FolderRole::Inbox)
+            .map(|f| f.path)
+            .unwrap_or_else(|| "INBOX".into());
+        let creds = self.credentials(&account).await?;
+        Ok(Some((ImapBackend::new(account, creds), inbox)))
+    }
+
+    pub fn has_account(&self, account_id: &str) -> bool {
+        self.account(account_id).is_ok()
     }
 
     pub async fn sync_all(&self, notify: &dyn Notify) {

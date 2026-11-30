@@ -41,6 +41,8 @@ export interface Settings {
   rootFolder: Record<string, string>;
   /** Sichtbare Knöpfe der Menüleiste in dieser Reihenfolge. */
   ribbon: RibbonId[];
+  /** Desktop-Benachrichtigung bei neuer Mail. */
+  notifications: boolean;
 }
 
 export const DEFAULTS: Settings = {
@@ -52,6 +54,7 @@ export const DEFAULTS: Settings = {
   listHeight: 320,
   rootFolder: {},
   ribbon: DEFAULT_RIBBON,
+  notifications: true,
 };
 
 const KEY = "briefkarsten.settings";

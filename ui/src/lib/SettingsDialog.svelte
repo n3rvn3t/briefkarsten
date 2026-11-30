@@ -14,7 +14,7 @@
     type ReadingPane, type RibbonId, type Theme,
   } from "./settings.svelte";
   import { autoRoot, rootCandidates } from "./folders";
-  import { removeAccount } from "./api";
+  import { removeAccount, setNotifications } from "./api";
   import type { Account, Folder } from "./types";
 
   let {
@@ -131,6 +131,13 @@
           {/each}
         </div>
         <p class="hint">Bei „Aus“ öffnet ein Klick die Nachricht in der Vollansicht. Ein Doppelklick öffnet sie immer in der Vollansicht.</p>
+      </section>
+      <section>
+        <h3>Benachrichtigungen</h3>
+        <label class="check"><input type="checkbox" bind:checked={settings.notifications}
+          onchange={() => { save(); setNotifications(settings.notifications).catch(() => {}); }} />
+          Bei neuer Mail eine Desktop-Benachrichtigung zeigen</label>
+        <p class="hint">Erscheint nur, wenn Briefkarsten nicht im Vordergrund ist. Gezeigt werden Absender und Betreff.</p>
       </section>
     {:else if tab === "ribbon"}
       <p class="hint top">Welche Knöpfe in der Menüleiste stehen und in welcher Reihenfolge.</p>
