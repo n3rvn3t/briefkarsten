@@ -84,6 +84,14 @@ Damit der CI-Build Google-Login enthält, den Inhalt von `oauth/google.json` als
 Repository-Secret `GOOGLE_OAUTH_JSON` hinterlegen (für Microsoft entsprechend
 `MICROSOFT_OAUTH_JSON`). Ohne Secret wird trotzdem gebaut, nur ohne diese Knöpfe.
 
+## Benachrichtigungen unter Windows
+
+Windows zeigt Benachrichtigungen nur für Apps mit registrierter AppUserModelID.
+Briefkarsten trägt sie beim Start unter
+`HKCU\Software\Classes\AppUserModelId\org.briefkarsten.app` ein (Name und Symbol,
+keine Administratorrechte). Unter Einstellungen › Darstellung lässt sich eine
+Probe-Benachrichtigung senden.
+
 ## Tests
 
 ```sh

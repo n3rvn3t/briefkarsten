@@ -20,10 +20,10 @@ Legende: ✅ vorhanden · 🔧 in Arbeit · 🟡 teilweise · ⬜ geplant
 
 ## Offene Fehler
 
-- 🐞 Desktop-Benachrichtigung erscheint unter Windows nicht (niedrige Priorität).
-  Vermutung: Windows zeigt Toasts nur für Apps mit registrierter AppUserModelID;
-  ohne Startmenü-Verknüpfung (portable EXE) werden sie verworfen. Lösung: AUMID
-  beim Start unter `HKCU\Software\Classes\AppUserModelId` eintragen.
+- 🔧 Desktop-Benachrichtigung unter Windows: Die AppUserModelID wird jetzt beim Start
+  unter `HKCU\Software\Classes\AppUserModelId` eingetragen (nötig für die portable
+  Version), und in den Einstellungen gibt es eine Probe-Benachrichtigung. Auf Windows
+  noch zu bestätigen.
 
 ## Phase 1 – Mails verwalten (läuft)
 
