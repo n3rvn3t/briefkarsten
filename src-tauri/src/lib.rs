@@ -341,6 +341,11 @@ async fn copy_message(state: State<'_, AppState>, account_id: String, folder: St
 }
 
 #[tauri::command]
+async fn archive_message(state: State<'_, AppState>, account_id: String, folder: String, id: String) -> Result<String, String> {
+    state.engine()?.archive(&account_id, &folder, &id).await
+}
+
+#[tauri::command]
 async fn junk_message(state: State<'_, AppState>, account_id: String, folder: String, id: String) -> Result<(), String> {
     state.engine()?.junk(&account_id, &folder, &id).await
 }
@@ -718,6 +723,7 @@ pub fn run() {
             move_message,
             copy_message,
             junk_message,
+            archive_message,
             create_folder,
             rename_folder,
             delete_folder,
