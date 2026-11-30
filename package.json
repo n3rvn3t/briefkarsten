@@ -2,7 +2,7 @@
   "name": "briefkarsten",
   "private": true,
   "scripts": {
-    "postinstall": "npm --prefix ui install",
+    "postinstall": "cd ui && npm install",
     "dev": "tauri dev",
     "build": "tauri build",
     "ui": "npm --prefix ui run dev",
