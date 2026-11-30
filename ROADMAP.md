@@ -18,6 +18,13 @@ Legende: ✅ vorhanden · 🔧 in Arbeit · 🟡 teilweise · ⬜ geplant
 | Sicherheit | TLS/STARTTLS, OAuth2, Schlüsselbund oder Tresor mit Master-Passwort, verschlüsselter Cache (SQLCipher), HTML-Bereinigung, Tracking-Pixel blockiert, riskante Anhänge werden nicht direkt geöffnet ✅ |
 | Oberfläche | Hell/Dunkel, Akzentfarben, anpassbare Menüleiste, Schnellaktionen je Mail ✅ |
 
+## Offene Fehler
+
+- 🐞 Desktop-Benachrichtigung erscheint unter Windows nicht (niedrige Priorität).
+  Vermutung: Windows zeigt Toasts nur für Apps mit registrierter AppUserModelID;
+  ohne Startmenü-Verknüpfung (portable EXE) werden sie verworfen. Lösung: AUMID
+  beim Start unter `HKCU\Software\Classes\AppUserModelId` eintragen.
+
 ## Phase 1 – Mails verwalten (läuft)
 
 - 🔧 Mails in Ordner verschieben und kopieren, auch per Drag & Drop
@@ -25,6 +32,9 @@ Legende: ✅ vorhanden · 🔧 in Arbeit · 🟡 teilweise · ⬜ geplant
 - 🔧 Externe Bilder je Absender immer erlauben
 - 🔧 Ordner anlegen, umbenennen, verschieben, löschen
 - ⬜ Archivieren mit einem Klick (in den Archiv-Ordner)
+- 🟡 Mehrere Konten: Anlegen über „Konto hinzufügen“ geht schon, jedes Konto hat seinen Ordnerbaum.
+  Noch offen: mit zwei echten Konten durchtesten, Konto bearbeiten (Server, Name, Passwort),
+  Reihenfolge der Konten, gemeinsamer Posteingang, Absenderkonto beim Antworten automatisch wählen
 - ⬜ Microsoft-Anmeldung (Outlook.com, Microsoft 365)
 
 ## Phase 2 – Schreiben

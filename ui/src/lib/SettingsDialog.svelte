@@ -10,7 +10,7 @@
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import {
-    ACCENTS, DEFAULT_RIBBON, RIBBON_ITEMS, applyAppearance, save, settings,
+    ACCENTS, DEFAULT_RIBBON, DEFAULT_RIBBON_TEXT, RIBBON_ITEMS, applyAppearance, save, settings, trustImages,
     type ReadingPane, type RibbonId, type Theme,
   } from "./settings.svelte";
   import { autoRoot, rootCandidates } from "./folders";
@@ -24,7 +24,7 @@
     onclose,
     onremoved,
   }: {
-    tab?: "appearance" | "ribbon" | "accounts";
+    tab?: "appearance" | "ribbon" | "privacy" | "accounts";
     accounts: Account[];
     folders: Record<string, Folder[]>;
     onclose: () => void;
@@ -71,6 +71,12 @@
   }
 
   let confirmRemove = $state<string | null>(null);
+  let newTrusted = $state("");
+
+  function setText(id: RibbonId, on: boolean) {
+    settings.ribbonText = on ? [...new Set([...settings.ribbonText, id])] : settings.ribbonText.filter((x) => x !== id);
+    save();
+  }
   let error = $state<string | null>(null);
   async function remove(id: string) {
     try {
@@ -96,6 +102,7 @@
     <div class="tabs" role="tablist">
       <button role="tab" aria-selected={tab === "appearance"} onclick={() => (tab = "appearance")}>Darstellung</button>
       <button role="tab" aria-selected={tab === "ribbon"} onclick={() => (tab = "ribbon")}>Menüleiste</button>
+      <button role="tab" aria-selected={tab === "privacy"} onclick={() => (tab = "privacy")}>Datenschutz</button>
       <button role="tab" aria-selected={tab === "accounts"} onclick={() => (tab = "accounts")}>Konten</button>
     </div>
 
@@ -145,6 +152,10 @@
         {#each settings.ribbon as id, i (id)}
           <li>
             <label class="check"><input type="checkbox" checked onchange={() => toggleItem(id)} /> {labelOf(id)}</label>
+            <span class="seg" role="group" aria-label="Darstellung von {labelOf(id)}">
+              <button class:on={!settings.ribbonText.includes(id)} onclick={() => setText(id, false)} title="Nur Symbol">Symbol</button>
+              <button class:on={settings.ribbonText.includes(id)} onclick={() => setText(id, true)} title="Symbol und Text">+ Text</button>
+            </span>
             <button class="icon" disabled={i === 0} onclick={() => moveItem(i, -1)} aria-label="{labelOf(id)} nach oben"><ChevronUp size={16} /></button>
             <button class="icon" disabled={i === settings.ribbon.length - 1} onclick={() => moveItem(i, 1)} aria-label="{labelOf(id)} nach unten"><ChevronDown size={16} /></button>
           </li>
@@ -153,7 +164,28 @@
           <li class="off"><label class="check"><input type="checkbox" onchange={() => toggleItem(id)} /> {labelOf(id)}</label></li>
         {/each}
       </ul>
-      <button class="link" onclick={() => { settings.ribbon = [...DEFAULT_RIBBON]; save(); }}>Standard wiederherstellen</button>
+      <button class="link" onclick={() => { settings.ribbon = [...DEFAULT_RIBBON]; settings.ribbonText = [...DEFAULT_RIBBON_TEXT]; save(); }}>Standard wiederherstellen</button>
+    {:else if tab === "privacy"}
+      <section>
+        <h3>Externe Bilder</h3>
+        <p class="hint top">Bilder aus dem Internet werden nur geladen, wenn du es erlaubst. Absender verraten damit sonst, wann und wo du ihre Mail geöffnet hast.
+          Für diese Absender und Domains werden sie immer geladen:</p>
+        {#if settings.trustedImages.length}
+          <ul class="items">
+            {#each settings.trustedImages as t (t)}
+              <li><span class="check">{t}</span>
+                <button class="icon" onclick={() => { settings.trustedImages = settings.trustedImages.filter((x) => x !== t); save(); }}
+                  aria-label="{t} entfernen" title="Entfernen"><X size={16} /></button></li>
+            {/each}
+          </ul>
+        {:else}
+          <p class="hint">Noch keine. Beim Lesen einer Mail mit blockierten Bildern lässt sich „Immer für …“ wählen.</p>
+        {/if}
+        <form class="add" onsubmit={(e) => { e.preventDefault(); trustImages(newTrusted); newTrusted = ""; }}>
+          <input placeholder="name@firma.de oder @firma.de" aria-label="Absender oder Domain" bind:value={newTrusted} />
+          <button type="submit" disabled={!/^[^\s@]*@[^\s@]+\.[^\s@]+$/.test(newTrusted.trim())}>Hinzufügen</button>
+        </form>
+      </section>
     {:else}
       {#each accounts as a (a.id)}
         {@const list = folders[a.id] ?? []}
@@ -229,6 +261,17 @@
   }
   .hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
   .hint.top { margin: 4px 0 8px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; margin-right: 6px; }
+  .seg button { padding: 2px 8px; font-size: 12px; color: var(--muted); }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button.on { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+  .add { display: flex; gap: 8px; margin-top: 10px; }
+  .add input {
+    flex: 1; font: inherit; color: var(--text); background: var(--bg); padding: 5px 8px;
+    border: 1px solid var(--border); border-radius: 4px;
+  }
+  .add button { padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; }
+  .add button:disabled { opacity: 0.5; cursor: default; }
   .items { list-style: none; margin: 0; padding: 0; }
   .items li { display: flex; align-items: center; gap: 4px; padding: 4px 0; border-bottom: 1px solid var(--border); }
   .items li.off { color: var(--muted); }

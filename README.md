@@ -10,6 +10,18 @@ POP3, SMTP und Microsoft OAuth2. Aufbau: [ARCHITECTURE.md](ARCHITECTURE.md), Fah
 
 ![Briefkarsten](docs/screenshot.png)
 
+## Mails und Ordner verwalten
+
+Rechtsklick auf eine Mail öffnet ein Menü mit Antworten, Weiterleiten,
+Gelesen/Ungelesen, Kennzeichnen, Verschieben, Kopieren, Junk und Löschen.
+Mails lassen sich auch auf einen Ordner ziehen (mit Strg: kopieren).
+Rechtsklick auf einen Ordner: Unterordner anlegen, umbenennen, verschieben,
+löschen. Externe Bilder lassen sich je Absender oder Domain immer erlauben
+(Einstellungen › Datenschutz). In der Menüleiste ist je Knopf wählbar, ob nur
+das Symbol oder Symbol und Text erscheinen.
+
+![Rechtsklick-Menü](docs/context-menu.png)
+
 ## Suche
 
 Tippen im Suchfeld filtert die angezeigte Liste sofort. **Eingabe** sucht

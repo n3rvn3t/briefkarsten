@@ -49,6 +49,17 @@ export const setFlagged = (accountId: string, folder: string, id: string, flagge
   call<void>("set_flagged", { accountId, folder, id, flagged });
 export const deleteMessage = (accountId: string, folder: string, id: string) =>
   call<void>("delete_message", { accountId, folder, id });
+export const moveMessage = (accountId: string, folder: string, id: string, target: string) =>
+  call<void>("move_message", { accountId, folder, id, target });
+export const copyMessage = (accountId: string, folder: string, id: string, target: string) =>
+  call<void>("copy_message", { accountId, folder, id, target });
+export const junkMessage = (accountId: string, folder: string, id: string) =>
+  call<void>("junk_message", { accountId, folder, id });
+export const createFolder = (accountId: string, parent: string | null, name: string) =>
+  call<string>("create_folder", { accountId, parent, name });
+export const renameFolder = (accountId: string, path: string, parent: string | null, name: string) =>
+  call<string>("rename_folder", { accountId, path, parent, name });
+export const deleteFolder = (accountId: string, path: string) => call<void>("delete_folder", { accountId, path });
 export const sendMessage = (accountId: string, draft: Draft) =>
   call<string | null>("send_message", { accountId, draft });
 export const oauthProviders = () => call<("google" | "microsoft")[]>("oauth_providers");
