@@ -44,6 +44,21 @@ impl MailBackend for Pop3Backend {
     async fn delete(&mut self, _folder: &str, _id: &str, _trash: Option<&str>) -> Result<()> {
         Err(MailError::NotImplemented("POP3 Löschen"))
     }
+    async fn move_message(&mut self, _folder: &str, _id: &str, _target: &str) -> Result<()> {
+        Err(MailError::NotImplemented("POP3 Verschieben"))
+    }
+    async fn copy_message(&mut self, _folder: &str, _id: &str, _target: &str) -> Result<()> {
+        Err(MailError::NotImplemented("POP3 Kopieren"))
+    }
+    async fn create_folder(&mut self, _path: &str) -> Result<()> {
+        Err(MailError::NotImplemented("POP3 Ordner"))
+    }
+    async fn rename_folder(&mut self, _from: &str, _to: &str) -> Result<()> {
+        Err(MailError::NotImplemented("POP3 Ordner"))
+    }
+    async fn delete_folder(&mut self, _path: &str) -> Result<()> {
+        Err(MailError::NotImplemented("POP3 Ordner"))
+    }
     async fn append(&mut self, _folder: &str, _raw: &[u8], _seen: bool) -> Result<()> {
         Err(MailError::NotImplemented("POP3 lokale Ordner"))
     }

@@ -88,6 +88,22 @@ impl ImapBackend {
         }
     }
 
+    /// Markiert eine Nachricht als gelöscht und entfernt sie endgültig.
+    async fn expunge_uid(&mut self, folder: &str, id: &str) -> Result<()> {
+        self.ensure_selected(folder).await?;
+        let session = self.session()?;
+        let caps = session.capabilities().await.map_err(proto)?;
+        let _: Vec<Fetch> =
+            session.uid_store(id, "+FLAGS.SILENT (\\Deleted)").await.map_err(proto)?.try_collect().await.map_err(proto)?;
+        // Mit UIDPLUS nur diese Nachricht, sonst alle als gelöscht markierten.
+        if caps.has_str("UIDPLUS") {
+            let _: Vec<_> = session.uid_expunge(id).await.map_err(proto)?.try_collect().await.map_err(proto)?;
+        } else {
+            let _: Vec<_> = session.expunge().await.map_err(proto)?.try_collect().await.map_err(proto)?;
+        }
+        Ok(())
+    }
+
     async fn ensure_selected(&mut self, folder: &str) -> Result<()> {
         if self.selected.as_deref() != Some(folder) {
             self.select(folder).await?;
@@ -208,6 +224,44 @@ pub fn decode_utf7_imap(s: &str) -> String {
         rest = &after[end + 1..];
     }
     out.push_str(rest);
+    out
+}
+
+/// Gegenstück zu [`decode_utf7_imap`]: Ordnernamen für den Server kodieren.
+pub fn encode_utf7_imap(s: &str) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+,";
+    fn flush(out: &mut String, units: &mut Vec<u16>) {
+        if units.is_empty() {
+            return;
+        }
+        let bytes: Vec<u8> = units.drain(..).flat_map(u16::to_be_bytes).collect();
+        out.push('&');
+        let (mut buf, mut bits) = (0u32, 0);
+        for b in bytes {
+            buf = (buf << 8) | b as u32;
+            bits += 8;
+            while bits >= 6 {
+                bits -= 6;
+                out.push(T[((buf >> bits) & 63) as usize] as char);
+            }
+        }
+        if bits > 0 {
+            out.push(T[((buf << (6 - bits)) & 63) as usize] as char);
+        }
+        out.push('-');
+    }
+    let mut out = String::new();
+    let mut units = Vec::new();
+    for c in s.chars() {
+        if (' '..='~').contains(&c) {
+            flush(&mut out, &mut units);
+            if c == '&' { out.push_str("&-") } else { out.push(c) }
+        } else {
+            let mut b = [0u16; 2];
+            units.extend_from_slice(c.encode_utf16(&mut b));
+        }
+    }
+    flush(&mut out, &mut units);
     out
 }
 
@@ -419,25 +473,57 @@ impl MailBackend for ImapBackend {
     }
 
     async fn delete(&mut self, folder: &str, id: &str, trash: Option<&str>) -> Result<()> {
+        match trash.filter(|t| *t != folder) {
+            Some(t) => self.move_message(folder, id, t).await,
+            None => self.expunge_uid(folder, id).await,
+        }
+    }
+
+    async fn move_message(&mut self, folder: &str, id: &str, target: &str) -> Result<()> {
+        if target == folder {
+            return Ok(());
+        }
         self.ensure_selected(folder).await?;
         let session = self.session()?;
         let caps = session.capabilities().await.map_err(proto)?;
-        let target = trash.filter(|t| *t != folder);
-        if let Some(t) = target {
-            if caps.has_str("MOVE") {
-                return session.uid_mv(id, t).await.map_err(proto);
-            }
-            session.uid_copy(id, t).await.map_err(proto)?;
+        if caps.has_str("MOVE") {
+            return session.uid_mv(id, target).await.map_err(proto);
         }
-        let _: Vec<Fetch> =
-            session.uid_store(id, "+FLAGS.SILENT (\\Deleted)").await.map_err(proto)?.try_collect().await.map_err(proto)?;
-        // Mit UIDPLUS nur diese Nachricht, sonst alle als gelöscht markierten.
-        if caps.has_str("UIDPLUS") {
-            let _: Vec<_> = session.uid_expunge(id).await.map_err(proto)?.try_collect().await.map_err(proto)?;
-        } else {
-            let _: Vec<_> = session.expunge().await.map_err(proto)?.try_collect().await.map_err(proto)?;
-        }
+        session.uid_copy(id, target).await.map_err(proto)?;
+        self.expunge_uid(folder, id).await
+    }
+
+    async fn copy_message(&mut self, folder: &str, id: &str, target: &str) -> Result<()> {
+        self.ensure_selected(folder).await?;
+        self.session()?.uid_copy(id, target).await.map_err(proto)
+    }
+
+    async fn create_folder(&mut self, path: &str) -> Result<()> {
+        self.session()?.create(path).await.map_err(proto)?;
+        // Abonnieren, damit andere Programme den Ordner auch zeigen; Fehler egal.
+        let _ = self.session()?.subscribe(path).await;
         Ok(())
+    }
+
+    async fn rename_folder(&mut self, from: &str, to: &str) -> Result<()> {
+        // Ein ausgewählter Ordner darf nicht umbenannt werden.
+        if self.selected.is_some() {
+            let _ = self.session()?.close().await;
+            self.selected = None;
+        }
+        self.session()?.rename(from, to).await.map_err(proto)?;
+        let _ = self.session()?.unsubscribe(from).await;
+        let _ = self.session()?.subscribe(to).await;
+        Ok(())
+    }
+
+    async fn delete_folder(&mut self, path: &str) -> Result<()> {
+        if self.selected.is_some() {
+            let _ = self.session()?.close().await;
+            self.selected = None;
+        }
+        let _ = self.session()?.unsubscribe(path).await;
+        self.session()?.delete(path).await.map_err(proto)
     }
 
     async fn append(&mut self, folder: &str, raw: &[u8], seen: bool) -> Result<()> {
@@ -471,6 +557,11 @@ mod tests {
         assert_eq!(decode_utf7_imap("Gel&APY-schte Elemente"), "Gelöschte Elemente");
         assert_eq!(decode_utf7_imap("A&-B"), "A&B");
         assert_eq!(decode_utf7_imap("INBOX"), "INBOX");
+        for name in ["Entwürfe", "Gelöschte Elemente", "A&B", "Kunde Ä/Ü", "日本語", "Emoji 📬", "INBOX"] {
+            assert_eq!(decode_utf7_imap(&encode_utf7_imap(name)), name);
+        }
+        assert_eq!(encode_utf7_imap("Entwürfe"), "Entw&APw-rfe");
+        assert_eq!(encode_utf7_imap("A&B"), "A&-B");
     }
 
     #[test]

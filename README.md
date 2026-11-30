@@ -2,7 +2,7 @@
 
 Schlanker Open-Source-Mailclient für Linux und Windows mit Outlook-artiger
 Oberfläche und automatischen Absender-Avataren (Favicons). Geplant: IMAP,
-POP3, SMTP und Microsoft OAuth2. Aufbau und Fahrplan: [ARCHITECTURE.md](ARCHITECTURE.md).
+POP3, SMTP und Microsoft OAuth2. Aufbau: [ARCHITECTURE.md](ARCHITECTURE.md), Fahrplan: [ROADMAP.md](ROADMAP.md).
 
 > Stand: IMAP lesen und per SMTP senden. Konten mit Passwort anlegen, Ordner und
 > Mails abgleichen, lesen, neue Mails schreiben, antworten, allen antworten und

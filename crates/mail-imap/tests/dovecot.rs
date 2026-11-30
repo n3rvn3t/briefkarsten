@@ -200,3 +200,43 @@ async fn server_search() {
     assert!(umlaut.iter().any(|m| m.id == hits[0].id), "Suche mit Umlaut im Text");
     assert!(imap.search("INBOX", "gibtesnicht-xyz-123", 50).await.unwrap().is_empty());
 }
+
+/// Ordner anlegen, Nachricht kopieren und verschieben, Ordner umbenennen und löschen.
+#[tokio::test]
+async fn move_copy_and_folders() {
+    let Some((account, creds, _)) = setup() else {
+        eprintln!("BRIEFKARSTEN_TEST_IMAP nicht gesetzt, Test übersprungen");
+        return;
+    };
+    let _serial = SERIAL.lock().await;
+    let mut imap = ImapBackend::new(account, creds);
+    imap.connect().await.unwrap();
+    let pid = std::process::id();
+    let (a, b, c) = (format!("Test-A-{pid}"), format!("Test-B-{pid}"), format!("Test-Ä-{pid}"));
+    let a_utf7 = a.clone();
+    imap.create_folder(&a).await.unwrap();
+    imap.create_folder(&b).await.unwrap();
+    let names: Vec<String> = imap.list_folders().await.unwrap().into_iter().map(|f| f.path).collect();
+    assert!(names.contains(&a) && names.contains(&b), "Ordner angelegt: {names:?}");
+
+    imap.append(&a, b"From: m@example.org\r\nSubject: Umzug\r\n\r\nx\r\n", false).await.unwrap();
+    let s = imap.sync_folder(&a, None).await.unwrap();
+    let id = s.new_messages[0].id.clone();
+    imap.copy_message(&a, &id, &b).await.unwrap();
+    imap.move_message(&a, &id, &b).await.unwrap();
+    assert!(imap.sync_folder(&a, None).await.unwrap().new_messages.is_empty(), "aus A verschoben");
+    assert_eq!(imap.sync_folder(&b, None).await.unwrap().new_messages.len(), 2, "Kopie und verschobene in B");
+
+    // Umbenennen in einen Namen mit Umlaut (modified UTF-7 auf dem Draht).
+    let c_wire = mail_imap::encode_utf7_imap(&c);
+    imap.rename_folder(&b, &c_wire).await.unwrap();
+    let folders = imap.list_folders().await.unwrap();
+    let renamed = folders.iter().find(|f| f.path == c_wire).expect("umbenannt");
+    assert_eq!(renamed.name, c);
+    assert!(!folders.iter().any(|f| f.path == b));
+
+    imap.delete_folder(&a_utf7).await.unwrap();
+    imap.delete_folder(&c_wire).await.unwrap();
+    let left: Vec<String> = imap.list_folders().await.unwrap().into_iter().map(|f| f.path).collect();
+    assert!(!left.contains(&a) && !left.contains(&c_wire));
+}
