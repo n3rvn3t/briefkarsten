@@ -26,10 +26,10 @@ mailwerk/
 │   ├── mail-imap     IMAP4rev1/rev2 über async-imap + tokio-rustls, IDLE, XOAUTH2
 │   ├── mail-pop3     POP3 (async-pop), lokale Ordner, „Kopie auf Server lassen“
 │   ├── mail-smtp     Versand über lettre (STARTTLS/SSL, PLAIN/LOGIN/XOAUTH2)
-│   ├── mail-auth     Microsoft OAuth2 (Auth-Code + PKCE, Loopback-Redirect),
+│   ├── mail-auth     Google- und Microsoft-OAuth2 (Auth-Code + PKCE, Loopback-Redirect),
 │   │                 Token-Refresh, Passwörter/Tokens im OS-Schlüsselbund (keyring)
-│   ├── mail-store    Lokaler Cache in SQLite (rusqlite, gebündelt), Volltextsuche
-│   │                 per FTS5, Rohmails als .eml auf der Platte
+│   ├── mail-store    Lokaler Cache, verschlüsselt mit SQLCipher; Ordner,
+│   │                 Kopfdaten, Rohmails, später Volltextsuche (FTS5)
 │   └── avatar        Absender-Avatare: Favicon der Domain (gecacht),
 │                     Fallback Initialen mit stabiler Farbe
 ├── src-tauri/        Tauri-App: Commands, Sync-Tasks, Events ans Frontend
@@ -38,6 +38,25 @@ mailwerk/
 
 Abhängigkeiten zeigen nur nach innen: Protokoll-Crates kennen `mail-core`,
 `src-tauri` setzt alles zusammen. Jedes Crate ist einzeln testbar.
+
+## Portable Windows-Version
+
+Neben MSI/EXE-Installer gibt es eine ZIP-Datei mit `Mailwerk.exe`. Liegt
+daneben eine Datei `portable.txt` (oder ein Ordner `data`), speichert Mailwerk
+Konfiguration und verschlüsselten Cache in `data\` neben der EXE statt im
+Benutzerprofil. WebView2 ist bei Windows 10/11 vorhanden.
+
+Offene Frage: Für echten USB-Stick-Betrieb auf wechselnden PCs hilft der
+Windows-Schlüsselbund nicht, weil er an Rechner und Benutzer hängt. Dafür ist
+ein optionales Master-Passwort vorgesehen, aus dem per Argon2id der
+Cache-Schlüssel abgeleitet wird; Zugangsdaten liegen dann verschlüsselt im
+Cache statt im Schlüsselbund.
+
+## Darstellung
+
+Hell, Dunkel oder automatisch nach System, dazu wählbare Akzentfarben
+(Blau, Violett, Grün, Orange, Rot, Petrol, Graphit). Umgesetzt über
+CSS-Variablen, die Einstellung wird lokal gespeichert.
 
 ## Datenfluss
 
@@ -62,7 +81,38 @@ Abhängigkeiten zeigen nur nach innen: Protokoll-Crates kennen `mail-core`,
 - Abruf ist datensparsam abschaltbar (Datenschutz: der Abruf verrät, dass man
   Mails einer Domain hat). Kein Dritt-Dienst wie Google-Favicon-API.
 
-## Microsoft OAuth2
+## Sicherheit: Zugangsdaten und Mails
+
+- **Zugangsdaten** (Passwörter, OAuth-Refresh-Tokens) liegen ausschließlich im
+  Schlüsselbund des Betriebssystems: Windows-Anmeldeinformationsverwaltung,
+  unter Linux Secret Service (GNOME Keyring/KWallet). Nie in Konfigurationsdateien.
+- **Lokaler Cache** (Mailliste, Mailinhalte, Ordner, später Suchindex) ist eine
+  mit **SQLCipher** komplett verschlüsselte SQLite-Datei (AES-256-CBC mit HMAC-SHA512
+  je Seite). Der 256-Bit-Schlüssel wird beim ersten Start zufällig erzeugt und
+  im Schlüsselbund abgelegt. Es gibt keine unverschlüsselten Mailkopien auf der Platte;
+  `secure_delete` überschreibt gelöschte Daten.
+- **Konto-Konfiguration** (`accounts.json`) enthält nur Server, Ports und
+  Benutzernamen, keine Geheimnisse.
+- **Netzwerk**: nur TLS oder STARTTLS, Klartext-Verbindungen werden abgelehnt.
+  Zertifikate werden gegen den Zertifikatsspeicher des Systems geprüft.
+- **HTML-Mails**: sandboxed iframe ohne Skripte, externe Inhalte erst nach Freigabe.
+
+## Google (Gmail) und Microsoft OAuth2
+
+Beide Anbieter laufen über denselben Ablauf in `mail-auth`: Login im
+System-Browser, Authorization-Code mit PKCE, Redirect auf einen Loopback-Port,
+danach SASL `XOAUTH2` für IMAP und SMTP.
+
+| | Google (Gmail) | Microsoft |
+|---|---|---|
+| Endpunkte | `accounts.google.com/o/oauth2/v2/auth`, `oauth2.googleapis.com/token` | `login.microsoftonline.com/common/oauth2/v2.0/…` |
+| Scope | `https://mail.google.com/` | siehe unten |
+| Server | `imap.gmail.com:993`, `smtp.gmail.com:465` | `outlook.office365.com:993`, `smtp.office365.com:587` |
+| Hinweis | Client-ID als „Desktop-App“; für die Veröffentlichung verlangt Google eine Prüfung des Scopes | Tenant `common` für private und Firmenkonten |
+
+Bis OAuth fertig ist, geht Gmail bereits per IMAP mit einem App-Passwort.
+
+## Microsoft OAuth2 im Detail
 
 - Öffentliche Client-ID (eigene App-Registrierung in Entra ID, „Mobile & Desktop“).
 - Scopes: `https://outlook.office.com/IMAP.AccessAsUser.All`,
@@ -99,6 +149,7 @@ Datumsgruppen, IMAP IDLE und die Synchronisation komplett im Rust-Teil
    Demo-Daten, Avatar-Logik mit Initialen-Fallback.
 2. IMAP lesend + SQLite-Cache + Konto-Dialog (Passwort), IMAP-Client aus Velo portiert.
 3. SMTP-Versand + Editor.
-4. Microsoft OAuth2 für IMAP/SMTP.
+4. OAuth2 für Google (Gmail) und Microsoft, IMAP und SMTP.
 5. POP3 mit lokalen Ordnern.
-6. Favicon/BIMI-Abruf, Suche, Benachrichtigungen, Installer (MSI, AppImage/deb).
+6. Favicon/BIMI-Abruf, Suche, Benachrichtigungen, Akzentfarben, Installer
+   (MSI, AppImage/deb) und portable Windows-ZIP.

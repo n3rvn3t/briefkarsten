@@ -1,35 +1,372 @@
-//! IMAP-Backend (geplant: async-imap + tokio-rustls, IDLE, XOAUTH2).
+//! IMAP-Backend auf Basis von `async-imap`.
 //!
-//! Stand: Grundgerüst. Die Protokollanbindung folgt laut ARCHITECTURE.md.
+//! - Verbindungen nur verschlüsselt: implizites TLS (993) oder STARTTLS (143).
+//!   Eine Klartext-Anmeldung ist bewusst nicht vorgesehen.
+//! - Zertifikate werden gegen den Zertifikatsspeicher des Betriebssystems
+//!   geprüft (`rustls-platform-verifier`), damit auch Firmen-CAs funktionieren.
+//! - Anmeldung per LOGIN (Passwort) oder SASL XOAUTH2 (Microsoft OAuth2).
+//! - Abgleich über UIDVALIDITY/UID: neue Nachrichten, Flags und Löschungen.
 
+use async_imap::types::{Fetch, Flag, NameAttribute};
+use async_imap::{Authenticator, Client, Session};
 use async_trait::async_trait;
+use futures::TryStreamExt;
+use mail_core::parse::parse_header;
 use mail_core::*;
+use rustls_platform_verifier::BuilderVerifierExt;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::net::TcpStream;
+use tokio_rustls::client::TlsStream;
+use tokio_rustls::rustls::{self, ClientConfig};
+use tokio_rustls::TlsConnector;
+
+type ImapSession = Session<TlsStream<TcpStream>>;
+
+/// Beim ersten Abgleich eines Ordners werden höchstens so viele (neueste)
+/// Nachrichten geladen. Ältere folgen später beim Scrollen.
+pub const INITIAL_WINDOW: u32 = 500;
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
+const SUMMARY_ITEMS: &str = "(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE CONTENT-TYPE)])";
 
 pub struct ImapBackend {
-    pub account: Account,
+    account: Account,
+    credentials: Credentials,
+    session: Option<ImapSession>,
+    selected: Option<String>,
 }
 
 impl ImapBackend {
-    pub fn new(account: Account) -> Self {
-        Self { account }
+    pub fn new(account: Account, credentials: Credentials) -> Self {
+        Self { account, credentials, session: None, selected: None }
     }
+
+    fn server(&self) -> Result<&ServerConfig> {
+        match &self.account.incoming {
+            IncomingConfig::Imap(s) => Ok(s),
+            _ => Err(MailError::Protocol("Konto ist kein IMAP-Konto".into())),
+        }
+    }
+
+    fn session(&mut self) -> Result<&mut ImapSession> {
+        self.session.as_mut().ok_or_else(|| MailError::Connection("nicht verbunden".into()))
+    }
+
+    async fn select(&mut self, folder: &str) -> Result<async_imap::types::Mailbox> {
+        let mailbox = self.session()?.select(folder).await.map_err(proto)?;
+        self.selected = Some(folder.to_string());
+        Ok(mailbox)
+    }
+
+    async fn ensure_selected(&mut self, folder: &str) -> Result<()> {
+        if self.selected.as_deref() != Some(folder) {
+            self.select(folder).await?;
+        }
+        Ok(())
+    }
+}
+
+fn proto(e: async_imap::error::Error) -> MailError {
+    MailError::Protocol(e.to_string())
+}
+
+fn io(e: std::io::Error) -> MailError {
+    MailError::Connection(e.to_string())
+}
+
+pub fn tls_connector() -> Result<TlsConnector> {
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let config = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .and_then(|b| b.with_platform_verifier())
+        .map_err(|e| MailError::Connection(format!("TLS-Konfiguration: {e}")))?
+        .with_no_client_auth();
+    Ok(TlsConnector::from(Arc::new(config)))
+}
+
+async fn open_tls(server: &ServerConfig) -> Result<Client<TlsStream<TcpStream>>> {
+    let tcp = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect((server.host.as_str(), server.port)))
+        .await
+        .map_err(|_| MailError::Connection(format!("Zeitüberschreitung bei {}:{}", server.host, server.port)))?
+        .map_err(io)?;
+    let name = rustls::pki_types::ServerName::try_from(server.host.clone())
+        .map_err(|e| MailError::Connection(format!("Ungültiger Servername: {e}")))?;
+    let tls = tls_connector()?;
+
+    let tcp = match server.security {
+        Security::Tls => tcp,
+        Security::StartTls => {
+            let mut plain = Client::new(tcp);
+            plain
+                .read_response()
+                .await
+                .map_err(io)?
+                .ok_or_else(|| MailError::Connection("Server hat keine Begrüßung gesendet".into()))?;
+            plain.run_command_and_check_ok("STARTTLS", None).await.map_err(|e| {
+                MailError::Connection(format!("Server unterstützt kein STARTTLS ({e}); Verbindung abgebrochen"))
+            })?;
+            plain.into_inner()
+        }
+    };
+
+    let stream = tls.connect(name, tcp).await.map_err(|e| MailError::Connection(format!("TLS: {e}")))?;
+    let mut client = Client::new(stream);
+    if server.security == Security::Tls {
+        client
+            .read_response()
+            .await
+            .map_err(io)?
+            .ok_or_else(|| MailError::Connection("Server hat keine Begrüßung gesendet".into()))?;
+    }
+    Ok(client)
+}
+
+struct XOAuth2(String);
+
+impl Authenticator for XOAuth2 {
+    type Response = String;
+    fn process(&mut self, _challenge: &[u8]) -> String {
+        // Bei einem Fehler sendet der Server JSON als Challenge; eine leere
+        // Antwort beendet den Austausch sauber mit NO.
+        std::mem::take(&mut self.0)
+    }
+}
+
+fn folder_role(path: &str, attrs: &[NameAttribute<'_>]) -> FolderRole {
+    for a in attrs {
+        match a {
+            NameAttribute::Sent => return FolderRole::Sent,
+            NameAttribute::Drafts => return FolderRole::Drafts,
+            NameAttribute::Trash => return FolderRole::Trash,
+            NameAttribute::Junk => return FolderRole::Junk,
+            NameAttribute::Archive => return FolderRole::Archive,
+            _ => {}
+        }
+    }
+    // Server ohne SPECIAL-USE: übliche Namen erkennen.
+    let leaf = path.rsplit(['/', '.']).next().unwrap_or(path).to_lowercase();
+    match leaf.as_str() {
+        "inbox" => FolderRole::Inbox,
+        "sent" | "sent items" | "sent messages" | "gesendet" | "gesendete elemente" | "gesendete objekte" => FolderRole::Sent,
+        "drafts" | "entwürfe" | "entwurf" => FolderRole::Drafts,
+        "trash" | "deleted items" | "deleted messages" | "papierkorb" | "gelöschte elemente" => FolderRole::Trash,
+        "junk" | "spam" | "junk-e-mail" | "junk e-mail" => FolderRole::Junk,
+        "archive" | "archiv" => FolderRole::Archive,
+        _ => FolderRole::Other,
+    }
+}
+
+/// IMAP verwendet modifiziertes UTF-7 für Ordnernamen (RFC 3501, 5.1.3).
+pub fn decode_utf7_imap(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(start) = rest.find('&') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        let Some(end) = after.find('-') else {
+            out.push_str(&rest[start..]);
+            return out;
+        };
+        let chunk = &after[..end];
+        if chunk.is_empty() {
+            out.push('&');
+        } else {
+            let bytes = decode_b64(&chunk.replace(',', "/"));
+            let units: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+            out.push_str(&String::from_utf16_lossy(&units));
+        }
+        rest = &after[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn decode_b64(s: &str) -> Vec<u8> {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = Vec::new();
+    let (mut buf, mut bits) = (0u32, 0);
+    for c in s.bytes() {
+        let Some(v) = T.iter().position(|&t| t == c) else { continue };
+        buf = (buf << 6) | v as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buf >> bits) as u8);
+        }
+    }
+    out
+}
+
+fn summary_from_fetch(account: &str, folder: &str, f: &Fetch) -> Option<MessageSummary> {
+    let uid = f.uid?;
+    let header = f.header().and_then(parse_header);
+    let flags: Vec<Flag<'_>> = f.flags().collect();
+    let date = header
+        .as_ref()
+        .and_then(|h| h.date)
+        .or_else(|| f.internal_date().map(|d| d.with_timezone(&chrono::Utc)))
+        .unwrap_or_default();
+    let (from, subject, has_attachments) = match header {
+        Some(h) => (h.from, h.subject, h.has_attachments),
+        None => (Address { name: None, email: String::new() }, String::new(), false),
+    };
+    Some(MessageSummary {
+        id: uid.to_string(),
+        account_id: account.to_string(),
+        folder: folder.to_string(),
+        from,
+        subject,
+        preview: String::new(),
+        date,
+        seen: flags.contains(&Flag::Seen),
+        flagged: flags.contains(&Flag::Flagged),
+        has_attachments,
+    })
 }
 
 #[async_trait]
 impl MailBackend for ImapBackend {
     async fn connect(&mut self) -> Result<()> {
-        Err(MailError::NotImplemented("IMAP connect"))
+        if self.session.is_some() {
+            return Ok(());
+        }
+        let client = open_tls(self.server()?).await?;
+        let session = match &self.credentials {
+            Credentials::Password { username, password } => client.login(username, password).await,
+            Credentials::OAuth2 { username, access_token } => {
+                let token = format!("user={username}\x01auth=Bearer {access_token}\x01\x01");
+                client.authenticate("XOAUTH2", XOAuth2(token)).await
+            }
+        }
+        .map_err(|(e, _)| MailError::Auth(e.to_string()))?;
+        self.session = Some(session);
+        self.selected = None;
+        Ok(())
     }
+
     async fn list_folders(&mut self) -> Result<Vec<Folder>> {
-        Err(MailError::NotImplemented("IMAP LIST"))
+        let account_id = self.account.id.clone();
+        let session = self.session()?;
+        let names: Vec<_> = session.list(Some(""), Some("*")).await.map_err(proto)?.try_collect().await.map_err(proto)?;
+        let mut folders = Vec::new();
+        for n in &names {
+            if n.attributes().iter().any(|a| matches!(a, NameAttribute::NoSelect)) {
+                continue;
+            }
+            let path = n.name().to_string();
+            let display = decode_utf7_imap(path.rsplit(n.delimiter().unwrap_or("/")).next().unwrap_or(&path));
+            let role = if path.eq_ignore_ascii_case("INBOX") { FolderRole::Inbox } else { folder_role(&display, n.attributes()) };
+            folders.push(Folder { account_id: account_id.clone(), path, name: display, role, unread: 0, total: 0, delimiter: n.delimiter().map(str::to_string) });
+        }
+        for f in &mut folders {
+            if let Ok(st) = session.status(&f.path, "(MESSAGES UNSEEN)").await {
+                f.total = st.exists;
+                f.unread = st.unseen.unwrap_or(0);
+            }
+        }
+        Ok(folders)
     }
-    async fn fetch_summaries(&mut self, _folder: &str, _since_uid: Option<u32>) -> Result<Vec<MessageSummary>> {
-        Err(MailError::NotImplemented("IMAP FETCH"))
+
+    async fn sync_folder(&mut self, folder: &str, known: Option<FolderSyncState>) -> Result<FolderSync> {
+        let mailbox = self.select(folder).await?;
+        let account_id = self.account.id.clone();
+        let uid_validity = mailbox.uid_validity.unwrap_or(0);
+        let mut out = FolderSync::default();
+        let known = known.filter(|k| k.uid_validity == uid_validity);
+        out.reset = known.is_none();
+        let session = self.session()?;
+
+        let mut fetched: Vec<Fetch> = Vec::new();
+        let mut max_uid = known.map(|k| k.last_uid).unwrap_or(0);
+
+        if mailbox.exists > 0 {
+            match known {
+                Some(k) => {
+                    // Neue Nachrichten. `n:*` liefert immer mindestens die letzte
+                    // Nachricht, daher anschließend nach UID filtern.
+                    let stream = session.uid_fetch(format!("{}:*", k.last_uid + 1), SUMMARY_ITEMS).await.map_err(proto)?;
+                    fetched = stream.try_collect().await.map_err(proto)?;
+                    fetched.retain(|f| f.uid.is_some_and(|u| u > k.last_uid));
+
+                    // Flags und Löschungen im bekannten Bereich.
+                    if k.last_uid > 0 {
+                        let stream = session.uid_fetch(format!("1:{}", k.last_uid), "(UID FLAGS)").await.map_err(proto)?;
+                        let flags: Vec<Fetch> = stream.try_collect().await.map_err(proto)?;
+                        for f in &flags {
+                            let Some(uid) = f.uid.filter(|u| *u <= k.last_uid) else { continue };
+                            let fl: Vec<Flag<'_>> = f.flags().collect();
+                            out.present_ids.push(uid.to_string());
+                            out.flag_updates.push(FlagUpdate { id: uid.to_string(), seen: fl.contains(&Flag::Seen), flagged: fl.contains(&Flag::Flagged) });
+                        }
+                    }
+                }
+                None => {
+                    let first = mailbox.exists.saturating_sub(INITIAL_WINDOW - 1).max(1);
+                    let stream = session.fetch(format!("{first}:*"), SUMMARY_ITEMS).await.map_err(proto)?;
+                    fetched = stream.try_collect().await.map_err(proto)?;
+                }
+            }
+        }
+
+        for f in &fetched {
+            if let Some(s) = summary_from_fetch(&account_id, folder, f) {
+                max_uid = max_uid.max(f.uid.unwrap_or(0));
+                out.present_ids.push(s.id.clone());
+                out.new_messages.push(s);
+            }
+        }
+        out.state = Some(FolderSyncState { uid_validity, last_uid: max_uid });
+        Ok(out)
     }
-    async fn fetch_raw(&mut self, _folder: &str, _id: &str) -> Result<Vec<u8>> {
-        Err(MailError::NotImplemented("IMAP FETCH BODY[]"))
+
+    async fn fetch_raw(&mut self, folder: &str, id: &str) -> Result<Vec<u8>> {
+        self.ensure_selected(folder).await?;
+        let uid: u32 = id.parse().map_err(|_| MailError::Protocol(format!("Ungültige UID {id}")))?;
+        let session = self.session()?;
+        let fetched: Vec<Fetch> = session.uid_fetch(uid.to_string(), "(UID BODY.PEEK[])").await.map_err(proto)?.try_collect().await.map_err(proto)?;
+        fetched
+            .iter()
+            .find(|f| f.uid == Some(uid))
+            .and_then(|f| f.body())
+            .map(<[u8]>::to_vec)
+            .ok_or_else(|| MailError::Protocol("Nachricht nicht mehr auf dem Server".into()))
     }
-    async fn set_seen(&mut self, _folder: &str, _id: &str, _seen: bool) -> Result<()> {
-        Err(MailError::NotImplemented("IMAP STORE"))
+
+    async fn set_seen(&mut self, folder: &str, id: &str, seen: bool) -> Result<()> {
+        self.ensure_selected(folder).await?;
+        let op = if seen { "+FLAGS.SILENT (\\Seen)" } else { "-FLAGS.SILENT (\\Seen)" };
+        let session = self.session()?;
+        let _: Vec<Fetch> = session.uid_store(id, op).await.map_err(proto)?.try_collect().await.map_err(proto)?;
+        Ok(())
+    }
+
+    async fn disconnect(&mut self) -> Result<()> {
+        if let Some(mut s) = self.session.take() {
+            let _ = s.logout().await;
+        }
+        self.selected = None;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn utf7_folder_names() {
+        assert_eq!(decode_utf7_imap("Entw&APw-rfe"), "Entwürfe");
+        assert_eq!(decode_utf7_imap("Gel&APY-schte Elemente"), "Gelöschte Elemente");
+        assert_eq!(decode_utf7_imap("A&-B"), "A&B");
+        assert_eq!(decode_utf7_imap("INBOX"), "INBOX");
+    }
+
+    #[test]
+    fn roles_from_names() {
+        assert_eq!(folder_role("INBOX.Sent", &[]), FolderRole::Sent);
+        assert_eq!(folder_role("Gelöschte Elemente", &[]), FolderRole::Trash);
+        assert_eq!(folder_role("Projekte", &[]), FolderRole::Other);
+        assert_eq!(folder_role("X", &[NameAttribute::Junk]), FolderRole::Junk);
     }
 }

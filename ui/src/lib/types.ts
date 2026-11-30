@@ -9,6 +9,43 @@ export interface Folder {
   role: FolderRole;
   unread: number;
   total: number;
+  delimiter: string | null;
+}
+
+export type Security = "tls" | "start_tls";
+
+export interface ServerConfig {
+  host: string;
+  port: number;
+  security: Security;
+}
+
+export interface Account {
+  id: string;
+  display_name: string;
+  email: string;
+  incoming: ({ protocol: "imap" } & ServerConfig) | { protocol: "pop3"; server: ServerConfig; leave_on_server: boolean };
+  outgoing: ServerConfig;
+  auth: { kind: "password"; username: string } | { kind: "o_auth2"; provider: "google" | "microsoft"; username: string };
+}
+
+export interface NewAccount {
+  display_name: string;
+  email: string;
+  username: string;
+  password: string | null;
+  imap_host: string;
+  imap_port: number;
+  imap_security: Security;
+  smtp_host: string;
+  smtp_port: number;
+  smtp_security: Security;
+}
+
+export interface Status {
+  ready: boolean;
+  error: string | null;
+  portable: boolean;
 }
 
 export interface Address {

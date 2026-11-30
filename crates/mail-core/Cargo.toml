@@ -10,3 +10,4 @@ serde.workspace = true
 thiserror.workspace = true
 async-trait.workspace = true
 chrono.workspace = true
+mail-parser = "0.11"
