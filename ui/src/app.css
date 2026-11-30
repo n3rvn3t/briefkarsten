@@ -236,6 +236,74 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .searchbar button:disabled { opacity: 0.5; cursor: default; }
 .where { color: var(--muted); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
+/* ---------- Stil „Modern“ ----------
+   Ordnerleiste und Menüleiste liegen auf einem leicht getönten Hintergrund,
+   Liste und Lesebereich bilden eine abgerundete Karte. Aufbau und Bedienung
+   bleiben wie im klassischen Stil. */
+:root[data-style="modern"] {
+  --bg: color-mix(in srgb, var(--accent-base) 7%, #f2f3f6);
+  --hover: color-mix(in srgb, var(--accent-base) 6%, #ececef);
+  --border: #e4e5e9;
+  --radius: 12px;
+}
+:root[data-style="modern"][data-theme="dark"] {
+  --bg: color-mix(in srgb, var(--accent-base) 8%, #141416);
+  --pane: #222326;
+  --hover: #2d2e32;
+  --border: #34353a;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-style="modern"]:not([data-theme="light"]) {
+    --bg: color-mix(in srgb, var(--accent-base) 8%, #141416);
+    --pane: #222326;
+    --hover: #2d2e32;
+    --border: #34353a;
+  }
+}
+[data-style="modern"] .shell { background: var(--bg); }
+[data-style="modern"] .ribbon { background: transparent; border-bottom: 0; padding: 8px 10px; gap: 2px; }
+[data-style="modern"] .ribbon button { border-radius: 8px; transition: background-color 0.12s; }
+[data-style="modern"] .ribbon .primary {
+  padding: 7px 14px; font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 2px 8px color-mix(in srgb, var(--accent-base) 30%, transparent);
+}
+[data-style="modern"] .ribbon .search {
+  border-radius: 999px; background: var(--pane); border-color: transparent;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+[data-style="modern"] .ribbon .search:focus { outline: 2px solid var(--accent); }
+[data-style="modern"] .folders { border-right: 0; padding-top: 2px; }
+[data-style="modern"] .folder { border-radius: 8px; transition: background-color 0.12s; }
+[data-style="modern"] .folder.active { background: var(--pane); box-shadow: inset 3px 0 0 var(--accent), 0 1px 2px rgb(0 0 0 / 0.06); }
+[data-style="modern"] .folder .count {
+  min-width: 20px; padding: 0 6px; border-radius: 999px; text-align: center; font-size: 12px; line-height: 18px;
+  background: var(--accent-soft);
+}
+[data-style="modern"] .main,
+[data-style="modern"] .full {
+  margin: 0 8px 8px 0; border-radius: var(--radius); overflow: hidden; background: var(--pane);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.07), 0 4px 16px rgb(0 0 0 / 0.04);
+}
+[data-style="modern"] .list { padding: 4px 0; }
+[data-style="modern"] .group { padding: 12px 18px 4px; text-transform: uppercase; letter-spacing: 0.04em; font-size: 11px; }
+[data-style="modern"] .row {
+  margin: 1px 6px; width: calc(100% - 12px); border-bottom: 0; border-radius: 8px; padding: 9px 12px;
+  transition: background-color 0.12s;
+}
+[data-style="modern"] .row.selected { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent); }
+[data-style="modern"] .rowwrap .actions { border-radius: 8px; box-shadow: 0 4px 12px rgb(0 0 0 / 0.12); }
+[data-style="modern"] .reader { padding: 24px 32px; }
+[data-style="modern"] .reader h1 { font-size: 22px; letter-spacing: -0.01em; }
+[data-style="modern"] .sender { border-bottom: 0; padding: 12px 14px; border-radius: 10px; background: var(--bg); }
+[data-style="modern"] .att, [data-style="modern"] .saved, [data-style="modern"] .remote-bar { border-radius: 10px; }
+[data-style="modern"] .menu-list { border-radius: 10px; padding: 6px; }
+[data-style="modern"] .menu-list button { border-radius: 6px; }
+[data-style="modern"] .notice { border-radius: 10px; margin: 0 8px 8px 0; border-bottom: 0; }
+[data-style="modern"] .row { position: relative; border-left: 0; padding-left: 16px; }
+[data-style="modern"] .row.unread::before {
+  content: ""; position: absolute; left: 5px; top: 50%; width: 6px; height: 6px; margin-top: -3px;
+  border-radius: 50%; background: var(--accent);
+}
 /* Meldung mit „Rückgängig“ unten in der Mitte. */
 .toast {
   position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 120;
