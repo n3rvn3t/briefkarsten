@@ -5,7 +5,7 @@ mod paths;
 use engine::{Changed, Engine, Notify};
 use mail_auth::secrets::{self, OsKeyring, SecretStore};
 use mail_auth::vault::Vault;
-use mail_core::{Account, Address, AuthMethod, Draft, OAuthProvider, Folder, IncomingConfig, MessageSummary, Security, ServerConfig};
+use mail_core::{MailBackend, MailError, Account, Address, AuthMethod, Draft, OAuthProvider, Folder, IncomingConfig, MessageSummary, Security, ServerConfig};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
@@ -26,6 +26,8 @@ enum Pending {
 
 struct AppState {
     engine: RwLock<Result<Arc<Engine>, String>>,
+    /// Desktop-Benachrichtigungen bei neuer Mail (Einstellung der Oberfläche).
+    notifications: std::sync::atomic::AtomicBool,
     pending: RwLock<Option<Pending>>,
     portable: bool,
     oauth_cancel: Arc<tokio::sync::Notify>,
@@ -40,6 +42,31 @@ impl AppState {
 struct Events(AppHandle);
 
 impl Notify for Events {
+    fn new_mail(&self, account_id: &str, messages: &[MessageSummary]) {
+        let _ = self.0.emit("mail://new", serde_json::json!({ "account_id": account_id, "count": messages.len() }));
+        let state = self.0.state::<AppState>();
+        if !state.notifications.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+        // Nur melden, wenn Briefkarsten nicht ohnehin im Vordergrund ist.
+        if self.0.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false) {
+            return;
+        }
+        use tauri_plugin_notification::NotificationExt;
+        let (title, body) = match messages {
+            [m] => (
+                m.from.name.clone().unwrap_or_else(|| m.from.email.clone()),
+                if m.subject.is_empty() { "(kein Betreff)".to_string() } else { m.subject.clone() },
+            ),
+            many => {
+                let mut names: Vec<String> = many.iter().map(|m| m.from.name.clone().unwrap_or_else(|| m.from.email.clone())).collect();
+                names.dedup();
+                let shown = names.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+                (format!("{} neue Nachrichten", many.len()), if names.len() > 3 { format!("{shown} …") } else { shown })
+            }
+        };
+        let _ = self.0.notification().builder().title(title).body(body).show();
+    }
     fn changed(&self, c: Changed) {
         let _ = self.0.emit("mail://changed", c);
     }
@@ -315,6 +342,11 @@ async fn set_seen(state: State<'_, AppState>, account_id: String, folder: String
 }
 
 #[tauri::command]
+fn set_notifications(state: State<'_, AppState>, enabled: bool) {
+    state.notifications.store(enabled, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[tauri::command]
 async fn set_flagged(state: State<'_, AppState>, account_id: String, folder: String, id: String, flagged: bool) -> Result<(), String> {
     state.engine()?.set_flagged(&account_id, &folder, &id, flagged).await
 }
@@ -367,20 +399,82 @@ fn start(app: &AppHandle, state: &AppState, engine: Result<Arc<Engine>, String>)
     *state.engine.write().unwrap() = Ok(engine.clone());
     *state.pending.write().unwrap() = None;
     let handle = app.clone();
+    let polling = engine.clone();
     tauri::async_runtime::spawn(async move {
         let notify = Events(handle);
         loop {
-            engine.sync_all(&notify).await;
+            polling.sync_all(&notify).await;
             tokio::time::sleep(SYNC_INTERVAL).await;
         }
     });
+    start_idle(app.clone(), engine);
     Ok(())
+}
+
+/// Hält für jedes IMAP-Konto eine IDLE-Verbindung auf den Posteingang offen,
+/// damit neue Mails sofort erscheinen. Neue Konten kommen innerhalb einer Minute dazu.
+fn start_idle(app: AppHandle, engine: Arc<Engine>) {
+    use std::collections::HashSet;
+    let running: Arc<std::sync::Mutex<HashSet<String>>> = Arc::default();
+    tauri::async_runtime::spawn(async move {
+        // Erst den ersten Abgleich laufen lassen.
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        loop {
+            for a in engine.accounts() {
+                if running.lock().unwrap().insert(a.id.clone()) {
+                    tauri::async_runtime::spawn(idle_loop(app.clone(), engine.clone(), a.id, running.clone()));
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+    });
+}
+
+const IDLE_TIMEOUT: Duration = Duration::from_secs(25 * 60);
+
+async fn idle_loop(app: AppHandle, engine: Arc<Engine>, id: String, running: Arc<std::sync::Mutex<std::collections::HashSet<String>>>) {
+    let notify = Events(app);
+    let mut backoff = Duration::from_secs(10);
+    while engine.has_account(&id) {
+        let (mut backend, inbox) = match engine.idle_backend(&id).await {
+            Ok(Some(b)) => b,
+            // Kein IMAP: nie wieder versuchen (Konto bleibt als „läuft“ markiert).
+            Ok(None) => return,
+            Err(_) => {
+                tokio::time::sleep(backoff).await;
+                backoff = (backoff * 2).min(Duration::from_secs(600));
+                continue;
+            }
+        };
+        // Einige Runden auf derselben Verbindung, dann frisch anmelden (OAuth-Token).
+        for _ in 0..4 {
+            match backend.idle(&inbox, IDLE_TIMEOUT).await {
+                Ok(true) => {
+                    backoff = Duration::from_secs(10);
+                    let _ = engine.sync_inbox(&id, &notify).await;
+                }
+                Ok(false) => backoff = Duration::from_secs(10),
+                Err(MailError::NotImplemented(_)) => return,
+                Err(_) => {
+                    tokio::time::sleep(backoff).await;
+                    backoff = (backoff * 2).min(Duration::from_secs(600));
+                    break;
+                }
+            }
+            if !engine.has_account(&id) {
+                break;
+            }
+        }
+        let _ = backend.disconnect().await;
+    }
+    running.lock().unwrap().remove(&id);
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let handle = app.handle().clone();
             let mut window = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
@@ -395,6 +489,7 @@ pub fn run() {
             let state = AppState {
                 engine: RwLock::new(Err("Speicher nicht geöffnet".into())),
                 pending: RwLock::new(pending),
+                notifications: std::sync::atomic::AtomicBool::new(true),
                 portable: paths::portable_dir().is_some(),
                 oauth_cancel: Arc::new(tokio::sync::Notify::new()),
             };
@@ -423,6 +518,7 @@ pub fn run() {
             get_message,
             set_seen,
             set_flagged,
+            set_notifications,
             delete_message,
             send_message
         ])
