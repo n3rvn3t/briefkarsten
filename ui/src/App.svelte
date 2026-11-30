@@ -90,7 +90,8 @@
   function startCompose(mode: ComposeMode) {
     const accountId = (mode === "new" ? current?.account : open?.summary.account_id) ?? accounts[0]?.id;
     if (!accountId) return;
-    compose = initCompose(mode, accounts, accountId, mode === "new" ? null : open);
+    const signature = mode === "new" || settings.signatureOnReply ? settings.signatures[accountId] ?? null : null;
+    compose = initCompose(mode, accounts, accountId, mode === "new" ? null : open, signature);
     composeKey += 1;
     if (paneOff) fullView = true;
   }
