@@ -2,7 +2,7 @@
   import { addAccount, addOauthAccount, cancelOauth, oauthProviders, on, suggestServers } from "./api";
   import type { Account, NewAccount, Security } from "./types";
 
-  let { onclose, onadded }: { onclose: () => void; onadded: (a: Account) => void } = $props();
+  let { onclose, onadded, vault = false }: { onclose: () => void; onadded: (a: Account) => void; vault?: boolean } = $props();
 
   let form = $state<NewAccount>({
     display_name: "", email: "", username: "", password: "",
@@ -128,7 +128,9 @@
     {:else if isMicrosoft}
       <p class="hint">Outlook.com und Microsoft 365 erlauben keine Passwort-Anmeldung mehr. Bitte oben „Mit Microsoft anmelden“.</p>
     {/if}
-    <p class="hint">Das Passwort wird nur im Schlüsselbund des Systems gespeichert, nie in einer Datei.</p>
+    <p class="hint">{vault
+      ? "Das Passwort wird nur im mit deinem Master-Passwort verschlüsselten Tresor gespeichert."
+      : "Das Passwort wird nur im Schlüsselbund des Systems gespeichert, nie in einer Datei."}</p>
 
     <button type="button" class="link" onclick={() => (advanced = !advanced)}>
       {advanced ? "▾" : "▸"} Servereinstellungen

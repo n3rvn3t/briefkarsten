@@ -46,11 +46,21 @@ daneben eine Datei `portable.txt` (oder ein Ordner `data`), speichert Briefkarst
 Konfiguration und verschlüsselten Cache in `data\` neben der EXE statt im
 Benutzerprofil. WebView2 ist bei Windows 10/11 vorhanden.
 
-Offene Frage: Für echten USB-Stick-Betrieb auf wechselnden PCs hilft der
-Windows-Schlüsselbund nicht, weil er an Rechner und Benutzer hängt. Dafür ist
-ein optionales Master-Passwort vorgesehen, aus dem per Argon2id der
-Cache-Schlüssel abgeleitet wird; Zugangsdaten liegen dann verschlüsselt im
-Cache statt im Schlüsselbund.
+Auch die WebView-Daten (Cookies, Cache, WebView2-Profil) liegen dann in
+`data\webview`, damit auf dem Rechner nichts zurückbleibt. Jede portable Kopie
+bekommt eine zufällige Profil-ID (`data\profile.id`), damit sie nicht mit einer
+installierten Version kollidiert.
+
+Beim ersten Start wählt man, wo die Zugangsdaten liegen:
+
+- **Master-Passwort** (für USB-Sticks): `data\vault.json` enthält Passwörter,
+  Refresh-Tokens und den Cache-Schlüssel, verschlüsselt mit XChaCha20-Poly1305.
+  Der Schlüssel wird mit Argon2id (64 MiB, 3 Durchläufe) aus dem Master-Passwort
+  abgeleitet; die Kopfdaten sind als AAD an den Geheimtext gebunden. Bei jedem
+  Start fragt Briefkarsten nach dem Passwort. Ohne Passwort keine Wiederherstellung.
+- **Schlüsselbund des Rechners**: wie die installierte Version. Auf einem anderen
+  Rechner fehlt der Schlüssel; der Cache wird dann verworfen und neu geladen,
+  die Konten müssen neu angemeldet werden.
 
 ## Darstellung
 

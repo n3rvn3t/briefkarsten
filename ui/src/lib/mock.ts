@@ -40,7 +40,7 @@ const messages: MessageSummary[] = [
 export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
   switch (cmd) {
     case "app_status":
-      return { ready: true, error: null, portable: false };
+      return { ready: true, error: null, portable: false, secrets: "keyring", pending: null };
     case "list_accounts":
       return [account];
     case "suggest_servers": {
