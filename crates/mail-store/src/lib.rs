@@ -22,7 +22,7 @@ pub type Result<T> = std::result::Result<T, StoreError>;
 /// Länge des Rohschlüssels in Bytes (256 Bit).
 pub const KEY_LEN: usize = 32;
 
-const SCHEMA_VERSION: i32 = 1;
+const SCHEMA_VERSION: i32 = 2;
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS folders (
@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS messages (
     seen         INTEGER NOT NULL DEFAULT 0,
     flagged      INTEGER NOT NULL DEFAULT 0,
     attachments  INTEGER NOT NULL DEFAULT 0,
+    recipients   TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (account_id, folder, id)
 );
 CREATE INDEX IF NOT EXISTS messages_by_date ON messages(account_id, folder, date DESC);
@@ -106,7 +107,26 @@ fn hex(key: &[u8; KEY_LEN]) -> String {
     key.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-const SUMMARY_COLS: &str = "account_id, folder, id, from_name, from_email, subject, preview, date, seen, flagged, attachments";
+const SUMMARY_COLS: &str =
+    "account_id, folder, id, from_name, from_email, subject, preview, date, seen, flagged, attachments, recipients";
+
+/// Empfänger als Text: Einträge durch U+001E getrennt, Name und Adresse durch U+001F.
+fn encode_addrs(list: &[Address]) -> String {
+    list.iter()
+        .map(|a| format!("{}\u{1f}{}", a.name.as_deref().unwrap_or(""), a.email))
+        .collect::<Vec<_>>()
+        .join("\u{1e}")
+}
+
+fn decode_addrs(s: &str) -> Vec<Address> {
+    s.split('\u{1e}')
+        .filter(|x| !x.is_empty())
+        .map(|x| {
+            let (name, email) = x.split_once('\u{1f}').unwrap_or(("", x));
+            Address { name: (!name.is_empty()).then(|| name.to_string()), email: email.to_string() }
+        })
+        .collect()
+}
 
 fn summary_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<MessageSummary> {
     Ok(MessageSummary {
@@ -120,6 +140,7 @@ fn summary_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<MessageSummary> {
         seen: r.get(8)?,
         flagged: r.get(9)?,
         has_attachments: r.get(10)?,
+        to: decode_addrs(&r.get::<_, String>(11)?),
     })
 }
 
@@ -147,8 +168,21 @@ impl Store {
              PRAGMA secure_delete = ON;",
         )?;
         let version: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if version < SCHEMA_VERSION {
+        if version == 0 {
             conn.execute_batch(SCHEMA)?;
+        }
+        if version == 1 {
+            // Version 2: Empfänger in der Übersicht. Gesendet und Entwürfe werden beim
+            // nächsten Abgleich neu geladen, damit auch ältere Mails ihre Empfänger zeigen.
+            // Es ist nur der lokale Zwischenspeicher betroffen, auf dem Server ändert sich nichts.
+            conn.execute_batch(
+                "BEGIN;
+                 ALTER TABLE messages ADD COLUMN recipients TEXT NOT NULL DEFAULT '';
+                 UPDATE folders SET uid_validity = NULL, last_uid = NULL WHERE role IN ('sent', 'drafts');
+                 COMMIT;",
+            )?;
+        }
+        if version < SCHEMA_VERSION {
             conn.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
         }
         Ok(Self { conn })
@@ -256,13 +290,13 @@ impl Store {
                 }
             }
             let mut ins = tx.prepare(
-                "INSERT INTO messages VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)
+                "INSERT INTO messages VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)
                  ON CONFLICT(account_id, folder, id) DO UPDATE SET seen=excluded.seen, flagged=excluded.flagged",
             )?;
             for m in &sync.new_messages {
                 ins.execute(params![
                     account_id, folder, m.id, m.from.name, m.from.email, m.subject, m.preview,
-                    m.date.timestamp(), m.seen, m.flagged, m.has_attachments
+                    m.date.timestamp(), m.seen, m.flagged, m.has_attachments, encode_addrs(&m.to)
                 ])?;
             }
             if let Some(st) = sync.state {
@@ -282,13 +316,13 @@ impl Store {
         let tx = self.conn.transaction()?;
         {
             let mut stmt = tx.prepare(
-                "INSERT INTO messages VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)
+                "INSERT INTO messages VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)
                  ON CONFLICT(account_id, folder, id) DO UPDATE SET seen=excluded.seen, flagged=excluded.flagged",
             )?;
             for m in items {
                 stmt.execute(params![
                     m.account_id, m.folder, m.id, m.from.name, m.from.email, m.subject, m.preview,
-                    m.date.timestamp(), m.seen, m.flagged, m.has_attachments
+                    m.date.timestamp(), m.seen, m.flagged, m.has_attachments, encode_addrs(&m.to)
                 ])?;
             }
         }
@@ -439,6 +473,7 @@ mod tests {
             seen,
             flagged: false,
             has_attachments: false,
+            to: vec![Address { name: Some("Anna".into()), email: "anna@example.net".into() }, Address { name: None, email: "b@c.de".into() }],
         }
     }
 
@@ -454,6 +489,49 @@ mod tests {
         let l = s.list("a", "INBOX", 50, 0).unwrap();
         assert_eq!(l.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["2", "1"]);
         assert!(l[1].seen);
+    }
+
+    #[test]
+    fn recipients_round_trip() {
+        let mut s = Store::in_memory().unwrap();
+        s.upsert(&[msg("1", 100, false)]).unwrap();
+        let m = s.summary("a", "INBOX", "1").unwrap().unwrap();
+        assert_eq!(m.to, msg("1", 100, false).to);
+    }
+
+    #[test]
+    fn migrates_v1_cache_and_resyncs_sent() {
+        let dir = std::env::temp_dir().join(format!("bk-mig-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("v1.db");
+        let _ = std::fs::remove_file(&path);
+        let key = [3u8; KEY_LEN];
+        {
+            // Zwischenspeicher im Format von Version 1 anlegen.
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(&format!("PRAGMA key = \"x'{}'\";", hex(&key))).unwrap();
+            let v1 = SCHEMA.replace("    recipients   TEXT NOT NULL DEFAULT '',\n", "");
+            assert_ne!(v1, SCHEMA);
+            conn.execute_batch(&v1).unwrap();
+            conn.execute_batch(
+                "INSERT INTO folders VALUES ('a','INBOX','INBOX','inbox',NULL,0,0,7,10);
+                 INSERT INTO folders VALUES ('a','Sent','Sent','sent',NULL,0,0,7,10);
+                 INSERT INTO messages VALUES ('a','Sent','1',NULL,'me@x.de','Hallo','',100,1,0,0);
+                 PRAGMA user_version = 1;",
+            )
+            .unwrap();
+        }
+        let s = Store::open(&path, &key).unwrap();
+        let old = s.summary("a", "Sent", "1").unwrap().unwrap();
+        assert!(old.to.is_empty());
+        assert!(s.sync_state("a", "Sent").unwrap().is_none(), "Gesendet wird neu geladen");
+        assert!(s.sync_state("a", "INBOX").unwrap().is_some(), "Posteingang bleibt");
+        drop(s);
+        // Ein zweites Öffnen migriert nicht noch einmal.
+        let s = Store::open(&path, &key).unwrap();
+        assert!(s.sync_state("a", "INBOX").unwrap().is_some());
+        drop(s);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

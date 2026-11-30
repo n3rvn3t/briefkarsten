@@ -231,6 +231,16 @@
     if (!results && current?.account === account && current.folder === folder) messages = list;
   }
 
+  /** In Gesendet und Entwürfen zeigt die Liste wie Outlook die Empfänger statt des Absenders. */
+  const showsRecipients = (m: MessageSummary) => {
+    const role = folders[m.account_id]?.find((f) => f.path === m.folder)?.role;
+    return (role === "sent" || role === "drafts") && !!m.to?.length;
+  };
+  const recipientLine = (m: MessageSummary) => {
+    const names = (m.to ?? []).map((a) => a.name ?? a.email);
+    return `An: ${names.slice(0, 2).join(", ")}${names.length > 2 ? ` +${names.length - 2}` : ""}`;
+  };
+
   const folderName = (account: string, path: string) => {
     const f = folders[account]?.find((x) => x.path === path);
     return (f && ROLE_NAMES[f.role]) ?? f?.name ?? path;
@@ -915,16 +925,17 @@
             {#each groups as g (g.label)}
               <div class="group">{g.label}</div>
               {#each g.items as m (keyOf(m))}
+                {@const rcpt = showsRecipients(m)}
                 <div class="rowwrap">
                   <button class="row" class:unread={!m.seen} class:selected={keyOf(m) === selectedId}
                     draggable="true" ondragstart={(e) => dragStart(e, m)} ondragend={() => { dragged = null; dropTarget = null; }}
                     oncontextmenu={(e) => mailMenu(e, m)}
                     onclick={() => selectMessage(m)} ondblclick={() => selectMessage(m, true)}
                     onkeydown={(e) => e.key === "Enter" && selectMessage(m, true)}>
-                    <Avatar avatar={m.avatar} />
+                    <Avatar avatar={rcpt ? (m.to_avatar ?? m.avatar) : m.avatar} />
                     <span class="text">
                       <span class="line">
-                        <span class="from">{m.from.name ?? m.from.email}</span>
+                        <span class="from">{rcpt ? recipientLine(m) : (m.from.name ?? m.from.email)}</span>
                         <span class="meta">
                           {#if m.has_attachments}<Paperclip size={13} aria-label="Anhang" />{/if}
                           {#if m.flagged}<span class="flag"><Flag size={13} aria-label="Gekennzeichnet" /></span>{/if}
