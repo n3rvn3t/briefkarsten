@@ -131,8 +131,31 @@ pub struct Message {
     pub summary: MessageSummary,
     pub to: Vec<Address>,
     pub cc: Vec<Address>,
+    pub reply_to: Vec<Address>,
     pub text_body: Option<String>,
     pub html_body: Option<String>,
+    /// `Message-ID` ohne spitze Klammern, für Antworten.
+    pub message_id: Option<String>,
+    pub references: Vec<String>,
+}
+
+/// Eine zu sendende Nachricht.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Draft {
+    pub to: Vec<Address>,
+    #[serde(default)]
+    pub cc: Vec<Address>,
+    #[serde(default)]
+    pub bcc: Vec<Address>,
+    pub subject: String,
+    /// Klartext-Fassung (immer vorhanden).
+    pub text: String,
+    /// Optionale HTML-Fassung aus dem Editor.
+    pub html: Option<String>,
+    /// Bei Antworten: `Message-ID` der Ursprungsnachricht.
+    pub in_reply_to: Option<String>,
+    #[serde(default)]
+    pub references: Vec<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -201,13 +224,16 @@ pub trait MailBackend: Send {
     async fn sync_folder(&mut self, folder: &str, known: Option<FolderSyncState>) -> Result<FolderSync>;
     async fn fetch_raw(&mut self, folder: &str, id: &str) -> Result<Vec<u8>>;
     async fn set_seen(&mut self, folder: &str, id: &str, seen: bool) -> Result<()>;
+    /// Legt eine fertige Nachricht in einem Ordner ab (z. B. „Gesendet“).
+    async fn append(&mut self, folder: &str, raw: &[u8], seen: bool) -> Result<()>;
     async fn disconnect(&mut self) -> Result<()>;
 }
 
 /// Versandschnittstelle (SMTP).
 #[async_trait]
 pub trait MailSender: Send + Sync {
-    async fn send(&self, from: &Address, to: &[Address], raw_rfc5322: &[u8]) -> Result<()>;
+    /// Sendet eine fertige RFC-5322-Nachricht an alle `recipients` (To, Cc und Bcc).
+    async fn send(&self, from: &str, recipients: &[String], raw_rfc5322: &[u8]) -> Result<()>;
 }
 
 #[cfg(test)]

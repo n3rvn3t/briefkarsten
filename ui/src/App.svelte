@@ -1,6 +1,8 @@
 <script lang="ts">
   import AccountDialog from "./lib/AccountDialog.svelte";
   import Avatar from "./lib/Avatar.svelte";
+  import Composer from "./lib/Composer.svelte";
+  import { initCompose, type ComposeInit, type ComposeMode } from "./lib/compose";
   import * as api from "./lib/api";
   import type { Account, Folder, FolderRole, Message, MessageSummary, Status } from "./lib/types";
 
@@ -16,6 +18,21 @@
   let notice = $state<string | null>(null);
   let showDialog = $state(false);
   let syncing = $state(false);
+  let compose = $state<ComposeInit | null>(null);
+  let menuOpen = $state(false);
+  let composeKey = $state(0);
+
+  function startCompose(mode: ComposeMode) {
+    const accountId = (mode === "new" ? current?.account : open?.summary.account_id) ?? accounts[0]?.id;
+    if (!accountId) return;
+    compose = initCompose(mode, accounts, accountId, mode === "new" ? null : open);
+    composeKey += 1;
+  }
+
+  function sent(warning: string | null) {
+    compose = null;
+    notice = warning ?? "Nachricht gesendet.";
+  }
 
   const icons: Record<FolderRole, string> = {
     inbox: "📥", drafts: "📝", sent: "📤", archive: "🗄️", junk: "🚫", trash: "🗑️", other: "📁",
@@ -155,22 +172,35 @@
   });
 </script>
 
+<svelte:window onclick={(e) => menuOpen && !(e.target as Element).closest(".menu") && (menuOpen = false)}
+  onkeydown={(e) => e.key === "Escape" && (menuOpen = false)} />
+
 <div class="shell">
   <header class="ribbon">
-    <span class="brand">Mailwerk</span>
-    <button class="primary" disabled title="Folgt mit dem SMTP-Versand">✉️ Neue E-Mail</button>
-    <button disabled>↩️ Antworten</button>
-    <button disabled>↩️ Allen antworten</button>
-    <button disabled>➡️ Weiterleiten</button>
+    <div class="menu">
+      <button class="menu-button" onclick={() => (menuOpen = !menuOpen)} aria-haspopup="menu" aria-expanded={menuOpen}
+        title="Hauptmenü">☰</button>
+      {#if menuOpen}
+        <div class="menu-list" role="menu">
+          <button role="menuitem" disabled={!status?.ready} onclick={() => { menuOpen = false; showDialog = true; }}>➕ Konto hinzufügen</button>
+          <button role="menuitem" disabled title="Folgt">⚙️ Einstellungen</button>
+          <button role="menuitem" disabled title="Folgt">🎨 Darstellung</button>
+        </div>
+      {/if}
+    </div>
+    <span class="brand">Briefkarsten</span>
+    <button class="primary" onclick={() => startCompose("new")} disabled={!accounts.length}>✉️ Neue E-Mail</button>
+    <button onclick={() => startCompose("reply")} disabled={!open}>↩️ Antworten</button>
+    <button onclick={() => startCompose("reply_all")} disabled={!open}>↩️ Allen antworten</button>
+    <button onclick={() => startCompose("forward")} disabled={!open}>➡️ Weiterleiten</button>
     <span class="sep"></span>
     <button onclick={sync} disabled={!status?.ready}>{syncing ? "⏳" : "🔄"} Senden/Empfangen</button>
-    <button onclick={() => (showDialog = true)} disabled={!status?.ready}>➕ Konto hinzufügen</button>
     <input class="search" type="search" placeholder="Suchen" bind:value={filter} />
   </header>
 
   {#if status && !status.ready}
     <div class="fatal">
-      <h2>Mailwerk kann den sicheren Speicher nicht öffnen</h2>
+      <h2>Briefkarsten kann den sicheren Speicher nicht öffnen</h2>
       <p>{status.error}</p>
     </div>
   {:else}
@@ -220,8 +250,12 @@
       {/each}
     </section>
 
-    <article class="reader">
-      {#if open}
+    <article class="reader" class:composing={compose}>
+      {#if compose}
+        {#key composeKey}
+          <Composer init={compose} {accounts} onclose={() => (compose = null)} onsent={sent} />
+        {/key}
+      {:else if open}
         <h1>{open.summary.subject || "(kein Betreff)"}</h1>
         <div class="sender">
           <Avatar avatar={open.summary.avatar} size={44} />

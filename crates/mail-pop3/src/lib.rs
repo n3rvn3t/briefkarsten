@@ -32,6 +32,9 @@ impl MailBackend for Pop3Backend {
     async fn set_seen(&mut self, _folder: &str, _id: &str, _seen: bool) -> Result<()> {
         Err(MailError::NotImplemented("POP3 lokaler Gelesen-Status"))
     }
+    async fn append(&mut self, _folder: &str, _raw: &[u8], _seen: bool) -> Result<()> {
+        Err(MailError::NotImplemented("POP3 lokale Ordner"))
+    }
     async fn disconnect(&mut self) -> Result<()> {
         Ok(())
     }

@@ -1,6 +1,6 @@
 [package]
 name = "mail-core"
-description = "Gemeinsame Typen und Traits fuer Mailwerk"
+description = "Gemeinsame Typen und Traits fuer Briefkarsten"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

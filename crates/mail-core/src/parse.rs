@@ -9,10 +9,13 @@ use mail_parser::{HeaderValue, MessageParser, MimeHeaders, PartType};
 pub struct ParsedBody {
     pub to: Vec<Address>,
     pub cc: Vec<Address>,
+    pub reply_to: Vec<Address>,
     pub text_body: Option<String>,
     pub html_body: Option<String>,
     pub preview: String,
     pub has_attachments: bool,
+    pub message_id: Option<String>,
+    pub references: Vec<String>,
 }
 
 /// Kopfdaten für die Mailliste (Absender, Betreff, Datum, Anhang-Vermutung).
@@ -83,6 +86,13 @@ pub fn parse_body(raw: &[u8]) -> Option<ParsedBody> {
     Some(ParsedBody {
         to: msg.header("To").map(addresses).unwrap_or_default(),
         cc: msg.header("Cc").map(addresses).unwrap_or_default(),
+        reply_to: msg.header("Reply-To").map(addresses).unwrap_or_default(),
+        message_id: msg.message_id().map(str::to_string),
+        references: match msg.references() {
+            HeaderValue::Text(t) => vec![t.to_string()],
+            HeaderValue::TextList(l) => l.iter().map(|t| t.to_string()).collect(),
+            _ => Vec::new(),
+        },
         preview: text_body.as_deref().map(|t| preview_of(t, 160)).unwrap_or_default(),
         has_attachments: msg.attachment_count() > 0,
         text_body,
@@ -93,7 +103,16 @@ pub fn parse_body(raw: &[u8]) -> Option<ParsedBody> {
 /// Vollständige Nachricht aus Kopfdaten und Rohinhalt zusammensetzen.
 pub fn to_message(summary: MessageSummary, raw: &[u8]) -> Message {
     let body = parse_body(raw).unwrap_or_default();
-    Message { summary, to: body.to, cc: body.cc, text_body: body.text_body, html_body: body.html_body }
+    Message {
+        summary,
+        to: body.to,
+        cc: body.cc,
+        reply_to: body.reply_to,
+        text_body: body.text_body,
+        html_body: body.html_body,
+        message_id: body.message_id,
+        references: body.references,
+    }
 }
 
 #[cfg(test)]
@@ -103,6 +122,8 @@ mod tests {
     const MAIL: &[u8] = b"From: =?UTF-8?Q?Anna_M=C3=BCller?= <anna@firma.de>\r\n\
 To: Tobi <tobi@example.org>, b@example.org\r\n\
 Subject: Treffen\r\n\
+Message-ID: <abc@firma.de>\r\n\
+References: <r1@x> <r2@x>\r\n\
 Date: Mon, 30 Nov 2026 10:00:00 +0100\r\n\
 Content-Type: multipart/mixed; boundary=\"x\"\r\n\
 \r\n\
@@ -139,5 +160,7 @@ JVBERi0=\r\n\
         assert_eq!(b.preview, "Hallo Tobi, passt dir Donnerstag?");
         assert!(b.has_attachments);
         assert!(b.html_body.is_none());
+        assert_eq!(b.message_id.as_deref(), Some("abc@firma.de"));
+        assert_eq!(b.references, ["r1@x", "r2@x"]);
     }
 }

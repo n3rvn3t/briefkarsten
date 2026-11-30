@@ -1,0 +1,131 @@
+// Hilfsfunktionen für den Editor: Adressen lesen, Antworten und Weiterleitungen vorbereiten.
+import type { Account, Address, Draft, Message } from "./types";
+
+export type ComposeMode = "new" | "reply" | "reply_all" | "forward";
+
+export interface ComposeInit {
+  accountId: string;
+  to: string;
+  cc: string;
+  subject: string;
+  /** HTML für den Editor; enthält bei Antworten das Zitat. */
+  bodyHtml: string;
+  inReplyTo: string | null;
+  references: string[];
+}
+
+export function formatAddress(a: Address): string {
+  return a.name ? `${a.name.includes(",") ? `"${a.name}"` : a.name} <${a.email}>` : a.email;
+}
+
+/** Liest „Name <a@b.de>, c@d.de; …“ in Adressen. Ungültige Einträge werden gemeldet. */
+export function parseAddresses(input: string): { ok: Address[]; bad: string[] } {
+  const ok: Address[] = [];
+  const bad: string[] = [];
+  // Kommas in Anführungszeichen gehören zum Namen.
+  const parts = input.match(/("[^"]*"|[^,;])+/g) ?? [];
+  for (const raw of parts.map((p) => p.trim()).filter(Boolean)) {
+    const m = raw.match(/^(.*?)\s*<([^<>\s]+@[^<>\s]+)>$/);
+    const email = (m ? m[2] : raw).trim();
+    const name = m ? m[1].replace(/^"|"$/g, "").trim() || null : null;
+    if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) ok.push({ name, email });
+    else bad.push(raw);
+  }
+  return { ok, bad };
+}
+
+export function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+}
+
+function prefixed(prefix: string, subject: string): string {
+  const clean = subject.replace(/^((re|aw|fw|fwd|wg)\s*:\s*)+/i, "");
+  return `${prefix}: ${clean}`;
+}
+
+/** Zitatkopf wie in Outlook. */
+function quoteHeader(m: Message): string {
+  const list = (l: Address[]) => l.map(formatAddress).join("; ");
+  const rows: [string, string][] = [
+    ["Von", formatAddress(m.summary.from)],
+    ["Gesendet", new Date(m.summary.date).toLocaleString("de-DE", { dateStyle: "full", timeStyle: "short" })],
+    ["An", list(m.to)],
+  ];
+  if (m.cc.length) rows.push(["Cc", list(m.cc)]);
+  rows.push(["Betreff", m.summary.subject]);
+  return rows.map(([k, v]) => `<b>${k}:</b> ${escapeHtml(v)}`).join("<br>");
+}
+
+function quoted(m: Message): string {
+  const body = escapeHtml(m.text_body ?? "").replace(/\n/g, "<br>");
+  return `<p><br></p><p><br></p><hr><div class="quote-head">${quoteHeader(m)}</div><blockquote>${body}</blockquote>`;
+}
+
+export function initCompose(mode: ComposeMode, accounts: Account[], accountId: string, m: Message | null): ComposeInit {
+  const base: ComposeInit = { accountId, to: "", cc: "", subject: "", bodyHtml: "<p><br></p>", inReplyTo: null, references: [] };
+  if (mode === "new" || !m) return base;
+
+  const own = new Set(accounts.map((a) => a.email.toLowerCase()));
+  const notOwn = (a: Address) => !own.has(a.email.toLowerCase());
+  const unique = (l: Address[]) => l.filter((a, i) => l.findIndex((b) => b.email.toLowerCase() === a.email.toLowerCase()) === i);
+
+  if (mode === "forward") {
+    return { ...base, subject: prefixed("WG", m.summary.subject), bodyHtml: quoted(m) };
+  }
+  const replyTo = m.reply_to.length ? m.reply_to : [m.summary.from];
+  let to = replyTo;
+  let cc: Address[] = [];
+  if (mode === "reply_all") {
+    to = unique([...replyTo, ...m.to.filter(notOwn)]);
+    cc = unique(m.cc.filter(notOwn)).filter((a) => !to.some((t) => t.email.toLowerCase() === a.email.toLowerCase()));
+  }
+  return {
+    ...base,
+    to: to.map(formatAddress).join("; "),
+    cc: cc.map(formatAddress).join("; "),
+    subject: prefixed("AW", m.summary.subject),
+    bodyHtml: quoted(m),
+    inReplyTo: m.message_id,
+    references: m.references,
+  };
+}
+
+/** Klartext aus dem Editor-HTML; Zitate werden mit „> “ eingerückt. */
+export function htmlToText(root: Node): string {
+  const conv = (node: Node): string => {
+    if (node.nodeType === Node.TEXT_NODE) return (node.textContent ?? "").replace(/\u00a0/g, " ");
+    if (!(node instanceof HTMLElement)) return "";
+    const inner = () => Array.from(node.childNodes).map(conv).join("");
+    switch (node.tagName) {
+      case "BR":
+        return "\n";
+      case "HR":
+        return "\n-----\n";
+      case "LI":
+        return `\n• ${inner().trim()}\n`;
+      case "BLOCKQUOTE":
+        return "\n" + inner().trim().split("\n").map((l) => (l ? `> ${l}` : ">")).join("\n") + "\n";
+      case "A": {
+        const text = inner();
+        const href = node.getAttribute("href");
+        return href && href !== text && !href.startsWith("mailto:") ? `${text} (${href})` : text;
+      }
+      default:
+        return /^(P|DIV|UL|OL|H[1-6])$/.test(node.tagName) ? `\n${inner()}\n` : inner();
+    }
+  };
+  return Array.from(root.childNodes).map(conv).join("").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+}
+
+export function buildDraft(init: ComposeInit, to: string, cc: string, bcc: string, subject: string, editor: HTMLElement):
+  { draft: Draft; bad: string[] } {
+  const t = parseAddresses(to), c = parseAddresses(cc), b = parseAddresses(bcc);
+  const html = `<!doctype html><html><body style="font-family: Segoe UI, Arial, sans-serif; font-size: 11pt">${editor.innerHTML}</body></html>`;
+  return {
+    draft: {
+      to: t.ok, cc: c.ok, bcc: b.ok, subject, text: htmlToText(editor), html,
+      in_reply_to: init.inReplyTo, references: init.references,
+    },
+    bad: [...t.bad, ...c.bad, ...b.bad],
+  };
+}

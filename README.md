@@ -1,13 +1,14 @@
-# Mailwerk
+# Briefkarsten
 
 Schlanker Open-Source-Mailclient für Linux und Windows mit Outlook-artiger
 Oberfläche und automatischen Absender-Avataren (Favicons). Geplant: IMAP,
 POP3, SMTP und Microsoft OAuth2. Aufbau und Fahrplan: [ARCHITECTURE.md](ARCHITECTURE.md).
 
-> Stand: IMAP lesend. Konten mit Passwort anlegen, Ordner und Mails abgleichen,
-> lesen, Gelesen-Status zum Server zurückschreiben. Versand, OAuth2 und POP3 folgen.
+> Stand: IMAP lesen und per SMTP senden. Konten mit Passwort anlegen, Ordner und
+> Mails abgleichen, lesen, neue Mails schreiben, antworten, allen antworten und
+> weiterleiten. OAuth2 (Gmail, Microsoft) und POP3 folgen.
 
-![Mailwerk](docs/screenshot.png)
+![Briefkarsten](docs/screenshot.png)
 
 ## Sicherheit
 
@@ -37,7 +38,9 @@ npm run ui               # nur Oberfläche im Browser, mit Mock-Daten
 ```sh
 cargo test --workspace
 # zusätzlich gegen einen echten IMAP-Server (z. B. lokales Dovecot):
-MAILWERK_TEST_IMAP=localhost:993:tls:benutzer:passwort cargo test -p mail-imap --test dovecot
+BRIEFKARSTEN_TEST_IMAP=localhost:993:tls:benutzer:passwort cargo test -p mail-imap --test dovecot
+BRIEFKARSTEN_TEST_SMTP=localhost:587:starttls:benutzer:passwort:empfaenger@example.org cargo test -p mail-smtp --test server
+npm --prefix ui test      # Editor-Logik (Antworten, Adressen, Klartext)
 ```
 
 `tools/testmail/fill-maildir.py` füllt ein Maildir mit 40 Testnachrichten.

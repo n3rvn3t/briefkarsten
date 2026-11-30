@@ -341,6 +341,11 @@ impl MailBackend for ImapBackend {
         Ok(())
     }
 
+    async fn append(&mut self, folder: &str, raw: &[u8], seen: bool) -> Result<()> {
+        let flags = if seen { Some("(\\Seen)") } else { None };
+        self.session()?.append(folder, flags, None, raw).await.map_err(proto)
+    }
+
     async fn disconnect(&mut self) -> Result<()> {
         if let Some(mut s) = self.session.take() {
             let _ = s.logout().await;

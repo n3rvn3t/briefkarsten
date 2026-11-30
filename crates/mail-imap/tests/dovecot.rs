@@ -1,15 +1,15 @@
 //! Integrationstest gegen einen echten IMAP-Server.
 //!
-//! Läuft nur, wenn `MAILWERK_TEST_IMAP` gesetzt ist, Format:
+//! Läuft nur, wenn `BRIEFKARSTEN_TEST_IMAP` gesetzt ist, Format:
 //! `host:port:tls|starttls:benutzer:passwort`, z. B.
-//! `MAILWERK_TEST_IMAP=localhost:993:tls:tobi@example.org:geheim123 cargo test -p mail-imap`.
+//! `BRIEFKARSTEN_TEST_IMAP=localhost:993:tls:tobi@example.org:geheim123 cargo test -p mail-imap`.
 //! Der Server muss mindestens eine Nachricht im Posteingang haben.
 
 use mail_core::*;
 use mail_imap::ImapBackend;
 
 fn setup() -> Option<(Account, Credentials, Security)> {
-    let spec = std::env::var("MAILWERK_TEST_IMAP").ok()?;
+    let spec = std::env::var("BRIEFKARSTEN_TEST_IMAP").ok()?;
     let mut p = spec.splitn(5, ':');
     let (host, port, sec, user, pass) = (p.next()?, p.next()?, p.next()?, p.next()?, p.next()?);
     let security = if sec == "starttls" { Security::StartTls } else { Security::Tls };
@@ -28,7 +28,7 @@ fn setup() -> Option<(Account, Credentials, Security)> {
 #[tokio::test]
 async fn sync_roundtrip() {
     let Some((account, creds, _)) = setup() else {
-        eprintln!("MAILWERK_TEST_IMAP nicht gesetzt, Test übersprungen");
+        eprintln!("BRIEFKARSTEN_TEST_IMAP nicht gesetzt, Test übersprungen");
         return;
     };
     let mut imap = ImapBackend::new(account, creds);
@@ -64,6 +64,16 @@ async fn sync_roundtrip() {
     // Abweichende UIDVALIDITY erzwingt einen vollständigen Neuabgleich.
     let stale = FolderSyncState { uid_validity: state.uid_validity.wrapping_add(1), last_uid: state.last_uid };
     assert!(imap.sync_folder(&inbox.path, Some(stale)).await.unwrap().reset);
+
+    // APPEND in „Gesendet“ und beim nächsten Abgleich wiederfinden.
+    let sent = folders.iter().find(|f| f.role == FolderRole::Sent).expect("Gesendet-Ordner");
+    let before = imap.sync_folder(&sent.path, None).await.unwrap();
+    let marker = format!("Append-Test {}", std::process::id());
+    let raw = format!("From: a@example.org\r\nTo: b@example.org\r\nSubject: {marker}\r\n\r\nHallo\r\n");
+    imap.append(&sent.path, raw.as_bytes(), true).await.expect("APPEND");
+    let after = imap.sync_folder(&sent.path, before.state).await.unwrap();
+    let new = after.new_messages.iter().find(|m| m.subject == marker).expect("abgelegte Nachricht");
+    assert!(new.seen);
 
     imap.disconnect().await.unwrap();
 }

@@ -1,12 +1,12 @@
 [package]
-name = "mailwerk"
+name = "briefkarsten"
 description = "Schlanker Open-Source-Mailclient mit Outlook-artiger Oberfläche"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [lib]
-name = "mailwerk_lib"
+name = "briefkarsten_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

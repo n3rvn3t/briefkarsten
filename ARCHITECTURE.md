@@ -1,6 +1,6 @@
-# Mailwerk – Architekturplan
+# Briefkarsten – Architekturplan
 
-Arbeitstitel: **Mailwerk**. Ein schlanker, quelloffener Mailclient für Linux und Windows
+Name: **Briefkarsten**, ein Wortspiel aus Briefkasten und Karsten. Ein schlanker, quelloffener Mailclient für Linux und Windows
 mit Outlook-ähnlicher Oberfläche (Ordnerleiste, Mailliste, Lesebereich) und
 automatischen Absender-Avataren aus Favicons, ähnlich wie bei eM Client.
 
@@ -19,7 +19,7 @@ und bringt Lizenzfragen mit. Electron scheidet wegen Größe und RAM aus.
 ## Crates (Cargo-Workspace)
 
 ```
-mailwerk/
+briefkarsten/
 ├── crates/
 │   ├── mail-core     Gemeinsame Typen (Account, Folder, MessageSummary, Message),
 │   │                 Trait `MailBackend` für Empfangsprotokolle, Fehler-Typen
@@ -41,8 +41,8 @@ Abhängigkeiten zeigen nur nach innen: Protokoll-Crates kennen `mail-core`,
 
 ## Portable Windows-Version
 
-Neben MSI/EXE-Installer gibt es eine ZIP-Datei mit `Mailwerk.exe`. Liegt
-daneben eine Datei `portable.txt` (oder ein Ordner `data`), speichert Mailwerk
+Neben MSI/EXE-Installer gibt es eine ZIP-Datei mit `Briefkarsten.exe`. Liegt
+daneben eine Datei `portable.txt` (oder ein Ordner `data`), speichert Briefkarsten
 Konfiguration und verschlüsselten Cache in `data\` neben der EXE statt im
 Benutzerprofil. WebView2 ist bei Windows 10/11 vorhanden.
 
@@ -57,6 +57,17 @@ Cache statt im Schlüsselbund.
 Hell, Dunkel oder automatisch nach System, dazu wählbare Akzentfarben
 (Blau, Violett, Grün, Orange, Rot, Petrol, Graphit). Umgesetzt über
 CSS-Variablen, die Einstellung wird lokal gespeichert.
+
+Modernere Optik: eine mitgelieferte Variable Font (z. B. Inter) statt der
+Systemschrift-Kette und ein einheitliches, schlichtes und einfarbiges
+Linien-Icon-Set als SVG in der Textfarbe (z. B.
+Lucide oder Fluent UI System Icons, beide unter freier Lizenz) statt bunter Emojis.
+
+## Menüs
+
+- **Hauptmenü** (☰ links oben): Konto hinzufügen, Einstellungen, Darstellung.
+- **Menüleiste (Ribbon) anpassbar**: Befehle ein- und ausblenden und sortieren,
+  per Rechtsklick „Menüleiste anpassen …“. Gespeichert wird lokal je Profil.
 
 ## Datenfluss
 
@@ -145,11 +156,12 @@ Datumsgruppen, IMAP IDLE und die Synchronisation komplett im Rust-Teil
 
 ## Meilensteine
 
-1. **Grundgerüst** (dieser Stand): Workspace, Tauri-App, Drei-Spalten-UI mit
+1. **Grundgerüst**: Workspace, Tauri-App, Drei-Spalten-UI mit
    Demo-Daten, Avatar-Logik mit Initialen-Fallback.
 2. IMAP lesend + SQLite-Cache + Konto-Dialog (Passwort), IMAP-Client aus Velo portiert.
-3. SMTP-Versand + Editor.
+3. SMTP-Versand + Editor (Neue E-Mail, Antworten, Allen antworten, Weiterleiten).
 4. OAuth2 für Google (Gmail) und Microsoft, IMAP und SMTP.
 5. POP3 mit lokalen Ordnern.
-6. Favicon/BIMI-Abruf, Suche, Benachrichtigungen, Akzentfarben, Installer
-   (MSI, AppImage/deb) und portable Windows-ZIP.
+6. Portable Windows-ZIP und Installer (MSI, AppImage/deb).
+7. Akzentfarben, moderne Schrift und Icons, anpassbare Menüleiste.
+8. Favicon/BIMI-Abruf, Suche, Benachrichtigungen, sichere HTML-Ansicht.
