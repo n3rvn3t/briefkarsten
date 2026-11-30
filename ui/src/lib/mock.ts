@@ -60,6 +60,7 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "send_message":
       return null;
     case "sync_now":
+    case "sync_folder":
     case "set_seen":
     case "remove_account":
       return null;
@@ -67,6 +68,10 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return folders;
     case "list_messages":
       return args.folder === "INBOX" ? messages : [];
+    case "search_messages": {
+      const q = String(args.query).toLowerCase();
+      return messages.filter((m) => `${m.subject} ${m.from.name ?? ""} ${m.from.email} ${m.preview}`.toLowerCase().includes(q));
+    }
     case "get_message": {
       const summary = messages.find((m) => m.id === args.id)!;
       return { summary, to: [{ name: "Tobi", email: "tobi@example.org" }], cc: [], reply_to: [], text_body: summary.preview, html: null, blocked_remote: false, attachments: [],

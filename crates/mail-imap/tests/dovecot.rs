@@ -8,6 +8,9 @@
 use mail_core::*;
 use mail_imap::ImapBackend;
 
+/// Die Tests teilen sich ein Postfach; nacheinander laufen lassen.
+static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 fn setup() -> Option<(Account, Credentials, Security)> {
     let spec = std::env::var("BRIEFKARSTEN_TEST_IMAP").ok()?;
     let mut p = spec.splitn(5, ':');
@@ -31,6 +34,7 @@ async fn sync_roundtrip() {
         eprintln!("BRIEFKARSTEN_TEST_IMAP nicht gesetzt, Test übersprungen");
         return;
     };
+    let _serial = SERIAL.lock().await;
     let mut imap = ImapBackend::new(account, creds);
     imap.connect().await.expect("Verbindung");
 
@@ -124,6 +128,7 @@ async fn flag_and_delete() {
         eprintln!("BRIEFKARSTEN_TEST_IMAP nicht gesetzt, Test übersprungen");
         return;
     };
+    let _serial = SERIAL.lock().await;
     let mut imap = ImapBackend::new(account, creds);
     imap.connect().await.expect("Verbindung");
     let folders = imap.list_folders().await.unwrap();
@@ -159,16 +164,39 @@ async fn idle_sees_new_mail() {
         eprintln!("BRIEFKARSTEN_TEST_IMAP nicht gesetzt, Test übersprungen");
         return;
     };
+    let _serial = SERIAL.lock().await;
     let mut watcher = ImapBackend::new(account.clone(), creds.clone());
     let mut writer = ImapBackend::new(account, creds);
     writer.connect().await.unwrap();
-    let inbox = "INBOX".to_string();
+    // Eigener Ordner, damit parallel laufende Tests im Posteingang nicht stören.
+    let inbox = "Drafts".to_string();
     // Ohne Änderung läuft die Wartezeit ab.
     assert!(!watcher.idle(&inbox, std::time::Duration::from_secs(1)).await.unwrap());
     let waiting = tokio::spawn(async move { watcher.idle(&inbox, std::time::Duration::from_secs(20)).await });
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-    writer.append("INBOX", b"From: a@example.org\r\nSubject: IDLE-Test\r\n\r\nhallo\r\n", true).await.unwrap();
+    writer.append("Drafts", b"From: a@example.org\r\nSubject: IDLE-Test\r\n\r\nhallo\r\n", true).await.unwrap();
     let started = std::time::Instant::now();
     assert!(waiting.await.unwrap().unwrap(), "IDLE hat die neue Nachricht gemeldet");
     assert!(started.elapsed() < std::time::Duration::from_secs(10));
+}
+
+/// Volltextsuche auf dem Server, auch mit Umlauten.
+#[tokio::test]
+async fn server_search() {
+    let Some((account, creds, _)) = setup() else {
+        eprintln!("BRIEFKARSTEN_TEST_IMAP nicht gesetzt, Test übersprungen");
+        return;
+    };
+    let _serial = SERIAL.lock().await;
+    let mut imap = ImapBackend::new(account, creds);
+    imap.connect().await.unwrap();
+    let marker = format!("Suchwort{}", std::process::id());
+    let raw = format!("From: s@example.org\r\nSubject: Prüfung {marker}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nÄpfel und Birnen\r\n");
+    imap.append("INBOX", raw.as_bytes(), true).await.unwrap();
+    let hits = imap.search("INBOX", &marker, 50).await.unwrap();
+    assert_eq!(hits.len(), 1);
+    assert!(hits[0].subject.contains("Prüfung"));
+    let umlaut = imap.search("INBOX", "Äpfel", 50).await.unwrap();
+    assert!(umlaut.iter().any(|m| m.id == hits[0].id), "Suche mit Umlaut im Text");
+    assert!(imap.search("INBOX", "gibtesnicht-xyz-123", 50).await.unwrap().is_empty());
 }

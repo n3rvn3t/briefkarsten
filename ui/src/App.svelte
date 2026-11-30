@@ -6,7 +6,7 @@
   import { initCompose, type ComposeInit, type ComposeMode } from "./lib/compose";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
   import Splitter from "./lib/Splitter.svelte";
-  import { arrange, autoRoot } from "./lib/folders";
+  import { arrange, autoRoot, ROLE_NAMES } from "./lib/folders";
   import { applyAppearance, RIBBON_ITEMS, save, settings, type RibbonId } from "./lib/settings.svelte";
   import * as api from "./lib/api";
   import MenuIcon from "@lucide/svelte/icons/menu";
@@ -44,7 +44,12 @@
   let folders = $state<Record<string, Folder[]>>({});
   let current = $state<{ account: string; folder: string } | null>(null);
   let messages = $state<MessageSummary[]>([]);
+  // Schlüssel aus Konto, Ordner und ID: Suchergebnisse mischen Ordner.
   let selectedId = $state<string | null>(null);
+  const keyOf = (m: MessageSummary) => `${m.account_id}\u0000${m.folder}\u0000${m.id}`;
+  // Aktive Suche: ersetzt die Ordnerliste, bis sie beendet wird.
+  let results = $state<{ query: string; where: string } | null>(null);
+  let searching = $state(false);
   let open = $state<Message | null>(null);
   let loadingMessage = $state(false);
   let filter = $state("");
@@ -137,7 +142,7 @@
   const rootOf = (id: string) => settings.rootFolder[id] ?? autoRoot(folders[id] ?? []);
 
   const visible = $derived(
-    messages.filter((m) =>
+    results ? messages : messages.filter((m) =>
       `${m.subject} ${m.from.name ?? ""} ${m.from.email} ${m.preview}`.toLowerCase().includes(filter.toLowerCase()),
     ),
   );
@@ -185,26 +190,81 @@
   async function loadMessages() {
     if (!current) return;
     const { account, folder } = current;
+    if (results) return;
     const list = await api.listMessages(account, folder);
-    if (current?.account === account && current.folder === folder) messages = list;
+    if (!results && current?.account === account && current.folder === folder) messages = list;
   }
 
-  async function selectFolder(account: string, folder: string) {
-    current = { account, folder };
-    fullView = false;
+  const folderName = (account: string, path: string) => {
+    const f = folders[account]?.find((x) => x.path === path);
+    return (f && ROLE_NAMES[f.role]) ?? f?.name ?? path;
+  };
+
+  async function search(server: boolean) {
+    const q = filter.trim();
+    if (!q || (server && !current)) return;
+    searching = true;
+    try {
+      const list = server
+        ? await api.searchMessages(q, current!.account, current!.folder)
+        : await api.searchMessages(q);
+      results = { query: q, where: server ? `auf dem Server in „${folderName(current!.account, current!.folder)}“` : "in allen Ordnern" };
+      messages = list;
+      selectedId = null;
+      open = null;
+    } catch (e) {
+      show(e);
+    } finally {
+      searching = false;
+    }
+  }
+
+  async function endSearch() {
+    if (!results) return;
+    results = null;
     selectedId = null;
     open = null;
     messages = [];
     await loadMessages().catch(show);
   }
 
+  function searchInput() {
+    if (results && filter.trim() !== results.query) endSearch();
+  }
+
+  async function selectFolder(account: string, folder: string) {
+    results = null;
+    current = { account, folder };
+    fullView = false;
+    selectedId = null;
+    open = null;
+    messages = [];
+    await loadMessages().catch(show);
+    refreshCurrent(true);
+  }
+
+  // Den angezeigten Ordner mit dem Server abgleichen: beim Öffnen, wenn das Fenster
+  // wieder in den Vordergrund kommt, und alle zwei Minuten. So kommen Änderungen
+  // aus anderen Programmen (gelesen, gekennzeichnet) auch ohne IDLE-Meldung an.
+  let lastRefresh = 0;
+  function refreshCurrent(force = false) {
+    if (!current || !status?.ready || document.hidden) return;
+    if (!force && Date.now() - lastRefresh < 30_000) return;
+    lastRefresh = Date.now();
+    api.syncFolder(current.account, current.folder).catch(() => {});
+  }
+  $effect(() => {
+    const t = setInterval(() => refreshCurrent(true), 120_000);
+    return () => clearInterval(t);
+  });
+
   async function selectMessage(m: MessageSummary, full = false) {
     if (full || paneOff) {
       compose = null;
       fullView = true;
     }
-    if (selectedId === m.id && open) return;
-    selectedId = m.id;
+    if (selectedId === keyOf(m) && open) return;
+    selectedId = keyOf(m);
     saved = null;
     loadingMessage = true;
     try {
@@ -222,7 +282,7 @@
     }
   }
 
-  const selected = $derived(messages.find((m) => m.id === selectedId) ?? null);
+  const selected = $derived(messages.find((m) => keyOf(m) === selectedId) ?? null);
 
   async function toggleSeen(m: MessageSummary) {
     const seen = !m.seen;
@@ -249,10 +309,10 @@
 
   async function remove(m: MessageSummary) {
     const list = visible;
-    const i = list.findIndex((x) => x.id === m.id);
+    const i = list.findIndex((x) => x === m);
     const next = list[i + 1] ?? list[i - 1] ?? null;
-    messages = messages.filter((x) => x.id !== m.id);
-    if (selectedId === m.id) {
+    messages = messages.filter((x) => x !== m);
+    if (selectedId === keyOf(m)) {
       open = null;
       selectedId = null;
       if (next && !fullView) selectMessage(next);
@@ -341,7 +401,7 @@
   });
 </script>
 
-<svelte:window onclick={(e) => menuOpen && !(e.target as Element).closest(".menu") && (menuOpen = false)}
+<svelte:window onfocus={() => refreshCurrent()} onclick={(e) => menuOpen && !(e.target as Element).closest(".menu") && (menuOpen = false)}
   onkeydown={(e) => {
     globalKeys(e);
     if (e.key !== "Escape") return;
@@ -440,7 +500,10 @@
     {/each}
     <button class="customize" onclick={() => (settingsTab = "ribbon")} title="Menüleiste anpassen" aria-label="Menüleiste anpassen"><SettingsIcon size={15} /></button>
     <label class="searchbox"><Search size={15} />
-      <input class="search" type="search" placeholder="Suchen" aria-label="Suchen" bind:value={filter} /></label>
+      <input class="search" type="search" placeholder="Suchen" aria-label="Suchen" bind:value={filter}
+        oninput={searchInput}
+        onkeydown={(e) => { if (e.key === "Enter") search(!e.shiftKey); else if (e.key === "Escape" && results) { filter = ""; endSearch(); } }}
+        title="Eingabe: auf dem Server suchen · Umschalt+Eingabe: in allen Ordnern" /></label>
   </header>
 
   {#if status?.pending}
@@ -493,11 +556,25 @@
                 <span>{notice}</span><button onclick={() => (notice = null)} aria-label="Schließen"><X size={14} /></button>
               </div>
             {/if}
+            {#if results}
+              <div class="searchbar" role="status">
+                <Search size={14} />
+                <span>{messages.length} Treffer für „{results.query}“ {results.where}</span>
+                <button onclick={() => { filter = ""; endSearch(); }}><X size={14} /> Suche beenden</button>
+              </div>
+            {:else if filter.trim()}
+              <div class="searchbar">
+                <Search size={14} />
+                <button disabled={!current || searching} onclick={() => search(true)}>
+                  {searching ? "Suche läuft …" : `Auf dem Server in „${current ? folderName(current.account, current.folder) : ""}“ suchen`}</button>
+                <button disabled={searching} onclick={() => search(false)}>In allen Ordnern suchen</button>
+              </div>
+            {/if}
             {#each groups as g (g.label)}
               <div class="group">{g.label}</div>
-              {#each g.items as m (m.id)}
+              {#each g.items as m (keyOf(m))}
                 <div class="rowwrap">
-                  <button class="row" class:unread={!m.seen} class:selected={m.id === selectedId}
+                  <button class="row" class:unread={!m.seen} class:selected={keyOf(m) === selectedId}
                     onclick={() => selectMessage(m)} ondblclick={() => selectMessage(m, true)}
                     onkeydown={(e) => e.key === "Enter" && selectMessage(m, true)}>
                     <Avatar avatar={m.avatar} />
@@ -511,6 +588,7 @@
                         </span>
                       </span>
                       <span class="subject">{m.subject || "(kein Betreff)"}</span>
+                      {#if results}<span class="where">{accounts.length > 1 ? `${accounts.find((a) => a.id === m.account_id)?.display_name ?? ""} · ` : ""}{folderName(m.account_id, m.folder)}</span>{/if}
                       <span class="preview">{m.preview}</span>
                     </span>
                   </button>
@@ -525,7 +603,7 @@
                 </div>
               {/each}
             {:else}
-              <div class="empty">{current ? "Keine Elemente in diesem Ordner." : ""}</div>
+              <div class="empty">{results ? "Keine Treffer." : current ? "Keine Elemente in diesem Ordner." : ""}</div>
             {/each}
           </section>
           {#if settings.readingPane === "right"}

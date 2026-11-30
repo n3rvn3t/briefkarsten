@@ -38,6 +38,9 @@ impl MailBackend for Pop3Backend {
     async fn set_flagged(&mut self, _folder: &str, _id: &str, _flagged: bool) -> Result<()> {
         Err(MailError::NotImplemented("POP3 lokale Kennzeichnung"))
     }
+    async fn search(&mut self, _folder: &str, _query: &str, _limit: usize) -> Result<Vec<MessageSummary>> {
+        Err(MailError::NotImplemented("POP3 Suche auf dem Server"))
+    }
     async fn delete(&mut self, _folder: &str, _id: &str, _trash: Option<&str>) -> Result<()> {
         Err(MailError::NotImplemented("POP3 Löschen"))
     }

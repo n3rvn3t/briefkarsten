@@ -208,6 +208,33 @@ impl Engine {
         self.store.lock().unwrap().list(account_id, folder, limit, offset).map_err(err)
     }
 
+    /// Schnelle Suche im lokalen Zwischenspeicher, über alle Ordner eines Kontos.
+    pub fn search_local(&self, account_id: &str, query: &str, limit: u32) -> R<Vec<MessageSummary>> {
+        self.store.lock().unwrap().search(account_id, query, limit).map_err(err)
+    }
+
+    /// Volltextsuche auf dem Server in einem Ordner. Treffer werden zwischengespeichert,
+    /// damit sie sich öffnen lassen wie jede andere Nachricht.
+    pub async fn search_server(&self, account_id: &str, folder: &str, query: &str, limit: usize) -> R<Vec<MessageSummary>> {
+        let (f, q) = (folder.to_string(), query.trim().to_string());
+        if q.is_empty() {
+            return Ok(Vec::new());
+        }
+        let found = self
+            .with_backend(account_id, |b| {
+                let (f, q) = (f.clone(), q.clone());
+                Box::pin(async move { b.search(&f, &q, limit).await })
+            })
+            .await?;
+        let store = &mut *self.store.lock().unwrap();
+        store.upsert(&found).map_err(err)?;
+        // Aus dem Speicher zurücklesen: dort steht schon eine Vorschau, falls bekannt.
+        Ok(found
+            .into_iter()
+            .map(|m| store.summary(account_id, folder, &m.id).ok().flatten().unwrap_or(m))
+            .collect())
+    }
+
     /// Führt `op` auf der Verbindung aus; bei einem Verbindungsfehler wird einmal neu verbunden.
     async fn with_backend<T, F>(&self, account_id: &str, mut op: F) -> R<T>
     where
@@ -408,6 +435,16 @@ impl Engine {
             }
         }
         Ok(())
+    }
+
+    /// Einen einzelnen Ordner abgleichen, etwa den gerade angezeigten.
+    /// Holt neue Nachrichten und Änderungen an Gelesen/Kennzeichnung vom Server.
+    pub async fn sync_folder(&self, account_id: &str, path: &str, notify: &dyn Notify) -> R<()> {
+        let folder = self.store.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.path == path);
+        match folder {
+            Some(f) => self.sync_one(account_id, &f, notify).await,
+            None => Ok(()),
+        }
     }
 
     /// Nur den Posteingang abgleichen (nach einer IDLE-Meldung).
