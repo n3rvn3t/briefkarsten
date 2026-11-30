@@ -1,4 +1,6 @@
 <script lang="ts">
+  import LayoutDashboard from "@lucide/svelte/icons/layout-dashboard";
+  import Rows3 from "@lucide/svelte/icons/rows-3";
   import Monitor from "@lucide/svelte/icons/monitor";
   import Sun from "@lucide/svelte/icons/sun";
   import Moon from "@lucide/svelte/icons/moon";
@@ -11,7 +13,7 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import {
     ACCENTS, DEFAULT_RIBBON, DEFAULT_RIBBON_TEXT, RIBBON_ITEMS, applyAppearance, save, settings, trustImages,
-    type ReadingPane, type RibbonId, type Theme,
+    type ReadingPane, type RibbonId, type Style, type Theme,
   } from "./settings.svelte";
   import { autoRoot, rootCandidates } from "./folders";
   import { removeAccount, reorderAccounts, setNotifications, testNotification } from "./api";
@@ -52,6 +54,10 @@
     { id: "system", label: "Wie System", icon: Monitor },
     { id: "light", label: "Hell", icon: Sun },
     { id: "dark", label: "Dunkel", icon: Moon },
+  ];
+  const styles: { id: Style; label: string; icon: typeof Sun }[] = [
+    { id: "modern", label: "Modern", icon: LayoutDashboard },
+    { id: "classic", label: "Klassisch", icon: Rows3 },
   ];
   const panes: { id: ReadingPane; label: string; icon: typeof Sun }[] = [
     { id: "right", label: "Rechts", icon: PanelRight },
@@ -130,6 +136,16 @@
         <div class="choices">
           {#each themes as t (t.id)}
             <button class="choice" aria-pressed={settings.theme === t.id} onclick={() => { settings.theme = t.id; update(); }}>
+              <t.icon size={20} strokeWidth={1.75} /><span>{t.label}</span>
+            </button>
+          {/each}
+        </div>
+      </section>
+      <section>
+        <h3>Stil</h3>
+        <div class="choices">
+          {#each styles as t (t.id)}
+            <button class="choice" aria-pressed={settings.style === t.id} onclick={() => { settings.style = t.id; update(); }}>
               <t.icon size={20} strokeWidth={1.75} /><span>{t.label}</span>
             </button>
           {/each}
