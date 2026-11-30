@@ -104,6 +104,6 @@
   .hint { margin: 0; font-size: 12px; color: var(--muted); }
   .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: 4px; font-size: 13px; }
   .actions { display: flex; justify-content: flex-end; margin-top: 6px; }
-  .actions button { padding: 6px 14px; border-radius: 4px; border: 1px solid var(--accent); background: var(--accent); color: #fff; }
+  .actions button { padding: 6px 14px; border-radius: 4px; border: 1px solid var(--accent-base); background: var(--accent-base); color: #fff; }
   button:disabled { opacity: 0.6; cursor: default; }
 </style>

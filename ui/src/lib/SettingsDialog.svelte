@@ -1,0 +1,196 @@
+<script lang="ts">
+  import Monitor from "@lucide/svelte/icons/monitor";
+  import Sun from "@lucide/svelte/icons/sun";
+  import Moon from "@lucide/svelte/icons/moon";
+  import PanelRight from "@lucide/svelte/icons/panel-right";
+  import PanelBottom from "@lucide/svelte/icons/panel-bottom";
+  import Square from "@lucide/svelte/icons/square";
+  import Check from "@lucide/svelte/icons/check";
+  import X from "@lucide/svelte/icons/x";
+  import { ACCENTS, applyAppearance, save, settings, type ReadingPane, type Theme } from "./settings.svelte";
+  import { autoRoot, rootCandidates } from "./folders";
+  import { removeAccount } from "./api";
+  import type { Account, Folder } from "./types";
+
+  let {
+    tab = $bindable("appearance"),
+    accounts,
+    folders,
+    onclose,
+    onremoved,
+  }: {
+    tab?: "appearance" | "accounts";
+    accounts: Account[];
+    folders: Record<string, Folder[]>;
+    onclose: () => void;
+    onremoved: () => void;
+  } = $props();
+
+  const themes: { id: Theme; label: string; icon: typeof Sun }[] = [
+    { id: "system", label: "Wie System", icon: Monitor },
+    { id: "light", label: "Hell", icon: Sun },
+    { id: "dark", label: "Dunkel", icon: Moon },
+  ];
+  const panes: { id: ReadingPane; label: string; icon: typeof Sun }[] = [
+    { id: "right", label: "Rechts", icon: PanelRight },
+    { id: "bottom", label: "Unten", icon: PanelBottom },
+    { id: "off", label: "Aus", icon: Square },
+  ];
+
+  function update() {
+    applyAppearance();
+    save();
+  }
+
+  function rootValue(id: string): string {
+    const v = settings.rootFolder[id];
+    return v === undefined ? "\u0000auto" : v;
+  }
+  function setRoot(id: string, v: string) {
+    if (v === "\u0000auto") delete settings.rootFolder[id];
+    else settings.rootFolder[id] = v;
+    save();
+  }
+
+  let confirmRemove = $state<string | null>(null);
+  let error = $state<string | null>(null);
+  async function remove(id: string) {
+    try {
+      await removeAccount(id);
+      delete settings.rootFolder[id];
+      save();
+      confirmRemove = null;
+      onremoved();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+</script>
+
+<svelte:window onkeydown={(e) => e.key === "Escape" && onclose()} />
+
+<div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && onclose()}>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <header>
+      <h2 id="settings-title">Einstellungen</h2>
+      <button class="icon" onclick={onclose} aria-label="Schließen"><X size={18} /></button>
+    </header>
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected={tab === "appearance"} onclick={() => (tab = "appearance")}>Darstellung</button>
+      <button role="tab" aria-selected={tab === "accounts"} onclick={() => (tab = "accounts")}>Konten</button>
+    </div>
+
+    {#if tab === "appearance"}
+      <section>
+        <h3>Modus</h3>
+        <div class="choices">
+          {#each themes as t (t.id)}
+            <button class="choice" aria-pressed={settings.theme === t.id} onclick={() => { settings.theme = t.id; update(); }}>
+              <t.icon size={20} strokeWidth={1.75} /><span>{t.label}</span>
+            </button>
+          {/each}
+        </div>
+      </section>
+      <section>
+        <h3>Akzentfarbe</h3>
+        <div class="swatches">
+          {#each ACCENTS as a (a.id)}
+            <button class="swatch" style:--c={a.color} aria-pressed={settings.accent === a.id} title={a.name} aria-label={a.name}
+              onclick={() => { settings.accent = a.id; update(); }}>
+              {#if settings.accent === a.id}<Check size={16} strokeWidth={2.5} />{/if}
+            </button>
+          {/each}
+        </div>
+      </section>
+      <section>
+        <h3>Lesebereich</h3>
+        <div class="choices">
+          {#each panes as p (p.id)}
+            <button class="choice" aria-pressed={settings.readingPane === p.id} onclick={() => { settings.readingPane = p.id; save(); }}>
+              <p.icon size={20} strokeWidth={1.75} /><span>{p.label}</span>
+            </button>
+          {/each}
+        </div>
+        <p class="hint">Bei „Aus“ öffnet ein Klick die Nachricht in der Vollansicht. Ein Doppelklick öffnet sie immer in der Vollansicht.</p>
+      </section>
+    {:else}
+      {#each accounts as a (a.id)}
+        {@const list = folders[a.id] ?? []}
+        {@const auto = autoRoot(list)}
+        <section class="account">
+          <h3>{a.display_name} <span class="muted">{a.email}</span></h3>
+          <label>Stammordner
+            <select value={rootValue(a.id)} onchange={(e) => setRoot(a.id, e.currentTarget.value)}>
+              <option value={"\u0000auto"}>Automatisch{auto ? ` (${auto})` : " (keiner)"}</option>
+              <option value="">Keiner</option>
+              {#each rootCandidates(list) as c (c)}<option value={c}>{c}</option>{/each}
+            </select>
+          </label>
+          <p class="hint">Unterordner des Stammordners erscheinen direkt in der obersten Ebene, der Stammordner selbst wird ausgeblendet.</p>
+          {#if confirmRemove === a.id}
+            <div class="confirm">
+              <span>Konto, Zugangsdaten und lokal gespeicherte Mails entfernen? Auf dem Server bleibt alles erhalten.</span>
+              <button class="danger" onclick={() => remove(a.id)}>Entfernen</button>
+              <button onclick={() => (confirmRemove = null)}>Abbrechen</button>
+            </div>
+          {:else}
+            <button class="link-danger" onclick={() => (confirmRemove = a.id)}>Konto entfernen …</button>
+          {/if}
+        </section>
+      {:else}
+        <p class="hint">Noch kein Konto eingerichtet.</p>
+      {/each}
+      {#if error}<div class="error" role="alert">{error}</div>{/if}
+    {/if}
+  </div>
+</div>
+
+<style>
+  .backdrop {
+    position: fixed; inset: 0; background: rgb(0 0 0 / 0.35);
+    display: flex; align-items: center; justify-content: center; z-index: 10;
+  }
+  .dialog {
+    width: 520px; max-height: 88vh; overflow-y: auto; padding: 18px 24px 24px;
+    background: var(--pane); color: var(--text); border-radius: 10px;
+    box-shadow: 0 12px 40px rgb(0 0 0 / 0.3);
+  }
+  header { display: flex; align-items: center; justify-content: space-between; }
+  h2 { margin: 0; font-size: 18px; font-weight: 600; }
+  h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+  .muted { color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .icon { padding: 6px; border-radius: 6px; display: flex; }
+  .icon:hover { background: var(--hover); }
+  .tabs { display: flex; gap: 4px; margin: 12px 0 8px; border-bottom: 1px solid var(--border); }
+  .tabs button { padding: 8px 12px; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); }
+  .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+  section { padding: 12px 0; }
+  section + section { border-top: 1px solid var(--border); }
+  .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .choice {
+    display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 8px;
+    border: 1px solid var(--border); border-radius: 8px; color: var(--muted);
+  }
+  .choice span { color: var(--text); font-size: 13px; }
+  .choice:hover { background: var(--hover); }
+  .choice[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+  .swatch {
+    width: 34px; height: 34px; border-radius: 50%; background: var(--c); color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
+  }
+  .swatch[aria-pressed="true"] { outline: 2px solid var(--c); outline-offset: 3px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  select {
+    font: inherit; color: var(--text); background: var(--bg); padding: 6px 8px;
+    border: 1px solid var(--border); border-radius: 6px;
+  }
+  .hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+  .link-danger { margin-top: 10px; color: #c50f1f; font-size: 13px; }
+  .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; }
+  .confirm span { flex-basis: 100%; }
+  .confirm button { padding: 5px 12px; border: 1px solid var(--border); border-radius: 6px; }
+  .confirm .danger { background: #c50f1f; border-color: #c50f1f; color: #fff; }
+  .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: 6px; font-size: 13px; margin-top: 8px; }
+</style>
