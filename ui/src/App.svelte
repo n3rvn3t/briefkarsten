@@ -270,6 +270,7 @@
 
   async function init() {
     status = await api.appStatus();
+    api.setNotifications(settings.notifications).catch(() => {});
     if (!status.ready) return;
     await reloadAll();
     if (accounts.length === 0) showDialog = true;

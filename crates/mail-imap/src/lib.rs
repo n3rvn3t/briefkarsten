@@ -59,6 +59,35 @@ impl ImapBackend {
         Ok(mailbox)
     }
 
+    /// Wartet per IMAP IDLE (RFC 2177) auf Änderungen in `folder`.
+    /// `Ok(true)`: der Server hat etwas gemeldet; `Ok(false)`: Zeit abgelaufen.
+    /// Ohne IDLE-Unterstützung `NotImplemented`, dann bleibt es beim Abfragen.
+    pub async fn idle(&mut self, folder: &str, timeout: Duration) -> Result<bool> {
+        if self.session.is_none() {
+            self.connect().await?;
+        }
+        let caps = self.session()?.capabilities().await.map_err(proto)?;
+        if !caps.has_str("IDLE") {
+            return Err(MailError::NotImplemented("IMAP IDLE"));
+        }
+        self.select(folder).await?;
+        let session = self.session.take().ok_or_else(|| MailError::Connection("nicht verbunden".into()))?;
+        let mut handle = session.idle();
+        if let Err(e) = handle.init().await {
+            self.selected = None;
+            return Err(proto(e));
+        }
+        let (wait, _stop) = handle.wait_with_timeout(timeout);
+        let res = wait.await;
+        // Nach einem Fehler ist die Verbindung unbrauchbar; dann neu verbinden.
+        let session = handle.done().await.map_err(proto)?;
+        self.session = Some(session);
+        match res.map_err(proto)? {
+            async_imap::extensions::idle::IdleResponse::NewData(_) => Ok(true),
+            _ => Ok(false),
+        }
+    }
+
     async fn ensure_selected(&mut self, folder: &str) -> Result<()> {
         if self.selected.as_deref() != Some(folder) {
             self.select(folder).await?;
