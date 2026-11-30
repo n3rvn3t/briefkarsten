@@ -37,6 +37,10 @@ Legende: ✅ vorhanden · 🔧 in Arbeit · 🟡 teilweise · ⬜ geplant
   Reihenfolge der Konten, gemeinsamer Posteingang, Absenderkonto beim Antworten automatisch wählen
 - ⬜ Microsoft-Anmeldung (Outlook.com, Microsoft 365)
 
+## Extras
+
+- ✅ Easteregg: Minispiel „Briefkarsten, der Postbote“ (geheimes Wort oder Konami-Code)
+
 ## Phase 2 – Schreiben
 
 - ⬜ Entwürfe speichern (automatisch und manuell, im Entwürfe-Ordner des Servers)

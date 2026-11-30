@@ -1,0 +1,63 @@
+<script lang="ts">
+  // Easteregg: Briefkarsten, der Postbote, stellt Briefe zu. Ein kleines Jump and Run auf einem Canvas.
+  import { onMount } from "svelte";
+  import { createGame, type Game } from "./minigame";
+
+  let { onclose }: { onclose: () => void } = $props();
+  let canvas: HTMLCanvasElement;
+  let game: Game | undefined;
+
+  onMount(() => {
+    const css = getComputedStyle(canvas);
+    game = createGame(canvas, {
+      accent: css.getPropertyValue("--accent").trim() || "#0f6cbd",
+      text: css.getPropertyValue("--text").trim() || "#242424",
+      pane: css.getPropertyValue("--pane").trim() || "#ffffff",
+      muted: css.getPropertyValue("--muted").trim() || "#616161",
+    });
+    canvas.focus();
+    return () => game?.destroy();
+  });
+
+  function keydown(e: KeyboardEvent) {
+    e.stopPropagation();
+    if (e.key === "Escape") { e.preventDefault(); onclose(); return; }
+    if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+      e.preventDefault();
+      if (!e.repeat) game?.press();
+    } else if (e.key === "p" || e.key === "P") game?.togglePause();
+  }
+  function keyup(e: KeyboardEvent) {
+    if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") game?.release();
+  }
+</script>
+
+<div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && onclose()}>
+  <div class="game" role="dialog" aria-modal="true" aria-label="Briefkarsten, der Postbote">
+    <header>
+      <strong>Briefkarsten, der Postbote</strong>
+      <span class="hint">Leertaste springen (gedrückt halten für höher) · P Pause · Esc schließen</span>
+      <button class="close" onclick={onclose} aria-label="Schließen">×</button>
+    </header>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <canvas bind:this={canvas} width="760" height="280" tabindex="0"
+      onkeydown={keydown} onkeyup={keyup}
+      onpointerdown={(e) => { e.preventDefault(); canvas.focus(); game?.press(); }}
+      onpointerup={() => game?.release()}></canvas>
+  </div>
+</div>
+
+<style>
+  .backdrop {
+    position: fixed; inset: 0; z-index: 200; display: grid; place-items: center;
+    background: color-mix(in srgb, #000 45%, transparent);
+  }
+  .game {
+    background: var(--pane); color: var(--text); border-radius: 12px; overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35); max-width: calc(100vw - 32px);
+  }
+  header { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  .hint { color: var(--muted); font-size: 12px; flex: 1; }
+  .close { border: 0; background: none; color: var(--text); font-size: 20px; cursor: pointer; line-height: 1; }
+  canvas { display: block; width: 760px; max-width: 100%; outline: none; cursor: pointer; touch-action: none; }
+</style>

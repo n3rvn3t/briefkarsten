@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Minigame from "./lib/Minigame.svelte";
+  import { secretWatcher } from "./lib/minigame";
   import AccountDialog from "./lib/AccountDialog.svelte";
   import SecretsDialog from "./lib/SecretsDialog.svelte";
   import Avatar from "./lib/Avatar.svelte";
@@ -69,6 +71,8 @@
   let syncing = $state(false);
   let compose = $state<ComposeInit | null>(null);
   let menuOpen = $state(false);
+  let game = $state(false);
+  const secret = secretWatcher(() => (game = true));
   let composeKey = $state(0);
   let settingsTab = $state<"appearance" | "ribbon" | "privacy" | "accounts" | null>(null);
   // Vollansicht: Nachricht oder Editor über Liste und Lesebereich.
@@ -592,6 +596,8 @@
 
   // Entf löscht, Rücktaste archiviert die ausgewählte Nachricht, außer beim Tippen.
   function globalKeys(e: KeyboardEvent) {
+    if (game) return;
+    if (!(e.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) secret(e);
     if ((e.key !== "Delete" && e.key !== "Backspace") || !selected || compose || settingsTab || showDialog || ctx || picker || prompt) return;
     const t = e.target as HTMLElement;
     if (t.closest("input, textarea, select, [contenteditable]")) return;
@@ -671,6 +677,7 @@
   onkeydown={(e) => {
     globalKeys(e);
     if (e.key !== "Escape") return;
+    if (game) return;
     if (menuOpen) menuOpen = false;
     else if (fullView && !compose && !settingsTab && !showDialog && !ctx && !picker && !prompt) closeFull();
   }} />
@@ -922,4 +929,8 @@
 {#if prompt}
   <PromptDialog title={prompt.title} text={prompt.text} value={prompt.value} action={prompt.action} danger={prompt.danger}
     onsubmit={prompt.onsubmit} onclose={() => (prompt = null)} />
+{/if}
+
+{#if game}
+  <Minigame onclose={() => (game = false)} />
 {/if}
