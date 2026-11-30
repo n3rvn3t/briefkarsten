@@ -51,6 +51,12 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     }
     case "add_account":
       throw "Im Browser-Modus können keine Konten angelegt werden.";
+    case "oauth_providers":
+      return ["google", "microsoft"];
+    case "add_oauth_account":
+      throw "Im Browser-Modus ist keine Anmeldung möglich.";
+    case "cancel_oauth":
+      return null;
     case "send_message":
       return null;
     case "sync_now":

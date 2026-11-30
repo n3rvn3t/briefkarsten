@@ -218,6 +218,8 @@ pub struct FolderSync {
 /// Gemeinsame Schnittstelle für Empfangsprotokolle (IMAP, POP3).
 #[async_trait]
 pub trait MailBackend: Send {
+    /// Neue Zugangsdaten für die nächste Anmeldung (z. B. erneuertes OAuth-Token).
+    fn set_credentials(&mut self, credentials: Credentials);
     async fn connect(&mut self) -> Result<()>;
     async fn list_folders(&mut self) -> Result<Vec<Folder>>;
     /// Gleicht einen Ordner ab: neue Nachrichten, geänderte Flags, Löschungen.

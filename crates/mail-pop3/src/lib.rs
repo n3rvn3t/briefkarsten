@@ -17,6 +17,9 @@ impl Pop3Backend {
 }
 #[async_trait]
 impl MailBackend for Pop3Backend {
+    fn set_credentials(&mut self, credentials: Credentials) {
+        self.credentials = credentials;
+    }
     async fn connect(&mut self) -> Result<()> {
         Err(MailError::NotImplemented("POP3 connect"))
     }

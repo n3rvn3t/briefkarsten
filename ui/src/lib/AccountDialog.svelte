@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { addAccount, suggestServers } from "./api";
+  import { addAccount, addOauthAccount, cancelOauth, oauthProviders, on, suggestServers } from "./api";
   import type { Account, NewAccount, Security } from "./types";
 
   let { onclose, onadded }: { onclose: () => void; onadded: (a: Account) => void } = $props();
@@ -15,6 +15,44 @@
   let suggestedFor = "";
 
   const isGmail = $derived(/@(gmail|googlemail)\.com$/i.test(form.email.trim()));
+  const isMicrosoft = $derived(/@(outlook|hotmail|live|msn)\.[a-z.]+$/i.test(form.email.trim()));
+
+  type Provider = "google" | "microsoft";
+  let providers = $state<Provider[]>([]);
+  let waitingFor = $state<Provider | null>(null);
+  let loginUrl = $state<{ url: string; opened: boolean } | null>(null);
+  let copied = $state(false);
+  $effect(() => {
+    const off = on<{ url: string; opened: boolean }>("oauth://url", (u) => (loginUrl = u));
+    return () => void off.then((f) => f());
+  });
+
+  async function copyLink() {
+    if (!loginUrl) return;
+    await navigator.clipboard.writeText(loginUrl.url);
+    copied = true;
+  }
+  oauthProviders().then((p) => (providers = p)).catch(() => {});
+
+  const providerName = { google: "Google", microsoft: "Microsoft" } as const;
+
+  async function signIn(p: Provider) {
+    waitingFor = p;
+    loginUrl = null;
+    copied = false;
+    error = null;
+    try {
+      onadded(await addOauthAccount(p, form.email.trim() || null));
+    } catch (err) {
+      error = String(err);
+    } finally {
+      waitingFor = null;
+    }
+  }
+
+  async function abort() {
+    await cancelOauth();
+  }
 
   async function fillServers() {
     const email = form.email.trim();
@@ -45,9 +83,37 @@
   }
 </script>
 
-<div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && !busy && onclose()}>
+<div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && !busy && !waitingFor && onclose()}>
   <form class="dialog" onsubmit={submit} aria-labelledby="dlg-title">
     <h2 id="dlg-title">Konto hinzufügen</h2>
+
+    {#if waitingFor}
+      <div class="waiting" role="status">
+        <p><strong>Bitte im Browser bei {providerName[waitingFor]} anmelden.</strong></p>
+        <p class="hint">Briefkarsten wartet, bis die Anmeldung abgeschlossen ist. Das Passwort sieht nur {providerName[waitingFor]}, Briefkarsten
+          bekommt einen widerrufbaren Zugangsschlüssel, der im Schlüsselbund des Systems liegt.</p>
+        {#if loginUrl}
+          <p class="hint">{loginUrl.opened ? "Falls sich kein Browserfenster geöffnet hat:" : "Der Browser ließ sich nicht automatisch öffnen."}
+            Link kopieren und im Browser auf diesem Computer öffnen.</p>
+        {/if}
+        <div class="row-buttons">
+          {#if loginUrl}<button type="button" onclick={copyLink}>{copied ? "✓ Kopiert" : "Link kopieren"}</button>{/if}
+          <button type="button" onclick={abort}>Abbrechen</button>
+        </div>
+      </div>
+    {:else}
+      <div class="providers">
+        <button type="button" class="provider" onclick={() => signIn("google")} disabled={!providers.includes("google") || busy}
+          title={providers.includes("google") ? "" : "In diesem Build ist keine Google-Client-ID hinterlegt"}>
+          <span class="logo g">G</span> Mit Google anmelden
+        </button>
+        <button type="button" class="provider" onclick={() => signIn("microsoft")} disabled={!providers.includes("microsoft") || busy}
+          title={providers.includes("microsoft") ? "" : "In diesem Build ist keine Microsoft-Client-ID hinterlegt"}>
+          <span class="logo ms">▦</span> Mit Microsoft anmelden
+        </button>
+      </div>
+      <div class="or"><span>oder mit Passwort</span></div>
+    {/if}
 
     <label>Name <input bind:value={form.display_name} placeholder="Wird beim Empfänger angezeigt" /></label>
     <label>E-Mail-Adresse
@@ -57,8 +123,10 @@
       <input type="password" required bind:value={form.password} autocomplete="current-password" />
     </label>
     {#if isGmail}
-      <p class="hint">Gmail: Bis die Google-Anmeldung fertig ist, bitte ein
-        <strong>App-Passwort</strong> verwenden (Google-Konto → Sicherheit → App-Passwörter).</p>
+      <p class="hint">Gmail: Am einfachsten oben „Mit Google anmelden“. Mit Passwort geht es nur mit einem
+        <strong>App-Passwort</strong> (Google-Konto → Sicherheit → App-Passwörter).</p>
+    {:else if isMicrosoft}
+      <p class="hint">Outlook.com und Microsoft 365 erlauben keine Passwort-Anmeldung mehr. Bitte oben „Mit Microsoft anmelden“.</p>
     {/if}
     <p class="hint">Das Passwort wird nur im Schlüsselbund des Systems gespeichert, nie in einer Datei.</p>
 
@@ -94,8 +162,8 @@
     {#if error}<div class="error" role="alert">{error}</div>{/if}
 
     <div class="actions">
-      <button type="button" onclick={onclose} disabled={busy}>Abbrechen</button>
-      <button type="submit" class="primary" disabled={busy}>{busy ? "Verbinde …" : "Hinzufügen"}</button>
+      <button type="button" onclick={onclose} disabled={busy || waitingFor !== null}>Abbrechen</button>
+      <button type="submit" class="primary" disabled={busy || waitingFor !== null}>{busy ? "Verbinde …" : "Hinzufügen"}</button>
     </div>
   </form>
 </div>
@@ -120,9 +188,22 @@
   fieldset { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px 10px; margin: 0; }
   legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   .row3 { display: grid; grid-template-columns: 1fr 80px 110px; gap: 6px; }
+  .providers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .provider {
+    display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 10px;
+    border: 1px solid var(--border); border-radius: 6px; font-weight: 600;
+  }
+  .provider:hover:not(:disabled) { background: var(--hover); }
+  .logo { font-weight: 700; width: 18px; text-align: center; }
+  .or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; margin: 4px 0; }
+  .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+  .waiting { padding: 12px 14px; border-radius: 6px; background: var(--accent-soft); }
+  .waiting p { margin: 0 0 8px; }
+  .waiting button { padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--pane); }
   .hint { margin: 0; font-size: 12px; color: var(--muted); }
   .link { color: var(--accent); padding: 2px 0; align-self: flex-start; }
-  .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: 4px; font-size: 13px; white-space: pre-wrap; }
+  .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: 4px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .row-buttons { display: flex; gap: 8px; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
   .actions button { padding: 6px 14px; border-radius: 4px; border: 1px solid var(--border); }
   .actions .primary { background: var(--accent); color: #fff; border-color: var(--accent); }

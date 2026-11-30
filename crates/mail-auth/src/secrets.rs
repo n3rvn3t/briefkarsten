@@ -78,6 +78,14 @@ pub fn load_password(s: &dyn SecretStore, account_id: &str) -> Result<Option<Str
     s.get(&password_name(account_id))
 }
 
+pub fn store_refresh_token(s: &dyn SecretStore, account_id: &str, token: &str) -> Result<(), AuthError> {
+    s.set(&refresh_token_name(account_id), token)
+}
+
+pub fn load_refresh_token(s: &dyn SecretStore, account_id: &str) -> Result<Option<String>, AuthError> {
+    s.get(&refresh_token_name(account_id))
+}
+
 /// Löscht alle Geheimnisse eines Kontos.
 pub fn forget_account(s: &dyn SecretStore, account_id: &str) -> Result<(), AuthError> {
     s.delete(&password_name(account_id))?;

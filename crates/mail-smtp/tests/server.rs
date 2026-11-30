@@ -41,3 +41,27 @@ async fn send_and_reject_bad_password() {
     let r = wrong.send(&m.from, &m.recipients, &m.raw).await;
     assert!(matches!(r, Err(MailError::Auth(_))), "{r:?}");
 }
+
+/// XOAUTH2 beim Versand. Läuft nur mit
+/// `BRIEFKARSTEN_TEST_SMTP_OAUTH=host:port:tls|starttls:benutzer:gültiges-token:empfänger`.
+#[tokio::test]
+async fn xoauth2_send() {
+    let Ok(spec) = std::env::var("BRIEFKARSTEN_TEST_SMTP_OAUTH") else { return };
+    let p: Vec<&str> = spec.splitn(6, ':').collect();
+    let [host, port, sec, user, token, rcpt] = p.as_slice() else { panic!("Format") };
+    let security = if *sec == "starttls" { Security::StartTls } else { Security::Tls };
+    let server = ServerConfig { host: host.to_string(), port: port.parse().unwrap(), security };
+    let sender = |t: &str| SmtpSender {
+        server: server.clone(),
+        credentials: Credentials::OAuth2 { username: user.to_string(), access_token: t.to_string() },
+    };
+    let draft = Draft {
+        to: vec![Address { name: None, email: rcpt.to_string() }],
+        subject: "XOAUTH2-Test".into(),
+        text: "per OAuth gesendet".into(),
+        ..Default::default()
+    };
+    let m = build_message(&Address { name: None, email: user.to_string() }, &draft).unwrap();
+    sender(token).send(&m.from, &m.recipients, &m.raw).await.expect("Versand mit XOAUTH2");
+    assert!(matches!(sender("ABGELAUFEN").send(&m.from, &m.recipients, &m.raw).await, Err(MailError::Auth(_))));
+}

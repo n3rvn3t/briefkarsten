@@ -4,7 +4,7 @@ mod paths;
 
 use engine::{Changed, Engine, Notify};
 use mail_auth::secrets::{self, OsKeyring};
-use mail_core::{Account, Address, AuthMethod, Draft, Folder, IncomingConfig, MessageSummary, Security, ServerConfig};
+use mail_core::{Account, Address, AuthMethod, Draft, OAuthProvider, Folder, IncomingConfig, MessageSummary, Security, ServerConfig};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,6 +16,7 @@ const SYNC_INTERVAL: Duration = Duration::from_secs(5 * 60);
 struct AppState {
     engine: Result<Arc<Engine>, String>,
     portable: bool,
+    oauth_cancel: Arc<tokio::sync::Notify>,
 }
 
 impl AppState {
@@ -152,6 +153,48 @@ async fn add_account(app: AppHandle, state: State<'_, AppState>, input: NewAccou
     Ok(account)
 }
 
+/// Welche Anbieter in diesem Build eine Client-ID haben.
+#[tauri::command]
+fn oauth_providers() -> Vec<OAuthProvider> {
+    [OAuthProvider::Google, OAuthProvider::Microsoft]
+        .into_iter()
+        .filter(|p| mail_auth::oauth::OAuthConfig::for_provider(*p).is_ok())
+        .collect()
+}
+
+#[tauri::command]
+async fn add_oauth_account(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    provider: OAuthProvider,
+    login_hint: Option<String>,
+) -> Result<Account, String> {
+    use tauri_plugin_opener::OpenerExt;
+    let engine = state.engine()?;
+    let opener = app.clone();
+    // Den Link immer auch an die Oberfläche geben: Öffnet sich kein Browser,
+    // kann man ihn dort kopieren. Ein Fehler beim Öffnen bricht daher nicht ab.
+    let open = move |url: &str| {
+        let opened = opener.opener().open_url(url, None::<&str>).is_ok();
+        let _ = opener.emit("oauth://url", serde_json::json!({ "url": url, "opened": opened }));
+        Ok(())
+    };
+    let account = engine.add_oauth_account(provider, login_hint, open, &state.oauth_cancel).await?;
+    let id = account.id.clone();
+    tauri::async_runtime::spawn(async move {
+        let notify = Events(app);
+        if let Err(e) = engine.sync_account(&id, &notify).await {
+            notify.error(&id, &e);
+        }
+    });
+    Ok(account)
+}
+
+#[tauri::command]
+fn cancel_oauth(state: State<'_, AppState>) {
+    state.oauth_cancel.notify_waiters();
+}
+
 #[tauri::command]
 async fn remove_account(state: State<'_, AppState>, account_id: String) -> Result<(), String> {
     state.engine()?.remove_account(&account_id).await
@@ -222,6 +265,7 @@ fn open_engine(app: &AppHandle) -> Result<Arc<Engine>, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let handle = app.handle().clone();
             let engine = open_engine(&handle);
@@ -234,7 +278,7 @@ pub fn run() {
                     }
                 });
             }
-            app.manage(AppState { engine, portable: paths::portable_dir().is_some() });
+            app.manage(AppState { engine, portable: paths::portable_dir().is_some(), oauth_cancel: Arc::new(tokio::sync::Notify::new()) });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -242,6 +286,9 @@ pub fn run() {
             list_accounts,
             suggest_servers,
             add_account,
+            oauth_providers,
+            add_oauth_account,
+            cancel_oauth,
             remove_account,
             sync_now,
             list_folders,

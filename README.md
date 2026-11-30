@@ -6,7 +6,7 @@ POP3, SMTP und Microsoft OAuth2. Aufbau und Fahrplan: [ARCHITECTURE.md](ARCHITEC
 
 > Stand: IMAP lesen und per SMTP senden. Konten mit Passwort anlegen, Ordner und
 > Mails abgleichen, lesen, neue Mails schreiben, antworten, allen antworten und
-> weiterleiten. OAuth2 (Gmail, Microsoft) und POP3 folgen.
+> weiterleiten. Gmail per „Mit Google anmelden“. Microsoft ist vorbereitet, POP3 folgt.
 
 ![Briefkarsten](docs/screenshot.png)
 
@@ -33,6 +33,19 @@ npm run build            # Installer (deb/AppImage bzw. msi/exe)
 npm run ui               # nur Oberfläche im Browser, mit Mock-Daten
 ```
 
+## Anmeldung mit Google und Microsoft (OAuth2)
+
+Die Client-IDs kommen nicht ins Repository. Beim Bauen werden sie so eingebunden:
+
+- `oauth/google.json`: die JSON-Datei aus der Google Cloud Console
+  (OAuth-Client vom Typ „Desktop-App“), unverändert hineinkopieren,
+- `oauth/microsoft.json`: `{ "client_id": "…" }` aus der App-Registrierung in Entra ID,
+- oder als Umgebungsvariablen `BRIEFKARSTEN_GOOGLE_CLIENT_ID`,
+  `BRIEFKARSTEN_GOOGLE_CLIENT_SECRET`, `BRIEFKARSTEN_MICROSOFT_CLIENT_ID` (z. B. CI-Secrets).
+
+Der Ordner `oauth/` ist per `.gitignore` ausgeschlossen. Ohne Client-ID sind die
+Anmelde-Knöpfe ausgegraut, die Passwort-Anmeldung geht weiterhin.
+
 ## Tests
 
 ```sh
@@ -40,6 +53,9 @@ cargo test --workspace
 # zusätzlich gegen einen echten IMAP-Server (z. B. lokales Dovecot):
 BRIEFKARSTEN_TEST_IMAP=localhost:993:tls:benutzer:passwort cargo test -p mail-imap --test dovecot
 BRIEFKARSTEN_TEST_SMTP=localhost:587:starttls:benutzer:passwort:empfaenger@example.org cargo test -p mail-smtp --test server
+# XOAUTH2 mit einem gültigen Zugriffstoken:
+BRIEFKARSTEN_TEST_IMAP_OAUTH=localhost:993:tls:benutzer:token cargo test -p mail-imap --test dovecot
+BRIEFKARSTEN_TEST_SMTP_OAUTH=localhost:587:starttls:benutzer:token:empfaenger@example.org cargo test -p mail-smtp --test server
 npm --prefix ui test      # Editor-Logik (Antworten, Adressen, Klartext)
 ```
 
