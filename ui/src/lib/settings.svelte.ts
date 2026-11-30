@@ -16,6 +16,20 @@ export const ACCENTS = [
 ] as const;
 export type Accent = (typeof ACCENTS)[number]["id"];
 
+/** Knöpfe der Menüleiste; Reihenfolge hier = Standard. */
+export const RIBBON_ITEMS = [
+  { id: "new", label: "Neue E-Mail", group: 0 },
+  { id: "reply", label: "Antworten", group: 1 },
+  { id: "replyAll", label: "Allen antworten", group: 1 },
+  { id: "forward", label: "Weiterleiten", group: 1 },
+  { id: "delete", label: "Löschen", group: 2 },
+  { id: "flag", label: "Kennzeichnen", group: 2 },
+  { id: "unread", label: "Gelesen/Ungelesen", group: 2 },
+  { id: "sync", label: "Senden/Empfangen", group: 3 },
+] as const;
+export type RibbonId = (typeof RIBBON_ITEMS)[number]["id"];
+export const DEFAULT_RIBBON: RibbonId[] = RIBBON_ITEMS.map((i) => i.id);
+
 export interface Settings {
   theme: Theme;
   accent: Accent;
@@ -25,6 +39,8 @@ export interface Settings {
   listHeight: number;
   /** Stammordner je Konto-ID; "" = keiner, fehlt = automatisch. */
   rootFolder: Record<string, string>;
+  /** Sichtbare Knöpfe der Menüleiste in dieser Reihenfolge. */
+  ribbon: RibbonId[];
 }
 
 export const DEFAULTS: Settings = {
@@ -35,6 +51,7 @@ export const DEFAULTS: Settings = {
   listWidth: 380,
   listHeight: 320,
   rootFolder: {},
+  ribbon: DEFAULT_RIBBON,
 };
 
 const KEY = "briefkarsten.settings";
@@ -42,9 +59,11 @@ const KEY = "briefkarsten.settings";
 function load(): Settings {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) } };
+    const known = new Set<string>(DEFAULT_RIBBON);
+    const ribbon = Array.isArray(raw.ribbon) ? raw.ribbon.filter((x: string) => known.has(x)) : [...DEFAULT_RIBBON];
+    return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, ribbon };
   } catch {
-    return { ...DEFAULTS, rootFolder: {} };
+    return { ...DEFAULTS, rootFolder: {}, ribbon: [...DEFAULT_RIBBON] };
   }
 }
 

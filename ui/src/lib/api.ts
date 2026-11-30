@@ -35,6 +35,10 @@ export const getMessage = (accountId: string, folder: string, id: string) =>
   call<Message>("get_message", { accountId, folder, id });
 export const setSeen = (accountId: string, folder: string, id: string, seen: boolean) =>
   call<void>("set_seen", { accountId, folder, id, seen });
+export const setFlagged = (accountId: string, folder: string, id: string, flagged: boolean) =>
+  call<void>("set_flagged", { accountId, folder, id, flagged });
+export const deleteMessage = (accountId: string, folder: string, id: string) =>
+  call<void>("delete_message", { accountId, folder, id });
 export const sendMessage = (accountId: string, draft: Draft) =>
   call<string | null>("send_message", { accountId, draft });
 export const oauthProviders = () => call<("google" | "microsoft")[]>("oauth_providers");

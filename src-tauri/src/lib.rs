@@ -314,6 +314,16 @@ async fn set_seen(state: State<'_, AppState>, account_id: String, folder: String
     state.engine()?.set_seen(&account_id, &folder, &id, seen).await
 }
 
+#[tauri::command]
+async fn set_flagged(state: State<'_, AppState>, account_id: String, folder: String, id: String, flagged: bool) -> Result<(), String> {
+    state.engine()?.set_flagged(&account_id, &folder, &id, flagged).await
+}
+
+#[tauri::command]
+async fn delete_message(state: State<'_, AppState>, account_id: String, folder: String, id: String) -> Result<(), String> {
+    state.engine()?.delete(&account_id, &folder, &id).await
+}
+
 fn open_engine(app: &AppHandle, secrets_store: Arc<dyn SecretStore>) -> Result<Arc<Engine>, String> {
     let dir = paths::data_dir(app)?;
     let profile = paths::profile_id(&dir)?;
@@ -412,6 +422,8 @@ pub fn run() {
             list_messages,
             get_message,
             set_seen,
+            set_flagged,
+            delete_message,
             send_message
         ])
         .run(tauri::generate_context!())

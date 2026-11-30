@@ -7,7 +7,7 @@
   import SettingsDialog from "./lib/SettingsDialog.svelte";
   import Splitter from "./lib/Splitter.svelte";
   import { arrange, autoRoot } from "./lib/folders";
-  import { applyAppearance, save, settings } from "./lib/settings.svelte";
+  import { applyAppearance, RIBBON_ITEMS, save, settings, type RibbonId } from "./lib/settings.svelte";
   import * as api from "./lib/api";
   import MenuIcon from "@lucide/svelte/icons/menu";
   import UserPlus from "@lucide/svelte/icons/user-plus";
@@ -30,6 +30,9 @@
   import Flag from "@lucide/svelte/icons/flag";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import X from "@lucide/svelte/icons/x";
+  import Trash2 from "@lucide/svelte/icons/trash-2";
+  import Mail from "@lucide/svelte/icons/mail";
+  import MailOpen from "@lucide/svelte/icons/mail-open";
   import type { Account, Folder, FolderRole, Message, MessageSummary, Status } from "./lib/types";
 
   let status = $state<Status | null>(null);
@@ -47,7 +50,7 @@
   let compose = $state<ComposeInit | null>(null);
   let menuOpen = $state(false);
   let composeKey = $state(0);
-  let settingsTab = $state<"appearance" | "accounts" | null>(null);
+  let settingsTab = $state<"appearance" | "ribbon" | "accounts" | null>(null);
   // Vollansicht: Nachricht oder Editor über Liste und Lesebereich.
   let fullView = $state(false);
 
@@ -169,6 +172,79 @@
     }
   }
 
+  const selected = $derived(messages.find((m) => m.id === selectedId) ?? null);
+
+  async function toggleSeen(m: MessageSummary) {
+    const seen = !m.seen;
+    m.seen = seen;
+    try {
+      await api.setSeen(m.account_id, m.folder, m.id, seen);
+      await loadFolders(m.account_id);
+    } catch (e) {
+      m.seen = !seen;
+      show(e);
+    }
+  }
+
+  async function toggleFlag(m: MessageSummary) {
+    const flagged = !m.flagged;
+    m.flagged = flagged;
+    try {
+      await api.setFlagged(m.account_id, m.folder, m.id, flagged);
+    } catch (e) {
+      m.flagged = !flagged;
+      show(e);
+    }
+  }
+
+  async function remove(m: MessageSummary) {
+    const list = visible;
+    const i = list.findIndex((x) => x.id === m.id);
+    const next = list[i + 1] ?? list[i - 1] ?? null;
+    messages = messages.filter((x) => x.id !== m.id);
+    if (selectedId === m.id) {
+      open = null;
+      selectedId = null;
+      if (next && !fullView) selectMessage(next);
+      else if (fullView) closeFull();
+    }
+    try {
+      await api.deleteMessage(m.account_id, m.folder, m.id);
+      await loadFolders(m.account_id);
+    } catch (e) {
+      show(e);
+      await loadMessages();
+    }
+  }
+
+  // Entf löscht die ausgewählte Nachricht, außer beim Tippen.
+  function globalKeys(e: KeyboardEvent) {
+    if (e.key !== "Delete" || !selected || compose || settingsTab || showDialog) return;
+    const t = e.target as HTMLElement;
+    if (t.closest("input, textarea, select, [contenteditable]")) return;
+    e.preventDefault();
+    remove(selected);
+  }
+
+  const ribbonDisabled = (id: RibbonId) =>
+    id === "new" ? !accounts.length
+    : id === "sync" ? !status?.ready
+    : id === "delete" || id === "flag" || id === "unread" ? !selected
+    : !open;
+
+  function ribbonAction(id: RibbonId) {
+    if (id === "new") startCompose("new");
+    else if (id === "reply") startCompose("reply");
+    else if (id === "replyAll") startCompose("reply_all");
+    else if (id === "forward") startCompose("forward");
+    else if (id === "sync") sync();
+    else if (selected) {
+      if (id === "delete") remove(selected);
+      else if (id === "flag") toggleFlag(selected);
+      else toggleSeen(selected);
+    }
+  }
+
   async function reloadAll() {
     accounts = await api.listAccounts();
     for (const a of accounts) await loadFolders(a.id);
@@ -216,6 +292,7 @@
 
 <svelte:window onclick={(e) => menuOpen && !(e.target as Element).closest(".menu") && (menuOpen = false)}
   onkeydown={(e) => {
+    globalKeys(e);
     if (e.key !== "Escape") return;
     if (menuOpen) menuOpen = false;
     else if (fullView && !compose && !settingsTab && !showDialog) closeFull();
@@ -268,12 +345,23 @@
       {/if}
     </div>
     <span class="brand">Briefkarsten</span>
-    <button class="primary" onclick={() => startCompose("new")} disabled={!accounts.length}><MailPlus size={16} /> Neue E-Mail</button>
-    <button onclick={() => startCompose("reply")} disabled={!open}><Reply size={16} /> Antworten</button>
-    <button onclick={() => startCompose("reply_all")} disabled={!open}><ReplyAll size={16} /> Allen antworten</button>
-    <button onclick={() => startCompose("forward")} disabled={!open}><Forward size={16} /> Weiterleiten</button>
-    <span class="sep"></span>
-    <button onclick={sync} disabled={!status?.ready}><RefreshCw size={16} class={syncing ? "spin" : ""} /> Senden/Empfangen</button>
+    {#each settings.ribbon as id, i (id)}
+      {@const item = RIBBON_ITEMS.find((x) => x.id === id)!}
+      {@const prev = RIBBON_ITEMS.find((x) => x.id === settings.ribbon[i - 1])}
+      {#if prev && prev.group !== item.group && id !== "new" && prev.id !== "new"}<span class="sep"></span>{/if}
+      <button class:primary={id === "new"} disabled={ribbonDisabled(id)} onclick={() => ribbonAction(id)}
+        title={id === "delete" ? "Löschen (Entf)" : item.label}>
+        {#if id === "new"}<MailPlus size={16} /><span class="lbl">Neue E-Mail</span>
+        {:else if id === "reply"}<Reply size={16} /><span class="lbl">Antworten</span>
+        {:else if id === "replyAll"}<ReplyAll size={16} /><span class="lbl opt">Allen antworten</span>
+        {:else if id === "forward"}<Forward size={16} /><span class="lbl opt">Weiterleiten</span>
+        {:else if id === "delete"}<Trash2 size={16} /><span class="lbl opt">Löschen</span>
+        {:else if id === "flag"}<Flag size={16} /><span class="lbl opt">{selected?.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen"}</span>
+        {:else if id === "unread"}{#if selected && !selected.seen}<MailOpen size={16} /><span class="lbl opt">Gelesen</span>{:else}<Mail size={16} /><span class="lbl opt">Ungelesen</span>{/if}
+        {:else}<RefreshCw size={16} class={syncing ? "spin" : ""} /><span class="lbl">Senden/Empfangen</span>{/if}
+      </button>
+    {/each}
+    <button class="customize" onclick={() => (settingsTab = "ribbon")} title="Menüleiste anpassen" aria-label="Menüleiste anpassen"><SettingsIcon size={15} /></button>
     <label class="searchbox"><Search size={15} />
       <input class="search" type="search" placeholder="Suchen" aria-label="Suchen" bind:value={filter} /></label>
   </header>
@@ -326,23 +414,33 @@
             {#each groups as g (g.label)}
               <div class="group">{g.label}</div>
               {#each g.items as m (m.id)}
-                <button class="row" class:unread={!m.seen} class:selected={m.id === selectedId}
-                  onclick={() => selectMessage(m)} ondblclick={() => selectMessage(m, true)}
-                  onkeydown={(e) => e.key === "Enter" && selectMessage(m, true)}>
-                  <Avatar avatar={m.avatar} />
-                  <span class="text">
-                    <span class="line">
-                      <span class="from">{m.from.name ?? m.from.email}</span>
-                      <span class="meta">
-                        {#if m.has_attachments}<Paperclip size={13} aria-label="Anhang" />{/if}
-                        {#if m.flagged}<span class="flag"><Flag size={13} aria-label="Gekennzeichnet" /></span>{/if}
-                        {shortDate(m.date)}
+                <div class="rowwrap">
+                  <button class="row" class:unread={!m.seen} class:selected={m.id === selectedId}
+                    onclick={() => selectMessage(m)} ondblclick={() => selectMessage(m, true)}
+                    onkeydown={(e) => e.key === "Enter" && selectMessage(m, true)}>
+                    <Avatar avatar={m.avatar} />
+                    <span class="text">
+                      <span class="line">
+                        <span class="from">{m.from.name ?? m.from.email}</span>
+                        <span class="meta">
+                          {#if m.has_attachments}<Paperclip size={13} aria-label="Anhang" />{/if}
+                          {#if m.flagged}<span class="flag"><Flag size={13} aria-label="Gekennzeichnet" /></span>{/if}
+                          {shortDate(m.date)}
+                        </span>
                       </span>
+                      <span class="subject">{m.subject || "(kein Betreff)"}</span>
+                      <span class="preview">{m.preview}</span>
                     </span>
-                    <span class="subject">{m.subject || "(kein Betreff)"}</span>
-                    <span class="preview">{m.preview}</span>
+                  </button>
+                  <span class="actions">
+                    <button onclick={() => toggleSeen(m)} title={m.seen ? "Als ungelesen markieren" : "Als gelesen markieren"}
+                      aria-label={m.seen ? "Als ungelesen markieren" : "Als gelesen markieren"}>
+                      {#if m.seen}<Mail size={15} />{:else}<MailOpen size={15} />{/if}</button>
+                    <button class:on={m.flagged} onclick={() => toggleFlag(m)} title={m.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen"}
+                      aria-label={m.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen"}><Flag size={15} /></button>
+                    <button onclick={() => remove(m)} title="Löschen (Entf)" aria-label="Löschen"><Trash2 size={15} /></button>
                   </span>
-                </button>
+                </div>
               {/each}
             {:else}
               <div class="empty">{current ? "Keine Elemente in diesem Ordner." : ""}</div>

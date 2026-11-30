@@ -345,6 +345,36 @@ impl MailBackend for ImapBackend {
         Ok(())
     }
 
+    async fn set_flagged(&mut self, folder: &str, id: &str, flagged: bool) -> Result<()> {
+        self.ensure_selected(folder).await?;
+        let op = if flagged { "+FLAGS.SILENT (\\Flagged)" } else { "-FLAGS.SILENT (\\Flagged)" };
+        let session = self.session()?;
+        let _: Vec<Fetch> = session.uid_store(id, op).await.map_err(proto)?.try_collect().await.map_err(proto)?;
+        Ok(())
+    }
+
+    async fn delete(&mut self, folder: &str, id: &str, trash: Option<&str>) -> Result<()> {
+        self.ensure_selected(folder).await?;
+        let session = self.session()?;
+        let caps = session.capabilities().await.map_err(proto)?;
+        let target = trash.filter(|t| *t != folder);
+        if let Some(t) = target {
+            if caps.has_str("MOVE") {
+                return session.uid_mv(id, t).await.map_err(proto);
+            }
+            session.uid_copy(id, t).await.map_err(proto)?;
+        }
+        let _: Vec<Fetch> =
+            session.uid_store(id, "+FLAGS.SILENT (\\Deleted)").await.map_err(proto)?.try_collect().await.map_err(proto)?;
+        // Mit UIDPLUS nur diese Nachricht, sonst alle als gelöscht markierten.
+        if caps.has_str("UIDPLUS") {
+            let _: Vec<_> = session.uid_expunge(id).await.map_err(proto)?.try_collect().await.map_err(proto)?;
+        } else {
+            let _: Vec<_> = session.expunge().await.map_err(proto)?.try_collect().await.map_err(proto)?;
+        }
+        Ok(())
+    }
+
     async fn append(&mut self, folder: &str, raw: &[u8], seen: bool) -> Result<()> {
         let flags = if seen { Some("(\\Seen)") } else { None };
         self.session()?.append(folder, flags, None, raw).await.map_err(proto)
