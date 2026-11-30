@@ -12,6 +12,29 @@ export interface ComposeInit {
   bodyHtml: string;
   inReplyTo: string | null;
   references: string[];
+  bcc?: string;
+  /** Gespeicherter Entwurf: seine ID (Kopfzeile) und ggf. die Nachricht im Entwürfe-Ordner, die er ersetzt. */
+  draftId?: string | null;
+  replaceId?: string | null;
+}
+
+/** Einen gespeicherten Entwurf weiterbearbeiten. */
+export function initFromDraft(m: Message): ComposeInit {
+  const list = (l: Address[]) => l.map(formatAddress).join("; ");
+  const text = escapeHtml(m.text_body ?? "").replace(/\n/g, "<br>");
+  return {
+    accountId: m.summary.account_id,
+    to: list(m.to),
+    cc: list(m.cc),
+    bcc: list(m.draft?.bcc ?? []),
+    subject: m.summary.subject,
+    bodyHtml: m.draft?.html ?? text,
+    inReplyTo: null,
+    references: m.references,
+    draftId: m.draft?.id ?? null,
+    // Fremde Entwürfe (ohne unsere Kennung) werden beim Speichern ersetzt.
+    replaceId: m.draft?.id ? null : m.summary.id,
+  };
 }
 
 export function formatAddress(a: Address): string {

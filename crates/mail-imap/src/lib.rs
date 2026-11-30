@@ -526,6 +526,34 @@ impl MailBackend for ImapBackend {
         self.session()?.delete(path).await.map_err(proto)
     }
 
+    async fn find_by_header(&mut self, folder: &str, header: &str, value: &str) -> Result<Vec<String>> {
+        if !header.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+            return Err(MailError::Protocol("Ungültiger Kopfzeilenname".into()));
+        }
+        self.ensure_selected(folder).await?;
+        let uids = self.session()?.uid_search(format!("HEADER {header} {}", quote(value))).await.map_err(proto)?;
+        let mut ids: Vec<u32> = uids.into_iter().collect();
+        ids.sort_unstable();
+        Ok(ids.into_iter().map(|u| u.to_string()).collect())
+    }
+
+    async fn store_draft(&mut self, folder: &str, raw: &[u8], replace: &[String]) -> Result<()> {
+        self.session()?.append(folder, Some("(\\Seen \\Draft)"), None, raw).await.map_err(proto)?;
+        self.expunge(folder, replace).await
+    }
+
+    async fn expunge(&mut self, folder: &str, ids: &[String]) -> Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        if ids.iter().any(|i| !i.chars().all(|c| c.is_ascii_digit())) {
+            return Err(MailError::Protocol("Ungültige Nachrichten-ID".into()));
+        }
+        // Nach APPEND kennt die Sitzung den Ordner evtl. schon ausgewählt, aber nicht die neue Nachricht;
+        // die UIDs der alten Entwürfe sind davon unberührt.
+        self.expunge_uid(folder, &ids.join(",")).await
+    }
+
     async fn append(&mut self, folder: &str, raw: &[u8], seen: bool) -> Result<()> {
         let flags = if seen { Some("(\\Seen)") } else { None };
         self.session()?.append(folder, flags, None, raw).await.map_err(proto)

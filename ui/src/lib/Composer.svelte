@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { sendMessage } from "./api";
+  import { discardDraft, saveDraft, sendMessage } from "./api";
+  import { onDestroy } from "svelte";
+  import Save from "@lucide/svelte/icons/save";
   import Bold from "@lucide/svelte/icons/bold";
   import Italic from "@lucide/svelte/icons/italic";
   import Underline from "@lucide/svelte/icons/underline";
@@ -13,11 +15,13 @@
   import { buildDraft, type ComposeInit } from "./compose";
   import type { Account, OutgoingAttachment } from "./types";
 
-  let { init, accounts, onclose, onsent }: {
+  let { init, accounts, onclose, onsent, ondiscarded }: {
     init: ComposeInit;
     accounts: Account[];
     onclose: () => void;
     onsent: (warning: string | null) => void;
+    /** Nach „Verwerfen“ eines gespeicherten Entwurfs. */
+    ondiscarded?: (note: string) => void;
   } = $props();
 
   // Startwerte einmalig aus `init` übernehmen; danach gehört der Inhalt dem Formular.
@@ -26,8 +30,18 @@
   let accountId = $state(start.accountId);
   let to = $state(start.to);
   let cc = $state(start.cc);
-  let bcc = $state("");
-  let showBcc = $state(false);
+  let bcc = $state(start.bcc ?? "");
+  let showBcc = $state(!!start.bcc);
+  // Entwurf: eigene ID (Kopfzeile auf dem Server), Stand und automatisches Speichern.
+  const draftId = start.draftId ?? crypto.randomUUID();
+  let replaceId = start.replaceId ?? null;
+  let savedOnce = !!start.draftId;
+  let dirty = $state(false);
+  let savedAt = $state<Date | null>(null);
+  let saving = $state(false);
+  let finished = false;
+  // svelte-ignore state_referenced_locally
+  let savedAccount: string | null = start.draftId || start.replaceId ? start.accountId : null;
   let subject = $state(start.subject);
   let editor: HTMLDivElement;
   let busy = $state(false);
@@ -55,6 +69,7 @@
       files.push({ name: f.name, mime: f.type || "application/octet-stream", size: f.size, data: toBase64(await f.arrayBuffer()) });
     }
     if (picker) picker.value = "";
+    dirty = true;
   }
 
   function drop(e: DragEvent) {
@@ -113,6 +128,59 @@
 
   function keys(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") send();
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      save();
+    }
+  }
+
+  const isEmpty = () => !to.trim() && !cc.trim() && !bcc.trim() && !subject.trim() && !(editor?.innerText ?? "").trim() && !files.length;
+
+  /** Als Entwurf auf dem Server ablegen (ersetzt die vorige Fassung). */
+  async function save(quiet = false): Promise<void> {
+    if (saving || finished || !editor || isEmpty()) return;
+    const { draft } = buildDraft(start, to, cc, bcc, subject, editor, files.map(({ name, mime, data }) => ({ name, mime, data })));
+    saving = true;
+    dirty = false;
+    try {
+      const account = accountId;
+      await saveDraft(account, draft, draftId, replaceId);
+      // Absenderkonto gewechselt: alte Fassung im anderen Konto entfernen.
+      if (savedAccount && savedAccount !== account) discardDraft(savedAccount, draftId, null).catch(() => {});
+      savedAccount = account;
+      replaceId = null;
+      savedOnce = true;
+      savedAt = new Date();
+      if (!quiet) error = null;
+    } catch (e) {
+      dirty = true;
+      if (!quiet) error = `Entwurf nicht gespeichert: ${e}`;
+    } finally {
+      saving = false;
+    }
+  }
+
+  // Alle 20 Sekunden speichern, wenn sich etwas geändert hat.
+  $effect(() => {
+    const t = setInterval(() => dirty && save(true), 20_000);
+    return () => clearInterval(t);
+  });
+  // Beim Schließen (anderes Element gewählt, Fenster gewechselt) nichts verlieren.
+  onDestroy(() => {
+    if (dirty && !finished) save(true);
+  });
+
+  async function discard() {
+    finished = true;
+    if (savedOnce || replaceId) {
+      try {
+        await discardDraft(savedAccount ?? accountId, draftId, replaceId);
+        ondiscarded?.("Entwurf verworfen.");
+      } catch (e) {
+        ondiscarded?.(`Entwurf konnte nicht entfernt werden: ${e}`);
+      }
+    }
+    onclose();
   }
 
   async function send() {
@@ -138,8 +206,10 @@
     busy = true;
     error = null;
     try {
-      onsent(await sendMessage(accountId, draft));
+      finished = true;
+      onsent(await sendMessage(accountId, draft, savedOnce || replaceId ? draftId : null, replaceId));
     } catch (e) {
+      finished = false;
       error = String(e);
     } finally {
       busy = false;
@@ -148,10 +218,13 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="composer" aria-label="Neue Nachricht" onkeydown={keys}>
+<section class="composer" aria-label="Neue Nachricht" onkeydown={keys} oninput={() => (dirty = true)}>
   <div class="bar">
     <button class="primary" onclick={send} disabled={busy} title="Senden (Strg+Enter)"><SendIcon size={16} /> {busy ? "Wird gesendet …" : "Senden"}</button>
-    <button onclick={onclose} disabled={busy}>Verwerfen</button>
+    <button onclick={() => save()} disabled={busy || saving} title="Als Entwurf speichern (Strg+S)"><Save size={16} /> Speichern</button>
+    <button onclick={discard} disabled={busy}>Verwerfen</button>
+    {#if saving}<span class="state">Speichert …</span>
+    {:else if savedAt}<span class="state" title="Wird beim Schreiben automatisch gespeichert">Entwurf gespeichert {savedAt.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</span>{/if}
     <span class="sep"></span>
     <button onclick={() => cmd("bold")} title="Fett (Strg+B)" aria-label="Fett"><Bold size={16} /></button>
     <button onclick={() => cmd("italic")} title="Kursiv (Strg+I)" aria-label="Kursiv"><Italic size={16} /></button>
@@ -201,7 +274,7 @@
     <div class="files" aria-label="Anhänge">
       {#each files as f, i (i)}
         <span class="file"><Paperclip size={13} /> {f.name} <span class="size">{formatSize(f.size)}</span>
-          <button onclick={() => files.splice(i, 1)} aria-label="{f.name} entfernen"><X size={13} /></button></span>
+          <button onclick={() => { files.splice(i, 1); dirty = true; }} aria-label="{f.name} entfernen"><X size={13} /></button></span>
       {/each}
       {#if total > LIMIT}<span class="toobig">Zusammen {formatSize(total)}, das ist für viele Server zu groß.</span>{/if}
     </div>
@@ -224,6 +297,7 @@
   .bar button:hover { background: var(--hover); }
   .bar .primary { background: var(--accent-base); color: #fff; padding: 6px 16px; }
   .bar .primary:hover { background: var(--accent-base); filter: brightness(1.1); }
+  .bar .state { color: var(--muted); font-size: 12px; margin: 0 6px; }
   .bar .sep { width: 1px; height: 20px; background: var(--border); margin: 0 6px; }
   button:disabled { opacity: 0.6; cursor: default; }
   .fields { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 6px 10px; padding: 12px 20px; border-bottom: 1px solid var(--border); }

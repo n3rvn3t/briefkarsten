@@ -58,6 +58,8 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "cancel_oauth":
       return null;
     case "send_message":
+    case "save_draft":
+    case "discard_draft":
       return null;
     case "sync_now":
     case "sync_folder":

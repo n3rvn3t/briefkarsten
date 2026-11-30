@@ -39,7 +39,7 @@ Legende: ✅ vorhanden · 🔧 in Arbeit · 🟡 teilweise · ⬜ geplant
 
 ## Phase 2 – Schreiben
 
-- ⬜ Entwürfe speichern (automatisch und manuell, im Entwürfe-Ordner des Servers)
+- ✅ Entwürfe speichern (Strg+S, automatisch alle 20 s, „Weiter bearbeiten“ im Entwurfsordner)
 - ⬜ Postausgang: Nachrichten, die offline oder beim Senden scheitern, später erneut senden
 - ⬜ Formatierter Text: fett, kursiv, Farben, Listen, Links, Bilder im Text
 - ⬜ Signaturen je Konto, automatisch eingefügt

@@ -43,7 +43,31 @@ pub fn build_message(from: &Address, draft: &Draft) -> Result<BuiltMessage> {
     if draft.to.is_empty() && draft.cc.is_empty() && draft.bcc.is_empty() {
         return Err(MailError::Protocol("Bitte mindestens einen Empfänger angeben".into()));
     }
+    build(from, draft, None)
+}
+
+/// Kopfzeile, an der ein gespeicherter Entwurf wiedererkannt wird.
+pub const DRAFT_HEADER: &str = "X-Briefkarsten-Draft";
+
+/// Entwurf zum Ablegen im Entwürfe-Ordner: Empfänger dürfen fehlen, Bcc bleibt
+/// erhalten, und `draft_id` steht in der Kopfzeile [`DRAFT_HEADER`].
+pub fn build_draft(from: &Address, draft: &Draft, draft_id: &str) -> Result<Vec<u8>> {
+    if !draft_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') || draft_id.is_empty() {
+        return Err(MailError::Protocol("Ungültige Entwurfs-ID".into()));
+    }
+    let built = build(from, draft, Some(draft_id))?;
+    let mut raw = format!("{DRAFT_HEADER}: {draft_id}\r\n").into_bytes();
+    raw.extend_from_slice(&built.raw);
+    Ok(raw)
+}
+
+fn build(from: &Address, draft: &Draft, draft_id: Option<&str>) -> Result<BuiltMessage> {
     let mut b = lettre::Message::builder().from(mailbox(from)?).subject(draft.subject.clone());
+    if draft_id.is_some() {
+        // Ohne Empfänger gäbe es keinen Umschlag; für einen Entwurf genügt der Absender.
+        let me: lettre::Address = from.email.parse().map_err(|e: lettre::address::AddressError| MailError::Protocol(e.to_string()))?;
+        b = b.keep_bcc().envelope(Envelope::new(Some(me.clone()), vec![me]).map_err(|e| MailError::Protocol(e.to_string()))?);
+    }
     for a in &draft.to {
         b = b.to(mailbox(a)?);
     }
@@ -204,6 +228,24 @@ mod tests {
         let parsed = mail_core::parse::parse_body(&m.raw).unwrap();
         assert_eq!(parsed.to[0].name.as_deref(), Some("Anna Müller"));
         assert!(parsed.text_body.unwrap().contains("Passt, bis Donnerstag."));
+    }
+
+    #[test]
+    fn draft_without_recipients_keeps_bcc_and_id() {
+        let d = Draft {
+            bcc: vec![addr(None, "geheim@example.org")],
+            subject: "Halb fertig".into(),
+            text: "Erster Gedanke".into(),
+            ..Default::default()
+        };
+        let raw = build_draft(&addr(Some("Tobi"), "tobi@example.org"), &d, "abc-123").unwrap();
+        let text = String::from_utf8_lossy(&raw);
+        assert!(text.starts_with("X-Briefkarsten-Draft: abc-123\r\n"));
+        assert!(text.contains("Bcc: geheim@example.org"));
+        let body = mail_core::parse::parse_body(&raw).unwrap();
+        assert!(body.preview.contains("Erster Gedanke"));
+        assert!(build_draft(&addr(None, "tobi@example.org"), &d, "x\r\nBcc: böse").is_err());
+        assert!(build_message(&addr(None, "tobi@example.org"), &Draft::default()).is_err());
     }
 
     #[test]

@@ -489,6 +489,59 @@ impl Engine {
         result
     }
 
+    fn drafts_path(&self, account_id: &str) -> R<String> {
+        let store = self.store.lock().unwrap();
+        let folders = store.folders(account_id).map_err(err)?;
+        folders
+            .into_iter()
+            .find(|f| f.role == FolderRole::Drafts)
+            .map(|f| f.path)
+            .ok_or_else(|| "Dieses Konto hat keinen Ordner „Entwürfe“".to_string())
+    }
+
+    /// Speichert einen Entwurf im Entwürfe-Ordner des Servers und ersetzt dabei
+    /// die vorige Fassung (erkannt an `draft_id`) sowie optional eine
+    /// geöffnete fremde Fassung `replace_id` im Entwürfe-Ordner.
+    pub async fn save_draft(&self, account_id: &str, draft: Draft, draft_id: &str, replace_id: Option<String>) -> R<String> {
+        let account = self.account(account_id)?;
+        let path = self.drafts_path(account_id)?;
+        let from = Address { name: Some(account.display_name.clone()).filter(|n| n != &account.email), email: account.email.clone() };
+        let raw = mail_smtp::build_draft(&from, &draft, draft_id).map_err(err)?;
+        let (p, id) = (path.clone(), draft_id.to_string());
+        self.with_backend(account_id, |b| {
+            let (p, id, raw, extra) = (p.clone(), id.clone(), raw.clone(), replace_id.clone());
+            Box::pin(async move {
+                let mut old = b.find_by_header(&p, mail_smtp::DRAFT_HEADER, &id).await?;
+                old.extend(extra);
+                b.store_draft(&p, &raw, &old).await
+            })
+        })
+        .await?;
+        Ok(path)
+    }
+
+    /// Entfernt alle Fassungen eines Entwurfs (nach dem Senden oder beim Verwerfen).
+    pub async fn discard_draft(&self, account_id: &str, draft_id: &str, replace_id: Option<String>) -> R<()> {
+        let Ok(path) = self.drafts_path(account_id) else { return Ok(()) };
+        let (p, id) = (path.clone(), draft_id.to_string());
+        let ids = self
+            .with_backend(account_id, |b| {
+                let (p, id, extra) = (p.clone(), id.clone(), replace_id.clone());
+                Box::pin(async move {
+                    let mut old = b.find_by_header(&p, mail_smtp::DRAFT_HEADER, &id).await?;
+                    old.extend(extra);
+                    b.expunge(&p, &old).await?;
+                    Ok(old)
+                })
+            })
+            .await?;
+        let mut store = self.store.lock().unwrap();
+        for i in ids {
+            let _ = store.delete_message(account_id, &path, &i);
+        }
+        Ok(())
+    }
+
     /// Sendet eine Nachricht und legt sie in „Gesendete Elemente“ ab.
     /// Gibt eine Warnung zurück, wenn der Versand klappte, das Ablegen aber nicht.
     pub async fn send(&self, account_id: &str, draft: Draft) -> R<Option<String>> {

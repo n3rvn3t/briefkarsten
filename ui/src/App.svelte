@@ -3,7 +3,7 @@
   import SecretsDialog from "./lib/SecretsDialog.svelte";
   import Avatar from "./lib/Avatar.svelte";
   import Composer from "./lib/Composer.svelte";
-  import { initCompose, type ComposeInit, type ComposeMode } from "./lib/compose";
+  import { initCompose, initFromDraft, type ComposeInit, type ComposeMode } from "./lib/compose";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
   import Splitter from "./lib/Splitter.svelte";
   import { arrange, autoRoot, decodeUtf7, ROLE_NAMES } from "./lib/folders";
@@ -81,6 +81,14 @@
     const accountId = (mode === "new" ? current?.account : open?.summary.account_id) ?? accounts[0]?.id;
     if (!accountId) return;
     compose = initCompose(mode, accounts, accountId, mode === "new" ? null : open);
+    composeKey += 1;
+    if (paneOff) fullView = true;
+  }
+
+  /** Gespeicherten Entwurf im Editor weiterbearbeiten. */
+  function editDraft() {
+    if (!open?.draft) return;
+    compose = initFromDraft(open);
     composeKey += 1;
     if (paneOff) fullView = true;
   }
@@ -274,12 +282,16 @@
       compose = null;
       fullView = true;
     }
-    if (selectedId === keyOf(m) && open) return;
+    if (selectedId === keyOf(m) && open) {
+      if (full && open.draft) editDraft();
+      return;
+    }
     selectedId = keyOf(m);
     saved = null;
     loadingMessage = true;
     try {
       open = await api.getMessage(m.account_id, m.folder, m.id, imagesTrusted(m.from.email));
+      if (full && open.draft) editDraft();
       if (!m.seen) {
         m.seen = true;
         api.setSeen(m.account_id, m.folder, m.id, true)
@@ -656,7 +668,7 @@
   <article class="reader" class:composing={compose}>
     {#if compose}
       {#key composeKey}
-        <Composer init={compose} {accounts} onclose={closeCompose} onsent={sent} />
+        <Composer init={compose} {accounts} onclose={closeCompose} onsent={sent} ondiscarded={(n) => (notice = n)} />
       {/key}
     {:else if open}
       <h1>{open.summary.subject || "(kein Betreff)"}</h1>
@@ -688,6 +700,12 @@
             <button onclick={() => saved && api.revealFile(saved.path).catch(show)}><FolderOpen size={14} /> Im Ordner zeigen</button>
           </div>
         {/if}
+      {/if}
+      {#if open.draft}
+        <div class="remote-bar">
+          <FilePen size={15} /> <span class="remote-text">Das ist ein Entwurf.</span>
+          <button onclick={editDraft}>Weiter bearbeiten</button>
+        </div>
       {/if}
       {#if open.blocked_remote}
         <div class="remote-bar">

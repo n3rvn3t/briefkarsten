@@ -40,6 +40,23 @@ fn addresses(value: &HeaderValue<'_>) -> Vec<Address> {
         .collect()
 }
 
+/// Angaben eines gespeicherten Entwurfs, die beim Weiterbearbeiten gebraucht werden.
+#[derive(Debug, Clone, Default)]
+pub struct DraftInfo {
+    /// Wert der Kopfzeile `X-Briefkarsten-Draft`, falls von Briefkarsten gespeichert.
+    pub id: Option<String>,
+    pub bcc: Vec<Address>,
+}
+
+pub fn draft_info(raw: &[u8]) -> DraftInfo {
+    let Some(msg) = MessageParser::default().parse_headers(raw) else { return DraftInfo::default() };
+    let id = msg
+        .header_raw("X-Briefkarsten-Draft")
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+    DraftInfo { id, bcc: msg.header("Bcc").map(addresses).unwrap_or_default() }
+}
+
 pub fn parse_header(raw: &[u8]) -> Option<ParsedHeader> {
     let msg = MessageParser::default().parse_headers(raw)?;
     let from = msg
