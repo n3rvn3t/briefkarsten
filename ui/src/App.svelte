@@ -6,7 +6,7 @@
   import { initCompose, type ComposeInit, type ComposeMode } from "./lib/compose";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
   import Splitter from "./lib/Splitter.svelte";
-  import { arrange, autoRoot, ROLE_NAMES } from "./lib/folders";
+  import { arrange, autoRoot, decodeUtf7, ROLE_NAMES } from "./lib/folders";
   import { applyAppearance, RIBBON_ITEMS, save, settings, type RibbonId } from "./lib/settings.svelte";
   import * as api from "./lib/api";
   import MenuIcon from "@lucide/svelte/icons/menu";
@@ -37,6 +37,17 @@
   import ImageIcon from "@lucide/svelte/icons/image";
   import HtmlView from "./lib/HtmlView.svelte";
   import MailOpen from "@lucide/svelte/icons/mail-open";
+  import ContextMenu, { type MenuItem } from "./lib/ContextMenu.svelte";
+  import FolderPicker from "./lib/FolderPicker.svelte";
+  import PromptDialog from "./lib/PromptDialog.svelte";
+  import { imagesTrusted, trustImages } from "./lib/settings.svelte";
+  import FolderInput from "@lucide/svelte/icons/folder-input";
+  import Copy from "@lucide/svelte/icons/copy";
+  import FolderPlus from "@lucide/svelte/icons/folder-plus";
+  import FolderPen from "@lucide/svelte/icons/folder-pen";
+  import FolderTree from "@lucide/svelte/icons/folder-tree";
+  import FolderX from "@lucide/svelte/icons/folder-x";
+  import RotateCw from "@lucide/svelte/icons/rotate-cw";
   import type { Account, Folder, FolderRole, Message, MessageSummary, Status } from "./lib/types";
 
   let status = $state<Status | null>(null);
@@ -59,7 +70,7 @@
   let compose = $state<ComposeInit | null>(null);
   let menuOpen = $state(false);
   let composeKey = $state(0);
-  let settingsTab = $state<"appearance" | "ribbon" | "accounts" | null>(null);
+  let settingsTab = $state<"appearance" | "ribbon" | "privacy" | "accounts" | null>(null);
   // Vollansicht: Nachricht oder Editor über Liste und Lesebereich.
   let fullView = $state(false);
 
@@ -268,7 +279,7 @@
     saved = null;
     loadingMessage = true;
     try {
-      open = await api.getMessage(m.account_id, m.folder, m.id);
+      open = await api.getMessage(m.account_id, m.folder, m.id, imagesTrusted(m.from.email));
       if (!m.seen) {
         m.seen = true;
         api.setSeen(m.account_id, m.folder, m.id, true)
@@ -307,7 +318,16 @@
     }
   }
 
-  async function remove(m: MessageSummary) {
+  const domainOf = (email: string) => email.slice(email.lastIndexOf("@")).toLowerCase();
+
+  function trustSender(entry: string) {
+    trustImages(entry);
+    notice = `Externe Bilder von ${entry} werden ab jetzt immer geladen. Ändern lässt sich das unter Einstellungen › Datenschutz.`;
+    loadRemote();
+  }
+
+  /** Nimmt eine Nachricht aus der Liste und wählt die nächste. */
+  function takeOut(m: MessageSummary) {
     const list = visible;
     const i = list.findIndex((x) => x === m);
     const next = list[i + 1] ?? list[i - 1] ?? null;
@@ -318,6 +338,229 @@
       if (next && !fullView) selectMessage(next);
       else if (fullView) closeFull();
     }
+  }
+
+  async function moveTo(m: MessageSummary, target: string) {
+    if (target === m.folder) return;
+    takeOut(m);
+    try {
+      await api.moveMessage(m.account_id, m.folder, m.id, target);
+      notice = `Verschoben nach „${folderName(m.account_id, target)}“.`;
+      await loadFolders(m.account_id);
+    } catch (e) {
+      show(e);
+      await loadMessages();
+    }
+  }
+
+  async function copyTo(m: MessageSummary, target: string) {
+    try {
+      await api.copyMessage(m.account_id, m.folder, m.id, target);
+      notice = `Kopiert nach „${folderName(m.account_id, target)}“.`;
+      api.syncFolder(m.account_id, target).catch(() => {});
+    } catch (e) {
+      show(e);
+    }
+  }
+
+  const junkPath = (account: string) => folders[account]?.find((f) => f.role === "junk")?.path;
+
+  async function junk(m: MessageSummary) {
+    const back = m.folder === junkPath(m.account_id);
+    takeOut(m);
+    try {
+      await api.junkMessage(m.account_id, m.folder, m.id);
+      notice = back ? "Als „Kein Junk“ in den Posteingang verschoben." : "In „Junk-E-Mail“ verschoben.";
+      await loadFolders(m.account_id);
+    } catch (e) {
+      show(e);
+      await loadMessages();
+    }
+  }
+
+  // ----- Kontextmenüs, Ordnerauswahl, Eingabedialoge -----
+  let ctx = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  let picker = $state<{
+    title: string; account: string; exclude: string[]; allowTop: boolean; action: string; onpick: (p: string | null) => void;
+  } | null>(null);
+  let prompt = $state<{
+    title: string; text?: string; value?: string; action: string; danger?: boolean; onsubmit: (v: string) => Promise<void>;
+  } | null>(null);
+
+  function pickFolder(m: MessageSummary, copy: boolean) {
+    picker = {
+      title: copy ? "Kopieren nach" : "Verschieben nach",
+      account: m.account_id,
+      exclude: copy ? [] : [m.folder],
+      allowTop: false,
+      action: copy ? "Kopieren" : "Verschieben",
+      onpick: (p) => {
+        picker = null;
+        if (p) (copy ? copyTo : moveTo)(m, p);
+      },
+    };
+  }
+
+  async function mailMenu(e: MouseEvent, m: MessageSummary) {
+    e.preventDefault();
+    const at = { x: e.clientX, y: e.clientY };
+    if (selectedId !== keyOf(m)) selectMessage(m);
+    const isJunk = m.folder === junkPath(m.account_id);
+    const reply = (mode: ComposeMode) => async () => {
+      await selectMessage(m);
+      startCompose(mode);
+    };
+    ctx = {
+      ...at,
+      items: [
+        { label: "Antworten", icon: Reply, action: reply("reply") },
+        { label: "Allen antworten", icon: ReplyAll, action: reply("reply_all") },
+        { label: "Weiterleiten", icon: Forward, action: reply("forward") },
+        "sep",
+        { label: m.seen ? "Als ungelesen markieren" : "Als gelesen markieren", icon: m.seen ? Mail : MailOpen, action: () => toggleSeen(m) },
+        { label: m.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen", icon: Flag, action: () => toggleFlag(m) },
+        "sep",
+        { label: "Verschieben …", icon: FolderInput, action: () => pickFolder(m, false) },
+        { label: "Kopieren …", icon: Copy, action: () => pickFolder(m, true) },
+        { label: isJunk ? "Kein Junk" : "Junk", icon: Ban, action: () => junk(m), disabled: !junkPath(m.account_id) },
+        "sep",
+        { label: "Löschen", icon: Trash2, action: () => remove(m), danger: true, hint: "Entf" },
+      ],
+    };
+  }
+
+  const parentOf = (f: Folder) => {
+    const d = f.delimiter;
+    const i = d ? f.path.lastIndexOf(d) : -1;
+    return i > 0 ? f.path.slice(0, i) : null;
+  };
+
+  function newFolder(account: string, parent: string | null) {
+    prompt = {
+      title: parent ? `Neuer Ordner in „${folderName(account, parent)}“` : "Neuer Ordner",
+      value: "",
+      action: "Anlegen",
+      onsubmit: async (name) => {
+        await api.createFolder(account, parent, name);
+        await loadFolders(account);
+      },
+    };
+  }
+
+  /** Nach Umbenennen/Verschieben/Löschen: angezeigten Ordner nachziehen. */
+  async function afterFolderChange(account: string, oldPath: string, newPath: string | null) {
+    await loadFolders(account);
+    if (current?.account === account && current.folder === oldPath) {
+      const inbox = folders[account]?.find((f) => f.role === "inbox")?.path;
+      const next = newPath ?? inbox;
+      if (next) await selectFolder(account, next);
+    }
+  }
+
+  function folderMenu(e: MouseEvent, account: string, f: Folder) {
+    e.preventDefault();
+    const own = f.role === "other";
+    ctx = {
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        { label: "Neuer Unterordner …", icon: FolderPlus, action: () => newFolder(account, f.path) },
+        "sep",
+        {
+          label: "Umbenennen …", icon: FolderPen, disabled: f.role === "inbox",
+          action: () =>
+            (prompt = {
+              title: `„${folderName(account, f.path)}“ umbenennen`,
+              value: f.name,
+              action: "Umbenennen",
+              onsubmit: async (name) => {
+                if (name === f.name) return;
+                const to = await api.renameFolder(account, f.path, parentOf(f), name);
+                await afterFolderChange(account, f.path, to);
+              },
+            }),
+        },
+        {
+          label: "Verschieben …", icon: FolderTree, disabled: f.role === "inbox",
+          action: () =>
+            (picker = {
+              title: `„${folderName(account, f.path)}“ verschieben nach`,
+              account,
+              exclude: [f.path],
+              allowTop: true,
+              action: "Verschieben",
+              onpick: async (p) => {
+                picker = null;
+                if (p === parentOf(f)) return;
+                try {
+                  const to = await api.renameFolder(account, f.path, p, f.name);
+                  await afterFolderChange(account, f.path, to);
+                } catch (err) {
+                  show(err);
+                }
+              },
+            }),
+        },
+        { label: "Jetzt abgleichen", icon: RotateCw, action: () => api.syncFolder(account, f.path).catch(show) },
+        "sep",
+        {
+          label: "Ordner löschen …", icon: FolderX, danger: true, disabled: !own,
+          action: () =>
+            (prompt = {
+              title: `Ordner „${folderName(account, f.path)}“ löschen?`,
+              text: "Der Ordner, seine Unterordner und alle darin enthaltenen Nachrichten werden auf dem Server endgültig gelöscht. Das lässt sich nicht rückgängig machen.",
+              action: "Endgültig löschen",
+              danger: true,
+              onsubmit: async () => {
+                await api.deleteFolder(account, f.path);
+                await afterFolderChange(account, f.path, null);
+              },
+            }),
+        },
+      ],
+    };
+  }
+
+  function accountMenu(e: MouseEvent, a: Account) {
+    e.preventDefault();
+    // Oberste Ebene, nicht im Stammordner: Gmail erlaubt unter [Gmail] keine eigenen Ordner.
+    ctx = {
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        { label: "Neuer Ordner …", icon: FolderPlus, action: () => newFolder(a.id, null) },
+        { label: "Alle Ordner abgleichen", icon: RotateCw, action: () => sync() },
+      ],
+    };
+  }
+
+  // ----- Ziehen und Ablegen: Mail auf einen Ordner (Strg = kopieren) -----
+  let dragged = $state<MessageSummary | null>(null);
+  let dropTarget = $state<string | null>(null);
+
+  function dragStart(e: DragEvent, m: MessageSummary) {
+    dragged = m;
+    e.dataTransfer?.setData("text/plain", m.subject);
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = "copyMove";
+  }
+
+  function dragOver(e: DragEvent, account: string, path: string) {
+    if (!dragged || dragged.account_id !== account || dragged.folder === path) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = e.ctrlKey ? "copy" : "move";
+    dropTarget = `${account}\u0000${path}`;
+  }
+
+  function drop(e: DragEvent, path: string) {
+    e.preventDefault();
+    const m = dragged;
+    dragged = null;
+    dropTarget = null;
+    if (m) (e.ctrlKey ? copyTo : moveTo)(m, path);
+  }
+
+  async function remove(m: MessageSummary) {
+    takeOut(m);
     try {
       await api.deleteMessage(m.account_id, m.folder, m.id);
       await loadFolders(m.account_id);
@@ -329,7 +572,7 @@
 
   // Entf löscht die ausgewählte Nachricht, außer beim Tippen.
   function globalKeys(e: KeyboardEvent) {
-    if (e.key !== "Delete" || !selected || compose || settingsTab || showDialog) return;
+    if (e.key !== "Delete" || !selected || compose || settingsTab || showDialog || ctx || picker || prompt) return;
     const t = e.target as HTMLElement;
     if (t.closest("input, textarea, select, [contenteditable]")) return;
     e.preventDefault();
@@ -406,7 +649,7 @@
     globalKeys(e);
     if (e.key !== "Escape") return;
     if (menuOpen) menuOpen = false;
-    else if (fullView && !compose && !settingsTab && !showDialog) closeFull();
+    else if (fullView && !compose && !settingsTab && !showDialog && !ctx && !picker && !prompt) closeFull();
   }} />
 
 {#snippet reader()}
@@ -448,8 +691,10 @@
       {/if}
       {#if open.blocked_remote}
         <div class="remote-bar">
-          <ImageIcon size={15} /> Externe Bilder wurden zum Schutz deiner Privatsphäre nicht geladen.
+          <ImageIcon size={15} /> <span class="remote-text">Externe Bilder wurden zum Schutz deiner Privatsphäre nicht geladen.</span>
           <button onclick={loadRemote}>Bilder laden</button>
+          <button onclick={() => trustSender(open!.summary.from.email)}>Immer für {open.summary.from.email}</button>
+          <button onclick={() => trustSender(domainOf(open!.summary.from.email))}>Immer für {domainOf(open.summary.from.email)}</button>
         </div>
       {/if}
       {#if open.html}
@@ -486,15 +731,16 @@
       {@const item = RIBBON_ITEMS.find((x) => x.id === id)!}
       {@const prev = RIBBON_ITEMS.find((x) => x.id === settings.ribbon[i - 1])}
       {#if prev && prev.group !== item.group && id !== "new" && prev.id !== "new"}<span class="sep"></span>{/if}
-      <button class:primary={id === "new"} disabled={ribbonDisabled(id)} onclick={() => ribbonAction(id)}
-        title={id === "delete" ? "Löschen (Entf)" : item.label}>
+      <button class:primary={id === "new"} class:icononly={!settings.ribbonText.includes(id)}
+        disabled={ribbonDisabled(id)} onclick={() => ribbonAction(id)}
+        title={id === "delete" ? "Löschen (Entf)" : item.label} aria-label={item.label}>
         {#if id === "new"}<MailPlus size={16} /><span class="lbl">Neue E-Mail</span>
         {:else if id === "reply"}<Reply size={16} /><span class="lbl">Antworten</span>
-        {:else if id === "replyAll"}<ReplyAll size={16} /><span class="lbl opt">Allen antworten</span>
-        {:else if id === "forward"}<Forward size={16} /><span class="lbl opt">Weiterleiten</span>
-        {:else if id === "delete"}<Trash2 size={16} /><span class="lbl opt">Löschen</span>
-        {:else if id === "flag"}<Flag size={16} /><span class="lbl opt">{selected?.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen"}</span>
-        {:else if id === "unread"}{#if selected && !selected.seen}<MailOpen size={16} /><span class="lbl opt">Gelesen</span>{:else}<Mail size={16} /><span class="lbl opt">Ungelesen</span>{/if}
+        {:else if id === "replyAll"}<ReplyAll size={16} /><span class="lbl">Allen antworten</span>
+        {:else if id === "forward"}<Forward size={16} /><span class="lbl">Weiterleiten</span>
+        {:else if id === "delete"}<Trash2 size={16} /><span class="lbl">Löschen</span>
+        {:else if id === "flag"}<Flag size={16} /><span class="lbl">{selected?.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen"}</span>
+        {:else if id === "unread"}{#if selected && !selected.seen}<MailOpen size={16} /><span class="lbl">Gelesen</span>{:else}<Mail size={16} /><span class="lbl">Ungelesen</span>{/if}
         {:else}<RefreshCw size={16} class={syncing ? "spin" : ""} /><span class="lbl">Senden/Empfangen</span>{/if}
       </button>
     {/each}
@@ -519,11 +765,16 @@
     <div class="workspace">
       <nav class="folders" aria-label="Ordner" style:width="{settings.folderWidth}px">
         {#each accounts as a (a.id)}
-          <div class="account" title={a.email}>{a.display_name}</div>
+          <div class="account" title={a.email} role="presentation" oncontextmenu={(e) => accountMenu(e, a)}>{a.display_name}</div>
           {#each arrange(folders[a.id] ?? [], rootOf(a.id)) as v (v.folder.path)}
             {@const Icon = icons[v.folder.role]}
             <button class="folder" class:active={current?.account === a.id && current.folder === v.folder.path}
-              style:padding-left="{10 + v.depth * 16}px" onclick={() => selectFolder(a.id, v.folder.path)} title={v.folder.path}>
+              class:drop={dropTarget === `${a.id}\u0000${v.folder.path}`}
+              oncontextmenu={(e) => folderMenu(e, a.id, v.folder)}
+              ondragover={(e) => dragOver(e, a.id, v.folder.path)}
+              ondragleave={() => (dropTarget = null)}
+              ondrop={(e) => drop(e, v.folder.path)}
+              style:padding-left="{10 + v.depth * 16}px" onclick={() => selectFolder(a.id, v.folder.path)} title={decodeUtf7(v.folder.path)}>
               <span class="icon"><Icon size={16} strokeWidth={1.75} /></span>
               <span class="name">{v.label}</span>
               {#if v.folder.unread > 0}<span class="count">{v.folder.unread}</span>{/if}
@@ -575,6 +826,8 @@
               {#each g.items as m (keyOf(m))}
                 <div class="rowwrap">
                   <button class="row" class:unread={!m.seen} class:selected={keyOf(m) === selectedId}
+                    draggable="true" ondragstart={(e) => dragStart(e, m)} ondragend={() => { dragged = null; dropTarget = null; }}
+                    oncontextmenu={(e) => mailMenu(e, m)}
                     onclick={() => selectMessage(m)} ondblclick={() => selectMessage(m, true)}
                     onkeydown={(e) => e.key === "Enter" && selectMessage(m, true)}>
                     <Avatar avatar={m.avatar} />
@@ -628,4 +881,19 @@
 {#if settingsTab}
   <SettingsDialog tab={settingsTab} {accounts} {folders} onclose={() => (settingsTab = null)}
     onremoved={async () => { current = null; open = null; messages = []; await reloadAll(); }} />
+{/if}
+
+{#if ctx}
+  <ContextMenu x={ctx.x} y={ctx.y} items={ctx.items} onclose={() => (ctx = null)} />
+{/if}
+
+{#if picker}
+  <FolderPicker title={picker.title} folders={folders[picker.account] ?? []} root={rootOf(picker.account)}
+    exclude={picker.exclude} allowTop={picker.allowTop} action={picker.action}
+    onpick={picker.onpick} onclose={() => (picker = null)} />
+{/if}
+
+{#if prompt}
+  <PromptDialog title={prompt.title} text={prompt.text} value={prompt.value} action={prompt.action} danger={prompt.danger}
+    onsubmit={prompt.onsubmit} onclose={() => (prompt = null)} />
 {/if}

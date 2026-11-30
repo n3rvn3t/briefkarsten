@@ -320,6 +320,42 @@ async fn sync_folder(app: AppHandle, state: State<'_, AppState>, account_id: Str
 }
 
 #[tauri::command]
+async fn move_message(state: State<'_, AppState>, account_id: String, folder: String, id: String, target: String) -> Result<(), String> {
+    state.engine()?.move_message(&account_id, &folder, &id, &target).await
+}
+
+#[tauri::command]
+async fn copy_message(state: State<'_, AppState>, account_id: String, folder: String, id: String, target: String) -> Result<(), String> {
+    state.engine()?.copy_message(&account_id, &folder, &id, &target).await
+}
+
+#[tauri::command]
+async fn junk_message(state: State<'_, AppState>, account_id: String, folder: String, id: String) -> Result<(), String> {
+    state.engine()?.junk(&account_id, &folder, &id).await
+}
+
+#[tauri::command]
+async fn create_folder(state: State<'_, AppState>, account_id: String, parent: Option<String>, name: String) -> Result<String, String> {
+    state.engine()?.create_folder(&account_id, parent.as_deref(), &name).await
+}
+
+#[tauri::command]
+async fn rename_folder(
+    state: State<'_, AppState>,
+    account_id: String,
+    path: String,
+    parent: Option<String>,
+    name: String,
+) -> Result<String, String> {
+    state.engine()?.rename_folder(&account_id, &path, parent.as_deref(), &name).await
+}
+
+#[tauri::command]
+async fn delete_folder(state: State<'_, AppState>, account_id: String, path: String) -> Result<(), String> {
+    state.engine()?.delete_folder(&account_id, &path).await
+}
+
+#[tauri::command]
 fn list_folders(state: State<'_, AppState>, account_id: String) -> Result<Vec<Folder>, String> {
     state.engine()?.folders(&account_id)
 }
@@ -665,6 +701,12 @@ pub fn run() {
             remove_account,
             sync_now,
             sync_folder,
+            move_message,
+            copy_message,
+            junk_message,
+            create_folder,
+            rename_folder,
+            delete_folder,
             list_folders,
             list_messages,
             get_message,

@@ -175,3 +175,5 @@ Datumsgruppen, IMAP IDLE und die Synchronisation komplett im Rust-Teil
 6. Portable Windows-ZIP und Installer (MSI, AppImage/deb).
 7. Akzentfarben, moderne Schrift und Icons, anpassbare Menüleiste.
 8. Favicon/BIMI-Abruf, Suche, Benachrichtigungen, sichere HTML-Ansicht.
+
+Die weitere Planung nach Phasen steht in [ROADMAP.md](ROADMAP.md).

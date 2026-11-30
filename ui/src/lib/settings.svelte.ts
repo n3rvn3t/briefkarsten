@@ -29,6 +29,8 @@ export const RIBBON_ITEMS = [
 ] as const;
 export type RibbonId = (typeof RIBBON_ITEMS)[number]["id"];
 export const DEFAULT_RIBBON: RibbonId[] = RIBBON_ITEMS.map((i) => i.id);
+/** Standard: kompakt, nur die wichtigsten Knöpfe mit Text. */
+export const DEFAULT_RIBBON_TEXT: RibbonId[] = ["new", "reply", "sync"];
 
 export interface Settings {
   theme: Theme;
@@ -41,8 +43,12 @@ export interface Settings {
   rootFolder: Record<string, string>;
   /** Sichtbare Knöpfe der Menüleiste in dieser Reihenfolge. */
   ribbon: RibbonId[];
+  /** Knöpfe, die neben dem Symbol auch ihre Beschriftung zeigen. */
+  ribbonText: RibbonId[];
   /** Desktop-Benachrichtigung bei neuer Mail. */
   notifications: boolean;
+  /** Absender (Adresse) oder Domains („@firma.de“), deren externe Bilder immer geladen werden. */
+  trustedImages: string[];
 }
 
 export const DEFAULTS: Settings = {
@@ -54,7 +60,9 @@ export const DEFAULTS: Settings = {
   listHeight: 320,
   rootFolder: {},
   ribbon: DEFAULT_RIBBON,
+  ribbonText: DEFAULT_RIBBON_TEXT,
   notifications: true,
+  trustedImages: [],
 };
 
 const KEY = "briefkarsten.settings";
@@ -64,9 +72,11 @@ function load(): Settings {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}");
     const known = new Set<string>(DEFAULT_RIBBON);
     const ribbon = Array.isArray(raw.ribbon) ? raw.ribbon.filter((x: string) => known.has(x)) : [...DEFAULT_RIBBON];
-    return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, ribbon };
+    const trustedImages = Array.isArray(raw.trustedImages) ? raw.trustedImages.filter((x: unknown) => typeof x === "string") : [];
+    const ribbonText = Array.isArray(raw.ribbonText) ? raw.ribbonText.filter((x: string) => known.has(x)) : [...DEFAULT_RIBBON_TEXT];
+    return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, ribbon, ribbonText, trustedImages };
   } catch {
-    return { ...DEFAULTS, rootFolder: {}, ribbon: [...DEFAULT_RIBBON] };
+    return { ...DEFAULTS, rootFolder: {}, ribbon: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [] };
   }
 }
 
@@ -86,3 +96,19 @@ export function applyAppearance(s: Settings = settings) {
 }
 
 export const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+
+/** Externe Bilder dieses Absenders immer laden? */
+export function imagesTrusted(email: string): boolean {
+  const e = email.trim().toLowerCase();
+  const domain = e.slice(e.lastIndexOf("@"));
+  return settings.trustedImages.some((t) => t === e || (t.startsWith("@") && t === domain));
+}
+
+/** Absender oder Domain („@firma.de“) zur Liste hinzufügen. */
+export function trustImages(entry: string) {
+  const e = entry.trim().toLowerCase();
+  if (e && !settings.trustedImages.includes(e)) {
+    settings.trustedImages = [...settings.trustedImages, e].sort();
+    save();
+  }
+}

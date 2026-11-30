@@ -2,13 +2,25 @@
 
 Schlanker Open-Source-Mailclient für Linux und Windows mit Outlook-artiger
 Oberfläche und automatischen Absender-Avataren (Favicons). Geplant: IMAP,
-POP3, SMTP und Microsoft OAuth2. Aufbau und Fahrplan: [ARCHITECTURE.md](ARCHITECTURE.md).
+POP3, SMTP und Microsoft OAuth2. Aufbau: [ARCHITECTURE.md](ARCHITECTURE.md), Fahrplan: [ROADMAP.md](ROADMAP.md).
 
 > Stand: IMAP lesen und per SMTP senden. Konten mit Passwort anlegen, Ordner und
 > Mails abgleichen, lesen, neue Mails schreiben, antworten, allen antworten und
 > weiterleiten. Gmail per „Mit Google anmelden“. Microsoft ist vorbereitet, POP3 folgt.
 
 ![Briefkarsten](docs/screenshot.png)
+
+## Mails und Ordner verwalten
+
+Rechtsklick auf eine Mail öffnet ein Menü mit Antworten, Weiterleiten,
+Gelesen/Ungelesen, Kennzeichnen, Verschieben, Kopieren, Junk und Löschen.
+Mails lassen sich auch auf einen Ordner ziehen (mit Strg: kopieren).
+Rechtsklick auf einen Ordner: Unterordner anlegen, umbenennen, verschieben,
+löschen. Externe Bilder lassen sich je Absender oder Domain immer erlauben
+(Einstellungen › Datenschutz). In der Menüleiste ist je Knopf wählbar, ob nur
+das Symbol oder Symbol und Text erscheinen.
+
+![Rechtsklick-Menü](docs/context-menu.png)
 
 ## Suche
 

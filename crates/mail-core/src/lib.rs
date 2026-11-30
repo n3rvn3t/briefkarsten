@@ -255,6 +255,16 @@ pub trait MailBackend: Send {
     async fn search(&mut self, folder: &str, query: &str, limit: usize) -> Result<Vec<MessageSummary>>;
     /// Verschiebt in den Papierkorb; ohne Papierkorb oder darin: endgültig löschen.
     async fn delete(&mut self, folder: &str, id: &str, trash: Option<&str>) -> Result<()>;
+    /// Verschiebt eine Nachricht in einen anderen Ordner.
+    async fn move_message(&mut self, folder: &str, id: &str, target: &str) -> Result<()>;
+    /// Kopiert eine Nachricht in einen anderen Ordner.
+    async fn copy_message(&mut self, folder: &str, id: &str, target: &str) -> Result<()>;
+    /// Legt einen Ordner an (vollständiger Pfad mit Trennzeichen des Servers).
+    async fn create_folder(&mut self, path: &str) -> Result<()>;
+    /// Benennt einen Ordner um oder verschiebt ihn (neuer vollständiger Pfad).
+    async fn rename_folder(&mut self, from: &str, to: &str) -> Result<()>;
+    /// Löscht einen Ordner samt Inhalt.
+    async fn delete_folder(&mut self, path: &str) -> Result<()>;
     /// Legt eine fertige Nachricht in einem Ordner ab (z. B. „Gesendet“).
     async fn append(&mut self, folder: &str, raw: &[u8], seen: bool) -> Result<()>;
     async fn disconnect(&mut self) -> Result<()>;

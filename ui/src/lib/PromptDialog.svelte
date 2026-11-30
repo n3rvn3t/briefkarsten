@@ -1,0 +1,86 @@
+<script lang="ts">
+  // Kleiner Dialog: Name eingeben (mit `value`) oder nur bestätigen (ohne).
+  let {
+    title, text = "", label = "Name", value, action, danger = false, onsubmit, onclose,
+  }: {
+    title: string;
+    text?: string;
+    label?: string;
+    value?: string;
+    action: string;
+    danger?: boolean;
+    /** Darf werfen; die Meldung erscheint dann im Dialog. */
+    onsubmit: (value: string) => Promise<void>;
+    onclose: () => void;
+  } = $props();
+
+  // svelte-ignore state_referenced_locally
+  let input = $state(value ?? "");
+  let busy = $state(false);
+  let error = $state<string | null>(null);
+  // svelte-ignore state_referenced_locally
+  const withInput = value !== undefined;
+
+  async function submit(e: Event) {
+    e.preventDefault();
+    if (withInput && !input.trim()) return;
+    busy = true;
+    error = null;
+    try {
+      await onsubmit(input.trim());
+      onclose();
+    } catch (err) {
+      error = String(err);
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<svelte:window onkeydown={(e) => e.key === "Escape" && !busy && onclose()} />
+
+<div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && !busy && onclose()}>
+  <form class="dialog" onsubmit={submit} aria-labelledby="prompt-title">
+    <h2 id="prompt-title">{title}</h2>
+    {#if text}<p class="text">{text}</p>{/if}
+    {#if withInput}
+      <label>{label}
+        <!-- svelte-ignore a11y_autofocus -->
+        <input bind:value={input} autofocus onfocus={(e) => e.currentTarget.select()} /></label>
+    {/if}
+    {#if error}<div class="error" role="alert">{error}</div>{/if}
+    <div class="actions">
+      <!-- Bei gefährlichen Aktionen steht der Fokus auf „Abbrechen“, damit Enter nichts löscht. -->
+      <!-- svelte-ignore a11y_autofocus -->
+      <button type="button" class="secondary" onclick={onclose} disabled={busy} autofocus={!withInput && danger}>Abbrechen</button>
+      <!-- svelte-ignore a11y_autofocus -->
+      <button type="submit" class="primary" class:danger disabled={busy || (withInput && !input.trim())} autofocus={!withInput && !danger}>
+        {busy ? "Bitte warten …" : action}</button>
+    </div>
+  </form>
+</div>
+
+<style>
+  .backdrop {
+    position: fixed; inset: 0; background: rgb(0 0 0 / 0.35);
+    display: flex; align-items: center; justify-content: center; z-index: 20;
+  }
+  .dialog {
+    width: 420px; padding: 18px 20px; background: var(--pane); color: var(--text); border-radius: 8px;
+    box-shadow: 0 12px 40px rgb(0 0 0 / 0.3); display: flex; flex-direction: column; gap: 10px;
+  }
+  h2 { margin: 0; font-size: 17px; font-weight: 600; }
+  .text { margin: 0; font-size: 13px; line-height: 1.45; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  input {
+    font: inherit; color: var(--text); background: var(--bg); padding: 6px 8px;
+    border: 1px solid var(--border); border-radius: 4px;
+  }
+  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: 4px; font-size: 13px; }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  .actions button { padding: 6px 14px; border-radius: 4px; border: 1px solid var(--border); }
+  .actions .primary { border-color: var(--accent-base); background: var(--accent-base); color: #fff; }
+  .actions .primary.danger { border-color: #c50f1f; background: #c50f1f; }
+  .actions button:disabled { opacity: 0.6; cursor: default; }
+</style>

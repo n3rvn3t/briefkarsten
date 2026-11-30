@@ -349,6 +349,146 @@ impl Engine {
         .await
     }
 
+    /// Pfad des Ordners mit der Rolle `role`, falls vorhanden.
+    fn role_path(&self, account_id: &str, role: FolderRole) -> R<Option<String>> {
+        let store = self.store.lock().unwrap();
+        Ok(store.folders(account_id).map_err(err)?.into_iter().find(|f| f.role == role).map(|f| f.path))
+    }
+
+    /// Verschiebt eine Nachricht. Lokal sofort weg; der Zielordner holt sie beim nächsten Abgleich.
+    pub async fn move_message(&self, account_id: &str, folder: &str, id: &str, target: &str) -> R<()> {
+        if folder == target {
+            return Ok(());
+        }
+        self.store.lock().unwrap().delete_message(account_id, folder, id).map_err(err)?;
+        let (f, i, t) = (folder.to_string(), id.to_string(), target.to_string());
+        self.with_backend(account_id, |b| {
+            let (f, i, t) = (f.clone(), i.clone(), t.clone());
+            Box::pin(async move { b.move_message(&f, &i, &t).await })
+        })
+        .await
+    }
+
+    pub async fn copy_message(&self, account_id: &str, folder: &str, id: &str, target: &str) -> R<()> {
+        let (f, i, t) = (folder.to_string(), id.to_string(), target.to_string());
+        self.with_backend(account_id, |b| {
+            let (f, i, t) = (f.clone(), i.clone(), t.clone());
+            Box::pin(async move { b.copy_message(&f, &i, &t).await })
+        })
+        .await
+    }
+
+    /// In den Junk-Ordner; liegt sie schon dort, zurück in den Posteingang („Kein Junk“).
+    pub async fn junk(&self, account_id: &str, folder: &str, id: &str) -> R<()> {
+        let junk = self.role_path(account_id, FolderRole::Junk)?.ok_or("Dieses Konto hat keinen Junk-Ordner")?;
+        let target = if folder == junk {
+            self.role_path(account_id, FolderRole::Inbox)?.ok_or("Kein Posteingang gefunden")?
+        } else {
+            junk
+        };
+        self.move_message(account_id, folder, id, &target).await
+    }
+
+    /// Ordnerliste neu vom Server holen (nach Anlegen, Umbenennen, Löschen).
+    async fn refresh_folders(&self, account_id: &str) -> R<Vec<Folder>> {
+        let folders = self.with_backend(account_id, |b| Box::pin(async move { b.list_folders().await })).await?;
+        self.store.lock().unwrap().replace_folders(account_id, &folders).map_err(err)?;
+        Ok(folders)
+    }
+
+    /// Baut den Serverpfad aus Elternordner und angezeigtem Namen.
+    fn folder_path(&self, account_id: &str, parent: Option<&str>, name: &str) -> R<String> {
+        let name = name.trim();
+        let folders = self.store.lock().unwrap().folders(account_id).map_err(err)?;
+        let delim = parent
+            .and_then(|p| folders.iter().find(|f| f.path == p))
+            .or_else(|| folders.first())
+            .and_then(|f| f.delimiter.clone())
+            .unwrap_or_else(|| "/".into());
+        if name.is_empty() {
+            return Err("Bitte einen Ordnernamen eingeben".into());
+        }
+        if name.contains(delim.as_str()) {
+            return Err(format!("Der Name darf kein „{delim}“ enthalten"));
+        }
+        let leaf = mail_imap::encode_utf7_imap(name);
+        let path = match parent {
+            Some(p) if !p.is_empty() => format!("{p}{delim}{leaf}"),
+            _ => leaf,
+        };
+        if folders.iter().any(|f| f.path == path) {
+            return Err(format!("Ein Ordner „{name}“ ist dort schon vorhanden"));
+        }
+        Ok(path)
+    }
+
+    pub async fn create_folder(&self, account_id: &str, parent: Option<&str>, name: &str) -> R<String> {
+        let path = self.folder_path(account_id, parent, name)?;
+        let p = path.clone();
+        self.with_backend(account_id, |b| {
+            let p = p.clone();
+            Box::pin(async move { b.create_folder(&p).await })
+        })
+        .await?;
+        self.refresh_folders(account_id).await?;
+        Ok(path)
+    }
+
+    /// Umbenennen und/oder unter einen anderen Elternordner verschieben.
+    pub async fn rename_folder(&self, account_id: &str, path: &str, parent: Option<&str>, name: &str) -> R<String> {
+        let folder = self.store.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.path == path);
+        let folder = folder.ok_or("Ordner nicht gefunden")?;
+        if folder.role == FolderRole::Inbox {
+            return Err("Der Posteingang kann nicht umbenannt werden".into());
+        }
+        if let Some(p) = parent {
+            let d = folder.delimiter.clone().unwrap_or_else(|| "/".into());
+            if p == path || p.starts_with(&format!("{path}{d}")) {
+                return Err("Ein Ordner kann nicht in sich selbst verschoben werden".into());
+            }
+        }
+        let to = self.folder_path(account_id, parent, name)?;
+        let (from, t) = (path.to_string(), to.clone());
+        self.with_backend(account_id, |b| {
+            let (from, t) = (from.clone(), t.clone());
+            Box::pin(async move { b.rename_folder(&from, &t).await })
+        })
+        .await?;
+        self.refresh_folders(account_id).await?;
+        Ok(to)
+    }
+
+    /// Löscht einen eigenen Ordner samt Inhalt (keine Sonderordner).
+    pub async fn delete_folder(&self, account_id: &str, path: &str) -> R<()> {
+        let folders = self.store.lock().unwrap().folders(account_id).map_err(err)?;
+        let folder = folders.iter().find(|f| f.path == path).ok_or("Ordner nicht gefunden")?;
+        if folder.role != FolderRole::Other {
+            return Err("Sonderordner wie Posteingang oder Papierkorb können nicht gelöscht werden".into());
+        }
+        // Unterordner zuerst, die tiefsten vorneweg; IMAP löscht sie nicht mit.
+        let delim = folder.delimiter.clone().unwrap_or_else(|| "/".into());
+        let prefix = format!("{path}{delim}");
+        if folders.iter().any(|f| f.path.starts_with(&prefix) && f.role != FolderRole::Other) {
+            return Err("Der Ordner enthält einen Sonderordner und kann nicht gelöscht werden".into());
+        }
+        let mut doomed: Vec<String> = folders.iter().filter(|f| f.path.starts_with(&prefix)).map(|f| f.path.clone()).collect();
+        doomed.sort_by_key(|p| std::cmp::Reverse(p.len()));
+        doomed.push(path.to_string());
+        let result = self
+            .with_backend(account_id, |b| {
+                let doomed = doomed.clone();
+                Box::pin(async move {
+                    for p in &doomed {
+                        b.delete_folder(p).await?;
+                    }
+                    Ok(())
+                })
+            })
+            .await;
+        self.refresh_folders(account_id).await?;
+        result
+    }
+
     /// Sendet eine Nachricht und legt sie in „Gesendete Elemente“ ab.
     /// Gibt eine Warnung zurück, wenn der Versand klappte, das Ablegen aber nicht.
     pub async fn send(&self, account_id: &str, draft: Draft) -> R<Option<String>> {
