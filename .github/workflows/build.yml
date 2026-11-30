@@ -26,9 +26,9 @@ jobs:
             name: windows
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -85,7 +85,7 @@ jobs:
           Set-Content "$dir/portable.txt" "Diese Datei schaltet den portablen Modus ein: Alle Daten liegen im Ordner data neben der EXE."
           Compress-Archive -Path "$dir/*" -DestinationPath Briefkarsten-portable-windows-x64.zip
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: runner.os == 'Windows'
         with:
           name: briefkarsten-windows
@@ -94,7 +94,7 @@ jobs:
             target/release/bundle/msi/*.msi
             target/release/bundle/nsis/*.exe
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: runner.os == 'Linux'
         with:
           name: briefkarsten-linux
