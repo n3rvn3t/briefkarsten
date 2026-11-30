@@ -108,10 +108,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .ribbon .primary { background: var(--accent-base); color: var(--on-accent); }
 .ribbon .primary:hover { background: var(--accent-base); filter: brightness(1.1); }
 .ribbon .sep { width: 1px; height: 22px; background: var(--border); margin: 0 6px; }
-.ribbon .searchbox { margin-left: auto; position: relative; display: flex; align-items: center; color: var(--muted); }
+.ribbon { overflow: hidden; }
+.ribbon .searchbox { margin-left: auto; flex: 0 1 260px; min-width: 120px; position: relative; display: flex; align-items: center; color: var(--muted); }
 .ribbon .searchbox svg { position: absolute; left: 9px; pointer-events: none; }
 .ribbon .search {
-  width: 260px; padding: 6px 10px 6px 32px; border-radius: 6px;
+  width: 100%; padding: 6px 10px 6px 32px; border-radius: 6px;
   border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit;
 }
 .ribbon .search:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
@@ -181,3 +182,19 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .notice button { display: flex; padding: 2px; color: var(--muted); }
+
+/* Schnellaktionen je Nachricht, sichtbar beim Überfahren oder per Tastatur. */
+.rowwrap { position: relative; }
+.rowwrap .actions {
+  position: absolute; right: 10px; bottom: 6px; display: none; gap: 2px; padding: 2px;
+  background: var(--pane); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 2px 6px rgb(0 0 0 / 0.08);
+}
+.rowwrap:hover .actions, .rowwrap:focus-within .actions { display: flex; }
+.rowwrap .actions button { display: flex; padding: 4px; border-radius: 4px; color: var(--muted); }
+.rowwrap .actions button:hover { background: var(--hover); color: var(--text); }
+.rowwrap .actions button.on { color: #c50f1f; }
+.ribbon .customize { color: var(--muted); padding: 6px; }
+
+/* Schmale Fenster: zuerst Beschriftungen seltener Knöpfe, dann alle außer „Neue E-Mail“ ausblenden. */
+@media (max-width: 1360px) { .ribbon .lbl.opt { display: none; } }
+@media (max-width: 860px) { .ribbon button:not(.primary) .lbl { display: none; } }

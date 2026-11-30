@@ -116,3 +116,38 @@ async fn xoauth2_login() {
     imap.set_credentials(creds(token));
     imap.connect().await.expect("Anmeldung nach Token-Erneuerung");
 }
+
+/// Kennzeichnen, in den Papierkorb verschieben und dort endgültig löschen.
+#[tokio::test]
+async fn flag_and_delete() {
+    let Some((account, creds, _)) = setup() else {
+        eprintln!("BRIEFKARSTEN_TEST_IMAP nicht gesetzt, Test übersprungen");
+        return;
+    };
+    let mut imap = ImapBackend::new(account, creds);
+    imap.connect().await.expect("Verbindung");
+    let folders = imap.list_folders().await.unwrap();
+    let inbox = folders.iter().find(|f| f.role == FolderRole::Inbox).unwrap().path.clone();
+    let trash = folders.iter().find(|f| f.role == FolderRole::Trash).expect("Papierkorb").path.clone();
+
+    let marker = format!("Loeschtest {}", std::process::id());
+    let raw = format!("From: a@example.org\r\nTo: b@example.org\r\nSubject: {marker}\r\n\r\nweg damit\r\n");
+    imap.append(&inbox, raw.as_bytes(), false).await.unwrap();
+    let find = |sync: &FolderSync| sync.new_messages.iter().find(|m| m.subject == marker).map(|m| m.id.clone());
+
+    let s = imap.sync_folder(&inbox, None).await.unwrap();
+    let id = find(&s).expect("neue Nachricht im Posteingang");
+    imap.set_flagged(&inbox, &id, true).await.unwrap();
+    let s2 = imap.sync_folder(&inbox, s.state).await.unwrap();
+    assert!(s2.flag_updates.iter().any(|u| u.id == id && u.flagged));
+
+    imap.delete(&inbox, &id, Some(&trash)).await.unwrap();
+    let s3 = imap.sync_folder(&inbox, s.state).await.unwrap();
+    assert!(!s3.present_ids.contains(&id), "aus dem Posteingang verschwunden");
+
+    let t = imap.sync_folder(&trash, None).await.unwrap();
+    let tid = find(&t).expect("im Papierkorb");
+    imap.delete(&trash, &tid, Some(&trash)).await.unwrap();
+    let t2 = imap.sync_folder(&trash, t.state).await.unwrap();
+    assert!(!t2.present_ids.contains(&tid), "endgültig gelöscht");
+}

@@ -323,6 +323,23 @@ impl Store {
         Ok(())
     }
 
+    pub fn set_flagged(&mut self, account_id: &str, folder: &str, id: &str, flagged: bool) -> Result<()> {
+        self.conn.execute(
+            "UPDATE messages SET flagged=?4 WHERE account_id=?1 AND folder=?2 AND id=?3",
+            params![account_id, folder, id, flagged],
+        )?;
+        Ok(())
+    }
+
+    /// Entfernt eine Nachricht samt Inhalt aus dem Cache.
+    pub fn delete_message(&mut self, account_id: &str, folder: &str, id: &str) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        tx.execute("DELETE FROM bodies WHERE account_id=?1 AND folder=?2 AND id=?3", params![account_id, folder, id])?;
+        tx.execute("DELETE FROM messages WHERE account_id=?1 AND folder=?2 AND id=?3", params![account_id, folder, id])?;
+        tx.commit()?;
+        Ok(())
+    }
+
     /// IDs der neuesten Nachrichten ohne geladenen Inhalt (für die Vorschau).
     pub fn missing_bodies(&self, account_id: &str, folder: &str, limit: u32) -> Result<Vec<String>> {
         let mut stmt = self.conn.prepare(

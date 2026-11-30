@@ -226,6 +226,9 @@ pub trait MailBackend: Send {
     async fn sync_folder(&mut self, folder: &str, known: Option<FolderSyncState>) -> Result<FolderSync>;
     async fn fetch_raw(&mut self, folder: &str, id: &str) -> Result<Vec<u8>>;
     async fn set_seen(&mut self, folder: &str, id: &str, seen: bool) -> Result<()>;
+    async fn set_flagged(&mut self, folder: &str, id: &str, flagged: bool) -> Result<()>;
+    /// Verschiebt in den Papierkorb; ohne Papierkorb oder darin: endgültig löschen.
+    async fn delete(&mut self, folder: &str, id: &str, trash: Option<&str>) -> Result<()>;
     /// Legt eine fertige Nachricht in einem Ordner ab (z. B. „Gesendet“).
     async fn append(&mut self, folder: &str, raw: &[u8], seen: bool) -> Result<()>;
     async fn disconnect(&mut self) -> Result<()>;

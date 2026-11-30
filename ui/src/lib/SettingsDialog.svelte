@@ -7,7 +7,12 @@
   import Square from "@lucide/svelte/icons/square";
   import Check from "@lucide/svelte/icons/check";
   import X from "@lucide/svelte/icons/x";
-  import { ACCENTS, applyAppearance, save, settings, type ReadingPane, type Theme } from "./settings.svelte";
+  import ChevronUp from "@lucide/svelte/icons/chevron-up";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import {
+    ACCENTS, DEFAULT_RIBBON, RIBBON_ITEMS, applyAppearance, save, settings,
+    type ReadingPane, type RibbonId, type Theme,
+  } from "./settings.svelte";
   import { autoRoot, rootCandidates } from "./folders";
   import { removeAccount } from "./api";
   import type { Account, Folder } from "./types";
@@ -19,7 +24,7 @@
     onclose,
     onremoved,
   }: {
-    tab?: "appearance" | "accounts";
+    tab?: "appearance" | "ribbon" | "accounts";
     accounts: Account[];
     folders: Record<string, Folder[]>;
     onclose: () => void;
@@ -52,6 +57,19 @@
     save();
   }
 
+  const labelOf = (id: RibbonId) => RIBBON_ITEMS.find((i) => i.id === id)!.label;
+  const hidden = $derived(DEFAULT_RIBBON.filter((id) => !settings.ribbon.includes(id)));
+  function toggleItem(id: RibbonId) {
+    settings.ribbon = settings.ribbon.includes(id) ? settings.ribbon.filter((x) => x !== id) : [...settings.ribbon, id];
+    save();
+  }
+  function moveItem(i: number, by: number) {
+    const r = [...settings.ribbon];
+    [r[i], r[i + by]] = [r[i + by], r[i]];
+    settings.ribbon = r;
+    save();
+  }
+
   let confirmRemove = $state<string | null>(null);
   let error = $state<string | null>(null);
   async function remove(id: string) {
@@ -77,6 +95,7 @@
     </header>
     <div class="tabs" role="tablist">
       <button role="tab" aria-selected={tab === "appearance"} onclick={() => (tab = "appearance")}>Darstellung</button>
+      <button role="tab" aria-selected={tab === "ribbon"} onclick={() => (tab = "ribbon")}>Menüleiste</button>
       <button role="tab" aria-selected={tab === "accounts"} onclick={() => (tab = "accounts")}>Konten</button>
     </div>
 
@@ -113,6 +132,21 @@
         </div>
         <p class="hint">Bei „Aus“ öffnet ein Klick die Nachricht in der Vollansicht. Ein Doppelklick öffnet sie immer in der Vollansicht.</p>
       </section>
+    {:else if tab === "ribbon"}
+      <p class="hint top">Welche Knöpfe in der Menüleiste stehen und in welcher Reihenfolge.</p>
+      <ul class="items">
+        {#each settings.ribbon as id, i (id)}
+          <li>
+            <label class="check"><input type="checkbox" checked onchange={() => toggleItem(id)} /> {labelOf(id)}</label>
+            <button class="icon" disabled={i === 0} onclick={() => moveItem(i, -1)} aria-label="{labelOf(id)} nach oben"><ChevronUp size={16} /></button>
+            <button class="icon" disabled={i === settings.ribbon.length - 1} onclick={() => moveItem(i, 1)} aria-label="{labelOf(id)} nach unten"><ChevronDown size={16} /></button>
+          </li>
+        {/each}
+        {#each hidden as id (id)}
+          <li class="off"><label class="check"><input type="checkbox" onchange={() => toggleItem(id)} /> {labelOf(id)}</label></li>
+        {/each}
+      </ul>
+      <button class="link" onclick={() => { settings.ribbon = [...DEFAULT_RIBBON]; save(); }}>Standard wiederherstellen</button>
     {:else}
       {#each accounts as a (a.id)}
         {@const list = folders[a.id] ?? []}
@@ -187,6 +221,14 @@
     border: 1px solid var(--border); border-radius: 6px;
   }
   .hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+  .hint.top { margin: 4px 0 8px; }
+  .items { list-style: none; margin: 0; padding: 0; }
+  .items li { display: flex; align-items: center; gap: 4px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+  .items li.off { color: var(--muted); }
+  .check { flex: 1; flex-direction: row; align-items: center; gap: 8px; color: inherit; font-size: 14px; }
+  .check input { accent-color: var(--accent-base); }
+  .icon:disabled { opacity: 0.3; cursor: default; }
+  .link { margin-top: 10px; color: var(--accent); font-size: 13px; }
   .link-danger { margin-top: 10px; color: #c50f1f; font-size: 13px; }
   .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; }
   .confirm span { flex-basis: 100%; }

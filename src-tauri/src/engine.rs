@@ -283,6 +283,32 @@ impl Engine {
         .await
     }
 
+    pub async fn set_flagged(&self, account_id: &str, folder: &str, id: &str, flagged: bool) -> R<()> {
+        self.store.lock().unwrap().set_flagged(account_id, folder, id, flagged).map_err(err)?;
+        let (f, i) = (folder.to_string(), id.to_string());
+        self.with_backend(account_id, |b| {
+            let (f, i) = (f.clone(), i.clone());
+            Box::pin(async move { b.set_flagged(&f, &i, flagged).await })
+        })
+        .await
+    }
+
+    /// Verschiebt in „Gelöschte Elemente“; dort oder ohne Papierkorb endgültig.
+    /// Lokal sofort weg; scheitert der Server, holt der nächste Abgleich sie zurück.
+    pub async fn delete(&self, account_id: &str, folder: &str, id: &str) -> R<()> {
+        let trash = {
+            let store = self.store.lock().unwrap();
+            store.folders(account_id).map_err(err)?.into_iter().find(|f| f.role == FolderRole::Trash).map(|f| f.path)
+        };
+        self.store.lock().unwrap().delete_message(account_id, folder, id).map_err(err)?;
+        let (f, i) = (folder.to_string(), id.to_string());
+        self.with_backend(account_id, |b| {
+            let (f, i, t) = (f.clone(), i.clone(), trash.clone());
+            Box::pin(async move { b.delete(&f, &i, t.as_deref()).await })
+        })
+        .await
+    }
+
     /// Sendet eine Nachricht und legt sie in „Gesendete Elemente“ ab.
     /// Gibt eine Warnung zurück, wenn der Versand klappte, das Ablegen aber nicht.
     pub async fn send(&self, account_id: &str, draft: Draft) -> R<Option<String>> {
