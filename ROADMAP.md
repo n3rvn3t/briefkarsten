@@ -38,6 +38,7 @@ Legende: ✅ vorhanden · 🔧 in Arbeit · 🟡 teilweise · ⬜ geplant
 
 ## Extras
 
+- ✅ Stil „Modern“ (Standard) mit getöntem Hintergrund und abgerundeten Karten, „Klassisch“ wählbar
 - ✅ Easteregg: Minispiel „Briefkarsten, der Postbote“ (geheimes Wort oder Konami-Code)
 
 ## Phase 2 – Schreiben

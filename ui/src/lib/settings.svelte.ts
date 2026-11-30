@@ -33,8 +33,12 @@ export const DEFAULT_RIBBON: RibbonId[] = RIBBON_ITEMS.map((i) => i.id);
 /** Standard: kompakt, nur die wichtigsten Knöpfe mit Text. */
 export const DEFAULT_RIBBON_TEXT: RibbonId[] = ["new", "reply", "sync"];
 
+export type Style = "modern" | "classic";
+
 export interface Settings {
   theme: Theme;
+  /** Modern: abgerundete Karten auf getöntem Hintergrund; klassisch: flache Flächen mit Linien. */
+  style: Style;
   accent: Accent;
   readingPane: ReadingPane;
   folderWidth: number;
@@ -62,6 +66,7 @@ export interface Settings {
 
 export const DEFAULTS: Settings = {
   theme: "system",
+  style: "modern",
   accent: "blue",
   readingPane: "right",
   folderWidth: 230,
@@ -121,6 +126,7 @@ export function applyAppearance(s: Settings = settings) {
   const root = document.documentElement;
   if (s.theme === "system") delete root.dataset.theme;
   else root.dataset.theme = s.theme;
+  root.dataset.style = s.style === "classic" ? "classic" : "modern";
   const accent = ACCENTS.find((a) => a.id === s.accent) ?? ACCENTS[0];
   root.style.setProperty("--accent-base", accent.color);
 }
