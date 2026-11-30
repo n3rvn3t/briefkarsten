@@ -1,5 +1,14 @@
 <script lang="ts">
   import { sendMessage } from "./api";
+  import Bold from "@lucide/svelte/icons/bold";
+  import Italic from "@lucide/svelte/icons/italic";
+  import Underline from "@lucide/svelte/icons/underline";
+  import List from "@lucide/svelte/icons/list";
+  import ListOrdered from "@lucide/svelte/icons/list-ordered";
+  import Link from "@lucide/svelte/icons/link";
+  import RemoveFormatting from "@lucide/svelte/icons/remove-formatting";
+  import SendIcon from "@lucide/svelte/icons/send-horizontal";
+  import X from "@lucide/svelte/icons/x";
   import { buildDraft, type ComposeInit } from "./compose";
   import type { Account } from "./types";
 
@@ -109,25 +118,25 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section class="composer" aria-label="Neue Nachricht" onkeydown={keys}>
   <div class="bar">
-    <button class="primary" onclick={send} disabled={busy} title="Senden (Strg+Enter)">{busy ? "Wird gesendet …" : "➤ Senden"}</button>
+    <button class="primary" onclick={send} disabled={busy} title="Senden (Strg+Enter)"><SendIcon size={16} /> {busy ? "Wird gesendet …" : "Senden"}</button>
     <button onclick={onclose} disabled={busy}>Verwerfen</button>
     <span class="sep"></span>
-    <button onclick={() => cmd("bold")} title="Fett (Strg+B)"><b>F</b></button>
-    <button onclick={() => cmd("italic")} title="Kursiv (Strg+I)"><i>K</i></button>
-    <button onclick={() => cmd("underline")} title="Unterstrichen (Strg+U)"><u>U</u></button>
-    <button onclick={() => cmd("insertUnorderedList")} title="Aufzählung">• Liste</button>
-    <button onclick={() => cmd("insertOrderedList")} title="Nummerierung">1. Liste</button>
+    <button onclick={() => cmd("bold")} title="Fett (Strg+B)" aria-label="Fett"><Bold size={16} /></button>
+    <button onclick={() => cmd("italic")} title="Kursiv (Strg+I)" aria-label="Kursiv"><Italic size={16} /></button>
+    <button onclick={() => cmd("underline")} title="Unterstrichen (Strg+U)" aria-label="Unterstrichen"><Underline size={16} /></button>
+    <button onclick={() => cmd("insertUnorderedList")} title="Aufzählung" aria-label="Aufzählung"><List size={16} /></button>
+    <button onclick={() => cmd("insertOrderedList")} title="Nummerierung" aria-label="Nummerierung"><ListOrdered size={16} /></button>
     {#if linkUrl === null}
-      <button onclick={startLink} title="Link einfügen">🔗 Link</button>
+      <button onclick={startLink} title="Link einfügen"><Link size={16} /> Link</button>
     {:else}
       <form class="linkform" onsubmit={applyLink}>
         <!-- svelte-ignore a11y_autofocus -->
         <input bind:value={linkUrl} autofocus aria-label="Link-Adresse" />
         <button type="submit">OK</button>
-        <button type="button" onclick={() => (linkUrl = null)}>✕</button>
+        <button type="button" onclick={() => (linkUrl = null)} aria-label="Abbrechen"><X size={14} /></button>
       </form>
     {/if}
-    <button onclick={() => cmd("removeFormat")} title="Formatierung entfernen">⌫ Format</button>
+    <button onclick={() => cmd("removeFormat")} title="Formatierung entfernen" aria-label="Formatierung entfernen"><RemoveFormatting size={16} /></button>
   </div>
 
   {#if error}<div class="error" role="alert">{error}</div>{/if}
@@ -161,10 +170,10 @@
 <style>
   .composer { display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .bar { display: flex; align-items: center; gap: 4px; padding: 8px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-  .bar button { padding: 5px 10px; border-radius: 4px; }
+  .bar button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 6px; }
   .bar button:hover { background: var(--hover); }
-  .bar .primary { background: var(--accent); color: #fff; padding: 6px 16px; }
-  .bar .primary:hover { background: var(--accent); filter: brightness(1.1); }
+  .bar .primary { background: var(--accent-base); color: #fff; padding: 6px 16px; }
+  .bar .primary:hover { background: var(--accent-base); filter: brightness(1.1); }
   .bar .sep { width: 1px; height: 20px; background: var(--border); margin: 0 6px; }
   button:disabled { opacity: 0.6; cursor: default; }
   .fields { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 6px 10px; padding: 12px 20px; border-bottom: 1px solid var(--border); }

@@ -1,6 +1,9 @@
 <script lang="ts">
   import { addAccount, addOauthAccount, cancelOauth, oauthProviders, on, suggestServers } from "./api";
   import type { Account, NewAccount, Security } from "./types";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import Check from "@lucide/svelte/icons/check";
 
   let { onclose, onadded, vault = false }: { onclose: () => void; onadded: (a: Account) => void; vault?: boolean } = $props();
 
@@ -97,7 +100,7 @@
             Link kopieren und im Browser auf diesem Computer öffnen.</p>
         {/if}
         <div class="row-buttons">
-          {#if loginUrl}<button type="button" onclick={copyLink}>{copied ? "✓ Kopiert" : "Link kopieren"}</button>{/if}
+          {#if loginUrl}<button type="button" onclick={copyLink}>{#if copied}<Check size={14} /> Kopiert{:else}Link kopieren{/if}</button>{/if}
           <button type="button" onclick={abort}>Abbrechen</button>
         </div>
       </div>
@@ -109,7 +112,7 @@
         </button>
         <button type="button" class="provider" onclick={() => signIn("microsoft")} disabled={!providers.includes("microsoft") || busy}
           title={providers.includes("microsoft") ? "" : "In diesem Build ist keine Microsoft-Client-ID hinterlegt"}>
-          <span class="logo ms">▦</span> Mit Microsoft anmelden
+          <span class="logo ms" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><rect x="0" y="0" width="7.5" height="7.5"/><rect x="8.5" y="0" width="7.5" height="7.5"/><rect x="0" y="8.5" width="7.5" height="7.5"/><rect x="8.5" y="8.5" width="7.5" height="7.5"/></svg></span> Mit Microsoft anmelden
         </button>
       </div>
       <div class="or"><span>oder mit Passwort</span></div>
@@ -133,7 +136,7 @@
       : "Das Passwort wird nur im Schlüsselbund des Systems gespeichert, nie in einer Datei."}</p>
 
     <button type="button" class="link" onclick={() => (advanced = !advanced)}>
-      {advanced ? "▾" : "▸"} Servereinstellungen
+      {#if advanced}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if} Servereinstellungen
     </button>
     {#if advanced}
       <fieldset>
@@ -201,13 +204,13 @@
   .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
   .waiting { padding: 12px 14px; border-radius: 6px; background: var(--accent-soft); }
   .waiting p { margin: 0 0 8px; }
-  .waiting button { padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--pane); }
+  .waiting button { display: inline-flex; align-items: center; gap: 4px; padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--pane); }
   .hint { margin: 0; font-size: 12px; color: var(--muted); }
-  .link { color: var(--accent); padding: 2px 0; align-self: flex-start; }
+  .link { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); padding: 2px 0; align-self: flex-start; }
   .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: 4px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .row-buttons { display: flex; gap: 8px; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
   .actions button { padding: 6px 14px; border-radius: 4px; border: 1px solid var(--border); }
-  .actions .primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .actions .primary { background: var(--accent-base); color: #fff; border-color: var(--accent-base); }
   button:disabled { opacity: 0.6; cursor: default; }
 </style>

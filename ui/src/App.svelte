@@ -4,7 +4,32 @@
   import Avatar from "./lib/Avatar.svelte";
   import Composer from "./lib/Composer.svelte";
   import { initCompose, type ComposeInit, type ComposeMode } from "./lib/compose";
+  import SettingsDialog from "./lib/SettingsDialog.svelte";
+  import Splitter from "./lib/Splitter.svelte";
+  import { arrange, autoRoot } from "./lib/folders";
+  import { applyAppearance, save, settings } from "./lib/settings.svelte";
   import * as api from "./lib/api";
+  import MenuIcon from "@lucide/svelte/icons/menu";
+  import UserPlus from "@lucide/svelte/icons/user-plus";
+  import SettingsIcon from "@lucide/svelte/icons/settings";
+  import Palette from "@lucide/svelte/icons/palette";
+  import MailPlus from "@lucide/svelte/icons/mail-plus";
+  import Reply from "@lucide/svelte/icons/reply";
+  import ReplyAll from "@lucide/svelte/icons/reply-all";
+  import Forward from "@lucide/svelte/icons/forward";
+  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
+  import Search from "@lucide/svelte/icons/search";
+  import Inbox from "@lucide/svelte/icons/inbox";
+  import FilePen from "@lucide/svelte/icons/file-pen";
+  import Send from "@lucide/svelte/icons/send";
+  import Archive from "@lucide/svelte/icons/archive";
+  import Ban from "@lucide/svelte/icons/ban";
+  import Trash from "@lucide/svelte/icons/trash";
+  import FolderIcon from "@lucide/svelte/icons/folder";
+  import Paperclip from "@lucide/svelte/icons/paperclip";
+  import Flag from "@lucide/svelte/icons/flag";
+  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
+  import X from "@lucide/svelte/icons/x";
   import type { Account, Folder, FolderRole, Message, MessageSummary, Status } from "./lib/types";
 
   let status = $state<Status | null>(null);
@@ -22,29 +47,42 @@
   let compose = $state<ComposeInit | null>(null);
   let menuOpen = $state(false);
   let composeKey = $state(0);
+  let settingsTab = $state<"appearance" | "accounts" | null>(null);
+  // Vollansicht: Nachricht oder Editor über Liste und Lesebereich.
+  let fullView = $state(false);
+
+  applyAppearance();
+  const paneOff = $derived(settings.readingPane === "off");
 
   function startCompose(mode: ComposeMode) {
     const accountId = (mode === "new" ? current?.account : open?.summary.account_id) ?? accounts[0]?.id;
     if (!accountId) return;
     compose = initCompose(mode, accounts, accountId, mode === "new" ? null : open);
     composeKey += 1;
+    if (paneOff) fullView = true;
+  }
+
+  function closeFull() {
+    fullView = false;
+    if (paneOff) compose = null;
+  }
+
+  function closeCompose() {
+    compose = null;
+    if (paneOff) fullView = false;
   }
 
   function sent(warning: string | null) {
     compose = null;
+    if (paneOff) fullView = false;
     notice = warning ?? "Nachricht gesendet.";
   }
 
-  const icons: Record<FolderRole, string> = {
-    inbox: "📥", drafts: "📝", sent: "📤", archive: "🗄️", junk: "🚫", trash: "🗑️", other: "📁",
+  const icons: Record<FolderRole, typeof Inbox> = {
+    inbox: Inbox, drafts: FilePen, sent: Send, archive: Archive, junk: Ban, trash: Trash, other: FolderIcon,
   };
 
-  // Sonderordner wie in Outlook auf Deutsch anzeigen, egal wie der Server sie nennt.
-  const roleNames: Partial<Record<FolderRole, string>> = {
-    inbox: "Posteingang", drafts: "Entwürfe", sent: "Gesendete Elemente", archive: "Archiv",
-    junk: "Junk-E-Mail", trash: "Gelöschte Elemente",
-  };
-  const folderName = (f: Folder) => roleNames[f.role] ?? f.name;
+  const rootOf = (id: string) => settings.rootFolder[id] ?? autoRoot(folders[id] ?? []);
 
   const visible = $derived(
     messages.filter((m) =>
@@ -80,12 +118,6 @@
       : d.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" });
   }
 
-  /** Einrückung im Ordnerbaum anhand des Trennzeichens. */
-  function depth(f: Folder): number {
-    if (!f.delimiter || f.role !== "other") return 0;
-    return f.path.split(f.delimiter).length - 1;
-  }
-
   function show(e: unknown) {
     notice = String(e);
   }
@@ -107,13 +139,19 @@
 
   async function selectFolder(account: string, folder: string) {
     current = { account, folder };
+    fullView = false;
     selectedId = null;
     open = null;
     messages = [];
     await loadMessages().catch(show);
   }
 
-  async function selectMessage(m: MessageSummary) {
+  async function selectMessage(m: MessageSummary, full = false) {
+    if (full || paneOff) {
+      compose = null;
+      fullView = true;
+    }
+    if (selectedId === m.id && open) return;
     selectedId = m.id;
     loadingMessage = true;
     try {
@@ -177,29 +215,67 @@
 </script>
 
 <svelte:window onclick={(e) => menuOpen && !(e.target as Element).closest(".menu") && (menuOpen = false)}
-  onkeydown={(e) => e.key === "Escape" && (menuOpen = false)} />
+  onkeydown={(e) => {
+    if (e.key !== "Escape") return;
+    if (menuOpen) menuOpen = false;
+    else if (fullView && !compose && !settingsTab && !showDialog) closeFull();
+  }} />
+
+{#snippet reader()}
+  <article class="reader" class:composing={compose}>
+    {#if compose}
+      {#key composeKey}
+        <Composer init={compose} {accounts} onclose={closeCompose} onsent={sent} />
+      {/key}
+    {:else if open}
+      <h1>{open.summary.subject || "(kein Betreff)"}</h1>
+      <div class="sender">
+        <Avatar avatar={open.summary.avatar} size={44} />
+        <div>
+          <div class="from">{open.summary.from.name ?? open.summary.from.email}
+            <span class="addr">&lt;{open.summary.from.email}&gt;</span></div>
+          <div class="addr">An: {open.to.map((a) => a.name ?? a.email).join(", ")}</div>
+          {#if open.cc.length}<div class="addr">Cc: {open.cc.map((a) => a.name ?? a.email).join(", ")}</div>{/if}
+        </div>
+        <div class="when">{new Date(open.summary.date).toLocaleString("de-DE")}</div>
+      </div>
+      {#if !open.text_body && open.html_body}
+        <p class="hint">Diese Nachricht enthält nur HTML. Die sichere HTML-Ansicht folgt; hier der Textinhalt.</p>
+      {/if}
+      <pre class="body">{open.text_body ?? ""}</pre>
+    {:else if loadingMessage}
+      <div class="placeholder">Nachricht wird geladen …</div>
+    {:else}
+      <div class="placeholder">Wählen Sie ein Element aus, um es zu lesen.</div>
+    {/if}
+  </article>
+{/snippet}
 
 <div class="shell">
   <header class="ribbon">
     <div class="menu">
       <button class="menu-button" onclick={() => (menuOpen = !menuOpen)} aria-haspopup="menu" aria-expanded={menuOpen}
-        title="Hauptmenü">☰</button>
+        title="Hauptmenü" aria-label="Hauptmenü"><MenuIcon size={18} /></button>
       {#if menuOpen}
         <div class="menu-list" role="menu">
-          <button role="menuitem" disabled={!status?.ready} onclick={() => { menuOpen = false; showDialog = true; }}>➕ Konto hinzufügen</button>
-          <button role="menuitem" disabled title="Folgt">⚙️ Einstellungen</button>
-          <button role="menuitem" disabled title="Folgt">🎨 Darstellung</button>
+          <button role="menuitem" disabled={!status?.ready} onclick={() => { menuOpen = false; showDialog = true; }}>
+            <UserPlus size={16} /> Konto hinzufügen</button>
+          <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "accounts"; }}>
+            <SettingsIcon size={16} /> Einstellungen</button>
+          <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "appearance"; }}>
+            <Palette size={16} /> Darstellung</button>
         </div>
       {/if}
     </div>
     <span class="brand">Briefkarsten</span>
-    <button class="primary" onclick={() => startCompose("new")} disabled={!accounts.length}>✉️ Neue E-Mail</button>
-    <button onclick={() => startCompose("reply")} disabled={!open}>↩️ Antworten</button>
-    <button onclick={() => startCompose("reply_all")} disabled={!open}>↩️ Allen antworten</button>
-    <button onclick={() => startCompose("forward")} disabled={!open}>➡️ Weiterleiten</button>
+    <button class="primary" onclick={() => startCompose("new")} disabled={!accounts.length}><MailPlus size={16} /> Neue E-Mail</button>
+    <button onclick={() => startCompose("reply")} disabled={!open}><Reply size={16} /> Antworten</button>
+    <button onclick={() => startCompose("reply_all")} disabled={!open}><ReplyAll size={16} /> Allen antworten</button>
+    <button onclick={() => startCompose("forward")} disabled={!open}><Forward size={16} /> Weiterleiten</button>
     <span class="sep"></span>
-    <button onclick={sync} disabled={!status?.ready}>{syncing ? "⏳" : "🔄"} Senden/Empfangen</button>
-    <input class="search" type="search" placeholder="Suchen" bind:value={filter} />
+    <button onclick={sync} disabled={!status?.ready}><RefreshCw size={16} class={syncing ? "spin" : ""} /> Senden/Empfangen</button>
+    <label class="searchbox"><Search size={15} />
+      <input class="search" type="search" placeholder="Suchen" aria-label="Suchen" bind:value={filter} /></label>
   </header>
 
   {#if status?.pending}
@@ -212,82 +288,86 @@
       <p>{status.error}</p>
     </div>
   {:else}
-    <nav class="folders" aria-label="Ordner">
-      {#each accounts as a (a.id)}
-        <div class="account" title={a.email}>{a.display_name}</div>
-        {#each folders[a.id] ?? [] as f (f.path)}
-          <button class="folder" class:active={current?.account === a.id && current.folder === f.path}
-            style:padding-left="{10 + depth(f) * 14}px" onclick={() => selectFolder(a.id, f.path)}>
-            <span class="icon">{icons[f.role]}</span>
-            <span class="name">{folderName(f)}</span>
-            {#if f.unread > 0}<span class="count">{f.unread}</span>{/if}
-          </button>
+    <div class="workspace">
+      <nav class="folders" aria-label="Ordner" style:width="{settings.folderWidth}px">
+        {#each accounts as a (a.id)}
+          <div class="account" title={a.email}>{a.display_name}</div>
+          {#each arrange(folders[a.id] ?? [], rootOf(a.id)) as v (v.folder.path)}
+            {@const Icon = icons[v.folder.role]}
+            <button class="folder" class:active={current?.account === a.id && current.folder === v.folder.path}
+              style:padding-left="{10 + v.depth * 16}px" onclick={() => selectFolder(a.id, v.folder.path)} title={v.folder.path}>
+              <span class="icon"><Icon size={16} strokeWidth={1.75} /></span>
+              <span class="name">{v.label}</span>
+              {#if v.folder.unread > 0}<span class="count">{v.folder.unread}</span>{/if}
+            </button>
+          {/each}
+        {:else}
+          <div class="empty">Noch kein Konto eingerichtet.</div>
         {/each}
-      {:else}
-        <div class="empty">Noch kein Konto eingerichtet.</div>
-      {/each}
-    </nav>
+      </nav>
+      <Splitter label="Breite der Ordnerleiste" size={settings.folderWidth} min={150} max={420}
+        onchange={(v) => (settings.folderWidth = v)} ondone={save} />
 
-    <section class="list" aria-label="Nachrichten">
-      {#if notice}
-        <div class="notice" role="status">
-          <span>{notice}</span><button onclick={() => (notice = null)} aria-label="Schließen">✕</button>
+      {#if fullView}
+        <div class="full">
+          <button class="back" onclick={closeFull}><ArrowLeft size={16} /> Zurück zur Liste</button>
+          {@render reader()}
+        </div>
+      {:else}
+        <div class="main {settings.readingPane}">
+          <section class="list" aria-label="Nachrichten"
+            style:width={settings.readingPane === "right" ? `${settings.listWidth}px` : null}
+            style:height={settings.readingPane === "bottom" ? `${settings.listHeight}px` : null}>
+            {#if notice}
+              <div class="notice" role="status">
+                <span>{notice}</span><button onclick={() => (notice = null)} aria-label="Schließen"><X size={14} /></button>
+              </div>
+            {/if}
+            {#each groups as g (g.label)}
+              <div class="group">{g.label}</div>
+              {#each g.items as m (m.id)}
+                <button class="row" class:unread={!m.seen} class:selected={m.id === selectedId}
+                  onclick={() => selectMessage(m)} ondblclick={() => selectMessage(m, true)}
+                  onkeydown={(e) => e.key === "Enter" && selectMessage(m, true)}>
+                  <Avatar avatar={m.avatar} />
+                  <span class="text">
+                    <span class="line">
+                      <span class="from">{m.from.name ?? m.from.email}</span>
+                      <span class="meta">
+                        {#if m.has_attachments}<Paperclip size={13} aria-label="Anhang" />{/if}
+                        {#if m.flagged}<span class="flag"><Flag size={13} aria-label="Gekennzeichnet" /></span>{/if}
+                        {shortDate(m.date)}
+                      </span>
+                    </span>
+                    <span class="subject">{m.subject || "(kein Betreff)"}</span>
+                    <span class="preview">{m.preview}</span>
+                  </span>
+                </button>
+              {/each}
+            {:else}
+              <div class="empty">{current ? "Keine Elemente in diesem Ordner." : ""}</div>
+            {/each}
+          </section>
+          {#if settings.readingPane === "right"}
+            <Splitter label="Breite der Nachrichtenliste" size={settings.listWidth} min={260} max={900}
+              onchange={(v) => (settings.listWidth = v)} ondone={save} />
+            {@render reader()}
+          {:else if settings.readingPane === "bottom"}
+            <Splitter vertical label="Höhe der Nachrichtenliste" size={settings.listHeight} min={140} max={900}
+              onchange={(v) => (settings.listHeight = v)} ondone={save} />
+            {@render reader()}
+          {/if}
         </div>
       {/if}
-      {#each groups as g (g.label)}
-        <div class="group">{g.label}</div>
-        {#each g.items as m (m.id)}
-          <button class="row" class:unread={!m.seen} class:selected={m.id === selectedId} onclick={() => selectMessage(m)}>
-            <Avatar avatar={m.avatar} />
-            <span class="text">
-              <span class="line">
-                <span class="from">{m.from.name ?? m.from.email}</span>
-                <span class="meta">
-                  {#if m.has_attachments}📎{/if}
-                  {#if m.flagged}<span class="flag">⚑</span>{/if}
-                  {shortDate(m.date)}
-                </span>
-              </span>
-              <span class="subject">{m.subject || "(kein Betreff)"}</span>
-              <span class="preview">{m.preview}</span>
-            </span>
-          </button>
-        {/each}
-      {:else}
-        <div class="empty">{current ? "Keine Elemente in diesem Ordner." : ""}</div>
-      {/each}
-    </section>
-
-    <article class="reader" class:composing={compose}>
-      {#if compose}
-        {#key composeKey}
-          <Composer init={compose} {accounts} onclose={() => (compose = null)} onsent={sent} />
-        {/key}
-      {:else if open}
-        <h1>{open.summary.subject || "(kein Betreff)"}</h1>
-        <div class="sender">
-          <Avatar avatar={open.summary.avatar} size={44} />
-          <div>
-            <div class="from">{open.summary.from.name ?? open.summary.from.email}
-              <span class="addr">&lt;{open.summary.from.email}&gt;</span></div>
-            <div class="addr">An: {open.to.map((a) => a.name ?? a.email).join(", ")}</div>
-            {#if open.cc.length}<div class="addr">Cc: {open.cc.map((a) => a.name ?? a.email).join(", ")}</div>{/if}
-          </div>
-          <div class="when">{new Date(open.summary.date).toLocaleString("de-DE")}</div>
-        </div>
-        {#if !open.text_body && open.html_body}
-          <p class="hint">Diese Nachricht enthält nur HTML. Die sichere HTML-Ansicht folgt; hier der Textinhalt.</p>
-        {/if}
-        <pre class="body">{open.text_body ?? ""}</pre>
-      {:else if loadingMessage}
-        <div class="placeholder">Nachricht wird geladen …</div>
-      {:else}
-        <div class="placeholder">Wählen Sie ein Element aus, um es zu lesen.</div>
-      {/if}
-    </article>
+    </div>
   {/if}
 </div>
 
 {#if showDialog}
   <AccountDialog vault={status?.secrets === "vault"} onclose={() => (showDialog = false)} onadded={added} />
+{/if}
+
+{#if settingsTab}
+  <SettingsDialog tab={settingsTab} {accounts} {folders} onclose={() => (settingsTab = null)}
+    onremoved={async () => { current = null; open = null; messages = []; await reloadAll(); }} />
 {/if}
