@@ -370,8 +370,13 @@ async fn sync_folder(app: AppHandle, state: State<'_, AppState>, account_id: Str
 }
 
 #[tauri::command]
-async fn move_message(state: State<'_, AppState>, account_id: String, folder: String, id: String, target: String) -> Result<(), String> {
-    state.engine()?.move_message(&account_id, &folder, &id, &target).await
+async fn move_message(state: State<'_, AppState>, account_id: String, folder: String, id: String, target: String) -> Result<engine::Moved, String> {
+    state.engine()?.move_with_undo(&account_id, &folder, &id, &target).await
+}
+
+#[tauri::command]
+async fn undo_move(state: State<'_, AppState>, undo: engine::UndoMove) -> Result<(), String> {
+    state.engine()?.undo_move(&undo).await
 }
 
 #[tauri::command]
@@ -380,12 +385,12 @@ async fn copy_message(state: State<'_, AppState>, account_id: String, folder: St
 }
 
 #[tauri::command]
-async fn archive_message(state: State<'_, AppState>, account_id: String, folder: String, id: String) -> Result<String, String> {
+async fn archive_message(state: State<'_, AppState>, account_id: String, folder: String, id: String) -> Result<engine::Moved, String> {
     state.engine()?.archive(&account_id, &folder, &id).await
 }
 
 #[tauri::command]
-async fn junk_message(state: State<'_, AppState>, account_id: String, folder: String, id: String) -> Result<(), String> {
+async fn junk_message(state: State<'_, AppState>, account_id: String, folder: String, id: String) -> Result<engine::Moved, String> {
     state.engine()?.junk(&account_id, &folder, &id).await
 }
 
@@ -638,7 +643,7 @@ async fn set_flagged(state: State<'_, AppState>, account_id: String, folder: Str
 }
 
 #[tauri::command]
-async fn delete_message(state: State<'_, AppState>, account_id: String, folder: String, id: String) -> Result<(), String> {
+async fn delete_message(state: State<'_, AppState>, account_id: String, folder: String, id: String) -> Result<engine::Moved, String> {
     state.engine()?.delete(&account_id, &folder, &id).await
 }
 
@@ -810,6 +815,7 @@ pub fn run() {
             update_account,
             reorder_accounts,
             move_message,
+            undo_move,
             copy_message,
             junk_message,
             archive_message,

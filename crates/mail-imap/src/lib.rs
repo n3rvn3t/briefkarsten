@@ -528,6 +528,20 @@ impl MailBackend for ImapBackend {
         self.session()?.delete(path).await.map_err(proto)
     }
 
+    async fn message_id(&mut self, folder: &str, id: &str) -> Result<Option<String>> {
+        let uid: u32 = id.parse().map_err(|_| MailError::Protocol("Ungültige Nachrichten-ID".into()))?;
+        self.ensure_selected(folder).await?;
+        let fetched: Vec<Fetch> = self
+            .session()?
+            .uid_fetch(uid.to_string(), "(UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
+            .await
+            .map_err(proto)?
+            .try_collect()
+            .await
+            .map_err(proto)?;
+        Ok(fetched.iter().find_map(|f| f.header().and_then(mail_core::parse::message_id)))
+    }
+
     async fn find_by_header(&mut self, folder: &str, header: &str, value: &str) -> Result<Vec<String>> {
         if !header.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
             return Err(MailError::Protocol("Ungültiger Kopfzeilenname".into()));

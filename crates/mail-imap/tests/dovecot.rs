@@ -271,3 +271,30 @@ async fn drafts_replace_and_discard() {
     assert!(imap.find_by_header("Drafts", "X-Briefkarsten-Draft", &id).await.unwrap().is_empty());
     assert!(imap.find_by_header("Drafts", "X-Briefkarsten-Draft", "gibt-es-nicht").await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn move_and_find_again_by_message_id() {
+    let Some((account, creds, _)) = setup() else {
+        eprintln!("BRIEFKARSTEN_TEST_IMAP nicht gesetzt, Test übersprungen");
+        return;
+    };
+    let _serial = SERIAL.lock().await;
+    let mut imap = ImapBackend::new(account, creds);
+    imap.connect().await.unwrap();
+    let mid = format!("undo-{}@briefkarsten.test", std::process::id());
+    let raw = format!("Message-ID: <{mid}>\r\nFrom: t@example.org\r\nSubject: Rückgängig\r\n\r\nText\r\n");
+    imap.append("INBOX", raw.as_bytes(), false).await.unwrap();
+    let ids = imap.find_by_header("INBOX", "Message-ID", &mid).await.unwrap();
+    assert_eq!(ids.len(), 1);
+    assert_eq!(imap.message_id("INBOX", &ids[0]).await.unwrap().as_deref(), Some(mid.as_str()));
+
+    // Verschieben und über die Message-ID im Ziel wiederfinden, dann zurück.
+    imap.move_message("INBOX", &ids[0], "Trash").await.unwrap();
+    let moved = imap.find_by_header("Trash", "Message-ID", &mid).await.unwrap();
+    assert_eq!(moved.len(), 1);
+    imap.move_message("Trash", &moved[0], "INBOX").await.unwrap();
+    let back = imap.find_by_header("INBOX", "Message-ID", &mid).await.unwrap();
+    assert_eq!(back.len(), 1);
+    assert!(imap.find_by_header("Trash", "Message-ID", &mid).await.unwrap().is_empty());
+    imap.expunge("INBOX", &back).await.unwrap();
+}

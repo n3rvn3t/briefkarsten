@@ -73,6 +73,31 @@
   let loadingMessage = $state(false);
   let filter = $state("");
   let notice = $state<string | null>(null);
+  // Kurze Meldung unten nach Verschieben, Archivieren, Junk und Löschen, mit „Rückgängig“.
+  let toast = $state<{ text: string; undo: api.UndoMove | null; id: number } | null>(null);
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  function report(text: string, moved: api.Moved | null) {
+    clearTimeout(toastTimer);
+    const id = Date.now();
+    toast = { text, undo: moved?.undo ?? null, id };
+    toastTimer = setTimeout(() => { if (toast?.id === id) toast = null; }, 8000);
+  }
+  async function undoLast() {
+    const u = toast?.undo;
+    if (!u) return;
+    clearTimeout(toastTimer);
+    toast = { text: "Wird zurückgeholt …", undo: null, id: Date.now() };
+    try {
+      await api.undoMove(u);
+      await api.syncFolder(u.account_id, u.folder).catch(() => {});
+      await loadFolders(u.account_id);
+      if (unified || (current?.account === u.account_id && (current.folder === u.folder || current.folder === u.target))) await loadMessages();
+      report(`Zurück in „${folderName(u.account_id, u.folder)}“.`, null);
+    } catch (e) {
+      toast = null;
+      show(e);
+    }
+  }
   let showDialog = $state(false);
   let syncing = $state(false);
   let compose = $state<ComposeInit | null>(null);
@@ -399,8 +424,8 @@
     if (target === m.folder) return;
     takeOut(m);
     try {
-      await api.moveMessage(m.account_id, m.folder, m.id, target);
-      notice = `Verschoben nach „${folderName(m.account_id, target)}“.`;
+      const moved = await api.moveMessage(m.account_id, m.folder, m.id, target);
+      report(`Verschoben nach „${folderName(m.account_id, target)}“.`, moved);
       await loadFolders(m.account_id);
     } catch (e) {
       show(e);
@@ -429,9 +454,9 @@
     }
     takeOut(m);
     try {
-      const to = await api.archiveMessage(m.account_id, m.folder, m.id);
+      const moved = await api.archiveMessage(m.account_id, m.folder, m.id);
       await loadFolders(m.account_id);
-      notice = `Archiviert in „${folderName(m.account_id, to)}“.`;
+      report(`Archiviert in „${folderName(m.account_id, moved.target ?? "")}“.`, moved);
     } catch (e) {
       show(e);
       await loadMessages();
@@ -442,8 +467,8 @@
     const back = m.folder === junkPath(m.account_id);
     takeOut(m);
     try {
-      await api.junkMessage(m.account_id, m.folder, m.id);
-      notice = back ? "Als „Kein Junk“ in den Posteingang verschoben." : "In „Junk-E-Mail“ verschoben.";
+      const moved = await api.junkMessage(m.account_id, m.folder, m.id);
+      report(back ? "Als „Kein Junk“ in den Posteingang verschoben." : "In „Junk-E-Mail“ verschoben.", moved);
       await loadFolders(m.account_id);
     } catch (e) {
       show(e);
@@ -637,7 +662,8 @@
   async function remove(m: MessageSummary) {
     takeOut(m);
     try {
-      await api.deleteMessage(m.account_id, m.folder, m.id);
+      const moved = await api.deleteMessage(m.account_id, m.folder, m.id);
+      report(moved.target ? "In „Gelöschte Elemente“ verschoben." : "Endgültig gelöscht.", moved);
       await loadFolders(m.account_id);
     } catch (e) {
       show(e);
@@ -647,6 +673,12 @@
 
   // Entf löscht, Rücktaste archiviert die ausgewählte Nachricht, außer beim Tippen.
   function globalKeys(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && toast?.undo && !compose
+      && !(e.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) {
+      e.preventDefault();
+      undoLast();
+      return;
+    }
     if (game) return;
     if (!(e.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) secret(e);
     if ((e.key !== "Delete" && e.key !== "Backspace") || !selected || compose || settingsTab || showDialog || editAccount || ctx || picker || prompt) return;
@@ -1008,4 +1040,12 @@
 
 {#if game}
   <Minigame onclose={() => (game = false)} />
+{/if}
+
+{#if toast}
+  <div class="toast" role="status">
+    <span>{toast.text}</span>
+    {#if toast.undo}<button onclick={undoLast} title="Strg+Z">Rückgängig</button>{/if}
+    <button class="x" onclick={() => (toast = null)} aria-label="Schließen"><X size={14} /></button>
+  </div>
 {/if}

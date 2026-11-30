@@ -265,6 +265,8 @@ pub trait MailBackend: Send {
     async fn rename_folder(&mut self, from: &str, to: &str) -> Result<()>;
     /// Löscht einen Ordner samt Inhalt.
     async fn delete_folder(&mut self, path: &str) -> Result<()>;
+    /// `Message-ID` einer Nachricht ohne spitze Klammern (nur der Kopf wird geladen).
+    async fn message_id(&mut self, folder: &str, id: &str) -> Result<Option<String>>;
     /// IDs der Nachrichten in `folder`, deren Kopfzeile `header` den Wert `value` hat.
     async fn find_by_header(&mut self, folder: &str, header: &str, value: &str) -> Result<Vec<String>>;
     /// Legt einen Entwurf ab (Markierung \Draft) und entfernt danach die Nachrichten `replace` endgültig.

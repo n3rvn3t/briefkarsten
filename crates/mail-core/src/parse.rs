@@ -57,6 +57,12 @@ pub fn draft_info(raw: &[u8]) -> DraftInfo {
     DraftInfo { id, bcc: msg.header("Bcc").map(addresses).unwrap_or_default() }
 }
 
+/// `Message-ID` aus Kopfzeilen, ohne spitze Klammern.
+pub fn message_id(raw: &[u8]) -> Option<String> {
+    let msg = MessageParser::default().parse_headers(raw)?;
+    msg.message_id().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
 pub fn parse_header(raw: &[u8]) -> Option<ParsedHeader> {
     let msg = MessageParser::default().parse_headers(raw)?;
     let from = msg

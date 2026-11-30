@@ -75,6 +75,15 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       const q = String(args.query).toLowerCase();
       return messages.filter((m) => `${m.subject} ${m.from.name ?? ""} ${m.from.email} ${m.preview}`.toLowerCase().includes(q));
     }
+    case "move_message":
+    case "archive_message":
+    case "junk_message":
+    case "delete_message": {
+      const target = String(args.target ?? (cmd === "archive_message" ? "Archive" : cmd === "junk_message" ? "Junk" : "Trash"));
+      return { target, undo: { account_id: args.accountId, folder: args.folder, target, message_id: `${args.id}@demo` } };
+    }
+    case "undo_move":
+      return null;
     case "get_message": {
       const summary = messages.find((m) => m.id === args.id)!;
       return { summary, to: [{ name: "Tobi", email: "tobi@example.org" }], cc: [], reply_to: [], text_body: summary.preview, html: null, blocked_remote: false, attachments: [],
