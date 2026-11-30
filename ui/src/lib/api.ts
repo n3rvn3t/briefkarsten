@@ -26,6 +26,8 @@ export const unlockVault = (password: string) => call<void>("unlock_vault", { pa
 export const listAccounts = () => call<Account[]>("list_accounts");
 export const suggestServers = (email: string) => call<NewAccount>("suggest_servers", { email });
 export const addAccount = (input: NewAccount) => call<Account>("add_account", { input });
+export const updateAccount = (accountId: string, input: NewAccount) => call<Account>("update_account", { accountId, input });
+export const reorderAccounts = (ids: string[]) => call<void>("reorder_accounts", { ids });
 export const removeAccount = (accountId: string) => call<void>("remove_account", { accountId });
 export const testNotification = () => call<void>("test_notification");
 export const syncNow = () => call<void>("sync_now");

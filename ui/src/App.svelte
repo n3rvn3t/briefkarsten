@@ -43,6 +43,9 @@
   import { imagesTrusted, trustImages } from "./lib/settings.svelte";
   import FolderInput from "@lucide/svelte/icons/folder-input";
   import Copy from "@lucide/svelte/icons/copy";
+  import Layers from "@lucide/svelte/icons/layers";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import FolderPlus from "@lucide/svelte/icons/folder-plus";
   import FolderPen from "@lucide/svelte/icons/folder-pen";
   import FolderTree from "@lucide/svelte/icons/folder-tree";
@@ -61,6 +64,9 @@
   // Aktive Suche: ersetzt die Ordnerliste, bis sie beendet wird.
   let results = $state<{ query: string; where: string } | null>(null);
   let searching = $state(false);
+  // „Alle Posteingänge“: die Posteingänge aller Konten in einer Liste.
+  let unified = $state(false);
+  let editAccount = $state<Account | null>(null);
   let open = $state<Message | null>(null);
   let loadingMessage = $state(false);
   let filter = $state("");
@@ -200,16 +206,27 @@
 
   async function loadFolders(accountId: string) {
     folders[accountId] = await api.listFolders(accountId);
-    if (!current) {
+    if (!current && !unified) {
       const inbox = folders[accountId].find((f) => f.role === "inbox");
       if (inbox) await selectFolder(accountId, inbox.path);
     }
   }
 
+  const inboxes = () =>
+    accounts.flatMap((a) => {
+      const p = folders[a.id]?.find((f) => f.role === "inbox")?.path;
+      return p ? [{ account: a.id, folder: p }] : [];
+    });
+
   async function loadMessages() {
+    if (results) return;
+    if (unified) {
+      const lists = await Promise.all(inboxes().map((i) => api.listMessages(i.account, i.folder)));
+      if (unified && !results) messages = lists.flat().sort((a, b) => b.date.localeCompare(a.date));
+      return;
+    }
     if (!current) return;
     const { account, folder } = current;
-    if (results) return;
     const list = await api.listMessages(account, folder);
     if (!results && current?.account === account && current.folder === folder) messages = list;
   }
@@ -251,8 +268,30 @@
     if (results && filter.trim() !== results.query) endSearch();
   }
 
+  async function selectUnified() {
+    results = null;
+    unified = true;
+    current = null;
+    fullView = false;
+    selectedId = null;
+    open = null;
+    messages = [];
+    await loadMessages().catch(show);
+    refreshCurrent(true);
+  }
+
+  function toggleAccount(id: string) {
+    settings.collapsed = settings.collapsed.includes(id) ? settings.collapsed.filter((x) => x !== id) : [...settings.collapsed, id];
+    save();
+  }
+
+  const unifiedUnread = $derived(
+    accounts.reduce((n, a) => n + (folders[a.id]?.find((f) => f.role === "inbox")?.unread ?? 0), 0),
+  );
+
   async function selectFolder(account: string, folder: string) {
     results = null;
+    unified = false;
     current = { account, folder };
     fullView = false;
     selectedId = null;
@@ -267,10 +306,10 @@
   // aus anderen Programmen (gelesen, gekennzeichnet) auch ohne IDLE-Meldung an.
   let lastRefresh = 0;
   function refreshCurrent(force = false) {
-    if (!current || !status?.ready || document.hidden) return;
+    if ((!current && !unified) || !status?.ready || document.hidden) return;
     if (!force && Date.now() - lastRefresh < 30_000) return;
     lastRefresh = Date.now();
-    api.syncFolder(current.account, current.folder).catch(() => {});
+    for (const t of current ? [current] : inboxes()) api.syncFolder(t.account, t.folder).catch(() => {});
   }
   $effect(() => {
     const t = setInterval(() => refreshCurrent(true), 120_000);
@@ -604,7 +643,7 @@
 
   // Entf löscht, Rücktaste archiviert die ausgewählte Nachricht, außer beim Tippen.
   function globalKeys(e: KeyboardEvent) {
-    if ((e.key !== "Delete" && e.key !== "Backspace") || !selected || compose || settingsTab || showDialog || ctx || picker || prompt) return;
+    if ((e.key !== "Delete" && e.key !== "Backspace") || !selected || compose || settingsTab || showDialog || editAccount || ctx || picker || prompt) return;
     const t = e.target as HTMLElement;
     if (t.closest("input, textarea, select, [contenteditable]")) return;
     e.preventDefault();
@@ -671,6 +710,7 @@
         if (!status?.ready) return;
         await loadFolders(c.account_id);
         if (current?.account === c.account_id && (c.folder === null || c.folder === current.folder)) await loadMessages();
+        else if (unified) await loadMessages();
       }),
       api.on<{ account_id: string; message: string }>("mail://error", (e) => show(e.message)),
     ];
@@ -805,9 +845,19 @@
   {:else}
     <div class="workspace">
       <nav class="folders" aria-label="Ordner" style:width="{settings.folderWidth}px">
+        {#if accounts.length > 1}
+          <button class="folder" class:active={unified} onclick={selectUnified} title="Posteingänge aller Konten">
+            <span class="icon"><Layers size={16} strokeWidth={1.75} /></span>
+            <span class="name">Alle Posteingänge</span>
+            {#if unifiedUnread > 0}<span class="count">{unifiedUnread}</span>{/if}
+          </button>
+        {/if}
         {#each accounts as a (a.id)}
-          <div class="account" title={a.email} role="presentation" oncontextmenu={(e) => accountMenu(e, a)}>{a.display_name}</div>
-          {#each arrange(folders[a.id] ?? [], rootOf(a.id)) as v (v.folder.path)}
+          {@const closed = settings.collapsed.includes(a.id)}
+          <button class="acct" title={a.email} aria-expanded={!closed} onclick={() => toggleAccount(a.id)}
+            oncontextmenu={(e) => accountMenu(e, a)}>
+            {#if closed}<ChevronRight size={14} />{:else}<ChevronDown size={14} />{/if}{a.display_name}</button>
+          {#each closed ? [] : arrange(folders[a.id] ?? [], rootOf(a.id)) as v (v.folder.path)}
             {@const Icon = icons[v.folder.role]}
             <button class="folder" class:active={current?.account === a.id && current.folder === v.folder.path}
               class:drop={dropTarget === `${a.id}\u0000${v.folder.path}`}
@@ -882,6 +932,7 @@
                         </span>
                       </span>
                       <span class="subject">{m.subject || "(kein Betreff)"}</span>
+                      {#if unified && !results}<span class="where">{accounts.find((a) => a.id === m.account_id)?.display_name ?? ""}</span>{/if}
                       {#if results}<span class="where">{accounts.length > 1 ? `${accounts.find((a) => a.id === m.account_id)?.display_name ?? ""} · ` : ""}{folderName(m.account_id, m.folder)}</span>{/if}
                       <span class="preview">{m.preview}</span>
                     </span>
@@ -900,7 +951,7 @@
                 </div>
               {/each}
             {:else}
-              <div class="empty">{results ? "Keine Treffer." : current ? "Keine Elemente in diesem Ordner." : ""}</div>
+              <div class="empty">{results ? "Keine Treffer." : current || unified ? "Keine Elemente in diesem Ordner." : ""}</div>
             {/each}
           </section>
           {#if settings.readingPane === "right"}
@@ -922,9 +973,15 @@
   <AccountDialog vault={status?.secrets === "vault"} onclose={() => (showDialog = false)} onadded={added} />
 {/if}
 
+{#if editAccount}
+  <AccountDialog vault={status?.secrets === "vault"} edit={editAccount} onclose={() => (editAccount = null)}
+    onadded={async (a) => { editAccount = null; notice = `Konto ${a.email} gespeichert.`; await reloadAll(); }} />
+{/if}
+
 {#if settingsTab}
   <SettingsDialog tab={settingsTab} {accounts} {folders} onclose={() => (settingsTab = null)}
-    onremoved={async () => { current = null; open = null; messages = []; await reloadAll(); }} />
+    onremoved={async () => { current = null; open = null; messages = []; await reloadAll(); }}
+    onedit={(a) => { settingsTab = null; editAccount = a; }} onchanged={reloadAll} />
 {/if}
 
 {#if ctx}
