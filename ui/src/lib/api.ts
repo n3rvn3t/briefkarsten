@@ -26,6 +26,8 @@ export const unlockVault = (password: string) => call<void>("unlock_vault", { pa
 export const listAccounts = () => call<Account[]>("list_accounts");
 export const suggestServers = (email: string) => call<NewAccount>("suggest_servers", { email });
 export const addAccount = (input: NewAccount) => call<Account>("add_account", { input });
+export const updateAccount = (accountId: string, input: NewAccount) => call<Account>("update_account", { accountId, input });
+export const reorderAccounts = (ids: string[]) => call<void>("reorder_accounts", { ids });
 export const removeAccount = (accountId: string) => call<void>("remove_account", { accountId });
 export const testNotification = () => call<void>("test_notification");
 export const syncNow = () => call<void>("sync_now");
@@ -63,8 +65,12 @@ export const createFolder = (accountId: string, parent: string | null, name: str
 export const renameFolder = (accountId: string, path: string, parent: string | null, name: string) =>
   call<string>("rename_folder", { accountId, path, parent, name });
 export const deleteFolder = (accountId: string, path: string) => call<void>("delete_folder", { accountId, path });
-export const sendMessage = (accountId: string, draft: Draft) =>
-  call<string | null>("send_message", { accountId, draft });
+export const sendMessage = (accountId: string, draft: Draft, draftId: string | null = null, replaceId: string | null = null) =>
+  call<string | null>("send_message", { accountId, draft, draftId, replaceId });
+export const saveDraft = (accountId: string, draft: Draft, draftId: string, replaceId: string | null) =>
+  call<void>("save_draft", { accountId, draft, draftId, replaceId });
+export const discardDraft = (accountId: string, draftId: string, replaceId: string | null) =>
+  call<void>("discard_draft", { accountId, draftId, replaceId });
 export const oauthProviders = () => call<("google" | "microsoft")[]>("oauth_providers");
 export const addOauthAccount = (provider: "google" | "microsoft", loginHint: string | null) =>
   call<Account>("add_oauth_account", { provider, loginHint });

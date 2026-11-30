@@ -116,6 +116,16 @@ struct MessageView {
     attachments: Vec<mail_core::Attachment>,
     message_id: Option<String>,
     references: Vec<String>,
+    /// Nur bei Nachrichten im Entwürfe-Ordner: zum Weiterbearbeiten.
+    draft: Option<DraftView>,
+}
+
+#[derive(Serialize)]
+struct DraftView {
+    id: Option<String>,
+    bcc: Vec<Address>,
+    /// Bereinigtes HTML ohne Dokumentrahmen für den Editor.
+    html: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -256,6 +266,35 @@ async fn add_account(app: AppHandle, state: State<'_, AppState>, input: NewAccou
         }
     });
     Ok(account)
+}
+
+#[tauri::command]
+async fn update_account(state: State<'_, AppState>, account_id: String, input: NewAccount) -> Result<Account, String> {
+    let engine = state.engine()?;
+    let old = engine.accounts().into_iter().find(|a| a.id == account_id).ok_or("Konto unbekannt")?;
+    let name = if input.display_name.trim().is_empty() { input.email.clone() } else { input.display_name.trim().into() };
+    let account = match old.auth {
+        AuthMethod::OAuth2 { .. } => Account { display_name: name, ..old },
+        AuthMethod::Password { .. } => {
+            if input.imap_host.trim().is_empty() || input.email.trim().is_empty() {
+                return Err("E-Mail-Adresse und IMAP-Server sind Pflichtfelder".into());
+            }
+            Account {
+                id: account_id,
+                display_name: name,
+                email: input.email.trim().into(),
+                incoming: IncomingConfig::Imap(ServerConfig { host: input.imap_host.trim().into(), port: input.imap_port, security: input.imap_security }),
+                outgoing: ServerConfig { host: input.smtp_host.trim().into(), port: input.smtp_port, security: input.smtp_security },
+                auth: AuthMethod::Password { username: input.username.trim().into() },
+            }
+        }
+    };
+    engine.update_account(account, input.password).await
+}
+
+#[tauri::command]
+fn reorder_accounts(state: State<'_, AppState>, ids: Vec<String>) -> Result<(), String> {
+    state.engine()?.reorder_accounts(&ids)
 }
 
 /// Welche Anbieter in diesem Build eine Client-ID haben.
@@ -412,8 +451,18 @@ async fn get_message(
     id: String,
     allow_remote: Option<bool>,
 ) -> Result<MessageView, String> {
-    let (m, raw) = state.engine()?.get_message(&account_id, &folder, &id).await?;
+    let engine = state.engine()?;
+    let (m, raw) = engine.get_message(&account_id, &folder, &id).await?;
     let allow = allow_remote.unwrap_or(false);
+    let is_draft = engine.folders(&account_id)?.iter().any(|f| f.path == folder && f.role == mail_core::FolderRole::Drafts);
+    let draft = is_draft.then(|| {
+        let info = mail_core::parse::draft_info(&raw);
+        let html = m.html_body.as_deref().map(|h| {
+            let images = mail_core::parse::inline_images(&raw).into_iter().map(|(cid, mime, data)| (cid, (mime, data))).collect();
+            mail_core::html::sanitize(h, images, false).html
+        });
+        DraftView { id: info.id, bcc: info.bcc, html }
+    });
     let safe = m.html_body.as_deref().map(|html| {
         let images = mail_core::parse::inline_images(&raw).into_iter().map(|(cid, mime, data)| (cid, (mime, data))).collect();
         mail_core::html::sanitize(html, images, allow)
@@ -429,6 +478,7 @@ async fn get_message(
         attachments: m.attachments.into_iter().filter(|a| !a.inline).collect(),
         message_id: m.message_id,
         references: m.references,
+        draft,
     })
 }
 
@@ -522,9 +572,46 @@ fn open_link(app: AppHandle, url: String) -> Result<(), String> {
 
 /// Sendet eine Nachricht; die Antwort ist eine Warnung oder `null`.
 #[tauri::command]
-async fn send_message(app: AppHandle, state: State<'_, AppState>, account_id: String, draft: Draft) -> Result<Option<String>, String> {
+async fn save_draft(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    account_id: String,
+    draft: Draft,
+    draft_id: String,
+    replace_id: Option<String>,
+) -> Result<(), String> {
     let engine = state.engine()?;
-    let warning = engine.send(&account_id, draft).await?;
+    let path = engine.save_draft(&account_id, draft, &draft_id, replace_id).await?;
+    tauri::async_runtime::spawn(async move {
+        let _ = engine.sync_folder(&account_id, &path, &Events(app)).await;
+    });
+    Ok(())
+}
+
+#[tauri::command]
+async fn discard_draft(app: AppHandle, state: State<'_, AppState>, account_id: String, draft_id: String, replace_id: Option<String>) -> Result<(), String> {
+    let engine = state.engine()?;
+    engine.discard_draft(&account_id, &draft_id, replace_id).await?;
+    let _ = app.emit("mail://changed", serde_json::json!({ "account_id": account_id, "folder": null }));
+    Ok(())
+}
+
+#[tauri::command]
+async fn send_message(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    account_id: String,
+    draft: Draft,
+    draft_id: Option<String>,
+    replace_id: Option<String>,
+) -> Result<Option<String>, String> {
+    let engine = state.engine()?;
+    let mut warning = engine.send(&account_id, draft).await?;
+    if let Some(id) = draft_id {
+        if let Err(e) = engine.discard_draft(&account_id, &id, replace_id).await {
+            warning.get_or_insert(format!("Gesendet, aber der Entwurf konnte nicht entfernt werden: {e}"));
+        }
+    }
     // „Gesendete Elemente“ im Hintergrund nachziehen.
     tauri::async_runtime::spawn(async move {
         let notify = Events(app);
@@ -720,6 +807,8 @@ pub fn run() {
             remove_account,
             sync_now,
             sync_folder,
+            update_account,
+            reorder_accounts,
             move_message,
             copy_message,
             junk_message,
@@ -740,7 +829,9 @@ pub fn run() {
             set_notifications,
             test_notification,
             delete_message,
-            send_message
+            send_message,
+            save_draft,
+            discard_draft
         ])
         .run(tauri::generate_context!())
         .expect("Briefkarsten konnte nicht gestartet werden");

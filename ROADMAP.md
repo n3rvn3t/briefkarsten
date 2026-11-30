@@ -32,9 +32,8 @@ Legende: ✅ vorhanden · 🔧 in Arbeit · 🟡 teilweise · ⬜ geplant
 - 🔧 Externe Bilder je Absender immer erlauben
 - 🔧 Ordner anlegen, umbenennen, verschieben, löschen
 - ✅ Archivieren mit einem Klick (Knopf, Rechtsklick, Rücktaste; bei Gmail nach „Alle Nachrichten“)
-- 🟡 Mehrere Konten: Anlegen über „Konto hinzufügen“ geht schon, jedes Konto hat seinen Ordnerbaum.
-  Noch offen: mit zwei echten Konten durchtesten, Konto bearbeiten (Server, Name, Passwort),
-  Reihenfolge der Konten, gemeinsamer Posteingang, Absenderkonto beim Antworten automatisch wählen
+- ✅ Mehrere Konten: mit zwei Konten getestet, „Alle Posteingänge“, Konten einklappen,
+  bearbeiten (Name, Server, Passwort) und sortieren, Absenderkonto beim Antworten automatisch
 - ⬜ Microsoft-Anmeldung (Outlook.com, Microsoft 365)
 
 ## Extras
@@ -43,7 +42,7 @@ Legende: ✅ vorhanden · 🔧 in Arbeit · 🟡 teilweise · ⬜ geplant
 
 ## Phase 2 – Schreiben
 
-- ⬜ Entwürfe speichern (automatisch und manuell, im Entwürfe-Ordner des Servers)
+- ✅ Entwürfe speichern (Strg+S, automatisch alle 20 s, „Weiter bearbeiten“ im Entwurfsordner)
 - ⬜ Postausgang: Nachrichten, die offline oder beim Senden scheitern, später erneut senden
 - ⬜ Formatierter Text: fett, kursiv, Farben, Listen, Links, Bilder im Text
 - ⬜ Signaturen je Konto, automatisch eingefügt

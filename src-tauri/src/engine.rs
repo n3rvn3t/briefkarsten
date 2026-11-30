@@ -185,6 +185,52 @@ impl Engine {
         Ok(account)
     }
 
+    /// Ändert ein bestehendes Konto (Name, Server, Benutzername, optional Passwort).
+    /// Server-Daten werden vorher geprüft; bei OAuth-Konten nur der Name.
+    pub async fn update_account(&self, mut changed: Account, password: Option<String>) -> R<Account> {
+        let old = self.account(&changed.id)?;
+        if let AuthMethod::OAuth2 { .. } = old.auth {
+            let mut a = old.clone();
+            a.display_name = changed.display_name;
+            changed = a;
+        } else {
+            let password = match password.filter(|p| !p.is_empty()) {
+                Some(p) => p,
+                None => secrets::load_password(self.secrets.as_ref(), &old.id).map_err(err)?.ok_or("Bitte das Passwort eingeben")?,
+            };
+            let creds = Credentials::Password { username: changed.auth.username().to_string(), password: password.clone() };
+            Self::verify(&changed, creds).await?;
+            secrets::store_password(self.secrets.as_ref(), &changed.id, &password).map_err(err)?;
+        }
+        {
+            let mut list = self.accounts.write().unwrap();
+            let before = list.clone();
+            if let Some(slot) = list.iter_mut().find(|a| a.id == changed.id) {
+                *slot = changed.clone();
+            }
+            if let Err(e) = self.account_file.save(&list) {
+                *list = before;
+                return Err(e);
+            }
+        }
+        // Neue Zugangsdaten beim nächsten Zugriff verwenden.
+        let conn = self.connections.lock().unwrap().remove(&changed.id);
+        if let Some(c) = conn {
+            let _ = c.lock().await.disconnect().await;
+        }
+        Ok(changed)
+    }
+
+    /// Reihenfolge der Konten in der Ordnerleiste.
+    pub fn reorder_accounts(&self, ids: &[String]) -> R<()> {
+        let mut list = self.accounts.write().unwrap();
+        let mut sorted = list.clone();
+        sorted.sort_by_key(|a| ids.iter().position(|i| *i == a.id).unwrap_or(usize::MAX));
+        self.account_file.save(&sorted)?;
+        *list = sorted;
+        Ok(())
+    }
+
     pub async fn remove_account(&self, id: &str) -> R<()> {
         let conn = self.connections.lock().unwrap().remove(id);
         if let Some(c) = conn {
@@ -508,6 +554,59 @@ impl Engine {
             .await;
         self.refresh_folders(account_id).await?;
         result
+    }
+
+    fn drafts_path(&self, account_id: &str) -> R<String> {
+        let store = self.store.lock().unwrap();
+        let folders = store.folders(account_id).map_err(err)?;
+        folders
+            .into_iter()
+            .find(|f| f.role == FolderRole::Drafts)
+            .map(|f| f.path)
+            .ok_or_else(|| "Dieses Konto hat keinen Ordner „Entwürfe“".to_string())
+    }
+
+    /// Speichert einen Entwurf im Entwürfe-Ordner des Servers und ersetzt dabei
+    /// die vorige Fassung (erkannt an `draft_id`) sowie optional eine
+    /// geöffnete fremde Fassung `replace_id` im Entwürfe-Ordner.
+    pub async fn save_draft(&self, account_id: &str, draft: Draft, draft_id: &str, replace_id: Option<String>) -> R<String> {
+        let account = self.account(account_id)?;
+        let path = self.drafts_path(account_id)?;
+        let from = Address { name: Some(account.display_name.clone()).filter(|n| n != &account.email), email: account.email.clone() };
+        let raw = mail_smtp::build_draft(&from, &draft, draft_id).map_err(err)?;
+        let (p, id) = (path.clone(), draft_id.to_string());
+        self.with_backend(account_id, |b| {
+            let (p, id, raw, extra) = (p.clone(), id.clone(), raw.clone(), replace_id.clone());
+            Box::pin(async move {
+                let mut old = b.find_by_header(&p, mail_smtp::DRAFT_HEADER, &id).await?;
+                old.extend(extra);
+                b.store_draft(&p, &raw, &old).await
+            })
+        })
+        .await?;
+        Ok(path)
+    }
+
+    /// Entfernt alle Fassungen eines Entwurfs (nach dem Senden oder beim Verwerfen).
+    pub async fn discard_draft(&self, account_id: &str, draft_id: &str, replace_id: Option<String>) -> R<()> {
+        let Ok(path) = self.drafts_path(account_id) else { return Ok(()) };
+        let (p, id) = (path.clone(), draft_id.to_string());
+        let ids = self
+            .with_backend(account_id, |b| {
+                let (p, id, extra) = (p.clone(), id.clone(), replace_id.clone());
+                Box::pin(async move {
+                    let mut old = b.find_by_header(&p, mail_smtp::DRAFT_HEADER, &id).await?;
+                    old.extend(extra);
+                    b.expunge(&p, &old).await?;
+                    Ok(old)
+                })
+            })
+            .await?;
+        let mut store = self.store.lock().unwrap();
+        for i in ids {
+            let _ = store.delete_message(account_id, &path, &i);
+        }
+        Ok(())
     }
 
     /// Sendet eine Nachricht und legt sie in „Gesendete Elemente“ ab.

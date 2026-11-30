@@ -90,6 +90,8 @@ export interface Message {
   attachments: Attachment[];
   message_id: string | null;
   references: string[];
+  /** Nur im Entwürfe-Ordner: Angaben zum Weiterbearbeiten. */
+  draft?: { id: string | null; bcc: Address[]; html: string | null } | null;
 }
 
 export interface Attachment {

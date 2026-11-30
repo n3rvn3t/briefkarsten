@@ -59,6 +59,15 @@ impl MailBackend for Pop3Backend {
     async fn delete_folder(&mut self, _path: &str) -> Result<()> {
         Err(MailError::NotImplemented("POP3 Ordner"))
     }
+    async fn find_by_header(&mut self, _folder: &str, _header: &str, _value: &str) -> Result<Vec<String>> {
+        Err(MailError::NotImplemented("POP3 Entwürfe"))
+    }
+    async fn store_draft(&mut self, _folder: &str, _raw: &[u8], _replace: &[String]) -> Result<()> {
+        Err(MailError::NotImplemented("POP3 Entwürfe"))
+    }
+    async fn expunge(&mut self, _folder: &str, _ids: &[String]) -> Result<()> {
+        Err(MailError::NotImplemented("POP3 Entwürfe"))
+    }
     async fn append(&mut self, _folder: &str, _raw: &[u8], _seen: bool) -> Result<()> {
         Err(MailError::NotImplemented("POP3 lokale Ordner"))
     }

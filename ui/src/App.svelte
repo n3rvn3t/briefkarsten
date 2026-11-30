@@ -5,7 +5,7 @@
   import SecretsDialog from "./lib/SecretsDialog.svelte";
   import Avatar from "./lib/Avatar.svelte";
   import Composer from "./lib/Composer.svelte";
-  import { initCompose, type ComposeInit, type ComposeMode } from "./lib/compose";
+  import { initCompose, initFromDraft, type ComposeInit, type ComposeMode } from "./lib/compose";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
   import Splitter from "./lib/Splitter.svelte";
   import { arrange, autoRoot, decodeUtf7, ROLE_NAMES } from "./lib/folders";
@@ -45,6 +45,9 @@
   import { imagesTrusted, trustImages } from "./lib/settings.svelte";
   import FolderInput from "@lucide/svelte/icons/folder-input";
   import Copy from "@lucide/svelte/icons/copy";
+  import Layers from "@lucide/svelte/icons/layers";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import FolderPlus from "@lucide/svelte/icons/folder-plus";
   import FolderPen from "@lucide/svelte/icons/folder-pen";
   import FolderTree from "@lucide/svelte/icons/folder-tree";
@@ -63,6 +66,9 @@
   // Aktive Suche: ersetzt die Ordnerliste, bis sie beendet wird.
   let results = $state<{ query: string; where: string } | null>(null);
   let searching = $state(false);
+  // „Alle Posteingänge“: die Posteingänge aller Konten in einer Liste.
+  let unified = $state(false);
+  let editAccount = $state<Account | null>(null);
   let open = $state<Message | null>(null);
   let loadingMessage = $state(false);
   let filter = $state("");
@@ -85,6 +91,14 @@
     const accountId = (mode === "new" ? current?.account : open?.summary.account_id) ?? accounts[0]?.id;
     if (!accountId) return;
     compose = initCompose(mode, accounts, accountId, mode === "new" ? null : open);
+    composeKey += 1;
+    if (paneOff) fullView = true;
+  }
+
+  /** Gespeicherten Entwurf im Editor weiterbearbeiten. */
+  function editDraft() {
+    if (!open?.draft) return;
+    compose = initFromDraft(open);
     composeKey += 1;
     if (paneOff) fullView = true;
   }
@@ -196,16 +210,27 @@
 
   async function loadFolders(accountId: string) {
     folders[accountId] = await api.listFolders(accountId);
-    if (!current) {
+    if (!current && !unified) {
       const inbox = folders[accountId].find((f) => f.role === "inbox");
       if (inbox) await selectFolder(accountId, inbox.path);
     }
   }
 
+  const inboxes = () =>
+    accounts.flatMap((a) => {
+      const p = folders[a.id]?.find((f) => f.role === "inbox")?.path;
+      return p ? [{ account: a.id, folder: p }] : [];
+    });
+
   async function loadMessages() {
+    if (results) return;
+    if (unified) {
+      const lists = await Promise.all(inboxes().map((i) => api.listMessages(i.account, i.folder)));
+      if (unified && !results) messages = lists.flat().sort((a, b) => b.date.localeCompare(a.date));
+      return;
+    }
     if (!current) return;
     const { account, folder } = current;
-    if (results) return;
     const list = await api.listMessages(account, folder);
     if (!results && current?.account === account && current.folder === folder) messages = list;
   }
@@ -247,8 +272,30 @@
     if (results && filter.trim() !== results.query) endSearch();
   }
 
+  async function selectUnified() {
+    results = null;
+    unified = true;
+    current = null;
+    fullView = false;
+    selectedId = null;
+    open = null;
+    messages = [];
+    await loadMessages().catch(show);
+    refreshCurrent(true);
+  }
+
+  function toggleAccount(id: string) {
+    settings.collapsed = settings.collapsed.includes(id) ? settings.collapsed.filter((x) => x !== id) : [...settings.collapsed, id];
+    save();
+  }
+
+  const unifiedUnread = $derived(
+    accounts.reduce((n, a) => n + (folders[a.id]?.find((f) => f.role === "inbox")?.unread ?? 0), 0),
+  );
+
   async function selectFolder(account: string, folder: string) {
     results = null;
+    unified = false;
     current = { account, folder };
     fullView = false;
     selectedId = null;
@@ -263,10 +310,10 @@
   // aus anderen Programmen (gelesen, gekennzeichnet) auch ohne IDLE-Meldung an.
   let lastRefresh = 0;
   function refreshCurrent(force = false) {
-    if (!current || !status?.ready || document.hidden) return;
+    if ((!current && !unified) || !status?.ready || document.hidden) return;
     if (!force && Date.now() - lastRefresh < 30_000) return;
     lastRefresh = Date.now();
-    api.syncFolder(current.account, current.folder).catch(() => {});
+    for (const t of current ? [current] : inboxes()) api.syncFolder(t.account, t.folder).catch(() => {});
   }
   $effect(() => {
     const t = setInterval(() => refreshCurrent(true), 120_000);
@@ -278,12 +325,16 @@
       compose = null;
       fullView = true;
     }
-    if (selectedId === keyOf(m) && open) return;
+    if (selectedId === keyOf(m) && open) {
+      if (full && open.draft) editDraft();
+      return;
+    }
     selectedId = keyOf(m);
     saved = null;
     loadingMessage = true;
     try {
       open = await api.getMessage(m.account_id, m.folder, m.id, imagesTrusted(m.from.email));
+      if (full && open.draft) editDraft();
       if (!m.seen) {
         m.seen = true;
         api.setSeen(m.account_id, m.folder, m.id, true)
@@ -598,7 +649,7 @@
   function globalKeys(e: KeyboardEvent) {
     if (game) return;
     if (!(e.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) secret(e);
-    if ((e.key !== "Delete" && e.key !== "Backspace") || !selected || compose || settingsTab || showDialog || ctx || picker || prompt) return;
+    if ((e.key !== "Delete" && e.key !== "Backspace") || !selected || compose || settingsTab || showDialog || editAccount || ctx || picker || prompt) return;
     const t = e.target as HTMLElement;
     if (t.closest("input, textarea, select, [contenteditable]")) return;
     e.preventDefault();
@@ -665,6 +716,7 @@
         if (!status?.ready) return;
         await loadFolders(c.account_id);
         if (current?.account === c.account_id && (c.folder === null || c.folder === current.folder)) await loadMessages();
+        else if (unified) await loadMessages();
       }),
       api.on<{ account_id: string; message: string }>("mail://error", (e) => show(e.message)),
     ];
@@ -686,7 +738,7 @@
   <article class="reader" class:composing={compose}>
     {#if compose}
       {#key composeKey}
-        <Composer init={compose} {accounts} onclose={closeCompose} onsent={sent} />
+        <Composer init={compose} {accounts} onclose={closeCompose} onsent={sent} ondiscarded={(n) => (notice = n)} />
       {/key}
     {:else if open}
       <h1>{open.summary.subject || "(kein Betreff)"}</h1>
@@ -718,6 +770,12 @@
             <button onclick={() => saved && api.revealFile(saved.path).catch(show)}><FolderOpen size={14} /> Im Ordner zeigen</button>
           </div>
         {/if}
+      {/if}
+      {#if open.draft}
+        <div class="remote-bar">
+          <FilePen size={15} /> <span class="remote-text">Das ist ein Entwurf.</span>
+          <button onclick={editDraft}>Weiter bearbeiten</button>
+        </div>
       {/if}
       {#if open.blocked_remote}
         <div class="remote-bar">
@@ -794,9 +852,19 @@
   {:else}
     <div class="workspace">
       <nav class="folders" aria-label="Ordner" style:width="{settings.folderWidth}px">
+        {#if accounts.length > 1}
+          <button class="folder" class:active={unified} onclick={selectUnified} title="Posteingänge aller Konten">
+            <span class="icon"><Layers size={16} strokeWidth={1.75} /></span>
+            <span class="name">Alle Posteingänge</span>
+            {#if unifiedUnread > 0}<span class="count">{unifiedUnread}</span>{/if}
+          </button>
+        {/if}
         {#each accounts as a (a.id)}
-          <div class="account" title={a.email} role="presentation" oncontextmenu={(e) => accountMenu(e, a)}>{a.display_name}</div>
-          {#each arrange(folders[a.id] ?? [], rootOf(a.id)) as v (v.folder.path)}
+          {@const closed = settings.collapsed.includes(a.id)}
+          <button class="acct" title={a.email} aria-expanded={!closed} onclick={() => toggleAccount(a.id)}
+            oncontextmenu={(e) => accountMenu(e, a)}>
+            {#if closed}<ChevronRight size={14} />{:else}<ChevronDown size={14} />{/if}{a.display_name}</button>
+          {#each closed ? [] : arrange(folders[a.id] ?? [], rootOf(a.id)) as v (v.folder.path)}
             {@const Icon = icons[v.folder.role]}
             <button class="folder" class:active={current?.account === a.id && current.folder === v.folder.path}
               class:drop={dropTarget === `${a.id}\u0000${v.folder.path}`}
@@ -871,6 +939,7 @@
                         </span>
                       </span>
                       <span class="subject">{m.subject || "(kein Betreff)"}</span>
+                      {#if unified && !results}<span class="where">{accounts.find((a) => a.id === m.account_id)?.display_name ?? ""}</span>{/if}
                       {#if results}<span class="where">{accounts.length > 1 ? `${accounts.find((a) => a.id === m.account_id)?.display_name ?? ""} · ` : ""}{folderName(m.account_id, m.folder)}</span>{/if}
                       <span class="preview">{m.preview}</span>
                     </span>
@@ -889,7 +958,7 @@
                 </div>
               {/each}
             {:else}
-              <div class="empty">{results ? "Keine Treffer." : current ? "Keine Elemente in diesem Ordner." : ""}</div>
+              <div class="empty">{results ? "Keine Treffer." : current || unified ? "Keine Elemente in diesem Ordner." : ""}</div>
             {/each}
           </section>
           {#if settings.readingPane === "right"}
@@ -911,9 +980,15 @@
   <AccountDialog vault={status?.secrets === "vault"} onclose={() => (showDialog = false)} onadded={added} />
 {/if}
 
+{#if editAccount}
+  <AccountDialog vault={status?.secrets === "vault"} edit={editAccount} onclose={() => (editAccount = null)}
+    onadded={async (a) => { editAccount = null; notice = `Konto ${a.email} gespeichert.`; await reloadAll(); }} />
+{/if}
+
 {#if settingsTab}
   <SettingsDialog tab={settingsTab} {accounts} {folders} onclose={() => (settingsTab = null)}
-    onremoved={async () => { current = null; open = null; messages = []; await reloadAll(); }} />
+    onremoved={async () => { current = null; open = null; messages = []; await reloadAll(); }}
+    onedit={(a) => { settingsTab = null; editAccount = a; }} onchanged={reloadAll} />
 {/if}
 
 {#if ctx}

@@ -240,3 +240,34 @@ async fn move_copy_and_folders() {
     let left: Vec<String> = imap.list_folders().await.unwrap().into_iter().map(|f| f.path).collect();
     assert!(!left.contains(&a) && !left.contains(&c_wire));
 }
+
+/// Entwurf speichern, ersetzen und verwerfen; wiedererkannt an der Kopfzeile.
+#[tokio::test]
+async fn drafts_replace_and_discard() {
+    let Some((account, creds, _)) = setup() else {
+        eprintln!("BRIEFKARSTEN_TEST_IMAP nicht gesetzt, Test übersprungen");
+        return;
+    };
+    let _serial = SERIAL.lock().await;
+    let mut imap = ImapBackend::new(account, creds);
+    imap.connect().await.unwrap();
+    let id = format!("test-{}", std::process::id());
+    let raw = |v: u32| format!("X-Briefkarsten-Draft: {id}\r\nFrom: t@example.org\r\nSubject: Entwurf {v}\r\n\r\nFassung {v}\r\n");
+
+    imap.store_draft("Drafts", raw(1).as_bytes(), &[]).await.unwrap();
+    let first = imap.find_by_header("Drafts", "X-Briefkarsten-Draft", &id).await.unwrap();
+    assert_eq!(first.len(), 1);
+
+    imap.store_draft("Drafts", raw(2).as_bytes(), &first).await.unwrap();
+    let second = imap.find_by_header("Drafts", "X-Briefkarsten-Draft", &id).await.unwrap();
+    assert_eq!(second.len(), 1, "alte Fassung ersetzt");
+    assert_ne!(second, first);
+    let body = String::from_utf8(imap.fetch_raw("Drafts", &second[0]).await.unwrap()).unwrap();
+    assert!(body.contains("Fassung 2"));
+    let s = imap.sync_folder("Drafts", None).await.unwrap();
+    assert!(s.new_messages.iter().any(|m| m.id == second[0] && m.seen));
+
+    imap.expunge("Drafts", &second).await.unwrap();
+    assert!(imap.find_by_header("Drafts", "X-Briefkarsten-Draft", &id).await.unwrap().is_empty());
+    assert!(imap.find_by_header("Drafts", "X-Briefkarsten-Draft", "gibt-es-nicht").await.unwrap().is_empty());
+}
