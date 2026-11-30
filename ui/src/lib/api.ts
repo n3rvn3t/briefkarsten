@@ -53,6 +53,8 @@ export const moveMessage = (accountId: string, folder: string, id: string, targe
   call<void>("move_message", { accountId, folder, id, target });
 export const copyMessage = (accountId: string, folder: string, id: string, target: string) =>
   call<void>("copy_message", { accountId, folder, id, target });
+export const archiveMessage = (accountId: string, folder: string, id: string) =>
+  call<string>("archive_message", { accountId, folder, id });
 export const junkMessage = (accountId: string, folder: string, id: string) =>
   call<void>("junk_message", { accountId, folder, id });
 export const createFolder = (accountId: string, parent: string | null, name: string) =>

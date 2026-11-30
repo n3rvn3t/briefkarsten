@@ -31,7 +31,7 @@ Legende: ✅ vorhanden · 🔧 in Arbeit · 🟡 teilweise · ⬜ geplant
 - 🔧 Rechtsklick-Menü je Mail: Antworten, Weiterleiten, Gelesen/Ungelesen, Kennzeichnen, Verschieben, Kopieren, Junk, Löschen
 - 🔧 Externe Bilder je Absender immer erlauben
 - 🔧 Ordner anlegen, umbenennen, verschieben, löschen
-- ⬜ Archivieren mit einem Klick (in den Archiv-Ordner)
+- ✅ Archivieren mit einem Klick (Knopf, Rechtsklick, Rücktaste; bei Gmail nach „Alle Nachrichten“)
 - 🟡 Mehrere Konten: Anlegen über „Konto hinzufügen“ geht schon, jedes Konto hat seinen Ordnerbaum.
   Noch offen: mit zwei echten Konten durchtesten, Konto bearbeiten (Server, Name, Passwort),
   Reihenfolge der Konten, gemeinsamer Posteingang, Absenderkonto beim Antworten automatisch wählen
