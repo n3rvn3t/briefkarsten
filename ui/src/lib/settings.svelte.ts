@@ -47,6 +47,8 @@ export interface Settings {
   ribbonText: RibbonId[];
   /** Desktop-Benachrichtigung bei neuer Mail. */
   notifications: boolean;
+  /** Eingeklappte Konten in der Ordnerleiste. */
+  collapsed: string[];
   /** Absender (Adresse) oder Domains („@firma.de“), deren externe Bilder immer geladen werden. */
   trustedImages: string[];
 }
@@ -63,6 +65,7 @@ export const DEFAULTS: Settings = {
   ribbonText: DEFAULT_RIBBON_TEXT,
   notifications: true,
   trustedImages: [],
+  collapsed: [],
 };
 
 const KEY = "briefkarsten.settings";

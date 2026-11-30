@@ -185,6 +185,52 @@ impl Engine {
         Ok(account)
     }
 
+    /// Ändert ein bestehendes Konto (Name, Server, Benutzername, optional Passwort).
+    /// Server-Daten werden vorher geprüft; bei OAuth-Konten nur der Name.
+    pub async fn update_account(&self, mut changed: Account, password: Option<String>) -> R<Account> {
+        let old = self.account(&changed.id)?;
+        if let AuthMethod::OAuth2 { .. } = old.auth {
+            let mut a = old.clone();
+            a.display_name = changed.display_name;
+            changed = a;
+        } else {
+            let password = match password.filter(|p| !p.is_empty()) {
+                Some(p) => p,
+                None => secrets::load_password(self.secrets.as_ref(), &old.id).map_err(err)?.ok_or("Bitte das Passwort eingeben")?,
+            };
+            let creds = Credentials::Password { username: changed.auth.username().to_string(), password: password.clone() };
+            Self::verify(&changed, creds).await?;
+            secrets::store_password(self.secrets.as_ref(), &changed.id, &password).map_err(err)?;
+        }
+        {
+            let mut list = self.accounts.write().unwrap();
+            let before = list.clone();
+            if let Some(slot) = list.iter_mut().find(|a| a.id == changed.id) {
+                *slot = changed.clone();
+            }
+            if let Err(e) = self.account_file.save(&list) {
+                *list = before;
+                return Err(e);
+            }
+        }
+        // Neue Zugangsdaten beim nächsten Zugriff verwenden.
+        let conn = self.connections.lock().unwrap().remove(&changed.id);
+        if let Some(c) = conn {
+            let _ = c.lock().await.disconnect().await;
+        }
+        Ok(changed)
+    }
+
+    /// Reihenfolge der Konten in der Ordnerleiste.
+    pub fn reorder_accounts(&self, ids: &[String]) -> R<()> {
+        let mut list = self.accounts.write().unwrap();
+        let mut sorted = list.clone();
+        sorted.sort_by_key(|a| ids.iter().position(|i| *i == a.id).unwrap_or(usize::MAX));
+        self.account_file.save(&sorted)?;
+        *list = sorted;
+        Ok(())
+    }
+
     pub async fn remove_account(&self, id: &str) -> R<()> {
         let conn = self.connections.lock().unwrap().remove(id);
         if let Some(c) = conn {

@@ -14,7 +14,7 @@
     type ReadingPane, type RibbonId, type Theme,
   } from "./settings.svelte";
   import { autoRoot, rootCandidates } from "./folders";
-  import { removeAccount, setNotifications } from "./api";
+  import { removeAccount, reorderAccounts, setNotifications } from "./api";
   import type { Account, Folder } from "./types";
 
   let {
@@ -23,13 +23,30 @@
     folders,
     onclose,
     onremoved,
+    onedit,
+    onchanged,
   }: {
     tab?: "appearance" | "ribbon" | "privacy" | "accounts";
     accounts: Account[];
     folders: Record<string, Folder[]>;
     onclose: () => void;
     onremoved: () => void;
+    /** Konto bearbeiten (öffnet den Kontodialog). */
+    onedit: (a: Account) => void;
+    /** Reihenfolge geändert. */
+    onchanged: () => void;
   } = $props();
+
+  async function moveAccount(i: number, dir: -1 | 1) {
+    const ids = accounts.map((a) => a.id);
+    [ids[i], ids[i + dir]] = [ids[i + dir], ids[i]];
+    try {
+      await reorderAccounts(ids);
+      onchanged();
+    } catch (e) {
+      error = String(e);
+    }
+  }
 
   const themes: { id: Theme; label: string; icon: typeof Sun }[] = [
     { id: "system", label: "Wie System", icon: Monitor },
@@ -187,11 +204,15 @@
         </form>
       </section>
     {:else}
-      {#each accounts as a (a.id)}
+      {#each accounts as a, i (a.id)}
         {@const list = folders[a.id] ?? []}
         {@const auto = autoRoot(list)}
         <section class="account">
-          <h3>{a.display_name} <span class="muted">{a.email}</span></h3>
+          <div class="acc-head">
+            <h3>{a.display_name} <span class="muted">{a.email}</span></h3>
+            <button class="icon" disabled={i === 0} onclick={() => moveAccount(i, -1)} aria-label="{a.display_name} nach oben" title="Nach oben"><ChevronUp size={16} /></button>
+            <button class="icon" disabled={i === accounts.length - 1} onclick={() => moveAccount(i, 1)} aria-label="{a.display_name} nach unten" title="Nach unten"><ChevronDown size={16} /></button>
+          </div>
           <label>Stammordner
             <select value={rootValue(a.id)} onchange={(e) => setRoot(a.id, e.currentTarget.value)}>
               <option value={"\u0000auto"}>Automatisch{auto ? ` (${auto})` : " (keiner)"}</option>
@@ -207,7 +228,10 @@
               <button onclick={() => (confirmRemove = null)}>Abbrechen</button>
             </div>
           {:else}
-            <button class="link-danger" onclick={() => (confirmRemove = a.id)}>Konto entfernen …</button>
+            <div class="acc-actions">
+              <button class="link" onclick={() => onedit(a)}>Bearbeiten …</button>
+              <button class="link-danger" onclick={() => (confirmRemove = a.id)}>Konto entfernen …</button>
+            </div>
           {/if}
         </section>
       {:else}
@@ -278,6 +302,9 @@
   .check { flex: 1; flex-direction: row; align-items: center; gap: 8px; color: inherit; font-size: 14px; }
   .check input { accent-color: var(--accent-base); }
   .icon:disabled { opacity: 0.3; cursor: default; }
+  .acc-head { display: flex; align-items: center; gap: 4px; }
+  .acc-head h3 { flex: 1; margin-bottom: 0; }
+  .acc-actions { display: flex; gap: 16px; align-items: center; }
   .link { margin-top: 10px; color: var(--accent); font-size: 13px; }
   .link-danger { margin-top: 10px; color: #c50f1f; font-size: 13px; }
   .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; }

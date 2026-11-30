@@ -247,6 +247,35 @@ async fn add_account(app: AppHandle, state: State<'_, AppState>, input: NewAccou
     Ok(account)
 }
 
+#[tauri::command]
+async fn update_account(state: State<'_, AppState>, account_id: String, input: NewAccount) -> Result<Account, String> {
+    let engine = state.engine()?;
+    let old = engine.accounts().into_iter().find(|a| a.id == account_id).ok_or("Konto unbekannt")?;
+    let name = if input.display_name.trim().is_empty() { input.email.clone() } else { input.display_name.trim().into() };
+    let account = match old.auth {
+        AuthMethod::OAuth2 { .. } => Account { display_name: name, ..old },
+        AuthMethod::Password { .. } => {
+            if input.imap_host.trim().is_empty() || input.email.trim().is_empty() {
+                return Err("E-Mail-Adresse und IMAP-Server sind Pflichtfelder".into());
+            }
+            Account {
+                id: account_id,
+                display_name: name,
+                email: input.email.trim().into(),
+                incoming: IncomingConfig::Imap(ServerConfig { host: input.imap_host.trim().into(), port: input.imap_port, security: input.imap_security }),
+                outgoing: ServerConfig { host: input.smtp_host.trim().into(), port: input.smtp_port, security: input.smtp_security },
+                auth: AuthMethod::Password { username: input.username.trim().into() },
+            }
+        }
+    };
+    engine.update_account(account, input.password).await
+}
+
+#[tauri::command]
+fn reorder_accounts(state: State<'_, AppState>, ids: Vec<String>) -> Result<(), String> {
+    state.engine()?.reorder_accounts(&ids)
+}
+
 /// Welche Anbieter in diesem Build eine Client-ID haben.
 #[tauri::command]
 fn oauth_providers() -> Vec<OAuthProvider> {
@@ -701,6 +730,8 @@ pub fn run() {
             remove_account,
             sync_now,
             sync_folder,
+            update_account,
+            reorder_accounts,
             move_message,
             copy_message,
             junk_message,

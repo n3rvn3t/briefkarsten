@@ -32,9 +32,8 @@ Legende: ✅ vorhanden · 🔧 in Arbeit · 🟡 teilweise · ⬜ geplant
 - 🔧 Externe Bilder je Absender immer erlauben
 - 🔧 Ordner anlegen, umbenennen, verschieben, löschen
 - ⬜ Archivieren mit einem Klick (in den Archiv-Ordner)
-- 🟡 Mehrere Konten: Anlegen über „Konto hinzufügen“ geht schon, jedes Konto hat seinen Ordnerbaum.
-  Noch offen: mit zwei echten Konten durchtesten, Konto bearbeiten (Server, Name, Passwort),
-  Reihenfolge der Konten, gemeinsamer Posteingang, Absenderkonto beim Antworten automatisch wählen
+- ✅ Mehrere Konten: mit zwei Konten getestet, „Alle Posteingänge“, Konten einklappen,
+  bearbeiten (Name, Server, Passwort) und sortieren, Absenderkonto beim Antworten automatisch
 - ⬜ Microsoft-Anmeldung (Outlook.com, Microsoft 365)
 
 ## Phase 2 – Schreiben

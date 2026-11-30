@@ -1,18 +1,35 @@
 <script lang="ts">
-  import { addAccount, addOauthAccount, cancelOauth, oauthProviders, on, suggestServers } from "./api";
+  import { addAccount, addOauthAccount, cancelOauth, oauthProviders, on, suggestServers, updateAccount } from "./api";
   import type { Account, NewAccount, Security } from "./types";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import Check from "@lucide/svelte/icons/check";
 
-  let { onclose, onadded, vault = false }: { onclose: () => void; onadded: (a: Account) => void; vault?: boolean } = $props();
+  let { onclose, onadded, vault = false, edit = null }: {
+    onclose: () => void; onadded: (a: Account) => void; vault?: boolean;
+    /** Bestehendes Konto bearbeiten statt eines neuen anzulegen. */
+    edit?: Account | null;
+  } = $props();
 
-  let form = $state<NewAccount>({
+  function fromAccount(a: Account): NewAccount {
+    const inc = a.incoming.protocol === "imap" ? a.incoming : a.incoming.server;
+    return {
+      display_name: a.display_name, email: a.email, username: a.auth.username, password: "",
+      imap_host: inc.host, imap_port: inc.port, imap_security: inc.security,
+      smtp_host: a.outgoing.host, smtp_port: a.outgoing.port, smtp_security: a.outgoing.security,
+    };
+  }
+
+  // svelte-ignore state_referenced_locally
+  let form = $state<NewAccount>(edit ? fromAccount(edit) : {
     display_name: "", email: "", username: "", password: "",
     imap_host: "", imap_port: 993, imap_security: "tls",
     smtp_host: "", smtp_port: 587, smtp_security: "start_tls",
   });
-  let advanced = $state(false);
+  // svelte-ignore state_referenced_locally
+  const oauthEdit = edit?.auth.kind === "o_auth2";
+  // svelte-ignore state_referenced_locally
+  let advanced = $state(!!edit && !oauthEdit);
   let busy = $state(false);
   let error = $state<string | null>(null);
   let suggestedFor = "";
@@ -58,6 +75,7 @@
   }
 
   async function fillServers() {
+    if (edit) return;
     const email = form.email.trim();
     if (!email.includes("@") || email === suggestedFor) return;
     suggestedFor = email;
@@ -76,7 +94,8 @@
     busy = true;
     error = null;
     try {
-      onadded(await addAccount($state.snapshot(form)));
+      const data = $state.snapshot(form);
+      onadded(edit ? await updateAccount(edit.id, data) : await addAccount(data));
     } catch (err) {
       error = String(err);
       advanced = true;
@@ -88,9 +107,11 @@
 
 <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && !busy && !waitingFor && onclose()}>
   <form class="dialog" onsubmit={submit} aria-labelledby="dlg-title">
-    <h2 id="dlg-title">Konto hinzufügen</h2>
+    <h2 id="dlg-title">{edit ? "Konto bearbeiten" : "Konto hinzufügen"}</h2>
 
-    {#if waitingFor}
+    {#if edit}
+      <!-- Beim Bearbeiten keine Anmeldeknöpfe. -->
+    {:else if waitingFor}
       <div class="waiting" role="status">
         <p><strong>Bitte im Browser bei {providerName[waitingFor]} anmelden.</strong></p>
         <p class="hint">Briefkarsten wartet, bis die Anmeldung abgeschlossen ist. Das Passwort sieht nur {providerName[waitingFor]}, Briefkarsten
@@ -119,11 +140,16 @@
     {/if}
 
     <label>Name <input bind:value={form.display_name} placeholder="Wird beim Empfänger angezeigt" /></label>
+    {#if oauthEdit}
+      <p class="hint">{form.email} ist über {edit?.auth.kind === "o_auth2" ? providerName[edit.auth.provider] : ""} angemeldet. Hier lässt sich nur der Name ändern;
+        für eine neue Anmeldung das Konto entfernen und neu hinzufügen.</p>
+    {:else}
     <label>E-Mail-Adresse
       <input type="email" required bind:value={form.email} onblur={fillServers} autocomplete="email" placeholder="name@beispiel.de" />
     </label>
     <label>Passwort
-      <input type="password" required bind:value={form.password} autocomplete="current-password" />
+      <input type="password" required={!edit} bind:value={form.password} autocomplete="current-password"
+        placeholder={edit ? "Unverändert lassen" : ""} />
     </label>
     {#if isGmail}
       <p class="hint">Gmail: Am einfachsten oben „Mit Google anmelden“. Mit Passwort geht es nur mit einem
@@ -135,6 +161,8 @@
       ? "Das Passwort wird nur im mit deinem Master-Passwort verschlüsselten Tresor gespeichert."
       : "Das Passwort wird nur im Schlüsselbund des Systems gespeichert, nie in einer Datei."}</p>
 
+    {/if}
+    {#if !oauthEdit}
     <button type="button" class="link" onclick={() => (advanced = !advanced)}>
       {#if advanced}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if} Servereinstellungen
     </button>
@@ -163,12 +191,13 @@
       </fieldset>
       <label>Benutzername <input bind:value={form.username} autocomplete="username" /></label>
     {/if}
+    {/if}
 
     {#if error}<div class="error" role="alert">{error}</div>{/if}
 
     <div class="actions">
       <button type="button" onclick={onclose} disabled={busy || waitingFor !== null}>Abbrechen</button>
-      <button type="submit" class="primary" disabled={busy || waitingFor !== null}>{busy ? "Verbinde …" : "Hinzufügen"}</button>
+      <button type="submit" class="primary" disabled={busy || waitingFor !== null}>{busy ? "Verbinde …" : edit ? "Speichern" : "Hinzufügen"}</button>
     </div>
   </form>
 </div>
