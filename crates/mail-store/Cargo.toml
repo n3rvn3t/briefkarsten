@@ -1,0 +1,12 @@
+[package]
+name = "mail-store"
+description = "Lokaler SQLite-Cache"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mail-core.workspace = true
+thiserror.workspace = true
+chrono.workspace = true
+rusqlite = { version = "0.37", features = ["bundled"] }

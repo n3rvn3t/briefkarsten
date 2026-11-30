@@ -1,0 +1,26 @@
+[package]
+name = "mailwerk"
+description = "Schlanker Open-Source-Mailclient mit Outlook-artiger Oberfläche"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "mailwerk_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+mail-core.workspace = true
+mail-imap.workspace = true
+mail-pop3.workspace = true
+mail-smtp.workspace = true
+mail-auth.workspace = true
+mail-store.workspace = true
+avatar.workspace = true

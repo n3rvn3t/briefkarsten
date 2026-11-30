@@ -1,0 +1,10 @@
+[package]
+name = "mail-smtp"
+description = "SMTP-Versand"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mail-core.workspace = true
+async-trait.workspace = true

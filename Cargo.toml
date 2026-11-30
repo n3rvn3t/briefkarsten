@@ -1,0 +1,31 @@
+[workspace]
+resolver = "2"
+members = ["crates/*", "src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+rust-version = "1.80"
+
+[workspace.dependencies]
+mail-core = { path = "crates/mail-core" }
+mail-imap = { path = "crates/mail-imap" }
+mail-pop3 = { path = "crates/mail-pop3" }
+mail-smtp = { path = "crates/mail-smtp" }
+mail-auth = { path = "crates/mail-auth" }
+mail-store = { path = "crates/mail-store" }
+avatar = { path = "crates/avatar" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+async-trait = "0.1"
+chrono = { version = "0.4", default-features = false, features = ["serde", "clock", "std"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

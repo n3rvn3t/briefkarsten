@@ -1,0 +1,9 @@
+[package]
+name = "avatar"
+description = "Absender-Avatare aus Favicons mit Initialen-Fallback"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true

@@ -1,0 +1,10 @@
+[package]
+name = "mail-imap"
+description = "IMAP-Backend"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mail-core.workspace = true
+async-trait.workspace = true
