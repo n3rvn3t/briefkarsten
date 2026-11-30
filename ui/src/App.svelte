@@ -1,5 +1,6 @@
 <script lang="ts">
   import AccountDialog from "./lib/AccountDialog.svelte";
+  import SecretsDialog from "./lib/SecretsDialog.svelte";
   import Avatar from "./lib/Avatar.svelte";
   import Composer from "./lib/Composer.svelte";
   import { initCompose, type ComposeInit, type ComposeMode } from "./lib/compose";
@@ -153,21 +154,24 @@
     await reloadAll();
   }
 
+  async function init() {
+    status = await api.appStatus();
+    if (!status.ready) return;
+    await reloadAll();
+    if (accounts.length === 0) showDialog = true;
+  }
+
+  // Ereignisse sofort abonnieren; vor dem Entsperren kommen einfach keine.
   $effect(() => {
-    const offs: Promise<() => void>[] = [];
-    (async () => {
-      status = await api.appStatus();
-      if (!status.ready) return;
-      await reloadAll();
-      if (accounts.length === 0) showDialog = true;
-      offs.push(
-        api.on<{ account_id: string; folder: string | null }>("mail://changed", async (c) => {
-          await loadFolders(c.account_id);
-          if (current?.account === c.account_id && (c.folder === null || c.folder === current.folder)) await loadMessages();
-        }),
-        api.on<{ account_id: string; message: string }>("mail://error", (e) => show(e.message)),
-      );
-    })().catch(show);
+    const offs = [
+      api.on<{ account_id: string; folder: string | null }>("mail://changed", async (c) => {
+        if (!status?.ready) return;
+        await loadFolders(c.account_id);
+        if (current?.account === c.account_id && (c.folder === null || c.folder === current.folder)) await loadMessages();
+      }),
+      api.on<{ account_id: string; message: string }>("mail://error", (e) => show(e.message)),
+    ];
+    init().catch(show);
     return () => offs.forEach((p) => p.then((off) => off()));
   });
 </script>
@@ -198,7 +202,11 @@
     <input class="search" type="search" placeholder="Suchen" bind:value={filter} />
   </header>
 
-  {#if status && !status.ready}
+  {#if status?.pending}
+    <SecretsDialog mode={status.pending} ondone={() => init().catch(show)} />
+  {/if}
+
+  {#if status && !status.ready && !status.pending}
     <div class="fatal">
       <h2>Briefkarsten kann den sicheren Speicher nicht öffnen</h2>
       <p>{status.error}</p>
@@ -281,5 +289,5 @@
 </div>
 
 {#if showDialog}
-  <AccountDialog onclose={() => (showDialog = false)} onadded={added} />
+  <AccountDialog vault={status?.secrets === "vault"} onclose={() => (showDialog = false)} onadded={added} />
 {/if}

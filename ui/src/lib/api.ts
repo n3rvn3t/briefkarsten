@@ -20,6 +20,9 @@ export async function on<T>(event: string, handler: (payload: T) => void): Promi
 }
 
 export const appStatus = () => call<Status>("app_status");
+export const setupSecrets = (mode: "keyring" | "vault", password: string | null) =>
+  call<void>("setup_secrets", { mode, password });
+export const unlockVault = (password: string) => call<void>("unlock_vault", { password });
 export const listAccounts = () => call<Account[]>("list_accounts");
 export const suggestServers = (email: string) => call<NewAccount>("suggest_servers", { email });
 export const addAccount = (input: NewAccount) => call<Account>("add_account", { input });

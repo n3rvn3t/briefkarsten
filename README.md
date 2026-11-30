@@ -46,6 +46,19 @@ Die Client-IDs kommen nicht ins Repository. Beim Bauen werden sie so eingebunden
 Der Ordner `oauth/` ist per `.gitignore` ausgeschlossen. Ohne Client-ID sind die
 Anmelde-Knöpfe ausgegraut, die Passwort-Anmeldung geht weiterhin.
 
+## Portable Windows-Version
+
+Der GitHub-Actions-Build (`.github/workflows/build.yml`) erzeugt
+`Briefkarsten-portable-windows-x64.zip`: entpacken, `Briefkarsten.exe` starten.
+Die Datei `portable.txt` daneben schaltet den portablen Modus ein, alle Daten
+liegen dann in `data\`. Beim ersten Start wählt man zwischen Master-Passwort
+(funktioniert auf jedem Rechner) und dem Windows-Schlüsselbund. Voraussetzung ist
+die WebView2-Laufzeit, die bei Windows 10 und 11 dabei ist.
+
+Damit der CI-Build Google-Login enthält, den Inhalt von `oauth/google.json` als
+Repository-Secret `GOOGLE_OAUTH_JSON` hinterlegen (für Microsoft entsprechend
+`MICROSOFT_OAUTH_JSON`). Ohne Secret wird trotzdem gebaut, nur ohne diese Knöpfe.
+
 ## Tests
 
 ```sh

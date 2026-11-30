@@ -3,25 +3,37 @@ mod engine;
 mod paths;
 
 use engine::{Changed, Engine, Notify};
-use mail_auth::secrets::{self, OsKeyring};
+use mail_auth::secrets::{self, OsKeyring, SecretStore};
+use mail_auth::vault::Vault;
 use mail_core::{Account, Address, AuthMethod, Draft, OAuthProvider, Folder, IncomingConfig, MessageSummary, Security, ServerConfig};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Abstand zwischen automatischen Abgleichen (bis IMAP IDLE kommt).
 const SYNC_INTERVAL: Duration = Duration::from_secs(5 * 60);
 
+/// Was vor dem Start noch fehlt.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Pending {
+    /// Portable Version, erster Start: Speicherart wählen.
+    Choose,
+    /// Tresor vorhanden: Master-Passwort eingeben.
+    Unlock,
+}
+
 struct AppState {
-    engine: Result<Arc<Engine>, String>,
+    engine: RwLock<Result<Arc<Engine>, String>>,
+    pending: RwLock<Option<Pending>>,
     portable: bool,
     oauth_cancel: Arc<tokio::sync::Notify>,
 }
 
 impl AppState {
     fn engine(&self) -> Result<Arc<Engine>, String> {
-        self.engine.clone()
+        self.engine.read().unwrap().clone()
     }
 }
 
@@ -68,6 +80,9 @@ struct Status {
     ready: bool,
     error: Option<String>,
     portable: bool,
+    /// "keyring" oder "vault"
+    secrets: &'static str,
+    pending: Option<Pending>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -86,7 +101,54 @@ struct NewAccount {
 
 #[tauri::command]
 fn app_status(state: State<'_, AppState>) -> Status {
-    Status { ready: state.engine.is_ok(), error: state.engine.as_ref().err().cloned(), portable: state.portable }
+    let engine = state.engine.read().unwrap();
+    let pending = *state.pending.read().unwrap();
+    let vault = paths::portable_dir().is_some_and(|d| Vault::exists(&paths::vault_file(&d)));
+    Status {
+        ready: engine.is_ok(),
+        error: if pending.is_some() { None } else { engine.as_ref().err().cloned() },
+        portable: state.portable,
+        secrets: if vault { "vault" } else { "keyring" },
+        pending,
+    }
+}
+
+/// Erster Start der portablen Version: Schlüsselbund oder Tresor mit Master-Passwort.
+#[tauri::command]
+async fn setup_secrets(app: AppHandle, state: State<'_, AppState>, mode: String, password: Option<String>) -> Result<(), String> {
+    if *state.pending.read().unwrap() != Some(Pending::Choose) {
+        return Err("Der Speicher ist bereits eingerichtet".into());
+    }
+    let dir = paths::data_dir(&app)?;
+    let store: Arc<dyn SecretStore> = match mode.as_str() {
+        "keyring" => {
+            std::fs::write(paths::mode_file(&dir), "keyring\n").map_err(|e| e.to_string())?;
+            Arc::new(OsKeyring)
+        }
+        "vault" => {
+            let password = password.ok_or("Bitte ein Master-Passwort eingeben")?;
+            let file = paths::vault_file(&dir);
+            Arc::new(blocking(move || Vault::create(&file, &password)).await?)
+        }
+        _ => return Err("Unbekannte Speicherart".into()),
+    };
+    start(&app, &state, open_engine(&app, store))
+}
+
+/// Tresor mit dem Master-Passwort öffnen.
+#[tauri::command]
+async fn unlock_vault(app: AppHandle, state: State<'_, AppState>, password: String) -> Result<(), String> {
+    if *state.pending.read().unwrap() != Some(Pending::Unlock) {
+        return Err("Der Tresor ist bereits geöffnet".into());
+    }
+    let file = paths::vault_file(&paths::data_dir(&app)?);
+    let vault = blocking(move || Vault::unlock(&file, &password)).await?;
+    start(&app, &state, open_engine(&app, Arc::new(vault)))
+}
+
+/// Argon2id braucht bewusst Rechenzeit; nicht im Async-Thread ausführen.
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, mail_auth::AuthError> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -252,14 +314,57 @@ async fn set_seen(state: State<'_, AppState>, account_id: String, folder: String
     state.engine()?.set_seen(&account_id, &folder, &id, seen).await
 }
 
-fn open_engine(app: &AppHandle) -> Result<Arc<Engine>, String> {
+fn open_engine(app: &AppHandle, secrets_store: Arc<dyn SecretStore>) -> Result<Arc<Engine>, String> {
     let dir = paths::data_dir(app)?;
-    let keyring = Arc::new(OsKeyring);
-    let key = secrets::cache_key(keyring.as_ref(), "default").map_err(|e| {
-        format!("{e}. Briefkarsten speichert Zugangsdaten und den Cache-Schlüssel nur im Schlüsselbund des Systems (unter Linux z. B. GNOME Keyring oder KWallet).")
+    let profile = paths::profile_id(&dir)?;
+    let key = secrets::cache_key(secrets_store.as_ref(), &profile).map_err(|e| {
+        format!("{e}. Briefkarsten speichert Zugangsdaten und den Cache-Schlüssel im Schlüsselbund des Systems (unter Linux z. B. GNOME Keyring oder KWallet).")
     })?;
-    let store = mail_store::Store::open(&dir.join("cache.db"), &key).map_err(|e| e.to_string())?;
-    Ok(Arc::new(Engine::new(store, accounts::AccountFile::new(&dir), keyring)?))
+    let db = dir.join("cache.db");
+    let store = match mail_store::Store::open(&db, &key) {
+        // Der Schlüssel fehlt (z. B. portable Kopie mit Schlüsselbund auf einem
+        // anderen Rechner). Der Cache ist ohne ihn wertlos und wird neu vom
+        // Server geladen; Zugangsdaten müssen dann neu eingegeben werden.
+        Err(mail_store::StoreError::WrongKey) => {
+            for ext in ["", "-wal", "-shm"] {
+                let _ = std::fs::remove_file(format!("{}{ext}", db.display()));
+            }
+            mail_store::Store::open(&db, &key)
+        }
+        other => other,
+    }
+    .map_err(|e| e.to_string())?;
+    Ok(Arc::new(Engine::new(store, accounts::AccountFile::new(&dir), secrets_store)?))
+}
+
+/// Was beim Start passiert: installiert immer Schlüsselbund; portabel je nach Wahl.
+fn initial(app: &AppHandle) -> (Result<Arc<Engine>, String>, Option<Pending>) {
+    let Some(dir) = paths::portable_dir() else {
+        return (open_engine(app, Arc::new(OsKeyring)), None);
+    };
+    if Vault::exists(&paths::vault_file(&dir)) {
+        (Err("Tresor gesperrt".into()), Some(Pending::Unlock))
+    } else if paths::mode_file(&dir).exists() {
+        (open_engine(app, Arc::new(OsKeyring)), None)
+    } else {
+        (Err("Speicher nicht eingerichtet".into()), Some(Pending::Choose))
+    }
+}
+
+/// Engine übernehmen und den regelmäßigen Abgleich starten.
+fn start(app: &AppHandle, state: &AppState, engine: Result<Arc<Engine>, String>) -> Result<(), String> {
+    let engine = engine?;
+    *state.engine.write().unwrap() = Ok(engine.clone());
+    *state.pending.write().unwrap() = None;
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let notify = Events(handle);
+        loop {
+            engine.sync_all(&notify).await;
+            tokio::time::sleep(SYNC_INTERVAL).await;
+        }
+    });
+    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -268,21 +373,33 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let handle = app.handle().clone();
-            let engine = open_engine(&handle);
-            if let Ok(engine) = engine.clone() {
-                tauri::async_runtime::spawn(async move {
-                    let notify = Events(handle);
-                    loop {
-                        engine.sync_all(&notify).await;
-                        tokio::time::sleep(SYNC_INTERVAL).await;
-                    }
-                });
+            let mut window = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
+                .title("Briefkarsten")
+                .inner_size(1280.0, 800.0)
+                .min_inner_size(900.0, 560.0);
+            if let Some(dir) = paths::webview_dir() {
+                window = window.data_directory(dir);
             }
-            app.manage(AppState { engine, portable: paths::portable_dir().is_some(), oauth_cancel: Arc::new(tokio::sync::Notify::new()) });
+            window.build()?;
+            let (engine, pending) = initial(&handle);
+            let state = AppState {
+                engine: RwLock::new(Err("Speicher nicht geöffnet".into())),
+                pending: RwLock::new(pending),
+                portable: paths::portable_dir().is_some(),
+                oauth_cancel: Arc::new(tokio::sync::Notify::new()),
+            };
+            if pending.is_none() {
+                if let Err(e) = start(&handle, &state, engine) {
+                    *state.engine.write().unwrap() = Err(e);
+                }
+            }
+            app.manage(state);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             app_status,
+            setup_secrets,
+            unlock_vault,
             list_accounts,
             suggest_servers,
             add_account,

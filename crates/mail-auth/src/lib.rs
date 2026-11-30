@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod oauth;
 pub mod secrets;
+pub mod vault;
 
 pub mod google {
     pub const AUTHORIZE_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -71,6 +72,10 @@ pub enum AuthError {
     NotConfigured(String),
     #[error("Die Anmeldung ist abgelaufen oder wurde widerrufen, bitte neu anmelden ({0})")]
     Revoked(String),
+    #[error("Das Master-Passwort ist falsch")]
+    WrongPassword,
+    #[error("Tresor-Datei: {0}")]
+    Vault(String),
 }
 
 #[cfg(test)]

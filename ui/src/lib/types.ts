@@ -46,6 +46,8 @@ export interface Status {
   ready: boolean;
   error: string | null;
   portable: boolean;
+  secrets: "keyring" | "vault";
+  pending: "choose" | "unlock" | null;
 }
 
 export interface Address {
