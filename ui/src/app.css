@@ -216,3 +216,17 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   border-radius: 6px; background: var(--pane);
 }
 .remote-bar button { margin-left: auto; }
+
+/* Suche: Leiste über der Liste und Ordnerhinweis bei Treffern. */
+.searchbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 14px;
+  border-bottom: 1px solid var(--border); font-size: 13px; color: var(--muted);
+}
+.searchbar span { flex: 1; min-width: 0; color: var(--text); }
+.searchbar button {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 4px;
+  color: var(--accent); font-size: 13px;
+}
+.searchbar button:hover:not(:disabled) { background: var(--hover); }
+.searchbar button:disabled { opacity: 0.5; cursor: default; }
+.where { color: var(--muted); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

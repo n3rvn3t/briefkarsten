@@ -251,6 +251,8 @@ pub trait MailBackend: Send {
     async fn fetch_raw(&mut self, folder: &str, id: &str) -> Result<Vec<u8>>;
     async fn set_seen(&mut self, folder: &str, id: &str, seen: bool) -> Result<()>;
     async fn set_flagged(&mut self, folder: &str, id: &str, flagged: bool) -> Result<()>;
+    /// Volltextsuche auf dem Server, neueste `limit` Treffer.
+    async fn search(&mut self, folder: &str, query: &str, limit: usize) -> Result<Vec<MessageSummary>>;
     /// Verschiebt in den Papierkorb; ohne Papierkorb oder darin: endgültig löschen.
     async fn delete(&mut self, folder: &str, id: &str, trash: Option<&str>) -> Result<()>;
     /// Legt eine fertige Nachricht in einem Ordner ab (z. B. „Gesendet“).

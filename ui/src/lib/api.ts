@@ -28,9 +28,13 @@ export const suggestServers = (email: string) => call<NewAccount>("suggest_serve
 export const addAccount = (input: NewAccount) => call<Account>("add_account", { input });
 export const removeAccount = (accountId: string) => call<void>("remove_account", { accountId });
 export const syncNow = () => call<void>("sync_now");
+export const syncFolder = (accountId: string, folder: string) => call<void>("sync_folder", { accountId, folder });
 export const listFolders = (accountId: string) => call<Folder[]>("list_folders", { accountId });
 export const listMessages = (accountId: string, folder: string, offset = 0) =>
   call<MessageSummary[]>("list_messages", { accountId, folder, offset });
+/** Mit Konto und Ordner: Volltextsuche auf dem Server. Ohne: lokal in allen Ordnern aller Konten. */
+export const searchMessages = (query: string, accountId?: string, folder?: string) =>
+  call<MessageSummary[]>("search_messages", { query, accountId, folder });
 export const getMessage = (accountId: string, folder: string, id: string, allowRemote = false) =>
   call<Message>("get_message", { accountId, folder, id, allowRemote });
 export const saveAttachment = (accountId: string, folder: string, id: string, part: number) =>

@@ -227,6 +227,12 @@ fn decode_b64(s: &str) -> Vec<u8> {
     out
 }
 
+/// IMAP-Zeichenkette in Anführungszeichen; Steuerzeichen fliegen raus.
+fn quote(s: &str) -> String {
+    let clean: String = s.chars().filter(|c| !c.is_control()).collect();
+    format!("\"{}\"", clean.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
 fn summary_from_fetch(account: &str, folder: &str, f: &Fetch) -> Option<MessageSummary> {
     let uid = f.uid?;
     let header = f.header().and_then(parse_header);
@@ -382,6 +388,36 @@ impl MailBackend for ImapBackend {
         Ok(())
     }
 
+    async fn search(&mut self, folder: &str, query: &str, limit: usize) -> Result<Vec<MessageSummary>> {
+        let q = query.trim();
+        if q.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.ensure_selected(folder).await?;
+        let account_id = self.account.id.clone();
+        let session = self.session()?;
+        let caps = session.capabilities().await.map_err(proto)?;
+        // Gmail versteht seine eigene Suchsprache (wie im Web), sonst IMAP TEXT.
+        let cmd = if caps.has_str("X-GM-EXT-1") {
+            format!("X-GM-RAW {}", quote(q))
+        } else if q.is_ascii() {
+            format!("TEXT {}", quote(q))
+        } else {
+            format!("CHARSET UTF-8 TEXT {}", quote(q))
+        };
+        let mut uids: Vec<u32> = session.uid_search(cmd).await.map_err(proto)?.into_iter().collect();
+        uids.sort_unstable_by(|a, b| b.cmp(a));
+        uids.truncate(limit);
+        if uids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let set = uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+        let fetched: Vec<Fetch> = session.uid_fetch(set, SUMMARY_ITEMS).await.map_err(proto)?.try_collect().await.map_err(proto)?;
+        let mut out: Vec<MessageSummary> = fetched.iter().filter_map(|f| summary_from_fetch(&account_id, folder, f)).collect();
+        out.sort_by(|a, b| b.date.cmp(&a.date));
+        Ok(out)
+    }
+
     async fn delete(&mut self, folder: &str, id: &str, trash: Option<&str>) -> Result<()> {
         self.ensure_selected(folder).await?;
         let session = self.session()?;
@@ -421,6 +457,13 @@ impl MailBackend for ImapBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quoting_search_terms() {
+        assert_eq!(quote("Rechnung"), "\"Rechnung\"");
+        assert_eq!(quote(r#"a"b\c"#), r#""a\"b\\c""#);
+        assert_eq!(quote("x\r\nA1 LOGOUT"), "\"xA1 LOGOUT\"");
+    }
 
     #[test]
     fn utf7_folder_names() {

@@ -304,6 +304,38 @@ impl Store {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
+    /// Sucht in allen zwischengespeicherten Nachrichten eines Kontos (Betreff, Absender, Vorschau).
+    /// Jedes Wort muss vorkommen; Groß- und Kleinschreibung zählen nicht (auch bei Umlauten).
+    pub fn search(&self, account_id: &str, query: &str, limit: u32) -> Result<Vec<MessageSummary>> {
+        let words: Vec<String> = query.split_whitespace().map(|w| w.to_lowercase()).collect();
+        if words.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {SUMMARY_COLS} FROM messages WHERE account_id=?1 ORDER BY date DESC"
+        ))?;
+        let rows = stmt.query_map(params![account_id], summary_row)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let m = row?;
+            let hay = format!(
+                "{} {} {} {}",
+                m.subject,
+                m.from.name.as_deref().unwrap_or(""),
+                m.from.email,
+                m.preview
+            )
+            .to_lowercase();
+            if words.iter().all(|w| hay.contains(w.as_str())) {
+                out.push(m);
+                if out.len() as u32 >= limit {
+                    break;
+                }
+            }
+        }
+        Ok(out)
+    }
+
     pub fn summary(&self, account_id: &str, folder: &str, id: &str) -> Result<Option<MessageSummary>> {
         Ok(self
             .conn
@@ -422,6 +454,22 @@ mod tests {
         let l = s.list("a", "INBOX", 50, 0).unwrap();
         assert_eq!(l.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["2", "1"]);
         assert!(l[1].seen);
+    }
+
+    #[test]
+    fn local_search_across_folders() {
+        let mut s = Store::in_memory().unwrap();
+        let mut a = msg("1", 100, false);
+        a.subject = "Rechnung Äpfel".into();
+        let mut b = msg("2", 200, false);
+        b.folder = "Archiv".into();
+        b.preview = "die äpfel sind da".into();
+        s.upsert(&[a, b, msg("3", 300, false)]).unwrap();
+        let r = s.search("a", "ÄPFEL", 50).unwrap();
+        assert_eq!(r.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["2", "1"]);
+        assert_eq!(s.search("a", "rechnung äpfel", 50).unwrap().len(), 1);
+        assert!(s.search("a", "  ", 50).unwrap().is_empty());
+        assert!(s.search("b", "äpfel", 50).unwrap().is_empty());
     }
 
     #[test]

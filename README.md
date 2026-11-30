@@ -10,6 +10,19 @@ POP3, SMTP und Microsoft OAuth2. Aufbau und Fahrplan: [ARCHITECTURE.md](ARCHITEC
 
 ![Briefkarsten](docs/screenshot.png)
 
+## Suche
+
+Tippen im Suchfeld filtert die angezeigte Liste sofort. **Eingabe** sucht
+im aktuellen Ordner auf dem Server (Volltext, bei Gmail mit der Gmail-Suche),
+**Umschalt+Eingabe** sucht in allen zwischengespeicherten Ordnern aller Konten.
+Treffer zeigen ihren Ordner; **Esc** oder „Suche beenden“ führt zurück.
+
+![Suche in allen Ordnern](docs/search.png)
+
+Gelesen und Kennzeichnung aus anderen Programmen kommen für den Posteingang
+per IMAP IDLE an, für den angezeigten Ordner außerdem beim Öffnen, wenn das
+Fenster in den Vordergrund kommt, und alle zwei Minuten.
+
 ## Sicherheit
 
 - Passwörter und der Cache-Schlüssel liegen nur im Schlüsselbund des Systems

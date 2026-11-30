@@ -31,6 +31,8 @@ struct AppState {
     pending: RwLock<Option<Pending>>,
     portable: bool,
     oauth_cancel: Arc<tokio::sync::Notify>,
+    /// Ordner, die gerade per `sync_folder` abgeglichen werden.
+    folder_syncs: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
 }
 
 impl AppState {
@@ -299,6 +301,24 @@ async fn sync_now(app: AppHandle, state: State<'_, AppState>) -> Result<(), Stri
     Ok(())
 }
 
+/// Gleicht den angezeigten Ordner im Hintergrund ab (beim Öffnen, bei Fokus, regelmäßig).
+/// Läuft schon ein Abgleich dieses Ordners, wird der Aufruf übersprungen.
+#[tauri::command]
+async fn sync_folder(app: AppHandle, state: State<'_, AppState>, account_id: String, folder: String) -> Result<(), String> {
+    let engine = state.engine()?;
+    let key = format!("{account_id}\u{0}{folder}");
+    if !state.folder_syncs.lock().unwrap().insert(key.clone()) {
+        return Ok(());
+    }
+    let busy = state.folder_syncs.clone();
+    tauri::async_runtime::spawn(async move {
+        // Fehler (etwa offline) still übergehen; der reguläre Abgleich meldet sie.
+        let _ = engine.sync_folder(&account_id, &folder, &Events(app)).await;
+        busy.lock().unwrap().remove(&key);
+    });
+    Ok(())
+}
+
 #[tauri::command]
 fn list_folders(state: State<'_, AppState>, account_id: String) -> Result<Vec<Folder>, String> {
     state.engine()?.folders(&account_id)
@@ -307,6 +327,29 @@ fn list_folders(state: State<'_, AppState>, account_id: String) -> Result<Vec<Fo
 #[tauri::command]
 fn list_messages(state: State<'_, AppState>, account_id: String, folder: String, offset: Option<u32>) -> Result<Vec<SummaryWithAvatar>, String> {
     Ok(state.engine()?.messages(&account_id, &folder, offset.unwrap_or(0), 200)?.into_iter().map(Into::into).collect())
+}
+
+#[tauri::command]
+async fn search_messages(
+    state: State<'_, AppState>,
+    query: String,
+    account_id: Option<String>,
+    folder: Option<String>,
+) -> Result<Vec<SummaryWithAvatar>, String> {
+    let engine = state.engine()?;
+    let found = match (account_id, folder) {
+        (Some(a), Some(f)) => engine.search_server(&a, &f, &query, 200).await?,
+        _ => {
+            let mut all = Vec::new();
+            for a in engine.accounts() {
+                all.extend(engine.search_local(&a.id, &query, 500)?);
+            }
+            all.sort_by(|x, y| y.date.cmp(&x.date));
+            all.truncate(500);
+            all
+        }
+    };
+    Ok(found.into_iter().map(Into::into).collect())
 }
 
 #[tauri::command]
@@ -599,6 +642,7 @@ pub fn run() {
                 notifications: std::sync::atomic::AtomicBool::new(true),
                 portable: paths::portable_dir().is_some(),
                 oauth_cancel: Arc::new(tokio::sync::Notify::new()),
+                folder_syncs: Default::default(),
             };
             if pending.is_none() {
                 if let Err(e) = start(&handle, &state, engine) {
@@ -620,9 +664,11 @@ pub fn run() {
             cancel_oauth,
             remove_account,
             sync_now,
+            sync_folder,
             list_folders,
             list_messages,
             get_message,
+            search_messages,
             set_seen,
             set_flagged,
             save_attachment,
