@@ -389,6 +389,27 @@ impl Engine {
         self.move_message(account_id, folder, id, &target).await
     }
 
+    /// Archivieren: in den Archiv-Ordner (bei Gmail „Alle Nachrichten“).
+    /// Gibt es keinen, wird „Archiv“ auf der obersten Ebene angelegt.
+    /// Gibt den Pfad des Archivs zurück.
+    pub async fn archive(&self, account_id: &str, folder: &str, id: &str) -> R<String> {
+        let target = match self.role_path(account_id, FolderRole::Archive)? {
+            Some(p) => p,
+            None => {
+                let existing = self.store.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.name == "Archiv");
+                match existing {
+                    Some(f) => f.path,
+                    None => self.create_folder(account_id, None, "Archiv").await?,
+                }
+            }
+        };
+        if target == folder {
+            return Err("Die Nachricht liegt schon im Archiv".into());
+        }
+        self.move_message(account_id, folder, id, &target).await?;
+        Ok(target)
+    }
+
     /// Ordnerliste neu vom Server holen (nach Anlegen, Umbenennen, Löschen).
     async fn refresh_folders(&self, account_id: &str) -> R<Vec<Folder>> {
         let folders = self.with_backend(account_id, |b| Box::pin(async move { b.list_folders().await })).await?;

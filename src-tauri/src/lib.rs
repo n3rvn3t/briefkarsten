@@ -1,6 +1,7 @@
 mod accounts;
 mod engine;
 mod paths;
+mod winnotify;
 
 use engine::{Changed, Engine, Notify};
 use mail_auth::secrets::{self, OsKeyring, SecretStore};
@@ -43,6 +44,17 @@ impl AppState {
 
 struct Events(AppHandle);
 
+fn show_notification(app: &AppHandle, title: &str, body: &str) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    app.notification().builder().title(title).body(body).show().map_err(|e| e.to_string())
+}
+
+/// Für die Einstellungen: eine Probe-Benachrichtigung, auch im Vordergrund.
+#[tauri::command]
+fn test_notification(app: AppHandle) -> Result<(), String> {
+    show_notification(&app, "Briefkarsten", "So sehen Benachrichtigungen bei neuer Mail aus.")
+}
+
 impl Notify for Events {
     fn new_mail(&self, account_id: &str, messages: &[MessageSummary]) {
         let _ = self.0.emit("mail://new", serde_json::json!({ "account_id": account_id, "count": messages.len() }));
@@ -54,7 +66,6 @@ impl Notify for Events {
         if self.0.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false) {
             return;
         }
-        use tauri_plugin_notification::NotificationExt;
         let (title, body) = match messages {
             [m] => (
                 m.from.name.clone().unwrap_or_else(|| m.from.email.clone()),
@@ -67,7 +78,7 @@ impl Notify for Events {
                 (format!("{} neue Nachrichten", many.len()), if names.len() > 3 { format!("{shown} …") } else { shown })
             }
         };
-        let _ = self.0.notification().builder().title(title).body(body).show();
+        let _ = show_notification(&self.0, &title, &body);
     }
     fn changed(&self, c: Changed) {
         let _ = self.0.emit("mail://changed", c);
@@ -337,6 +348,11 @@ async fn move_message(state: State<'_, AppState>, account_id: String, folder: St
 #[tauri::command]
 async fn copy_message(state: State<'_, AppState>, account_id: String, folder: String, id: String, target: String) -> Result<(), String> {
     state.engine()?.copy_message(&account_id, &folder, &id, &target).await
+}
+
+#[tauri::command]
+async fn archive_message(state: State<'_, AppState>, account_id: String, folder: String, id: String) -> Result<String, String> {
+    state.engine()?.archive(&account_id, &folder, &id).await
 }
 
 #[tauri::command]
@@ -729,6 +745,9 @@ pub fn run() {
             }
             window.build()?;
             paths::clear_temp(&handle);
+            if let Ok(dir) = paths::data_dir(&handle) {
+                let _ = winnotify::register(&handle.config().identifier, &dir);
+            }
             let (engine, pending) = initial(&handle);
             let state = AppState {
                 engine: RwLock::new(Err("Speicher nicht geöffnet".into())),
@@ -762,6 +781,7 @@ pub fn run() {
             move_message,
             copy_message,
             junk_message,
+            archive_message,
             create_folder,
             rename_folder,
             delete_folder,
@@ -776,6 +796,7 @@ pub fn run() {
             reveal_file,
             open_link,
             set_notifications,
+            test_notification,
             delete_message,
             send_message,
             save_draft,

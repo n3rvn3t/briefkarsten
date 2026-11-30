@@ -20,10 +20,10 @@ Legende: ✅ vorhanden · 🔧 in Arbeit · 🟡 teilweise · ⬜ geplant
 
 ## Offene Fehler
 
-- 🐞 Desktop-Benachrichtigung erscheint unter Windows nicht (niedrige Priorität).
-  Vermutung: Windows zeigt Toasts nur für Apps mit registrierter AppUserModelID;
-  ohne Startmenü-Verknüpfung (portable EXE) werden sie verworfen. Lösung: AUMID
-  beim Start unter `HKCU\Software\Classes\AppUserModelId` eintragen.
+- 🔧 Desktop-Benachrichtigung unter Windows: Die AppUserModelID wird jetzt beim Start
+  unter `HKCU\Software\Classes\AppUserModelId` eingetragen (nötig für die portable
+  Version), und in den Einstellungen gibt es eine Probe-Benachrichtigung. Auf Windows
+  noch zu bestätigen.
 
 ## Phase 1 – Mails verwalten (läuft)
 
@@ -31,7 +31,7 @@ Legende: ✅ vorhanden · 🔧 in Arbeit · 🟡 teilweise · ⬜ geplant
 - 🔧 Rechtsklick-Menü je Mail: Antworten, Weiterleiten, Gelesen/Ungelesen, Kennzeichnen, Verschieben, Kopieren, Junk, Löschen
 - 🔧 Externe Bilder je Absender immer erlauben
 - 🔧 Ordner anlegen, umbenennen, verschieben, löschen
-- ⬜ Archivieren mit einem Klick (in den Archiv-Ordner)
+- ✅ Archivieren mit einem Klick (Knopf, Rechtsklick, Rücktaste; bei Gmail nach „Alle Nachrichten“)
 - 🟡 Mehrere Konten: Anlegen über „Konto hinzufügen“ geht schon, jedes Konto hat seinen Ordnerbaum.
   Noch offen: mit zwei echten Konten durchtesten, Konto bearbeiten (Server, Name, Passwort),
   Reihenfolge der Konten, gemeinsamer Posteingang, Absenderkonto beim Antworten automatisch wählen

@@ -185,7 +185,9 @@ fn folder_role(path: &str, attrs: &[NameAttribute<'_>]) -> FolderRole {
             NameAttribute::Drafts => return FolderRole::Drafts,
             NameAttribute::Trash => return FolderRole::Trash,
             NameAttribute::Junk => return FolderRole::Junk,
-            NameAttribute::Archive => return FolderRole::Archive,
+            // Gmail kennt kein \Archive; dort heißt Archivieren „aus dem
+            // Posteingang nehmen“, also nach „Alle Nachrichten“ (\All).
+            NameAttribute::Archive | NameAttribute::All => return FolderRole::Archive,
             _ => {}
         }
     }
