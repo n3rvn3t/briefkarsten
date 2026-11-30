@@ -404,6 +404,24 @@
 
   const junkPath = (account: string) => folders[account]?.find((f) => f.role === "junk")?.path;
 
+  const archivePath = (account: string) => folders[account]?.find((f) => f.role === "archive")?.path;
+
+  async function archive(m: MessageSummary) {
+    if (m.folder === archivePath(m.account_id)) {
+      notice = "Die Nachricht liegt schon im Archiv.";
+      return;
+    }
+    takeOut(m);
+    try {
+      const to = await api.archiveMessage(m.account_id, m.folder, m.id);
+      await loadFolders(m.account_id);
+      notice = `Archiviert in „${folderName(m.account_id, to)}“.`;
+    } catch (e) {
+      show(e);
+      await loadMessages();
+    }
+  }
+
   async function junk(m: MessageSummary) {
     const back = m.folder === junkPath(m.account_id);
     takeOut(m);
@@ -459,6 +477,8 @@
         { label: m.seen ? "Als ungelesen markieren" : "Als gelesen markieren", icon: m.seen ? Mail : MailOpen, action: () => toggleSeen(m) },
         { label: m.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen", icon: Flag, action: () => toggleFlag(m) },
         "sep",
+        { label: "Archivieren", icon: Archive, action: () => archive(m), hint: "Rücktaste",
+          disabled: m.folder === archivePath(m.account_id) },
         { label: "Verschieben …", icon: FolderInput, action: () => pickFolder(m, false) },
         { label: "Kopieren …", icon: Copy, action: () => pickFolder(m, true) },
         { label: isJunk ? "Kein Junk" : "Junk", icon: Ban, action: () => junk(m), disabled: !junkPath(m.account_id) },
@@ -609,19 +629,21 @@
     }
   }
 
-  // Entf löscht die ausgewählte Nachricht, außer beim Tippen.
+  // Entf löscht, Rücktaste archiviert die ausgewählte Nachricht, außer beim Tippen.
   function globalKeys(e: KeyboardEvent) {
-    if (e.key !== "Delete" || !selected || compose || settingsTab || showDialog || editAccount || ctx || picker || prompt) return;
+    if ((e.key !== "Delete" && e.key !== "Backspace") || !selected || compose || settingsTab || showDialog || editAccount || ctx || picker || prompt) return;
     const t = e.target as HTMLElement;
     if (t.closest("input, textarea, select, [contenteditable]")) return;
     e.preventDefault();
-    remove(selected);
+    if (e.key === "Delete") remove(selected);
+    else archive(selected);
   }
 
   const ribbonDisabled = (id: RibbonId) =>
     id === "new" ? !accounts.length
     : id === "sync" ? !status?.ready
     : id === "delete" || id === "flag" || id === "unread" ? !selected
+    : id === "archive" ? !selected || selected.folder === archivePath(selected.account_id)
     : !open;
 
   function ribbonAction(id: RibbonId) {
@@ -632,6 +654,7 @@
     else if (id === "sync") sync();
     else if (selected) {
       if (id === "delete") remove(selected);
+      else if (id === "archive") archive(selected);
       else if (id === "flag") toggleFlag(selected);
       else toggleSeen(selected);
     }
@@ -772,12 +795,13 @@
       {#if prev && prev.group !== item.group && id !== "new" && prev.id !== "new"}<span class="sep"></span>{/if}
       <button class:primary={id === "new"} class:icononly={!settings.ribbonText.includes(id)}
         disabled={ribbonDisabled(id)} onclick={() => ribbonAction(id)}
-        title={id === "delete" ? "Löschen (Entf)" : item.label} aria-label={item.label}>
+        title={id === "delete" ? "Löschen (Entf)" : id === "archive" ? "Archivieren (Rücktaste)" : item.label} aria-label={item.label}>
         {#if id === "new"}<MailPlus size={16} /><span class="lbl">Neue E-Mail</span>
         {:else if id === "reply"}<Reply size={16} /><span class="lbl">Antworten</span>
         {:else if id === "replyAll"}<ReplyAll size={16} /><span class="lbl">Allen antworten</span>
         {:else if id === "forward"}<Forward size={16} /><span class="lbl">Weiterleiten</span>
         {:else if id === "delete"}<Trash2 size={16} /><span class="lbl">Löschen</span>
+        {:else if id === "archive"}<Archive size={16} /><span class="lbl">Archivieren</span>
         {:else if id === "flag"}<Flag size={16} /><span class="lbl">{selected?.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen"}</span>
         {:else if id === "unread"}{#if selected && !selected.seen}<MailOpen size={16} /><span class="lbl">Gelesen</span>{:else}<Mail size={16} /><span class="lbl">Ungelesen</span>{/if}
         {:else}<RefreshCw size={16} class={syncing ? "spin" : ""} /><span class="lbl">Senden/Empfangen</span>{/if}
@@ -901,6 +925,9 @@
                       {#if m.seen}<Mail size={15} />{:else}<MailOpen size={15} />{/if}</button>
                     <button class:on={m.flagged} onclick={() => toggleFlag(m)} title={m.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen"}
                       aria-label={m.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen"}><Flag size={15} /></button>
+                    {#if m.folder !== archivePath(m.account_id)}
+                      <button onclick={() => archive(m)} title="Archivieren (Rücktaste)" aria-label="Archivieren"><Archive size={15} /></button>
+                    {/if}
                     <button onclick={() => remove(m)} title="Löschen (Entf)" aria-label="Löschen"><Trash2 size={15} /></button>
                   </span>
                 </div>

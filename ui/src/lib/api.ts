@@ -29,6 +29,7 @@ export const addAccount = (input: NewAccount) => call<Account>("add_account", { 
 export const updateAccount = (accountId: string, input: NewAccount) => call<Account>("update_account", { accountId, input });
 export const reorderAccounts = (ids: string[]) => call<void>("reorder_accounts", { ids });
 export const removeAccount = (accountId: string) => call<void>("remove_account", { accountId });
+export const testNotification = () => call<void>("test_notification");
 export const syncNow = () => call<void>("sync_now");
 export const syncFolder = (accountId: string, folder: string) => call<void>("sync_folder", { accountId, folder });
 export const listFolders = (accountId: string) => call<Folder[]>("list_folders", { accountId });
@@ -55,6 +56,8 @@ export const moveMessage = (accountId: string, folder: string, id: string, targe
   call<void>("move_message", { accountId, folder, id, target });
 export const copyMessage = (accountId: string, folder: string, id: string, target: string) =>
   call<void>("copy_message", { accountId, folder, id, target });
+export const archiveMessage = (accountId: string, folder: string, id: string) =>
+  call<string>("archive_message", { accountId, folder, id });
 export const junkMessage = (accountId: string, folder: string, id: string) =>
   call<void>("junk_message", { accountId, folder, id });
 export const createFolder = (accountId: string, parent: string | null, name: string) =>

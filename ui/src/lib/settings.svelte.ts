@@ -23,6 +23,7 @@ export const RIBBON_ITEMS = [
   { id: "replyAll", label: "Allen antworten", group: 1 },
   { id: "forward", label: "Weiterleiten", group: 1 },
   { id: "delete", label: "Löschen", group: 2 },
+  { id: "archive", label: "Archivieren", group: 2 },
   { id: "flag", label: "Kennzeichnen", group: 2 },
   { id: "unread", label: "Gelesen/Ungelesen", group: 2 },
   { id: "sync", label: "Senden/Empfangen", group: 3 },
@@ -43,6 +44,8 @@ export interface Settings {
   rootFolder: Record<string, string>;
   /** Sichtbare Knöpfe der Menüleiste in dieser Reihenfolge. */
   ribbon: RibbonId[];
+  /** Knöpfe, die es beim letzten Start schon gab (für neu hinzugekommene). */
+  ribbonSeen: RibbonId[];
   /** Knöpfe, die neben dem Symbol auch ihre Beschriftung zeigen. */
   ribbonText: RibbonId[];
   /** Desktop-Benachrichtigung bei neuer Mail. */
@@ -62,6 +65,7 @@ export const DEFAULTS: Settings = {
   listHeight: 320,
   rootFolder: {},
   ribbon: DEFAULT_RIBBON,
+  ribbonSeen: DEFAULT_RIBBON,
   ribbonText: DEFAULT_RIBBON_TEXT,
   notifications: true,
   trustedImages: [],
@@ -70,16 +74,33 @@ export const DEFAULTS: Settings = {
 
 const KEY = "briefkarsten.settings";
 
+/** Knöpfe der ersten Version, bevor `ribbonSeen` gespeichert wurde. */
+const FIRST_RIBBON = ["new", "reply", "replyAll", "forward", "delete", "flag", "unread", "sync"];
+
+/** Neue Knöpfe in eine gespeicherte Leiste einmal einfügen (nach „Löschen“);
+ *  danach entscheidet der Nutzer, ob sie bleiben. */
+export function addNewItems(ribbon: RibbonId[], seen: string[]): RibbonId[] {
+  for (const id of DEFAULT_RIBBON) {
+    if (!seen.includes(id) && !ribbon.includes(id)) {
+      const at = ribbon.indexOf("delete");
+      ribbon.splice(at < 0 ? ribbon.length : at + 1, 0, id);
+    }
+  }
+  return ribbon;
+}
+
 function load(): Settings {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}");
     const known = new Set<string>(DEFAULT_RIBBON);
-    const ribbon = Array.isArray(raw.ribbon) ? raw.ribbon.filter((x: string) => known.has(x)) : [...DEFAULT_RIBBON];
+    const ribbon: RibbonId[] = Array.isArray(raw.ribbon) ? raw.ribbon.filter((x: string) => known.has(x)) : [...DEFAULT_RIBBON];
+    if (Array.isArray(raw.ribbon)) addNewItems(ribbon, Array.isArray(raw.ribbonSeen) ? raw.ribbonSeen : FIRST_RIBBON);
+    raw.ribbonSeen = [...DEFAULT_RIBBON];
     const trustedImages = Array.isArray(raw.trustedImages) ? raw.trustedImages.filter((x: unknown) => typeof x === "string") : [];
     const ribbonText = Array.isArray(raw.ribbonText) ? raw.ribbonText.filter((x: string) => known.has(x)) : [...DEFAULT_RIBBON_TEXT];
     return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, ribbon, ribbonText, trustedImages };
   } catch {
-    return { ...DEFAULTS, rootFolder: {}, ribbon: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [] };
+    return { ...DEFAULTS, rootFolder: {}, ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [] };
   }
 }
 
