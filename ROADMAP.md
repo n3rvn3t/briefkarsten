@@ -36,6 +36,10 @@ Legende: ✅ vorhanden · 🔧 in Arbeit · 🟡 teilweise · ⬜ geplant
   bearbeiten (Name, Server, Passwort) und sortieren, Absenderkonto beim Antworten automatisch
 - ⬜ Microsoft-Anmeldung (Outlook.com, Microsoft 365)
 
+## Extras
+
+- ✅ Easteregg: Minispiel „Briefkarsten, der Postbote“ (geheimes Wort oder Konami-Code)
+
 ## Phase 2 – Schreiben
 
 - ✅ Entwürfe speichern (Strg+S, automatisch alle 20 s, „Weiter bearbeiten“ im Entwurfsordner)
