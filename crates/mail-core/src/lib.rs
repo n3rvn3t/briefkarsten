@@ -265,6 +265,12 @@ pub trait MailBackend: Send {
     async fn rename_folder(&mut self, from: &str, to: &str) -> Result<()>;
     /// Löscht einen Ordner samt Inhalt.
     async fn delete_folder(&mut self, path: &str) -> Result<()>;
+    /// IDs der Nachrichten in `folder`, deren Kopfzeile `header` den Wert `value` hat.
+    async fn find_by_header(&mut self, folder: &str, header: &str, value: &str) -> Result<Vec<String>>;
+    /// Legt einen Entwurf ab (Markierung \Draft) und entfernt danach die Nachrichten `replace` endgültig.
+    async fn store_draft(&mut self, folder: &str, raw: &[u8], replace: &[String]) -> Result<()>;
+    /// Entfernt Nachrichten endgültig, ohne Umweg über den Papierkorb.
+    async fn expunge(&mut self, folder: &str, ids: &[String]) -> Result<()>;
     /// Legt eine fertige Nachricht in einem Ordner ab (z. B. „Gesendet“).
     async fn append(&mut self, folder: &str, raw: &[u8], seen: bool) -> Result<()>;
     async fn disconnect(&mut self) -> Result<()>;
