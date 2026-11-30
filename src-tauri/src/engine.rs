@@ -2,9 +2,11 @@
 //! Abgleich nicht an der WebView hängt.
 
 use crate::accounts::AccountFile;
+use mail_auth::oauth::{self, OAuthConfig};
 use mail_auth::secrets::{self, SecretStore};
+use mail_auth::TokenSet;
 use mail_core::parse::{parse_body, to_message};
-use mail_core::{Account, AccountId, Address, AuthMethod, Credentials, Draft, Folder, FolderRole, IncomingConfig, MailBackend, MailError, MailSender, Message, MessageSummary, Result};
+use mail_core::{Account, AccountId, Address, AuthMethod, OAuthProvider, Security, ServerConfig, Credentials, Draft, Folder, FolderRole, IncomingConfig, MailBackend, MailError, MailSender, Message, MessageSummary, Result};
 use mail_smtp::SmtpSender;
 use mail_imap::ImapBackend;
 use mail_store::Store;
@@ -24,6 +26,8 @@ pub struct Engine {
     account_file: AccountFile,
     secrets: Arc<dyn SecretStore>,
     connections: StdMutex<HashMap<AccountId, Shared<Box<dyn MailBackend>>>>,
+    /// OAuth-Zugriffstokens, nur im Speicher.
+    tokens: Mutex<HashMap<AccountId, TokenSet>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -53,6 +57,7 @@ impl Engine {
             account_file,
             secrets,
             connections: StdMutex::new(HashMap::new()),
+            tokens: Mutex::new(HashMap::new()),
         })
     }
 
@@ -64,7 +69,9 @@ impl Engine {
         self.accounts().into_iter().find(|a| a.id == id).ok_or_else(|| format!("Konto {id} unbekannt"))
     }
 
-    fn credentials(&self, account: &Account) -> R<Credentials> {
+    /// Zugangsdaten für die nächste Anmeldung. Bei OAuth wird das Zugriffstoken
+    /// bei Bedarf mit dem Refresh-Token aus dem Schlüsselbund erneuert.
+    async fn credentials(&self, account: &Account) -> R<Credentials> {
         match &account.auth {
             AuthMethod::Password { username } => {
                 let password = secrets::load_password(self.secrets.as_ref(), &account.id)
@@ -72,7 +79,23 @@ impl Engine {
                     .ok_or("Kein Passwort im Schlüsselbund gespeichert")?;
                 Ok(Credentials::Password { username: username.clone(), password })
             }
-            AuthMethod::OAuth2 { .. } => Err("OAuth2-Anmeldung folgt in einem späteren Schritt".into()),
+            AuthMethod::OAuth2 { provider, username } => {
+                let mut tokens = self.tokens.lock().await;
+                if let Some(t) = tokens.get(&account.id).filter(|t| !t.is_expired(oauth::now())) {
+                    return Ok(Credentials::OAuth2 { username: username.clone(), access_token: t.access_token.clone() });
+                }
+                let refresh = secrets::load_refresh_token(self.secrets.as_ref(), &account.id)
+                    .map_err(err)?
+                    .ok_or("Keine Anmeldung gespeichert, bitte das Konto neu anmelden")?;
+                let cfg = OAuthConfig::for_provider(*provider).map_err(err)?;
+                let fresh = oauth::refresh(&cfg, &refresh).await.map_err(err)?;
+                if let Some(new) = fresh.refresh_token.as_deref().filter(|n| *n != refresh) {
+                    secrets::store_refresh_token(self.secrets.as_ref(), &account.id, new).map_err(err)?;
+                }
+                let creds = Credentials::OAuth2 { username: username.clone(), access_token: fresh.access_token.clone() };
+                tokens.insert(account.id.clone(), fresh);
+                Ok(creds)
+            }
         }
     }
 
@@ -83,16 +106,29 @@ impl Engine {
         }
     }
 
-    fn connection(&self, account_id: &str) -> R<Shared<Box<dyn MailBackend>>> {
-        let mut map = self.connections.lock().unwrap();
-        if let Some(c) = map.get(account_id) {
+    async fn connection(&self, account_id: &str) -> R<Shared<Box<dyn MailBackend>>> {
+        if let Some(c) = self.connections.lock().unwrap().get(account_id) {
             return Ok(c.clone());
         }
         let account = self.account(account_id)?;
-        let creds = self.credentials(&account)?;
+        let creds = self.credentials(&account).await?;
         let c = Arc::new(Mutex::new(Self::backend_for(account, creds)?));
-        map.insert(account_id.to_string(), c.clone());
-        Ok(c)
+        Ok(self.connections.lock().unwrap().entry(account_id.to_string()).or_insert(c).clone())
+    }
+
+    /// Prüft Posteingang und Postausgang mit den angegebenen Zugangsdaten.
+    async fn verify(account: &Account, creds: Credentials) -> R<Vec<Folder>> {
+        let mut backend = Self::backend_for(account.clone(), creds.clone())?;
+        backend.connect().await.map_err(|e| format!("Posteingang (IMAP): {e}"))?;
+        let folders = backend.list_folders().await.map_err(err)?;
+        let _ = backend.disconnect().await;
+        if !account.outgoing.host.trim().is_empty() {
+            SmtpSender { server: account.outgoing.clone(), credentials: creds }
+                .test()
+                .await
+                .map_err(|e| format!("Postausgang (SMTP): {e}"))?;
+        }
+        Ok(folders)
     }
 
     /// Prüft die Zugangsdaten, legt das Konto an und speichert das Passwort im Schlüsselbund.
@@ -101,19 +137,38 @@ impl Engine {
             account.id = new_id();
         }
         let creds = Credentials::Password { username: account.auth.username().to_string(), password: password.clone() };
-        let mut backend = Self::backend_for(account.clone(), creds)?;
-        backend.connect().await.map_err(err)?;
-        let folders = backend.list_folders().await.map_err(err)?;
-        let _ = backend.disconnect().await;
-        if !account.outgoing.host.trim().is_empty() {
-            let creds = Credentials::Password { username: account.auth.username().to_string(), password: password.clone() };
-            SmtpSender { server: account.outgoing.clone(), credentials: creds }
-                .test()
-                .await
-                .map_err(|e| format!("Postausgang (SMTP): {e}"))?;
-        }
-
+        let folders = Self::verify(&account, creds).await?;
         secrets::store_password(self.secrets.as_ref(), &account.id, &password).map_err(err)?;
+        self.save_new_account(account, folders)
+    }
+
+    /// Meldet ein Konto per OAuth2 an: Browser öffnen (`open`), auf den Redirect
+    /// warten, Zugang prüfen und das Refresh-Token im Schlüsselbund ablegen.
+    pub async fn add_oauth_account(
+        &self,
+        provider: OAuthProvider,
+        login_hint: Option<String>,
+        open: impl FnOnce(&str) -> R<()>,
+        cancel: &tokio::sync::Notify,
+    ) -> R<Account> {
+        let cfg = OAuthConfig::for_provider(provider).map_err(err)?;
+        let pending = oauth::start_login(&cfg, login_hint.as_deref()).await.map_err(err)?;
+        open(&pending.authorize_url)?;
+        let login = tokio::select! {
+            r = pending.finish(&cfg, std::time::Duration::from_secs(300)) => r.map_err(err)?,
+            _ = cancel.notified() => return Err("Anmeldung abgebrochen".into()),
+        };
+        let email = login.email.clone().or(login_hint).ok_or("Der Anbieter hat keine E-Mail-Adresse geliefert")?;
+        let refresh = login.tokens.refresh_token.clone().ok_or("Der Anbieter hat kein Refresh-Token geliefert")?;
+        let account = oauth_account(provider, &email, login.name.as_deref());
+        let creds = Credentials::OAuth2 { username: email.clone(), access_token: login.tokens.access_token.clone() };
+        let folders = Self::verify(&account, creds).await?;
+        secrets::store_refresh_token(self.secrets.as_ref(), &account.id, &refresh).map_err(err)?;
+        self.tokens.lock().await.insert(account.id.clone(), login.tokens);
+        self.save_new_account(account, folders)
+    }
+
+    fn save_new_account(&self, account: Account, folders: Vec<Folder>) -> R<Account> {
         {
             let mut list = self.accounts.write().unwrap();
             list.retain(|a| a.id != account.id);
@@ -138,6 +193,7 @@ impl Engine {
             list.retain(|a| a.id != id);
             self.account_file.save(&list)?;
         }
+        self.tokens.lock().await.remove(id);
         secrets::forget_account(self.secrets.as_ref(), id).map_err(err)?;
         self.store.lock().unwrap().remove_account(id).map_err(err)
     }
@@ -155,9 +211,15 @@ impl Engine {
     where
         F: for<'a> FnMut(&'a mut Box<dyn MailBackend>) -> futures_like::BoxFut<'a, Result<T>>,
     {
-        let conn = self.connection(account_id)?;
+        let conn = self.connection(account_id).await?;
+        let account = self.account(account_id)?;
         let mut b = conn.lock().await;
         for attempt in 0..2 {
+            // Für eine (Neu-)Anmeldung immer gültige Zugangsdaten setzen; bei OAuth
+            // läuft das Zugriffstoken nach etwa einer Stunde ab.
+            if matches!(account.auth, AuthMethod::OAuth2 { .. }) {
+                b.set_credentials(self.credentials(&account).await?);
+            }
             if let Err(e) = b.connect().await {
                 if matches!(e, MailError::Auth(_)) || attempt == 1 {
                     return Err(err(e));
@@ -230,7 +292,7 @@ impl Engine {
         }
         let from = Address { name: Some(account.display_name.clone()).filter(|n| n != &account.email), email: account.email.clone() };
         let built = mail_smtp::build_message(&from, &draft).map_err(err)?;
-        let sender = SmtpSender { server: account.outgoing.clone(), credentials: self.credentials(&account)? };
+        let sender = SmtpSender { server: account.outgoing.clone(), credentials: self.credentials(&account).await? };
         sender.send(&built.from, &built.recipients, &built.raw).await.map_err(err)?;
 
         // Gmail legt gesendete Mails selbst ab; sonst per IMAP APPEND.
@@ -305,6 +367,26 @@ impl Engine {
                 notify.error(&a.id, &e);
             }
         }
+    }
+}
+
+/// Feste Serverdaten der OAuth-Anbieter.
+fn oauth_account(provider: OAuthProvider, email: &str, name: Option<&str>) -> Account {
+    let server = |host: &str, port, security| ServerConfig { host: host.into(), port, security };
+    let (imap, smtp) = match provider {
+        OAuthProvider::Google => (server(mail_auth::google::IMAP_HOST, 993, Security::Tls), server(mail_auth::google::SMTP_HOST, 465, Security::Tls)),
+        OAuthProvider::Microsoft => (
+            server(mail_auth::microsoft::IMAP_HOST, 993, Security::Tls),
+            server(mail_auth::microsoft::SMTP_HOST, 587, Security::StartTls),
+        ),
+    };
+    Account {
+        id: new_id(),
+        display_name: name.filter(|n| !n.trim().is_empty()).unwrap_or(email).to_string(),
+        email: email.to_string(),
+        incoming: IncomingConfig::Imap(imap),
+        outgoing: smtp,
+        auth: AuthMethod::OAuth2 { provider, username: email.to_string() },
     }
 }
 

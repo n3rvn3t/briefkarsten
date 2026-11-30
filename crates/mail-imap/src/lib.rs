@@ -227,6 +227,10 @@ fn summary_from_fetch(account: &str, folder: &str, f: &Fetch) -> Option<MessageS
 
 #[async_trait]
 impl MailBackend for ImapBackend {
+    fn set_credentials(&mut self, credentials: Credentials) {
+        self.credentials = credentials;
+    }
+
     async fn connect(&mut self) -> Result<()> {
         if self.session.is_some() {
             return Ok(());

@@ -85,3 +85,34 @@ async fn wrong_password_is_auth_error() {
     let mut imap = ImapBackend::new(account, Credentials::Password { username, password: "falsch".into() });
     assert!(matches!(imap.connect().await, Err(MailError::Auth(_))));
 }
+
+/// XOAUTH2 mit einem Zugriffstoken. Läuft nur mit
+/// `BRIEFKARSTEN_TEST_IMAP_OAUTH=host:port:tls|starttls:benutzer:gültiges-token`.
+#[tokio::test]
+async fn xoauth2_login() {
+    let Ok(spec) = std::env::var("BRIEFKARSTEN_TEST_IMAP_OAUTH") else { return };
+    let p: Vec<&str> = spec.splitn(5, ':').collect();
+    let [host, port, sec, user, token] = p.as_slice() else { panic!("Format: host:port:tls:benutzer:token") };
+    let security = if *sec == "starttls" { Security::StartTls } else { Security::Tls };
+    let server = ServerConfig { host: host.to_string(), port: port.parse().unwrap(), security };
+    let account = Account {
+        id: "oauth".into(),
+        display_name: "OAuth".into(),
+        email: user.to_string(),
+        incoming: IncomingConfig::Imap(server.clone()),
+        outgoing: server,
+        auth: AuthMethod::OAuth2 { provider: OAuthProvider::Google, username: user.to_string() },
+    };
+    let creds = |t: &str| Credentials::OAuth2 { username: user.to_string(), access_token: t.to_string() };
+
+    let mut imap = ImapBackend::new(account.clone(), creds(token));
+    imap.connect().await.expect("XOAUTH2-Anmeldung");
+    assert!(!imap.list_folders().await.unwrap().is_empty());
+    imap.disconnect().await.unwrap();
+
+    // Abgelaufenes Token: Anmeldefehler, danach mit neuem Token klappt es auf demselben Objekt.
+    let mut imap = ImapBackend::new(account, creds("ABGELAUFEN"));
+    assert!(matches!(imap.connect().await, Err(MailError::Auth(_))));
+    imap.set_credentials(creds(token));
+    imap.connect().await.expect("Anmeldung nach Token-Erneuerung");
+}

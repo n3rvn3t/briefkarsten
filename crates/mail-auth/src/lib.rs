@@ -3,11 +3,12 @@
 //! - `secrets`: Passwörter, Tokens und den Cache-Schlüssel im Schlüsselbund
 //!   des Betriebssystems ablegen (Windows-Anmeldeinformationsverwaltung,
 //!   Secret Service unter Linux, Schlüsselbund unter macOS).
-//! - `google` / `microsoft`: feste OAuth2-Parameter. Der Login-Ablauf
-//!   (Authorization-Code + PKCE, Loopback-Redirect) folgt im OAuth-Meilenstein.
+//! - `oauth`: Login im System-Browser (Authorization-Code + PKCE,
+//!   Loopback-Redirect), Token-Tausch und -Erneuerung für Google und Microsoft.
 
 use serde::{Deserialize, Serialize};
 
+pub mod oauth;
 pub mod secrets;
 
 pub mod google {
@@ -66,6 +67,10 @@ pub enum AuthError {
     OAuth(String),
     #[error("Schlüsselbund nicht verfügbar: {0}")]
     Keyring(String),
+    #[error("Für die Anmeldung mit {0} ist in diesem Build keine Client-ID hinterlegt")]
+    NotConfigured(String),
+    #[error("Die Anmeldung ist abgelaufen oder wurde widerrufen, bitte neu anmelden ({0})")]
+    Revoked(String),
 }
 
 #[cfg(test)]

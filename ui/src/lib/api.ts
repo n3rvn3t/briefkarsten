@@ -34,3 +34,7 @@ export const setSeen = (accountId: string, folder: string, id: string, seen: boo
   call<void>("set_seen", { accountId, folder, id, seen });
 export const sendMessage = (accountId: string, draft: Draft) =>
   call<string | null>("send_message", { accountId, draft });
+export const oauthProviders = () => call<("google" | "microsoft")[]>("oauth_providers");
+export const addOauthAccount = (provider: "google" | "microsoft", loginHint: string | null) =>
+  call<Account>("add_oauth_account", { provider, loginHint });
+export const cancelOauth = () => call<void>("cancel_oauth");

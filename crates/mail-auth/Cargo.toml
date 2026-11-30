@@ -6,8 +6,24 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+base64 = "0.22"
 getrandom = "0.3"
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 mail-core.workspace = true
+reqwest = { version = "0.12.28", default-features = false, features = ["json", "rustls-tls-native-roots-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls-platform-verifier = "0.7"
 serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
 thiserror.workspace = true
+tokio = { workspace = true, features = ["net", "io-util", "time", "macros"] }
+url = "2"
+
+[dev-dependencies]
+base64 = "0.22"
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+url = "2"
+
+[build-dependencies]
+serde_json.workspace = true

@@ -13,6 +13,14 @@ def auth(server, session, envelope, mechanism, data):
     return AuthResult(success=ok, handled=False)
 
 class Handler:
+    async def auth_XOAUTH2(self, server, args):
+        # args = ["AUTH", "XOAUTH2", <base64>] (Initial Response) oder Rückfrage.
+        import base64
+        blob = args[1] if len(args) > 1 else (await server.challenge_auth("", encode_to_b64=False)).decode()
+        raw = base64.b64decode(blob).decode(errors="replace")
+        ok = raw == "user=tobi@example.org\x01auth=Bearer GOOD-TOKEN\x01\x01"
+        return AuthResult(success=ok, handled=False)
+
     async def handle_DATA(self, server, session, envelope):
         name = f"{time.time():.6f}"
         with open(f"{OUT}/{name}.json", "w") as f:
