@@ -27,6 +27,7 @@ export const listAccounts = () => call<Account[]>("list_accounts");
 export const suggestServers = (email: string) => call<NewAccount>("suggest_servers", { email });
 export const addAccount = (input: NewAccount) => call<Account>("add_account", { input });
 export const removeAccount = (accountId: string) => call<void>("remove_account", { accountId });
+export const testNotification = () => call<void>("test_notification");
 export const syncNow = () => call<void>("sync_now");
 export const syncFolder = (accountId: string, folder: string) => call<void>("sync_folder", { accountId, folder });
 export const listFolders = (accountId: string) => call<Folder[]>("list_folders", { accountId });

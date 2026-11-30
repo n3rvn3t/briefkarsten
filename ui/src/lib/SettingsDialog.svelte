@@ -14,7 +14,7 @@
     type ReadingPane, type RibbonId, type Theme,
   } from "./settings.svelte";
   import { autoRoot, rootCandidates } from "./folders";
-  import { removeAccount, setNotifications } from "./api";
+  import { removeAccount, setNotifications, testNotification } from "./api";
   import type { Account, Folder } from "./types";
 
   let {
@@ -72,6 +72,7 @@
 
   let confirmRemove = $state<string | null>(null);
   let newTrusted = $state("");
+  let testResult = $state<string | null>(null);
 
   function setText(id: RibbonId, on: boolean) {
     settings.ribbonText = on ? [...new Set([...settings.ribbonText, id])] : settings.ribbonText.filter((x) => x !== id);
@@ -145,6 +146,9 @@
           onchange={() => { save(); setNotifications(settings.notifications).catch(() => {}); }} />
           Bei neuer Mail eine Desktop-Benachrichtigung zeigen</label>
         <p class="hint">Erscheint nur, wenn Briefkarsten nicht im Vordergrund ist. Gezeigt werden Absender und Betreff.</p>
+        <button class="link" onclick={() => testNotification().then(() => (testResult = "Gesendet. Erscheint nichts, sind Benachrichtigungen für Briefkarsten in den Systemeinstellungen vermutlich aus.")).catch((e) => (testResult = `Fehler: ${e}`))}>
+          Probe-Benachrichtigung senden</button>
+        {#if testResult}<p class="hint">{testResult}</p>{/if}
       </section>
     {:else if tab === "ribbon"}
       <p class="hint top">Welche Knöpfe in der Menüleiste stehen und in welcher Reihenfolge.</p>
