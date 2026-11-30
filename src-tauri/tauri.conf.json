@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Mailwerk",
+  "productName": "Briefkarsten",
   "version": "0.1.0",
-  "identifier": "org.mailwerk.app",
+  "identifier": "org.briefkarsten.app",
   "build": {
     "beforeDevCommand": "npm --prefix ui run dev",
     "devUrl": "http://localhost:5173",
@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [
-      { "title": "Mailwerk", "width": 1280, "height": 800, "minWidth": 900, "minHeight": 560 }
+      { "title": "Briefkarsten", "width": 1280, "height": 800, "minWidth": 900, "minHeight": 560 }
     ],
     "security": {
       "csp": "default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; frame-src 'none'"

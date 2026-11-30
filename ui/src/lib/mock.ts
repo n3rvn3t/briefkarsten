@@ -13,15 +13,15 @@ const folders: Folder[] = [
 ].map(([path, name, role, unread, total]) => ({ account_id: "demo", path, name, role, unread, total, delimiter: "/" }) as Folder);
 
 const account: Account = {
-  id: "demo", display_name: "Demo", email: "demo@mailwerk.test",
-  incoming: { protocol: "imap", host: "imap.mailwerk.test", port: 993, security: "tls" },
-  outgoing: { host: "smtp.mailwerk.test", port: 587, security: "start_tls" },
-  auth: { kind: "password", username: "demo@mailwerk.test" },
+  id: "demo", display_name: "Demo", email: "demo@briefkarsten.test",
+  incoming: { protocol: "imap", host: "imap.briefkarsten.test", port: 993, security: "tls" },
+  outgoing: { host: "smtp.briefkarsten.test", port: 587, security: "start_tls" },
+  auth: { kind: "password", username: "demo@briefkarsten.test" },
 };
 
 const base = { account_id: "demo", folder: "INBOX", flagged: false, has_attachments: false };
 const messages: MessageSummary[] = [
-  { ...base, id: "1", from: { name: "GitHub", email: "noreply@github.com" }, subject: "[mailwerk] Neuer Pull Request #12",
+  { ...base, id: "1", from: { name: "GitHub", email: "noreply@github.com" }, subject: "[briefkarsten] Neuer Pull Request #12",
     preview: "Ein neuer Pull Request wurde geöffnet: IMAP IDLE-Unterstützung.", date: ago(12), seen: false,
     avatar: { kind: "favicon", domain: "github.com", candidates: ["https://github.com/favicon.ico"], fallback: ini("G", "#0f6cbd") } },
   { ...base, id: "2", from: { name: "Anna Müller", email: "anna.mueller@gmail.com" }, subject: "Treffen am Donnerstag",
@@ -51,6 +51,8 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     }
     case "add_account":
       throw "Im Browser-Modus können keine Konten angelegt werden.";
+    case "send_message":
+      return null;
     case "sync_now":
     case "set_seen":
     case "remove_account":
@@ -61,7 +63,8 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return args.folder === "INBOX" ? messages : [];
     case "get_message": {
       const summary = messages.find((m) => m.id === args.id)!;
-      return { summary, to: [{ name: "Tobi", email: "tobi@example.org" }], cc: [], text_body: summary.preview, html_body: null } satisfies Message;
+      return { summary, to: [{ name: "Tobi", email: "tobi@example.org" }], cc: [], reply_to: [], text_body: summary.preview, html_body: null,
+        message_id: `${summary.id}@mock`, references: [] } satisfies Message;
     }
   }
   throw new Error(`Unbekannter Befehl ${cmd}`);

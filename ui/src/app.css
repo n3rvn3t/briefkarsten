@@ -104,3 +104,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .fatal h2 { font-size: 18px; }
 .hint { color: var(--muted); font-size: 13px; }
 .folders .empty { padding: 12px 10px; color: var(--muted); }
+.reader.composing { padding: 0; overflow: hidden; }
+.menu { position: relative; }
+.ribbon .menu-button { font-size: 16px; padding: 4px 10px; }
+.menu-list {
+  position: absolute; top: 100%; left: 0; z-index: 20; min-width: 220px; margin-top: 4px; padding: 4px;
+  background: var(--pane); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  display: flex; flex-direction: column;
+}
+.menu-list button { padding: 8px 12px; border-radius: 4px; text-align: left; }
+.menu-list button:hover:not(:disabled) { background: var(--hover); }
+.menu-list button:disabled { opacity: 0.45; cursor: default; }

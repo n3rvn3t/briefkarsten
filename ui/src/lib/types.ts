@@ -80,6 +80,20 @@ export interface Message {
   summary: MessageSummary;
   to: Address[];
   cc: Address[];
+  reply_to: Address[];
   text_body: string | null;
   html_body: string | null;
+  message_id: string | null;
+  references: string[];
+}
+
+export interface Draft {
+  to: Address[];
+  cc: Address[];
+  bcc: Address[];
+  subject: string;
+  text: string;
+  html: string | null;
+  in_reply_to: string | null;
+  references: string[];
 }

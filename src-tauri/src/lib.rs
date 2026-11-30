@@ -4,7 +4,7 @@ mod paths;
 
 use engine::{Changed, Engine, Notify};
 use mail_auth::secrets::{self, OsKeyring};
-use mail_core::{Account, Address, AuthMethod, Folder, IncomingConfig, MessageSummary, Security, ServerConfig};
+use mail_core::{Account, Address, AuthMethod, Draft, Folder, IncomingConfig, MessageSummary, Security, ServerConfig};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -55,8 +55,11 @@ struct MessageView {
     summary: SummaryWithAvatar,
     to: Vec<Address>,
     cc: Vec<Address>,
+    reply_to: Vec<Address>,
     text_body: Option<String>,
     html_body: Option<String>,
+    message_id: Option<String>,
+    references: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -174,7 +177,31 @@ fn list_messages(state: State<'_, AppState>, account_id: String, folder: String,
 #[tauri::command]
 async fn get_message(state: State<'_, AppState>, account_id: String, folder: String, id: String) -> Result<MessageView, String> {
     let m = state.engine()?.get_message(&account_id, &folder, &id).await?;
-    Ok(MessageView { summary: m.summary.into(), to: m.to, cc: m.cc, text_body: m.text_body, html_body: m.html_body })
+    Ok(MessageView {
+        summary: m.summary.into(),
+        to: m.to,
+        cc: m.cc,
+        reply_to: m.reply_to,
+        text_body: m.text_body,
+        html_body: m.html_body,
+        message_id: m.message_id,
+        references: m.references,
+    })
+}
+
+/// Sendet eine Nachricht; die Antwort ist eine Warnung oder `null`.
+#[tauri::command]
+async fn send_message(app: AppHandle, state: State<'_, AppState>, account_id: String, draft: Draft) -> Result<Option<String>, String> {
+    let engine = state.engine()?;
+    let warning = engine.send(&account_id, draft).await?;
+    // „Gesendete Elemente“ im Hintergrund nachziehen.
+    tauri::async_runtime::spawn(async move {
+        let notify = Events(app);
+        if let Err(e) = engine.sync_account(&account_id, &notify).await {
+            notify.error(&account_id, &e);
+        }
+    });
+    Ok(warning)
 }
 
 #[tauri::command]
@@ -186,7 +213,7 @@ fn open_engine(app: &AppHandle) -> Result<Arc<Engine>, String> {
     let dir = paths::data_dir(app)?;
     let keyring = Arc::new(OsKeyring);
     let key = secrets::cache_key(keyring.as_ref(), "default").map_err(|e| {
-        format!("{e}. Mailwerk speichert Zugangsdaten und den Cache-Schlüssel nur im Schlüsselbund des Systems (unter Linux z. B. GNOME Keyring oder KWallet).")
+        format!("{e}. Briefkarsten speichert Zugangsdaten und den Cache-Schlüssel nur im Schlüsselbund des Systems (unter Linux z. B. GNOME Keyring oder KWallet).")
     })?;
     let store = mail_store::Store::open(&dir.join("cache.db"), &key).map_err(|e| e.to_string())?;
     Ok(Arc::new(Engine::new(store, accounts::AccountFile::new(&dir), keyring)?))
@@ -220,8 +247,9 @@ pub fn run() {
             list_folders,
             list_messages,
             get_message,
-            set_seen
+            set_seen,
+            send_message
         ])
         .run(tauri::generate_context!())
-        .expect("Mailwerk konnte nicht gestartet werden");
+        .expect("Briefkarsten konnte nicht gestartet werden");
 }

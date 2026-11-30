@@ -1,0 +1,60 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from "vitest";
+import { htmlToText, initCompose, parseAddresses } from "./compose";
+import type { Account, Message } from "./types";
+
+const me: Account = {
+  id: "a1", display_name: "Tobi", email: "tobi@example.org",
+  incoming: { protocol: "imap", host: "x", port: 993, security: "tls" },
+  outgoing: { host: "x", port: 587, security: "start_tls" },
+  auth: { kind: "password", username: "tobi@example.org" },
+};
+
+const msg: Message = {
+  summary: {
+    id: "1", account_id: "a1", folder: "INBOX", from: { name: "Anna", email: "anna@firma.de" },
+    subject: "AW: Treffen", preview: "", date: "2026-11-30T09:00:00Z", seen: true, flagged: false,
+    has_attachments: false, avatar: { kind: "initials", text: "A", color: "#000" },
+  },
+  to: [{ name: "Tobi", email: "TOBI@example.org" }, { name: null, email: "bernd@firma.de" }],
+  cc: [{ name: null, email: "chef@firma.de" }, { name: null, email: "anna@firma.de" }],
+  reply_to: [],
+  text_body: "Hallo <Tobi>,\nwie wäre Donnerstag?",
+  html_body: null,
+  message_id: "abc@firma.de",
+  references: ["r1@x"],
+};
+
+describe("parseAddresses", () => {
+  it("liest Namen, Kommas in Anführungszeichen und Trenner", () => {
+    const r = parseAddresses('"Müller, Anna" <anna@firma.de>; bernd@firma.de, kaputt');
+    expect(r.ok).toEqual([{ name: "Müller, Anna", email: "anna@firma.de" }, { name: null, email: "bernd@firma.de" }]);
+    expect(r.bad).toEqual(["kaputt"]);
+  });
+});
+
+describe("initCompose", () => {
+  it("Allen antworten ohne eigene Adresse und ohne Doppelte", () => {
+    const c = initCompose("reply_all", [me], "a1", msg);
+    expect(c.to).toBe("Anna <anna@firma.de>; bernd@firma.de");
+    expect(c.cc).toBe("chef@firma.de");
+    expect(c.subject).toBe("AW: Treffen");
+    expect(c.inReplyTo).toBe("abc@firma.de");
+    expect(c.bodyHtml).toContain("Hallo &lt;Tobi&gt;,<br>");
+  });
+
+  it("Weiterleiten ohne Empfänger und mit WG", () => {
+    const c = initCompose("forward", [me], "a1", msg);
+    expect(c.to).toBe("");
+    expect(c.subject).toBe("WG: Treffen");
+    expect(c.inReplyTo).toBeNull();
+  });
+});
+
+describe("htmlToText", () => {
+  it("rückt Zitate ein und behält Absätze", () => {
+    const div = document.createElement("div");
+    div.innerHTML = '<p>Danke&nbsp;<b>dir</b>!</p><ul><li>eins</li></ul><p><a href="https://x.de">Link</a></p><blockquote>Zeile 1<br>Zeile 2</blockquote>';
+    expect(htmlToText(div)).toBe("Danke dir!\n\n• eins\n\nLink (https://x.de)\n\n> Zeile 1\n> Zeile 2\n");
+  });
+});

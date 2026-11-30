@@ -4,7 +4,8 @@
 use crate::accounts::AccountFile;
 use mail_auth::secrets::{self, SecretStore};
 use mail_core::parse::{parse_body, to_message};
-use mail_core::{Account, AccountId, AuthMethod, Credentials, Folder, FolderRole, IncomingConfig, MailBackend, MailError, Message, MessageSummary, Result};
+use mail_core::{Account, AccountId, Address, AuthMethod, Credentials, Draft, Folder, FolderRole, IncomingConfig, MailBackend, MailError, MailSender, Message, MessageSummary, Result};
+use mail_smtp::SmtpSender;
 use mail_imap::ImapBackend;
 use mail_store::Store;
 use serde::Serialize;
@@ -104,6 +105,13 @@ impl Engine {
         backend.connect().await.map_err(err)?;
         let folders = backend.list_folders().await.map_err(err)?;
         let _ = backend.disconnect().await;
+        if !account.outgoing.host.trim().is_empty() {
+            let creds = Credentials::Password { username: account.auth.username().to_string(), password: password.clone() };
+            SmtpSender { server: account.outgoing.clone(), credentials: creds }
+                .test()
+                .await
+                .map_err(|e| format!("Postausgang (SMTP): {e}"))?;
+        }
 
         secrets::store_password(self.secrets.as_ref(), &account.id, &password).map_err(err)?;
         {
@@ -211,6 +219,37 @@ impl Engine {
             Box::pin(async move { b.set_seen(&f, &i, seen).await })
         })
         .await
+    }
+
+    /// Sendet eine Nachricht und legt sie in „Gesendete Elemente“ ab.
+    /// Gibt eine Warnung zurück, wenn der Versand klappte, das Ablegen aber nicht.
+    pub async fn send(&self, account_id: &str, draft: Draft) -> R<Option<String>> {
+        let account = self.account(account_id)?;
+        if account.outgoing.host.trim().is_empty() {
+            return Err("Für dieses Konto ist kein Postausgangsserver eingetragen".into());
+        }
+        let from = Address { name: Some(account.display_name.clone()).filter(|n| n != &account.email), email: account.email.clone() };
+        let built = mail_smtp::build_message(&from, &draft).map_err(err)?;
+        let sender = SmtpSender { server: account.outgoing.clone(), credentials: self.credentials(&account)? };
+        sender.send(&built.from, &built.recipients, &built.raw).await.map_err(err)?;
+
+        // Gmail legt gesendete Mails selbst ab; sonst per IMAP APPEND.
+        let server_saves = matches!(&account.incoming, IncomingConfig::Imap(s) if s.host.eq_ignore_ascii_case("imap.gmail.com"));
+        if server_saves || !matches!(account.incoming, IncomingConfig::Imap(_)) {
+            return Ok(None);
+        }
+        let sent = self.store.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.role == FolderRole::Sent);
+        let Some(sent) = sent else {
+            return Ok(Some("Gesendet, aber auf dem Server gibt es keinen Ordner „Gesendete Elemente“.".into()));
+        };
+        let raw = built.raw;
+        let result = self
+            .with_backend(account_id, |b| {
+                let (p, r) = (sent.path.clone(), raw.clone());
+                Box::pin(async move { b.append(&p, &r, true).await })
+            })
+            .await;
+        Ok(result.err().map(|e| format!("Gesendet, aber nicht in „Gesendete Elemente“ abgelegt: {e}")))
     }
 
     /// Gleicht ein Konto komplett ab: Ordnerliste, dann jeden Ordner, Posteingang zuerst.

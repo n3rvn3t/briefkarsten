@@ -4,7 +4,7 @@ use crate::AuthError;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-const SERVICE: &str = "Mailwerk";
+const SERVICE: &str = "Briefkarsten";
 pub const CACHE_KEY_LEN: usize = 32;
 
 /// Abstraktion, damit Tests ohne echten Schlüsselbund laufen.

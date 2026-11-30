@@ -1,5 +1,5 @@
 {
-  "name": "mailwerk",
+  "name": "briefkarsten",
   "private": true,
   "scripts": {
     "postinstall": "npm --prefix ui install",

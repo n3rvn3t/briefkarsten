@@ -1,4 +1,4 @@
-import type { Account, Folder, Message, MessageSummary, NewAccount, Status } from "./types";
+import type { Account, Draft, Folder, Message, MessageSummary, NewAccount, Status } from "./types";
 
 // Im Tauri-Fenster gehen Aufrufe ans Rust-Backend. Im normalen Browser
 // (`npm run dev` ohne Tauri) liefert ein kleiner Mock Daten für UI-Arbeit.
@@ -32,3 +32,5 @@ export const getMessage = (accountId: string, folder: string, id: string) =>
   call<Message>("get_message", { accountId, folder, id });
 export const setSeen = (accountId: string, folder: string, id: string, seen: boolean) =>
   call<void>("set_seen", { accountId, folder, id, seen });
+export const sendMessage = (accountId: string, draft: Draft) =>
+  call<string | null>("send_message", { accountId, draft });

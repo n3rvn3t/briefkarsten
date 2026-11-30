@@ -1,0 +1,186 @@
+<script lang="ts">
+  import { sendMessage } from "./api";
+  import { buildDraft, type ComposeInit } from "./compose";
+  import type { Account } from "./types";
+
+  let { init, accounts, onclose, onsent }: {
+    init: ComposeInit;
+    accounts: Account[];
+    onclose: () => void;
+    onsent: (warning: string | null) => void;
+  } = $props();
+
+  // Startwerte einmalig aus `init` übernehmen; danach gehört der Inhalt dem Formular.
+  // svelte-ignore state_referenced_locally
+  const start = $state.snapshot(init);
+  let accountId = $state(start.accountId);
+  let to = $state(start.to);
+  let cc = $state(start.cc);
+  let bcc = $state("");
+  let showBcc = $state(false);
+  let subject = $state(start.subject);
+  let editor: HTMLDivElement;
+  let busy = $state(false);
+  let error = $state<string | null>(null);
+  let noSubjectOk = false;
+  let linkUrl = $state<string | null>(null);
+  let savedRange: Range | null = null;
+
+  $effect(() => {
+    editor.innerHTML = start.bodyHtml;
+    // Bei Antworten in die erste Zeile, sonst ins Empfängerfeld.
+    if (start.to) {
+      editor.focus();
+      const r = document.createRange();
+      r.setStart(editor, 0);
+      r.collapse(true);
+      getSelection()?.removeAllRanges();
+      getSelection()?.addRange(r);
+    } else {
+      document.getElementById("compose-to")?.focus();
+    }
+  });
+
+  function cmd(name: string, value?: string) {
+    editor.focus();
+    document.execCommand(name, false, value);
+  }
+
+  // Kein window.prompt (in WebViews nicht überall verfügbar): kleines Eingabefeld in der Leiste.
+  function startLink() {
+    const sel = getSelection();
+    savedRange = sel && sel.rangeCount && editor.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
+    linkUrl = "https://";
+  }
+
+  function applyLink(e: Event) {
+    e.preventDefault();
+    const url = (linkUrl ?? "").trim();
+    linkUrl = null;
+    if (!/^(https?:\/\/\S+|mailto:\S+)$/i.test(url)) return;
+    editor.focus();
+    if (savedRange) {
+      getSelection()?.removeAllRanges();
+      getSelection()?.addRange(savedRange);
+    }
+    if (getSelection()?.isCollapsed) document.execCommand("insertText", false, url);
+    else document.execCommand("createLink", false, url);
+  }
+
+  // Eingefügtes wird als reiner Text übernommen: keine fremden Skripte, Styles oder Tracking-Bilder.
+  function paste(e: ClipboardEvent) {
+    e.preventDefault();
+    const text = e.clipboardData?.getData("text/plain") ?? "";
+    document.execCommand("insertText", false, text);
+  }
+
+  function keys(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") send();
+  }
+
+  async function send() {
+    if (busy) return;
+    const { draft, bad } = buildDraft(start, to, cc, bcc, subject, editor);
+    if (bad.length) {
+      error = `Diese Adressen sind ungültig: ${bad.join(", ")}`;
+      return;
+    }
+    if (!draft.to.length && !draft.cc.length && !draft.bcc.length) {
+      error = "Bitte mindestens einen Empfänger angeben.";
+      return;
+    }
+    if (!subject.trim() && !noSubjectOk) {
+      noSubjectOk = true;
+      error = "Die Nachricht hat keinen Betreff. Zum Senden ohne Betreff nochmal auf „Senden“ klicken.";
+      return;
+    }
+    busy = true;
+    error = null;
+    try {
+      onsent(await sendMessage(accountId, draft));
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<section class="composer" aria-label="Neue Nachricht" onkeydown={keys}>
+  <div class="bar">
+    <button class="primary" onclick={send} disabled={busy} title="Senden (Strg+Enter)">{busy ? "Wird gesendet …" : "➤ Senden"}</button>
+    <button onclick={onclose} disabled={busy}>Verwerfen</button>
+    <span class="sep"></span>
+    <button onclick={() => cmd("bold")} title="Fett (Strg+B)"><b>F</b></button>
+    <button onclick={() => cmd("italic")} title="Kursiv (Strg+I)"><i>K</i></button>
+    <button onclick={() => cmd("underline")} title="Unterstrichen (Strg+U)"><u>U</u></button>
+    <button onclick={() => cmd("insertUnorderedList")} title="Aufzählung">• Liste</button>
+    <button onclick={() => cmd("insertOrderedList")} title="Nummerierung">1. Liste</button>
+    {#if linkUrl === null}
+      <button onclick={startLink} title="Link einfügen">🔗 Link</button>
+    {:else}
+      <form class="linkform" onsubmit={applyLink}>
+        <!-- svelte-ignore a11y_autofocus -->
+        <input bind:value={linkUrl} autofocus aria-label="Link-Adresse" />
+        <button type="submit">OK</button>
+        <button type="button" onclick={() => (linkUrl = null)}>✕</button>
+      </form>
+    {/if}
+    <button onclick={() => cmd("removeFormat")} title="Formatierung entfernen">⌫ Format</button>
+  </div>
+
+  {#if error}<div class="error" role="alert">{error}</div>{/if}
+
+  <div class="fields">
+    {#if accounts.length > 1}
+      <label for="compose-from">Von</label>
+      <select id="compose-from" bind:value={accountId}>
+        {#each accounts as a (a.id)}<option value={a.id}>{a.display_name} &lt;{a.email}&gt;</option>{/each}
+      </select>
+    {/if}
+    <label for="compose-to">An</label>
+    <div class="with-toggle">
+      <input id="compose-to" bind:value={to} autocomplete="off" placeholder="name@beispiel.de; weitere@beispiel.de" />
+      {#if !showBcc}<button class="link" onclick={() => (showBcc = true)}>Bcc</button>{/if}
+    </div>
+    <label for="compose-cc">Cc</label>
+    <input id="compose-cc" bind:value={cc} autocomplete="off" />
+    {#if showBcc}
+      <label for="compose-bcc">Bcc</label>
+      <input id="compose-bcc" bind:value={bcc} autocomplete="off" />
+    {/if}
+    <label for="compose-subject">Betreff</label>
+    <input id="compose-subject" bind:value={subject} />
+  </div>
+
+  <div class="editor" bind:this={editor} contenteditable="true" role="textbox" aria-multiline="true"
+    aria-label="Nachrichtentext" tabindex="0" onpaste={paste}></div>
+</section>
+
+<style>
+  .composer { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+  .bar { display: flex; align-items: center; gap: 4px; padding: 8px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .bar button { padding: 5px 10px; border-radius: 4px; }
+  .bar button:hover { background: var(--hover); }
+  .bar .primary { background: var(--accent); color: #fff; padding: 6px 16px; }
+  .bar .primary:hover { background: var(--accent); filter: brightness(1.1); }
+  .bar .sep { width: 1px; height: 20px; background: var(--border); margin: 0 6px; }
+  button:disabled { opacity: 0.6; cursor: default; }
+  .fields { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 6px 10px; padding: 12px 20px; border-bottom: 1px solid var(--border); }
+  .fields label { color: var(--muted); font-size: 13px; }
+  .fields input, .fields select {
+    font: inherit; color: var(--text); background: transparent; padding: 5px 2px;
+    border: 0; border-bottom: 1px solid var(--border); min-width: 0; width: 100%;
+  }
+  .fields input:focus, .fields select:focus { outline: none; border-bottom-color: var(--accent); }
+  .linkform { display: flex; gap: 4px; }
+  .linkform input { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 3px 6px; width: 220px; }
+  .with-toggle { display: flex; gap: 8px; align-items: center; }
+  .link { color: var(--accent); font-size: 13px; }
+  .editor { flex: 1; overflow-y: auto; padding: 16px 20px; line-height: 1.5; outline: none; }
+  .editor :global(blockquote) { margin: 0 0 0 4px; padding-left: 10px; border-left: 2px solid var(--border); color: var(--muted); }
+  .editor :global(.quote-head) { font-size: 13px; margin: 8px 0; }
+  .editor :global(hr) { border: 0; border-top: 1px solid var(--border); }
+  .error { margin: 8px 16px 0; background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: 4px; font-size: 13px; }
+</style>

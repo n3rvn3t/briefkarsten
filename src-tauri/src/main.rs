@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    mailwerk_lib::run()
+    briefkarsten_lib::run()
 }
