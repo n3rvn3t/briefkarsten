@@ -31,8 +31,14 @@ export const syncNow = () => call<void>("sync_now");
 export const listFolders = (accountId: string) => call<Folder[]>("list_folders", { accountId });
 export const listMessages = (accountId: string, folder: string, offset = 0) =>
   call<MessageSummary[]>("list_messages", { accountId, folder, offset });
-export const getMessage = (accountId: string, folder: string, id: string) =>
-  call<Message>("get_message", { accountId, folder, id });
+export const getMessage = (accountId: string, folder: string, id: string, allowRemote = false) =>
+  call<Message>("get_message", { accountId, folder, id, allowRemote });
+export const saveAttachment = (accountId: string, folder: string, id: string, part: number) =>
+  call<{ path: string; risky: boolean }>("save_attachment", { accountId, folder, id, part });
+export const openAttachment = (accountId: string, folder: string, id: string, part: number) =>
+  call<void>("open_attachment", { accountId, folder, id, part });
+export const revealFile = (path: string) => call<void>("reveal_file", { path });
+export const openLink = (url: string) => call<void>("open_link", { url });
 export const setSeen = (accountId: string, folder: string, id: string, seen: boolean) =>
   call<void>("set_seen", { accountId, folder, id, seen });
 export const setFlagged = (accountId: string, folder: string, id: string, flagged: boolean) =>

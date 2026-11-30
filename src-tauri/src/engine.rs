@@ -241,7 +241,7 @@ impl Engine {
         unreachable!()
     }
 
-    pub async fn get_message(&self, account_id: &str, folder: &str, id: &str) -> R<Message> {
+    pub async fn get_message(&self, account_id: &str, folder: &str, id: &str) -> R<(Message, Vec<u8>)> {
         let summary = self
             .store
             .lock()
@@ -249,13 +249,24 @@ impl Engine {
             .summary(account_id, folder, id)
             .map_err(err)?
             .ok_or("Nachricht nicht im Cache")?;
-        let cached = self.store.lock().unwrap().body(account_id, folder, id).map_err(err)?;
-        let raw = match cached {
-            Some(raw) => raw,
-            None => self.download_body(account_id, folder, id).await?,
-        };
+        let raw = self.raw(account_id, folder, id).await?;
         let summary = self.store.lock().unwrap().summary(account_id, folder, id).map_err(err)?.unwrap_or(summary);
-        Ok(to_message(summary, &raw))
+        Ok((to_message(summary, &raw), raw))
+    }
+
+    /// Rohinhalt aus dem Cache oder vom Server.
+    pub async fn raw(&self, account_id: &str, folder: &str, id: &str) -> R<Vec<u8>> {
+        let cached = self.store.lock().unwrap().body(account_id, folder, id).map_err(err)?;
+        match cached {
+            Some(raw) => Ok(raw),
+            None => self.download_body(account_id, folder, id).await,
+        }
+    }
+
+    /// Ein Anhang: Name, MIME-Typ, Inhalt.
+    pub async fn attachment(&self, account_id: &str, folder: &str, id: &str, part: u32) -> R<(String, String, Vec<u8>)> {
+        let raw = self.raw(account_id, folder, id).await?;
+        mail_core::parse::attachment_data(&raw, part).ok_or_else(|| "Anhang nicht gefunden".to_string())
     }
 
     async fn download_body(&self, account_id: &str, folder: &str, id: &str) -> R<Vec<u8>> {

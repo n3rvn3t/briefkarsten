@@ -9,7 +9,9 @@
 use async_trait::async_trait;
 use lettre::address::Envelope;
 use lettre::message::header::ContentType;
-use lettre::message::{Mailbox, MultiPart, SinglePart};
+use base64::engine::general_purpose::STANDARD as B64;
+use base64::Engine as _;
+use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart};
 use lettre::transport::smtp::authentication::{Credentials as SmtpCredentials, Mechanism};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
 use mail_core::{Address, Credentials, Draft, MailError, MailSender, Result, Security, ServerConfig};
@@ -64,13 +66,30 @@ pub fn build_message(from: &Address, draft: &Draft) -> Result<BuiltMessage> {
     b = b.message_id(Some(format!("<{}.{}@{}>", chrono_like_now(), random_hex(), domain)));
 
     let text = SinglePart::builder().header(ContentType::TEXT_PLAIN).body(draft.text.clone());
-    let message = match &draft.html {
-        Some(html) if !html.trim().is_empty() => b.multipart(
+    let body = match &draft.html {
+        Some(html) if !html.trim().is_empty() => Some(
             MultiPart::alternative()
-                .singlepart(text)
+                .singlepart(text.clone())
                 .singlepart(SinglePart::builder().header(ContentType::TEXT_HTML).body(html.clone())),
         ),
-        _ => b.singlepart(text),
+        _ => None,
+    };
+    let message = if draft.attachments.is_empty() {
+        match body {
+            Some(alt) => b.multipart(alt),
+            None => b.singlepart(text),
+        }
+    } else {
+        let mut mixed = match body {
+            Some(alt) => MultiPart::mixed().multipart(alt),
+            None => MultiPart::mixed().singlepart(text),
+        };
+        for a in &draft.attachments {
+            let data = B64.decode(a.data.as_bytes()).map_err(|e| MailError::Protocol(format!("Anhang „{}“: {e}", a.name)))?;
+            let ct = ContentType::parse(&a.mime).unwrap_or_else(|_| ContentType::parse("application/octet-stream").unwrap());
+            mixed = mixed.singlepart(Attachment::new(a.name.clone()).body(data, ct));
+        }
+        b.multipart(mixed)
     }
     .map_err(|e| MailError::Protocol(e.to_string()))?;
 
@@ -169,6 +188,7 @@ mod tests {
             html: Some("<p>Passt, bis <b>Donnerstag</b>.</p>".into()),
             in_reply_to: Some("abc@firma.de".into()),
             references: vec!["r1@x".into()],
+            attachments: vec![],
         };
         let m = build_message(&addr(Some("Tobi"), "tobi@example.org"), &draft).unwrap();
         let raw = String::from_utf8_lossy(&m.raw);
@@ -184,6 +204,29 @@ mod tests {
         let parsed = mail_core::parse::parse_body(&m.raw).unwrap();
         assert_eq!(parsed.to[0].name.as_deref(), Some("Anna Müller"));
         assert!(parsed.text_body.unwrap().contains("Passt, bis Donnerstag."));
+    }
+
+    #[test]
+    fn attachments_roundtrip_through_parser() {
+        let draft = Draft {
+            to: vec![addr(None, "anna@firma.de")],
+            subject: "Bericht".into(),
+            text: "Anbei.".into(),
+            html: Some("<p>Anbei.</p>".into()),
+            attachments: vec![mail_core::OutgoingAttachment {
+                name: "Bericht Ä.pdf".into(),
+                mime: "application/pdf".into(),
+                data: B64.encode(b"%PDF-1.4 test"),
+            }],
+            ..Default::default()
+        };
+        let built = build_message(&addr(None, "tobi@example.org"), &draft).unwrap();
+        let body = mail_core::parse::parse_body(&built.raw).unwrap();
+        assert_eq!(body.text_body.as_deref().map(str::trim), Some("Anbei."));
+        assert_eq!(body.attachments.len(), 1);
+        assert_eq!(body.attachments[0].name, "Bericht Ä.pdf");
+        let (_, mime, data) = mail_core::parse::attachment_data(&built.raw, body.attachments[0].part).unwrap();
+        assert_eq!((mime.as_str(), data.as_slice()), ("application/pdf", &b"%PDF-1.4 test"[..]));
     }
 
     #[test]

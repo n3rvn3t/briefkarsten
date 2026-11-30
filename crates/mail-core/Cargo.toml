@@ -11,3 +11,5 @@ thiserror.workspace = true
 async-trait.workspace = true
 chrono.workspace = true
 mail-parser = "0.11"
+ammonia = "4"
+base64 = "0.23.1"

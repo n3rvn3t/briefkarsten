@@ -90,6 +90,7 @@ impl From<MessageSummary> for SummaryWithAvatar {
 }
 
 /// Nachricht für den Lesebereich, Kopfdaten inklusive Avatar.
+/// HTML kommt nur bereinigt und als eigenes Dokument mit strenger CSP.
 #[derive(Serialize)]
 struct MessageView {
     summary: SummaryWithAvatar,
@@ -97,7 +98,9 @@ struct MessageView {
     cc: Vec<Address>,
     reply_to: Vec<Address>,
     text_body: Option<String>,
-    html_body: Option<String>,
+    html: Option<String>,
+    blocked_remote: bool,
+    attachments: Vec<mail_core::Attachment>,
     message_id: Option<String>,
     references: Vec<String>,
 }
@@ -307,18 +310,119 @@ fn list_messages(state: State<'_, AppState>, account_id: String, folder: String,
 }
 
 #[tauri::command]
-async fn get_message(state: State<'_, AppState>, account_id: String, folder: String, id: String) -> Result<MessageView, String> {
-    let m = state.engine()?.get_message(&account_id, &folder, &id).await?;
+async fn get_message(
+    state: State<'_, AppState>,
+    account_id: String,
+    folder: String,
+    id: String,
+    allow_remote: Option<bool>,
+) -> Result<MessageView, String> {
+    let (m, raw) = state.engine()?.get_message(&account_id, &folder, &id).await?;
+    let allow = allow_remote.unwrap_or(false);
+    let safe = m.html_body.as_deref().map(|html| {
+        let images = mail_core::parse::inline_images(&raw).into_iter().map(|(cid, mime, data)| (cid, (mime, data))).collect();
+        mail_core::html::sanitize(html, images, allow)
+    });
     Ok(MessageView {
         summary: m.summary.into(),
         to: m.to,
         cc: m.cc,
         reply_to: m.reply_to,
         text_body: m.text_body,
-        html_body: m.html_body,
+        blocked_remote: safe.as_ref().is_some_and(|s| s.blocked_remote && !allow),
+        html: safe.map(|s| mail_core::html::wrap_document(&s.html, allow, false)),
+        attachments: m.attachments.into_iter().filter(|a| !a.inline).collect(),
         message_id: m.message_id,
         references: m.references,
     })
+}
+
+/// Dateiendungen, die Briefkarsten nie direkt öffnet, nur speichert.
+const RISKY: &[&str] = &[
+    "exe", "com", "bat", "cmd", "msi", "msp", "scr", "pif", "cpl", "js", "jse", "vbs", "vbe", "wsf", "wsh", "ps1",
+    "psm1", "hta", "lnk", "reg", "jar", "appimage", "sh", "run", "desktop", "dll", "iso", "img", "vhd", "vhdx",
+];
+
+fn risky(name: &str) -> bool {
+    name.rsplit_once('.').is_some_and(|(_, ext)| RISKY.contains(&ext.to_ascii_lowercase().as_str()))
+}
+
+/// Freier Dateiname in `dir`: „Name.pdf“, „Name (2).pdf“, …
+fn free_path(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
+        _ => (name.to_string(), String::new()),
+    };
+    let mut p = dir.join(name);
+    let mut n = 2;
+    while p.exists() {
+        p = dir.join(format!("{stem} ({n}){ext}"));
+        n += 1;
+    }
+    p
+}
+
+/// Download-Ordner des Systems, sonst `~/Downloads`.
+fn downloads(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    let dir = app
+        .path()
+        .download_dir()
+        .or_else(|_| app.path().home_dir().map(|h| h.join("Downloads")))
+        .map_err(|e| format!("Download-Ordner nicht gefunden: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(dir)
+}
+
+#[derive(Serialize)]
+struct SavedAttachment {
+    path: String,
+    risky: bool,
+}
+
+/// Speichert einen Anhang im Download-Ordner.
+#[tauri::command]
+async fn save_attachment(app: AppHandle, state: State<'_, AppState>, account_id: String, folder: String, id: String, part: u32) -> Result<SavedAttachment, String> {
+    let (name, _, data) = state.engine()?.attachment(&account_id, &folder, &id, part).await?;
+    let dir = downloads(&app)?;
+    let path = free_path(&dir, &name);
+    std::fs::write(&path, data).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(SavedAttachment { path: path.display().to_string(), risky: risky(&name) })
+}
+
+/// Öffnet einen Anhang mit dem zuständigen Programm. Ausführbare Dateien nie.
+#[tauri::command]
+async fn open_attachment(app: AppHandle, state: State<'_, AppState>, account_id: String, folder: String, id: String, part: u32) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let (name, _, data) = state.engine()?.attachment(&account_id, &folder, &id, part).await?;
+    if risky(&name) {
+        return Err(format!("„{name}“ könnte ein Programm sein und wird aus Sicherheitsgründen nicht direkt geöffnet. Bitte speichern und vorher prüfen."));
+    }
+    let dir = paths::temp_dir(&app)?;
+    let path = free_path(&dir, &name);
+    std::fs::write(&path, data).map_err(|e| format!("{}: {e}", path.display()))?;
+    app.opener().open_path(path.display().to_string(), None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Zeigt eine gespeicherte Datei im Dateimanager.
+#[tauri::command]
+fn reveal_file(app: AppHandle, path: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let dir = downloads(&app)?;
+    if !std::path::Path::new(&path).starts_with(&dir) {
+        return Err("Nur Dateien im Download-Ordner".into());
+    }
+    app.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
+}
+
+/// Öffnet einen Link aus einer Mail im Standardbrowser (nur http/https).
+#[tauri::command]
+fn open_link(app: AppHandle, url: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let parsed = url::Url::parse(&url).map_err(|_| "Ungültiger Link".to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("Nur Webadressen können geöffnet werden".into());
+    }
+    app.opener().open_url(parsed.as_str(), None::<&str>).map_err(|e| e.to_string())
 }
 
 /// Sendet eine Nachricht; die Antwort ist eine Warnung oder `null`.
@@ -480,11 +584,14 @@ pub fn run() {
             let mut window = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
                 .title("Briefkarsten")
                 .inner_size(1280.0, 800.0)
-                .min_inner_size(900.0, 560.0);
+                .min_inner_size(900.0, 560.0)
+                // Dateien per Drag & Drop gehen an die Seite (Anhänge im Editor).
+                .disable_drag_drop_handler();
             if let Some(dir) = paths::webview_dir() {
                 window = window.data_directory(dir);
             }
             window.build()?;
+            paths::clear_temp(&handle);
             let (engine, pending) = initial(&handle);
             let state = AppState {
                 engine: RwLock::new(Err("Speicher nicht geöffnet".into())),
@@ -518,6 +625,10 @@ pub fn run() {
             get_message,
             set_seen,
             set_flagged,
+            save_attachment,
+            open_attachment,
+            reveal_file,
+            open_link,
             set_notifications,
             delete_message,
             send_message

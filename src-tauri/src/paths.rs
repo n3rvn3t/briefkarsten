@@ -57,3 +57,16 @@ pub fn vault_file(dir: &std::path::Path) -> PathBuf {
 pub fn mode_file(dir: &std::path::Path) -> PathBuf {
     dir.join("secrets.mode")
 }
+
+/// Ordner für geöffnete Anhänge; wird bei jedem Start geleert.
+pub fn temp_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = data_dir(app)?.join("tmp");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(dir)
+}
+
+pub fn clear_temp(app: &AppHandle) {
+    if let Ok(dir) = data_dir(app) {
+        let _ = std::fs::remove_dir_all(dir.join("tmp"));
+    }
+}

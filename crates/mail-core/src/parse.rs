@@ -1,6 +1,6 @@
 //! MIME-Auswertung mit `mail-parser`, gemeinsam für IMAP und POP3.
 
-use crate::{Address, Message, MessageSummary};
+use crate::{Address, Attachment, Message, MessageSummary};
 use chrono::{DateTime, Utc};
 use mail_parser::{HeaderValue, MessageParser, MimeHeaders, PartType};
 
@@ -16,6 +16,7 @@ pub struct ParsedBody {
     pub has_attachments: bool,
     pub message_id: Option<String>,
     pub references: Vec<String>,
+    pub attachments: Vec<Attachment>,
 }
 
 /// Kopfdaten für die Mailliste (Absender, Betreff, Datum, Anhang-Vermutung).
@@ -95,6 +96,7 @@ pub fn parse_body(raw: &[u8]) -> Option<ParsedBody> {
         },
         preview: text_body.as_deref().map(|t| preview_of(t, 160)).unwrap_or_default(),
         has_attachments: msg.attachment_count() > 0,
+        attachments: list_attachments(&msg),
         text_body,
         html_body,
     })
@@ -112,7 +114,59 @@ pub fn to_message(summary: MessageSummary, raw: &[u8]) -> Message {
         html_body: body.html_body,
         message_id: body.message_id,
         references: body.references,
+        attachments: body.attachments,
     }
+}
+
+fn part_name(p: &mail_parser::MessagePart<'_>, n: usize) -> String {
+    p.attachment_name()
+        .map(|s| s.trim().replace(|c: char| c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'), "_"))
+        .filter(|s| !s.is_empty() && s != "." && s != "..")
+        .unwrap_or_else(|| format!("Anhang {}", n + 1))
+}
+
+fn part_mime(p: &mail_parser::MessagePart<'_>) -> String {
+    p.content_type()
+        .map(|ct| match ct.subtype() {
+            Some(sub) => format!("{}/{}", ct.ctype(), sub),
+            None => ct.ctype().to_string(),
+        })
+        .unwrap_or_else(|| "application/octet-stream".into())
+        .to_ascii_lowercase()
+}
+
+fn list_attachments(msg: &mail_parser::Message<'_>) -> Vec<Attachment> {
+    msg.attachments
+        .iter()
+        .enumerate()
+        .filter_map(|(n, &part)| {
+            let p = msg.parts.get(part as usize)?;
+            let inline = p.content_id().is_some()
+                && !p.content_disposition().is_some_and(|d| d.ctype().eq_ignore_ascii_case("attachment"));
+            Some(Attachment { part, name: part_name(p, n), mime: part_mime(p), size: p.contents().len() as u64, inline })
+        })
+        .collect()
+}
+
+/// Inhalt eines Anhangs: Name, MIME-Typ, Bytes.
+pub fn attachment_data(raw: &[u8], part: u32) -> Option<(String, String, Vec<u8>)> {
+    let msg = MessageParser::default().parse(raw)?;
+    let n = msg.attachments.iter().position(|&p| p == part)?;
+    let p = msg.parts.get(part as usize)?;
+    Some((part_name(p, n), part_mime(p), p.contents().to_vec()))
+}
+
+/// Eingebettete Bilder (Content-ID ohne spitze Klammern → MIME-Typ, Bytes).
+pub fn inline_images(raw: &[u8]) -> Vec<(String, String, Vec<u8>)> {
+    let Some(msg) = MessageParser::default().parse(raw) else { return Vec::new() };
+    msg.parts
+        .iter()
+        .filter_map(|p| {
+            let cid = p.content_id()?.trim().trim_start_matches('<').trim_end_matches('>').to_string();
+            let mime = part_mime(p);
+            mime.starts_with("image/").then(|| (cid, mime, p.contents().to_vec()))
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -141,6 +195,18 @@ Content-Transfer-Encoding: base64\r\n\
 \r\n\
 JVBERi0=\r\n\
 --x--\r\n";
+
+    #[test]
+    fn attachments_listed_and_loaded() {
+        let b = parse_body(MAIL).unwrap();
+        assert_eq!(b.attachments.len(), 1);
+        let a = &b.attachments[0];
+        assert_eq!((a.name.as_str(), a.mime.as_str(), a.inline), ("a.pdf", "application/pdf", false));
+        let (name, _, data) = attachment_data(MAIL, a.part).unwrap();
+        assert_eq!(name, "a.pdf");
+        assert_eq!(data, b"%PDF-");
+        assert!(attachment_data(MAIL, 0).is_none(), "Textteil ist kein Anhang");
+    }
 
     #[test]
     fn header_fields() {

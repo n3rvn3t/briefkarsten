@@ -1,0 +1,175 @@
+//! HTML-Mails sicher anzeigen.
+//!
+//! Die Nachricht wird mit `ammonia` bereinigt: keine Skripte, keine
+//! Ereignis-Attribute, keine Formulare, keine eingebetteten Fremdinhalte.
+//! Eingebettete Bilder (`cid:`) werden zu `data:`-Adressen. Externe Bilder
+//! werden ohne Freigabe entfernt (Schutz vor Zählpixeln). Zusätzlich setzt
+//! [`wrap_document`] eine Content-Security-Policy, die auch über CSS keine
+//! Verbindung nach außen erlaubt, solange externe Inhalte gesperrt sind.
+
+use base64::engine::general_purpose::STANDARD as B64;
+use base64::Engine as _;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+pub struct SafeHtml {
+    pub html: String,
+    /// Es gab externe Bilder, die nicht geladen wurden.
+    pub blocked_remote: bool,
+}
+
+/// Bereinigt `html`. `images` sind eingebettete Bilder: Content-ID → (MIME, Bytes).
+pub fn sanitize(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_remote: bool) -> SafeHtml {
+    let blocked = Arc::new(AtomicBool::new(false));
+    let flag = blocked.clone();
+    let is_remote = move |v: &str| {
+        let v = v.trim_start().to_ascii_lowercase();
+        v.starts_with("http:") || v.starts_with("https:") || v.starts_with("//")
+    };
+
+    let tags: HashSet<&str> = [
+        "a", "abbr", "address", "b", "big", "blockquote", "br", "caption", "center", "cite", "code", "col",
+        "colgroup", "dd", "del", "div", "dl", "dt", "em", "font", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "i",
+        "img", "ins", "kbd", "li", "mark", "ol", "p", "pre", "q", "s", "small", "span", "strike", "strong",
+        "style", "sub", "sup", "table", "tbody", "td", "tfoot", "th", "thead", "tr", "tt", "u", "ul",
+    ]
+    .into_iter()
+    .collect();
+    let generic: HashSet<&str> =
+        ["style", "class", "align", "valign", "dir", "lang", "title", "width", "height", "bgcolor", "color", "border"]
+            .into_iter()
+            .collect();
+    let mut tag_attrs: HashMap<&str, HashSet<&str>> = HashMap::new();
+    tag_attrs.insert("a", ["href"].into_iter().collect());
+    tag_attrs.insert("img", ["src", "alt"].into_iter().collect());
+    tag_attrs.insert("font", ["face", "size"].into_iter().collect());
+    for t in ["td", "th"] {
+        tag_attrs.insert(t, ["colspan", "rowspan", "nowrap"].into_iter().collect());
+    }
+    tag_attrs.insert("table", ["cellpadding", "cellspacing"].into_iter().collect());
+    tag_attrs.insert("ol", ["start", "type"].into_iter().collect());
+
+    let html = ammonia::Builder::default()
+        .tags(tags)
+        .clean_content_tags(["script", "noscript", "title", "head", "iframe", "object", "embed", "svg", "math"].into_iter().collect())
+        .generic_attributes(generic)
+        .tag_attributes(tag_attrs)
+        .url_schemes(["http", "https", "mailto", "data", "cid"].into_iter().collect())
+        .link_rel(Some("noopener noreferrer"))
+        .strip_comments(true)
+        .attribute_filter(move |tag, attr, value| {
+            match (tag, attr) {
+                ("img", "src") => {
+                    let v = value.trim();
+                    if let Some(cid) = v.strip_prefix("cid:").or_else(|| v.strip_prefix("CID:")) {
+                        let cid = percent_decode(cid);
+                        return images
+                            .get(cid.trim_start_matches('<').trim_end_matches('>'))
+                            .map(|(mime, data)| format!("data:{mime};base64,{}", B64.encode(data)).into());
+                    }
+                    if v.to_ascii_lowercase().starts_with("data:image/") {
+                        return Some(value.into());
+                    }
+                    if is_remote(v) {
+                        flag.store(true, Ordering::Relaxed);
+                        return allow_remote.then(|| value.into());
+                    }
+                    None
+                }
+                // Links nur ins Web oder an Mailadressen.
+                ("a", "href") => {
+                    let l = value.trim().to_ascii_lowercase();
+                    (l.starts_with("http:") || l.starts_with("https:") || l.starts_with("mailto:")).then(|| value.into())
+                }
+                _ => Some(value.into()),
+            }
+        })
+        .clean(html)
+        .to_string();
+    SafeHtml { html, blocked_remote: blocked.load(Ordering::Relaxed) }
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Vollständiges Dokument für ein abgeschottetes iframe mit eigener CSP.
+pub fn wrap_document(body: &str, allow_remote: bool, dark: bool) -> String {
+    let img = if allow_remote { "data: https: http:" } else { "data:" };
+    let scheme = if dark { "light dark" } else { "light" };
+    format!(
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\
+<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src {img}; style-src 'unsafe-inline'; font-src data:\">\
+<meta name=\"color-scheme\" content=\"{scheme}\">\
+<style>html,body{{margin:0;}}body{{padding:14px 18px;font-family:'Inter Variable','Segoe UI',system-ui,sans-serif;font-size:14px;line-height:1.5;overflow-wrap:anywhere;}}img{{max-width:100%;height:auto;}}pre{{white-space:pre-wrap;}}</style>\
+</head><body>{body}</body></html>"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn removes_scripts_handlers_and_forms() {
+        let s = sanitize(
+            r#"<p onclick="x()">Hi<script>alert(1)</script></p><form action="https://evil"><input name=p></form><a href="javascript:alert(1)">x</a><iframe src="https://evil"></iframe>"#,
+            HashMap::new(),
+            false,
+        );
+        assert!(!s.html.contains("script") && !s.html.contains("alert"));
+        assert!(!s.html.contains("onclick") && !s.html.contains("<form") && !s.html.contains("<input"));
+        assert!(!s.html.contains("javascript:") && !s.html.contains("iframe"));
+        assert!(s.html.contains("Hi"));
+    }
+
+    #[test]
+    fn blocks_remote_images_until_allowed() {
+        let html = r#"<img src="https://tracker.example/p.gif" alt="t"><a href="https://example.org">Link</a>"#;
+        let blocked = sanitize(html, HashMap::new(), false);
+        assert!(blocked.blocked_remote);
+        assert!(!blocked.html.contains("tracker.example"));
+        assert!(blocked.html.contains(r#"href="https://example.org""#));
+        assert!(blocked.html.contains("noopener"));
+        let allowed = sanitize(html, HashMap::new(), true);
+        assert!(allowed.html.contains("tracker.example"));
+    }
+
+    #[test]
+    fn inlines_cid_images() {
+        let mut images = HashMap::new();
+        images.insert("logo@x".to_string(), ("image/png".to_string(), vec![1, 2, 3]));
+        let s = sanitize(r#"<img src="cid:logo@x"><img src="cid:fehlt">"#, images, false);
+        assert!(s.html.contains("data:image/png;base64,AQID"));
+        assert!(!s.blocked_remote);
+        assert_eq!(s.html.matches("<img").count(), 2);
+    }
+
+    #[test]
+    fn keeps_styles_for_layout() {
+        let s = sanitize(r#"<style>p{color:red}</style><p style="color:blue">x</p>"#, HashMap::new(), false);
+        assert!(s.html.contains("p{color:red}") && s.html.contains("color:blue"));
+    }
+
+    #[test]
+    fn document_has_strict_csp() {
+        let d = wrap_document("<p>x</p>", false, false);
+        assert!(d.contains("default-src 'none'; img-src data:;"));
+        assert!(wrap_document("", true, true).contains("img-src data: https: http:"));
+    }
+}

@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+pub mod html;
 pub mod parse;
 
 pub type AccountId = String;
@@ -137,6 +138,19 @@ pub struct Message {
     /// `Message-ID` ohne spitze Klammern, für Antworten.
     pub message_id: Option<String>,
     pub references: Vec<String>,
+    pub attachments: Vec<Attachment>,
+}
+
+/// Anhang einer empfangenen Nachricht (ohne Inhalt).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Attachment {
+    /// Teil-Nummer in der Nachricht, zum späteren Laden.
+    pub part: u32,
+    pub name: String,
+    pub mime: String,
+    pub size: u64,
+    /// Im HTML eingebettet (cid:), wird nicht in der Anhangsleiste gezeigt.
+    pub inline: bool,
 }
 
 /// Eine zu sendende Nachricht.
@@ -156,6 +170,16 @@ pub struct Draft {
     pub in_reply_to: Option<String>,
     #[serde(default)]
     pub references: Vec<String>,
+    #[serde(default)]
+    pub attachments: Vec<OutgoingAttachment>,
+}
+
+/// Anhang einer zu sendenden Nachricht, Inhalt Base64-kodiert aus der Oberfläche.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct OutgoingAttachment {
+    pub name: String,
+    pub mime: String,
+    pub data: String,
 }
 
 #[derive(Debug, thiserror::Error)]

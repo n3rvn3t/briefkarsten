@@ -84,9 +84,27 @@ export interface Message {
   cc: Address[];
   reply_to: Address[];
   text_body: string | null;
-  html_body: string | null;
+  /** Bereinigtes HTML-Dokument mit eigener CSP, fertig für ein iframe. */
+  html: string | null;
+  blocked_remote: boolean;
+  attachments: Attachment[];
   message_id: string | null;
   references: string[];
+}
+
+export interface Attachment {
+  part: number;
+  name: string;
+  mime: string;
+  size: number;
+  inline: boolean;
+}
+
+export interface OutgoingAttachment {
+  name: string;
+  mime: string;
+  /** Base64 */
+  data: string;
 }
 
 export interface Draft {
@@ -98,4 +116,5 @@ export interface Draft {
   html: string | null;
   in_reply_to: string | null;
   references: string[];
+  attachments: OutgoingAttachment[];
 }

@@ -32,6 +32,10 @@
   import X from "@lucide/svelte/icons/x";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import Mail from "@lucide/svelte/icons/mail";
+  import Download from "@lucide/svelte/icons/download";
+  import FolderOpen from "@lucide/svelte/icons/folder-open";
+  import ImageIcon from "@lucide/svelte/icons/image";
+  import HtmlView from "./lib/HtmlView.svelte";
   import MailOpen from "@lucide/svelte/icons/mail-open";
   import type { Account, Folder, FolderRole, Message, MessageSummary, Status } from "./lib/types";
 
@@ -63,6 +67,51 @@
     compose = initCompose(mode, accounts, accountId, mode === "new" ? null : open);
     composeKey += 1;
     if (paneOff) fullView = true;
+  }
+
+  let saved = $state<{ path: string; risky: boolean } | null>(null);
+
+  const formatSize = (n: number) =>
+    n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1).replace(".", ",")} MB`;
+
+  async function loadRemote() {
+    if (!open) return;
+    const s = open.summary;
+    try {
+      open = await api.getMessage(s.account_id, s.folder, s.id, true);
+    } catch (e) {
+      show(e);
+    }
+  }
+
+  async function saveAtt(part: number) {
+    if (!open) return;
+    const s = open.summary;
+    try {
+      saved = await api.saveAttachment(s.account_id, s.folder, s.id, part);
+    } catch (e) {
+      show(e);
+    }
+  }
+
+  async function openAtt(part: number) {
+    if (!open) return;
+    const s = open.summary;
+    try {
+      await api.openAttachment(s.account_id, s.folder, s.id, part);
+    } catch (e) {
+      show(e);
+    }
+  }
+
+  function followLink(href: string) {
+    if (href.toLowerCase().startsWith("mailto:")) {
+      const to = decodeURIComponent(href.slice(7).split("?")[0]);
+      startCompose("new");
+      if (compose) compose.to = to;
+      return;
+    }
+    api.openLink(href).catch(show);
   }
 
   function closeFull() {
@@ -156,6 +205,7 @@
     }
     if (selectedId === m.id && open) return;
     selectedId = m.id;
+    saved = null;
     loadingMessage = true;
     try {
       open = await api.getMessage(m.account_id, m.folder, m.id);
@@ -317,10 +367,36 @@
         </div>
         <div class="when">{new Date(open.summary.date).toLocaleString("de-DE")}</div>
       </div>
-      {#if !open.text_body && open.html_body}
-        <p class="hint">Diese Nachricht enthält nur HTML. Die sichere HTML-Ansicht folgt; hier der Textinhalt.</p>
+      {#if open.attachments.length}
+        <div class="attachments" aria-label="Anhänge">
+          {#each open.attachments as a (a.part)}
+            <span class="att">
+              <button class="att-open" onclick={() => openAtt(a.part)} title="Öffnen">
+                <Paperclip size={14} /><span class="att-name">{a.name}</span><span class="att-size">{formatSize(a.size)}</span>
+              </button>
+              <button class="att-save" onclick={() => saveAtt(a.part)} title="In Downloads speichern" aria-label="{a.name} speichern"><Download size={14} /></button>
+            </span>
+          {/each}
+        </div>
+        {#if saved}
+          <div class="saved" role="status">
+            Gespeichert unter {saved.path}
+            {#if saved.risky}<strong>Vorsicht: Diese Datei kann ein Programm sein.</strong>{/if}
+            <button onclick={() => saved && api.revealFile(saved.path).catch(show)}><FolderOpen size={14} /> Im Ordner zeigen</button>
+          </div>
+        {/if}
       {/if}
-      <pre class="body">{open.text_body ?? ""}</pre>
+      {#if open.blocked_remote}
+        <div class="remote-bar">
+          <ImageIcon size={15} /> Externe Bilder wurden zum Schutz deiner Privatsphäre nicht geladen.
+          <button onclick={loadRemote}>Bilder laden</button>
+        </div>
+      {/if}
+      {#if open.html}
+        {#key open.html}<HtmlView html={open.html} onlink={followLink} />{/key}
+      {:else}
+        <pre class="body">{open.text_body ?? ""}</pre>
+      {/if}
     {:else if loadingMessage}
       <div class="placeholder">Nachricht wird geladen …</div>
     {:else}
@@ -400,6 +476,11 @@
       {#if fullView}
         <div class="full">
           <button class="back" onclick={closeFull}><ArrowLeft size={16} /> Zurück zur Liste</button>
+          {#if notice}
+            <div class="notice" role="status">
+              <span>{notice}</span><button onclick={() => (notice = null)} aria-label="Schließen"><X size={14} /></button>
+            </div>
+          {/if}
           {@render reader()}
         </div>
       {:else}
