@@ -1,21 +1,42 @@
-//! Lokaler Cache in SQLite. Hält Ordner und Nachrichten-Kopfdaten, damit die
-//! Oberfläche sofort und offline startet; Volltextsuche per FTS5.
+//! Lokaler Cache in SQLite, vollständig verschlüsselt mit SQLCipher
+//! (AES-256, Seiten-HMAC, PBKDF2 entfällt, weil ein zufälliger 256-Bit-Rohschlüssel
+//! verwendet wird). Den Schlüssel erzeugt und verwahrt die App im
+//! Schlüsselbund des Betriebssystems; auf der Platte liegt nichts im Klartext,
+//! auch nicht Volltextindex, Journal oder Mailinhalte.
 
 use chrono::{DateTime, Utc};
-use mail_core::{Address, MessageSummary};
-use rusqlite::{params, Connection};
+use mail_core::{Address, Folder, FolderRole, FolderSync, FolderSyncState, MessageSummary};
+use rusqlite::{params, Connection, OptionalExtension};
 use std::path::Path;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
     #[error("Datenbankfehler: {0}")]
     Sqlite(#[from] rusqlite::Error),
+    #[error("Cache lässt sich mit diesem Schlüssel nicht öffnen (falscher Schlüssel oder beschädigt)")]
+    WrongKey,
 }
 
 pub type Result<T> = std::result::Result<T, StoreError>;
 
+/// Länge des Rohschlüssels in Bytes (256 Bit).
+pub const KEY_LEN: usize = 32;
+
+const SCHEMA_VERSION: i32 = 1;
+
 const SCHEMA: &str = r#"
-PRAGMA journal_mode = WAL;
+CREATE TABLE IF NOT EXISTS folders (
+    account_id   TEXT NOT NULL,
+    path         TEXT NOT NULL,
+    name         TEXT NOT NULL,
+    role         TEXT NOT NULL,
+    delimiter    TEXT,
+    unread       INTEGER NOT NULL DEFAULT 0,
+    total        INTEGER NOT NULL DEFAULT 0,
+    uid_validity INTEGER,
+    last_uid     INTEGER,
+    PRIMARY KEY (account_id, path)
+);
 CREATE TABLE IF NOT EXISTS messages (
     account_id   TEXT NOT NULL,
     folder       TEXT NOT NULL,
@@ -31,26 +52,231 @@ CREATE TABLE IF NOT EXISTS messages (
     PRIMARY KEY (account_id, folder, id)
 );
 CREATE INDEX IF NOT EXISTS messages_by_date ON messages(account_id, folder, date DESC);
-CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(subject, preview, from_name, from_email);
+CREATE TABLE IF NOT EXISTS bodies (
+    account_id   TEXT NOT NULL,
+    folder       TEXT NOT NULL,
+    id           TEXT NOT NULL,
+    raw          BLOB NOT NULL,
+    PRIMARY KEY (account_id, folder, id)
+);
 "#;
 
 pub struct Store {
     conn: Connection,
 }
 
+fn role_str(r: FolderRole) -> &'static str {
+    match r {
+        FolderRole::Inbox => "inbox",
+        FolderRole::Sent => "sent",
+        FolderRole::Drafts => "drafts",
+        FolderRole::Trash => "trash",
+        FolderRole::Junk => "junk",
+        FolderRole::Archive => "archive",
+        FolderRole::Other => "other",
+    }
+}
+
+fn role_from(s: &str) -> FolderRole {
+    match s {
+        "inbox" => FolderRole::Inbox,
+        "sent" => FolderRole::Sent,
+        "drafts" => FolderRole::Drafts,
+        "trash" => FolderRole::Trash,
+        "junk" => FolderRole::Junk,
+        "archive" => FolderRole::Archive,
+        _ => FolderRole::Other,
+    }
+}
+
+/// Reihenfolge wie in Outlook: Posteingang, Entwürfe, Gesendet, … , Rest alphabetisch.
+fn role_rank(r: FolderRole) -> u8 {
+    match r {
+        FolderRole::Inbox => 0,
+        FolderRole::Drafts => 1,
+        FolderRole::Sent => 2,
+        FolderRole::Archive => 3,
+        FolderRole::Junk => 4,
+        FolderRole::Trash => 5,
+        FolderRole::Other => 6,
+    }
+}
+
+fn hex(key: &[u8; KEY_LEN]) -> String {
+    key.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+const SUMMARY_COLS: &str = "account_id, folder, id, from_name, from_email, subject, preview, date, seen, flagged, attachments";
+
+fn summary_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<MessageSummary> {
+    Ok(MessageSummary {
+        account_id: r.get(0)?,
+        folder: r.get(1)?,
+        id: r.get(2)?,
+        from: Address { name: r.get(3)?, email: r.get(4)? },
+        subject: r.get(5)?,
+        preview: r.get(6)?,
+        date: DateTime::<Utc>::from_timestamp(r.get(7)?, 0).unwrap_or_default(),
+        seen: r.get(8)?,
+        flagged: r.get(9)?,
+        has_attachments: r.get(10)?,
+    })
+}
+
 impl Store {
-    pub fn open(path: &Path) -> Result<Self> {
-        Self::init(Connection::open(path)?)
+    /// Öffnet (oder erstellt) den verschlüsselten Cache.
+    pub fn open(path: &Path, key: &[u8; KEY_LEN]) -> Result<Self> {
+        Self::init(Connection::open(path)?, key)
     }
 
+    /// Nur für Tests: verschlüsselte In-Memory-Datenbank.
     pub fn in_memory() -> Result<Self> {
-        Self::init(Connection::open_in_memory()?)
+        Self::init(Connection::open_in_memory()?, &[7u8; KEY_LEN])
     }
 
-    fn init(conn: Connection) -> Result<Self> {
-        conn.execute_batch(SCHEMA)?;
+    fn init(conn: Connection, key: &[u8; KEY_LEN]) -> Result<Self> {
+        // Rohschlüssel (x'…') statt Passphrase: keine Schlüsselableitung nötig.
+        conn.execute_batch(&format!("PRAGMA key = \"x'{}'\";", hex(key)))?;
+        // Erster echter Zugriff prüft den Schlüssel.
+        if conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0)).is_err() {
+            return Err(StoreError::WrongKey);
+        }
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             PRAGMA foreign_keys = ON;
+             PRAGMA secure_delete = ON;",
+        )?;
+        let version: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if version < SCHEMA_VERSION {
+            conn.execute_batch(SCHEMA)?;
+            conn.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
+        }
         Ok(Self { conn })
     }
+
+    /// Gibt die SQLCipher-Version zurück; leer, wenn SQLite ohne Verschlüsselung läuft.
+    pub fn cipher_version(&self) -> Result<Option<String>> {
+        Ok(self.conn.query_row("PRAGMA cipher_version", [], |r| r.get(0)).optional()?)
+    }
+
+    // ---------- Ordner ----------
+
+    /// Ersetzt die Ordnerliste eines Kontos; Sync-Stand bekannter Ordner bleibt erhalten.
+    pub fn replace_folders(&mut self, account_id: &str, folders: &[Folder]) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        {
+            let mut up = tx.prepare(
+                "INSERT INTO folders (account_id, path, name, role, delimiter, unread, total)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7)
+                 ON CONFLICT(account_id, path) DO UPDATE SET name=excluded.name, role=excluded.role,
+                   delimiter=excluded.delimiter, unread=excluded.unread, total=excluded.total",
+            )?;
+            for f in folders {
+                up.execute(params![account_id, f.path, f.name, role_str(f.role), f.delimiter, f.unread, f.total])?;
+            }
+            let keep: Vec<&str> = folders.iter().map(|f| f.path.as_str()).collect();
+            let existing: Vec<String> = tx
+                .prepare("SELECT path FROM folders WHERE account_id=?1")?
+                .query_map([account_id], |r| r.get(0))?
+                .collect::<std::result::Result<_, _>>()?;
+            for path in existing.iter().filter(|p| !keep.contains(&p.as_str())) {
+                tx.execute("DELETE FROM messages WHERE account_id=?1 AND folder=?2", params![account_id, path])?;
+                tx.execute("DELETE FROM bodies WHERE account_id=?1 AND folder=?2", params![account_id, path])?;
+                tx.execute("DELETE FROM folders WHERE account_id=?1 AND path=?2", params![account_id, path])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn folders(&self, account_id: &str) -> Result<Vec<Folder>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT f.account_id, f.path, f.name, f.role, f.delimiter, f.total,
+                    (SELECT count(*) FROM messages m WHERE m.account_id=f.account_id AND m.folder=f.path AND m.seen=0),
+                    f.unread, f.uid_validity
+             FROM folders f WHERE f.account_id=?1",
+        )?;
+        let mut out: Vec<Folder> = stmt
+            .query_map([account_id], |r| {
+                let synced: Option<i64> = r.get(8)?;
+                Ok(Folder {
+                    account_id: r.get(0)?,
+                    path: r.get(1)?,
+                    name: r.get(2)?,
+                    role: role_from(&r.get::<_, String>(3)?),
+                    delimiter: r.get(4)?,
+                    total: r.get(5)?,
+                    // Abgeglichene Ordner zählen lokal (sofort aktuell nach „gelesen“),
+                    // sonst gilt die Zahl vom Server.
+                    unread: if synced.is_some() { r.get(6)? } else { r.get(7)? },
+                })
+            })?
+            .collect::<std::result::Result<_, _>>()?;
+        out.sort_by(|a, b| role_rank(a.role).cmp(&role_rank(b.role)).then_with(|| a.path.to_lowercase().cmp(&b.path.to_lowercase())));
+        Ok(out)
+    }
+
+    pub fn sync_state(&self, account_id: &str, folder: &str) -> Result<Option<FolderSyncState>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT uid_validity, last_uid FROM folders WHERE account_id=?1 AND path=?2 AND uid_validity IS NOT NULL",
+                params![account_id, folder],
+                |r| Ok(FolderSyncState { uid_validity: r.get(0)?, last_uid: r.get(1)? }),
+            )
+            .optional()?)
+    }
+
+    /// Übernimmt das Ergebnis eines Ordnerabgleichs in einer Transaktion.
+    pub fn apply_sync(&mut self, account_id: &str, folder: &str, sync: &FolderSync) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        {
+            if sync.reset {
+                tx.execute("DELETE FROM messages WHERE account_id=?1 AND folder=?2", params![account_id, folder])?;
+                tx.execute("DELETE FROM bodies WHERE account_id=?1 AND folder=?2", params![account_id, folder])?;
+            } else {
+                // Lokal bekannte Nachrichten, die nicht mehr auf dem Server liegen, entfernen.
+                tx.execute_batch("CREATE TEMP TABLE IF NOT EXISTS present(id TEXT PRIMARY KEY); DELETE FROM present;")?;
+                let mut ins = tx.prepare("INSERT OR IGNORE INTO present VALUES (?1)")?;
+                for id in &sync.present_ids {
+                    ins.execute([id])?;
+                }
+                drop(ins);
+                tx.execute(
+                    "DELETE FROM bodies WHERE account_id=?1 AND folder=?2 AND id NOT IN (SELECT id FROM present)",
+                    params![account_id, folder],
+                )?;
+                tx.execute(
+                    "DELETE FROM messages WHERE account_id=?1 AND folder=?2 AND id NOT IN (SELECT id FROM present)",
+                    params![account_id, folder],
+                )?;
+                let mut upd = tx.prepare("UPDATE messages SET seen=?4, flagged=?5 WHERE account_id=?1 AND folder=?2 AND id=?3")?;
+                for u in &sync.flag_updates {
+                    upd.execute(params![account_id, folder, u.id, u.seen, u.flagged])?;
+                }
+            }
+            let mut ins = tx.prepare(
+                "INSERT INTO messages VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)
+                 ON CONFLICT(account_id, folder, id) DO UPDATE SET seen=excluded.seen, flagged=excluded.flagged",
+            )?;
+            for m in &sync.new_messages {
+                ins.execute(params![
+                    account_id, folder, m.id, m.from.name, m.from.email, m.subject, m.preview,
+                    m.date.timestamp(), m.seen, m.flagged, m.has_attachments
+                ])?;
+            }
+            if let Some(st) = sync.state {
+                tx.execute(
+                    "UPDATE folders SET uid_validity=?3, last_uid=?4 WHERE account_id=?1 AND path=?2",
+                    params![account_id, folder, st.uid_validity, st.last_uid],
+                )?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    // ---------- Nachrichten ----------
 
     pub fn upsert(&mut self, items: &[MessageSummary]) -> Result<()> {
         let tx = self.conn.transaction()?;
@@ -71,31 +297,86 @@ impl Store {
     }
 
     pub fn list(&self, account_id: &str, folder: &str, limit: u32, offset: u32) -> Result<Vec<MessageSummary>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT account_id, folder, id, from_name, from_email, subject, preview, date, seen, flagged, attachments
-             FROM messages WHERE account_id=?1 AND folder=?2 ORDER BY date DESC LIMIT ?3 OFFSET ?4",
-        )?;
-        let rows = stmt.query_map(params![account_id, folder, limit, offset], |r| {
-            Ok(MessageSummary {
-                account_id: r.get(0)?,
-                folder: r.get(1)?,
-                id: r.get(2)?,
-                from: Address { name: r.get(3)?, email: r.get(4)? },
-                subject: r.get(5)?,
-                preview: r.get(6)?,
-                date: DateTime::<Utc>::from_timestamp(r.get(7)?, 0).unwrap_or_default(),
-                seen: r.get(8)?,
-                flagged: r.get(9)?,
-                has_attachments: r.get(10)?,
-            })
-        })?;
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {SUMMARY_COLS} FROM messages WHERE account_id=?1 AND folder=?2 ORDER BY date DESC LIMIT ?3 OFFSET ?4"
+        ))?;
+        let rows = stmt.query_map(params![account_id, folder, limit, offset], summary_row)?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    pub fn summary(&self, account_id: &str, folder: &str, id: &str) -> Result<Option<MessageSummary>> {
+        Ok(self
+            .conn
+            .query_row(
+                &format!("SELECT {SUMMARY_COLS} FROM messages WHERE account_id=?1 AND folder=?2 AND id=?3"),
+                params![account_id, folder, id],
+                summary_row,
+            )
+            .optional()?)
+    }
+
+    pub fn set_seen(&mut self, account_id: &str, folder: &str, id: &str, seen: bool) -> Result<()> {
+        self.conn.execute(
+            "UPDATE messages SET seen=?4 WHERE account_id=?1 AND folder=?2 AND id=?3",
+            params![account_id, folder, id, seen],
+        )?;
+        Ok(())
+    }
+
+    /// IDs der neuesten Nachrichten ohne geladenen Inhalt (für die Vorschau).
+    pub fn missing_bodies(&self, account_id: &str, folder: &str, limit: u32) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT m.id FROM messages m WHERE m.account_id=?1 AND m.folder=?2
+               AND NOT EXISTS (SELECT 1 FROM bodies b WHERE b.account_id=m.account_id AND b.folder=m.folder AND b.id=m.id)
+             ORDER BY m.date DESC LIMIT ?3",
+        )?;
+        let rows = stmt.query_map(params![account_id, folder, limit], |r| r.get(0))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    pub fn body(&self, account_id: &str, folder: &str, id: &str) -> Result<Option<Vec<u8>>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT raw FROM bodies WHERE account_id=?1 AND folder=?2 AND id=?3",
+                params![account_id, folder, id],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    /// Speichert den Rohinhalt und aktualisiert Vorschau und Anhang-Kennzeichen.
+    pub fn put_body(&mut self, account_id: &str, folder: &str, id: &str, raw: &[u8], preview: &str, has_attachments: bool) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "INSERT OR REPLACE INTO bodies VALUES (?1,?2,?3,?4)",
+            params![account_id, folder, id, raw],
+        )?;
+        tx.execute(
+            "UPDATE messages SET preview=?4, attachments=?5 WHERE account_id=?1 AND folder=?2 AND id=?3",
+            params![account_id, folder, id, preview, has_attachments],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Entfernt alle Daten eines Kontos.
+    pub fn remove_account(&mut self, account_id: &str) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        for t in ["bodies", "messages"] {
+            tx.execute(&format!("DELETE FROM {t} WHERE account_id=?1"), [account_id])?;
+        }
+        tx.execute("DELETE FROM folders WHERE account_id=?1", [account_id])?;
+        tx.commit()?;
+        self.conn.execute_batch("VACUUM;")?;
+        Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mail_core::FlagUpdate;
 
     fn msg(id: &str, ts: i64, seen: bool) -> MessageSummary {
         MessageSummary {
@@ -112,6 +393,10 @@ mod tests {
         }
     }
 
+    fn inbox() -> Folder {
+        Folder { account_id: "a".into(), path: "INBOX".into(), name: "INBOX".into(), role: FolderRole::Inbox, unread: 0, total: 0, delimiter: Some("/".into()) }
+    }
+
     #[test]
     fn upsert_and_list_sorted() {
         let mut s = Store::in_memory().unwrap();
@@ -120,5 +405,58 @@ mod tests {
         let l = s.list("a", "INBOX", 50, 0).unwrap();
         assert_eq!(l.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["2", "1"]);
         assert!(l[1].seen);
+    }
+
+    #[test]
+    fn sync_applies_new_flags_and_deletions() {
+        let mut s = Store::in_memory().unwrap();
+        s.replace_folders("a", &[inbox()]).unwrap();
+        let st = FolderSyncState { uid_validity: 9, last_uid: 3 };
+        s.apply_sync("a", "INBOX", &FolderSync {
+            state: Some(st), reset: true,
+            new_messages: vec![msg("1", 1, false), msg("2", 2, false), msg("3", 3, false)],
+            flag_updates: vec![], present_ids: vec![],
+        }).unwrap();
+        s.put_body("a", "INBOX", "2", b"raw", "Vorschau", true).unwrap();
+        assert_eq!(s.sync_state("a", "INBOX").unwrap(), Some(st));
+        assert_eq!(s.folders("a").unwrap()[0].unread, 3);
+
+        // Nachricht 2 gelöscht, 1 gelesen, 4 neu.
+        s.apply_sync("a", "INBOX", &FolderSync {
+            state: Some(FolderSyncState { uid_validity: 9, last_uid: 4 }), reset: false,
+            new_messages: vec![msg("4", 4, false)],
+            flag_updates: vec![FlagUpdate { id: "1".into(), seen: true, flagged: true }, FlagUpdate { id: "3".into(), seen: false, flagged: false }],
+            present_ids: vec!["1".into(), "3".into(), "4".into()],
+        }).unwrap();
+        let ids: Vec<String> = s.list("a", "INBOX", 10, 0).unwrap().into_iter().map(|m| m.id).collect();
+        assert_eq!(ids, ["4", "3", "1"]);
+        assert!(s.summary("a", "INBOX", "1").unwrap().unwrap().flagged);
+        assert!(s.body("a", "INBOX", "2").unwrap().is_none());
+        assert_eq!(s.folders("a").unwrap()[0].unread, 2);
+        assert_eq!(s.missing_bodies("a", "INBOX", 10).unwrap(), ["4", "3", "1"]);
+    }
+
+    #[test]
+    fn file_is_encrypted_and_needs_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.db");
+        let key = [42u8; KEY_LEN];
+        {
+            let mut s = Store::open(&path, &key).unwrap();
+            assert!(s.cipher_version().unwrap().is_some(), "SQLCipher muss aktiv sein");
+            s.upsert(&[msg("1", 1, false)]).unwrap();
+            s.put_body("a", "INBOX", "1", b"GEHEIMER-INHALT-0815", "Vorschau", false).unwrap();
+        }
+        let mut bytes = std::fs::read(&path).unwrap();
+        if let Ok(wal) = std::fs::read(path.with_extension("db-wal")) {
+            bytes.extend(wal);
+        }
+        let hay = String::from_utf8_lossy(&bytes);
+        assert!(!hay.contains("GEHEIMER-INHALT"), "Klartext im Cache gefunden");
+        assert!(!hay.contains("SQLite format 3"), "Dateikopf unverschlüsselt");
+
+        assert!(matches!(Store::open(&path, &[1u8; KEY_LEN]), Err(StoreError::WrongKey)));
+        let s = Store::open(&path, &key).unwrap();
+        assert_eq!(s.body("a", "INBOX", "1").unwrap().unwrap(), b"GEHEIMER-INHALT-0815");
     }
 }

@@ -4,6 +4,8 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+pub mod parse;
+
 pub type AccountId = String;
 
 /// Wie sich ein Konto am Server anmeldet.
@@ -12,8 +14,23 @@ pub type AccountId = String;
 pub enum AuthMethod {
     /// Benutzername + Passwort (Passwort liegt im OS-Schlüsselbund).
     Password { username: String },
-    /// Microsoft OAuth2 (SASL XOAUTH2), Tokens im Schlüsselbund.
-    MicrosoftOAuth2 { username: String },
+    /// OAuth2 (SASL XOAUTH2), Tokens im Schlüsselbund.
+    OAuth2 { provider: OAuthProvider, username: String },
+}
+
+impl AuthMethod {
+    pub fn username(&self) -> &str {
+        match self {
+            Self::Password { username } | Self::OAuth2 { username, .. } => username,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum OAuthProvider {
+    Google,
+    Microsoft,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -71,6 +88,8 @@ pub struct Folder {
     pub role: FolderRole,
     pub unread: u32,
     pub total: u32,
+    /// Trennzeichen der Ordnerhierarchie (`/` oder `.`), für die Baumansicht.
+    pub delimiter: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -130,15 +149,59 @@ pub enum MailError {
 
 pub type Result<T> = std::result::Result<T, MailError>;
 
+/// Zugangsdaten zur Laufzeit (aus dem Schlüsselbund geladen, nie gespeichert).
+#[derive(Clone)]
+pub enum Credentials {
+    Password { username: String, password: String },
+    OAuth2 { username: String, access_token: String },
+}
+
+impl std::fmt::Debug for Credentials {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Password { username, .. } => write!(f, "Password({username}, ***)"),
+            Self::OAuth2 { username, .. } => write!(f, "OAuth2({username}, ***)"),
+        }
+    }
+}
+
+/// Was der Client zuletzt von einem Ordner kennt.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FolderSyncState {
+    pub uid_validity: u32,
+    pub last_uid: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FlagUpdate {
+    pub id: String,
+    pub seen: bool,
+    pub flagged: bool,
+}
+
+/// Ergebnis eines Abgleichs für einen Ordner.
+#[derive(Debug, Clone, Default)]
+pub struct FolderSync {
+    pub state: Option<FolderSyncState>,
+    /// `true`: Der bisherige Cache des Ordners ist ungültig (UIDVALIDITY geändert).
+    pub reset: bool,
+    pub new_messages: Vec<MessageSummary>,
+    pub flag_updates: Vec<FlagUpdate>,
+    /// Alle IDs, die im abgeglichenen Bereich noch auf dem Server liegen.
+    /// Lokale Nachrichten dieses Bereichs, die fehlen, wurden gelöscht.
+    pub present_ids: Vec<String>,
+}
+
 /// Gemeinsame Schnittstelle für Empfangsprotokolle (IMAP, POP3).
 #[async_trait]
-pub trait MailBackend: Send + Sync {
+pub trait MailBackend: Send {
     async fn connect(&mut self) -> Result<()>;
     async fn list_folders(&mut self) -> Result<Vec<Folder>>;
-    /// Holt Kopfdaten neuer Nachrichten seit `since_uid` (POP3: seit letzter UIDL-Liste).
-    async fn fetch_summaries(&mut self, folder: &str, since_uid: Option<u32>) -> Result<Vec<MessageSummary>>;
+    /// Gleicht einen Ordner ab: neue Nachrichten, geänderte Flags, Löschungen.
+    async fn sync_folder(&mut self, folder: &str, known: Option<FolderSyncState>) -> Result<FolderSync>;
     async fn fetch_raw(&mut self, folder: &str, id: &str) -> Result<Vec<u8>>;
     async fn set_seen(&mut self, folder: &str, id: &str, seen: bool) -> Result<()>;
+    async fn disconnect(&mut self) -> Result<()>;
 }
 
 /// Versandschnittstelle (SMTP).

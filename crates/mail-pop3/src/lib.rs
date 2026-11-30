@@ -7,11 +7,12 @@ use mail_core::*;
 
 pub struct Pop3Backend {
     pub account: Account,
+    pub credentials: Credentials,
 }
 
 impl Pop3Backend {
-    pub fn new(account: Account) -> Self {
-        Self { account }
+    pub fn new(account: Account, credentials: Credentials) -> Self {
+        Self { account, credentials }
     }
 }
 #[async_trait]
@@ -22,13 +23,16 @@ impl MailBackend for Pop3Backend {
     async fn list_folders(&mut self) -> Result<Vec<Folder>> {
         Err(MailError::NotImplemented("POP3 lokale Ordner"))
     }
-    async fn fetch_summaries(&mut self, _folder: &str, _since_uid: Option<u32>) -> Result<Vec<MessageSummary>> {
-        Err(MailError::NotImplemented("POP3 TOP"))
+    async fn sync_folder(&mut self, _folder: &str, _known: Option<FolderSyncState>) -> Result<FolderSync> {
+        Err(MailError::NotImplemented("POP3 UIDL/TOP"))
     }
     async fn fetch_raw(&mut self, _folder: &str, _id: &str) -> Result<Vec<u8>> {
         Err(MailError::NotImplemented("POP3 RETR"))
     }
     async fn set_seen(&mut self, _folder: &str, _id: &str, _seen: bool) -> Result<()> {
         Err(MailError::NotImplemented("POP3 lokaler Gelesen-Status"))
+    }
+    async fn disconnect(&mut self) -> Result<()> {
+        Ok(())
     }
 }

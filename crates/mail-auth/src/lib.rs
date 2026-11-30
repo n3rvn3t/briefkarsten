@@ -1,11 +1,23 @@
 //! Anmeldung: Passwort-Konten und Microsoft OAuth2.
 //!
-//! Geplant: Authorization-Code-Flow mit PKCE (Crate `oauth2`), Login im
-//! System-Browser, Redirect auf einen Loopback-Port, Tokens im OS-Schlüsselbund
-//! (Crate `keyring`). Hier liegen bereits die festen Microsoft-Parameter und der
-//! SASL-XOAUTH2-String, den IMAP, POP3 und SMTP gleichermaßen brauchen.
+//! - `secrets`: Passwörter, Tokens und den Cache-Schlüssel im Schlüsselbund
+//!   des Betriebssystems ablegen (Windows-Anmeldeinformationsverwaltung,
+//!   Secret Service unter Linux, Schlüsselbund unter macOS).
+//! - `google` / `microsoft`: feste OAuth2-Parameter. Der Login-Ablauf
+//!   (Authorization-Code + PKCE, Loopback-Redirect) folgt im OAuth-Meilenstein.
 
 use serde::{Deserialize, Serialize};
+
+pub mod secrets;
+
+pub mod google {
+    pub const AUTHORIZE_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
+    pub const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
+    /// Voller IMAP/SMTP-Zugriff; Google verlangt dafür eine Prüfung der App.
+    pub const SCOPES: &[&str] = &["https://mail.google.com/", "openid", "email"];
+    pub const IMAP_HOST: &str = "imap.gmail.com";
+    pub const SMTP_HOST: &str = "smtp.gmail.com";
+}
 
 pub mod microsoft {
     /// `common` erlaubt private (outlook.com) und Firmenkonten (Entra ID).

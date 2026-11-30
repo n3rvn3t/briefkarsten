@@ -1,8 +1,8 @@
-import type { Folder, Message, MessageSummary } from "./types";
+import type { Account, Folder, Message, MessageSummary, NewAccount, Status } from "./types";
 
 // Im Tauri-Fenster gehen Aufrufe ans Rust-Backend. Im normalen Browser
 // (`npm run dev` ohne Tauri) liefert ein kleiner Mock Daten für UI-Arbeit.
-const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   if (inTauri) {
@@ -13,6 +13,22 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
   return mock(cmd, args) as T;
 }
 
-export const listFolders = () => call<Folder[]>("list_folders");
-export const listMessages = (folder: string) => call<MessageSummary[]>("list_messages", { folder });
-export const getMessage = (folder: string, id: string) => call<Message>("get_message", { folder, id });
+export async function on<T>(event: string, handler: (payload: T) => void): Promise<() => void> {
+  if (!inTauri) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<T>(event, (e) => handler(e.payload));
+}
+
+export const appStatus = () => call<Status>("app_status");
+export const listAccounts = () => call<Account[]>("list_accounts");
+export const suggestServers = (email: string) => call<NewAccount>("suggest_servers", { email });
+export const addAccount = (input: NewAccount) => call<Account>("add_account", { input });
+export const removeAccount = (accountId: string) => call<void>("remove_account", { accountId });
+export const syncNow = () => call<void>("sync_now");
+export const listFolders = (accountId: string) => call<Folder[]>("list_folders", { accountId });
+export const listMessages = (accountId: string, folder: string, offset = 0) =>
+  call<MessageSummary[]>("list_messages", { accountId, folder, offset });
+export const getMessage = (accountId: string, folder: string, id: string) =>
+  call<Message>("get_message", { accountId, folder, id });
+export const setSeen = (accountId: string, folder: string, id: string, seen: boolean) =>
+  call<void>("set_seen", { accountId, folder, id, seen });

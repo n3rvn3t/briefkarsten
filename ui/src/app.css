@@ -93,3 +93,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .sender .when { margin-left: auto; color: var(--muted); font-size: 13px; }
 .body { font-family: inherit; white-space: pre-wrap; line-height: 1.5; margin-top: 16px; }
 .placeholder { margin-top: 30vh; }
+
+.ribbon button:disabled { opacity: 0.45; cursor: default; }
+.ribbon button:disabled:hover { background: none; }
+.notice {
+  display: flex; justify-content: space-between; gap: 8px; align-items: flex-start;
+  padding: 8px 14px; background: var(--accent-soft); font-size: 13px; border-bottom: 1px solid var(--border);
+}
+.fatal { grid-column: 1 / -1; padding: 40px; max-width: 720px; }
+.fatal h2 { font-size: 18px; }
+.hint { color: var(--muted); font-size: 13px; }
+.folders .empty { padding: 12px 10px; color: var(--muted); }

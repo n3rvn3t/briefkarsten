@@ -1,4 +1,4 @@
-import type { Folder, Message, MessageSummary } from "./types";
+import type { Account, Folder, Message, MessageSummary, NewAccount } from "./types";
 
 const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 const ini = (text: string, color: string) => ({ text, color });
@@ -10,7 +10,14 @@ const folders: Folder[] = [
   ["Archive", "Archiv", "archive", 0, 240],
   ["Junk", "Junk-E-Mail", "junk", 0, 4],
   ["Trash", "Gelöschte Elemente", "trash", 0, 9],
-].map(([path, name, role, unread, total]) => ({ account_id: "demo", path, name, role, unread, total }) as Folder);
+].map(([path, name, role, unread, total]) => ({ account_id: "demo", path, name, role, unread, total, delimiter: "/" }) as Folder);
+
+const account: Account = {
+  id: "demo", display_name: "Demo", email: "demo@mailwerk.test",
+  incoming: { protocol: "imap", host: "imap.mailwerk.test", port: 993, security: "tls" },
+  outgoing: { host: "smtp.mailwerk.test", port: 587, security: "start_tls" },
+  auth: { kind: "password", username: "demo@mailwerk.test" },
+};
 
 const base = { account_id: "demo", folder: "INBOX", flagged: false, has_attachments: false };
 const messages: MessageSummary[] = [
@@ -32,6 +39,22 @@ const messages: MessageSummary[] = [
 
 export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
   switch (cmd) {
+    case "app_status":
+      return { ready: true, error: null, portable: false };
+    case "list_accounts":
+      return [account];
+    case "suggest_servers": {
+      const email = String(args.email);
+      const d = email.split("@")[1] ?? "";
+      return { display_name: "", email, username: email, password: null, imap_host: `imap.${d}`, imap_port: 993,
+        imap_security: "tls", smtp_host: `smtp.${d}`, smtp_port: 587, smtp_security: "start_tls" } satisfies NewAccount;
+    }
+    case "add_account":
+      throw "Im Browser-Modus können keine Konten angelegt werden.";
+    case "sync_now":
+    case "set_seen":
+    case "remove_account":
+      return null;
     case "list_folders":
       return folders;
     case "list_messages":
