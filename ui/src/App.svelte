@@ -1,4 +1,6 @@
 <script lang="ts">
+  import CommandPalette from "./lib/CommandPalette.svelte";
+  import type { Command } from "./lib/palette";
   import AccountDialog from "./lib/AccountDialog.svelte";
   import SecretsDialog from "./lib/SecretsDialog.svelte";
   import Avatar from "./lib/Avatar.svelte";
@@ -72,6 +74,8 @@
   let filter = $state("");
   let notice = $state<string | null>(null);
   let showDialog = $state(false);
+  let palette = $state(false);
+  let searchField: HTMLInputElement | undefined = $state();
   let syncing = $state(false);
   let compose = $state<ComposeInit | null>(null);
   let menuOpen = $state(false);
@@ -641,8 +645,60 @@
     }
   }
 
+  // Befehle für die Palette (Strg+K), jedes Mal frisch aus dem aktuellen Zustand gebaut.
+  function paletteCommands(): Command[] {
+    const cmds: Command[] = [];
+    const shortcuts: Partial<Record<RibbonId, string>> = { delete: "Entf", archive: "Rücktaste" };
+    for (const item of RIBBON_ITEMS) {
+      cmds.push({ id: `do:${item.id}`, label: item.label, group: "Befehle", shortcut: shortcuts[item.id],
+        disabled: ribbonDisabled(item.id), run: () => ribbonAction(item.id) });
+    }
+    cmds.push({ id: "do:search", label: "Suchen", group: "Befehle", keywords: "finden filter", run: () => searchField?.focus() });
+    if (selected) {
+      const m = selected;
+      cmds.push({ id: "do:junk", label: "Als Junk markieren", group: "Befehle", keywords: "spam", run: () => junk(m) });
+      cmds.push({ id: "do:move", label: "Verschieben …", group: "Befehle", run: () => pickFolder(m, false) });
+      cmds.push({ id: "do:copy", label: "Kopieren …", group: "Befehle", run: () => pickFolder(m, true) });
+    }
+    const multi = accounts.length > 1;
+    if (multi) cmds.push({ id: "go:unified", label: "Alle Posteingänge", group: "Gehe zu", run: () => selectUnified() });
+    for (const a of accounts) {
+      for (const f of folders[a.id] ?? []) {
+        const name = folderName(a.id, f.path);
+        cmds.push({ id: `go:${a.id}:${f.path}`, label: multi ? `${name} · ${a.display_name || a.email}` : name,
+          group: "Gehe zu", keywords: `ordner ${decodeUtf7(f.path)}`, run: () => selectFolder(a.id, f.path) });
+      }
+    }
+    if (selected) {
+      const m = selected;
+      for (const f of folders[m.account_id] ?? []) {
+        if (f.path === m.folder) continue;
+        cmds.push({ id: `mv:${f.path}`, label: `Verschieben nach ${folderName(m.account_id, f.path)}`, group: "Verschieben",
+          keywords: decodeUtf7(f.path), run: () => moveTo(m, f.path) });
+      }
+    }
+    const theme = (t: typeof settings.theme) => () => { settings.theme = t; applyAppearance(); save(); };
+    cmds.push(
+      { id: "set:light", label: "Heller Modus", group: "Darstellung", keywords: "hell tag theme", run: theme("light") },
+      { id: "set:dark", label: "Dunkler Modus", group: "Darstellung", keywords: "dunkel nacht theme", run: theme("dark") },
+      { id: "set:system", label: "Modus wie System", group: "Darstellung", keywords: "theme automatisch", run: theme("system") },
+      { id: "set:appearance", label: "Darstellung anpassen", group: "Einstellungen", keywords: "farbe akzent lesebereich", run: () => (settingsTab = "appearance") },
+      { id: "set:ribbon", label: "Menüleiste anpassen", group: "Einstellungen", run: () => (settingsTab = "ribbon") },
+      { id: "set:privacy", label: "Datenschutz", group: "Einstellungen", keywords: "bilder", run: () => (settingsTab = "privacy") },
+      { id: "set:accounts", label: "Konten verwalten", group: "Einstellungen", run: () => (settingsTab = "accounts") },
+      { id: "set:add", label: "Konto hinzufügen", group: "Einstellungen", disabled: !status?.ready, run: () => (showDialog = true) },
+    );
+    return cmds;
+  }
+
   // Entf löscht, Rücktaste archiviert die ausgewählte Nachricht, außer beim Tippen.
   function globalKeys(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      if (!compose && !showDialog && !editAccount && !prompt && !picker) palette = !palette;
+      return;
+    }
+    if (palette) return;
     if ((e.key !== "Delete" && e.key !== "Backspace") || !selected || compose || settingsTab || showDialog || editAccount || ctx || picker || prompt) return;
     const t = e.target as HTMLElement;
     if (t.closest("input, textarea, select, [contenteditable]")) return;
@@ -827,7 +883,7 @@
     {/each}
     <button class="customize" onclick={() => (settingsTab = "ribbon")} title="Menüleiste anpassen" aria-label="Menüleiste anpassen"><SettingsIcon size={15} /></button>
     <label class="searchbox"><Search size={15} />
-      <input class="search" type="search" placeholder="Suchen" aria-label="Suchen" bind:value={filter}
+      <input class="search" type="search" bind:this={searchField} placeholder="Suchen (Strg+K: Befehle)" aria-label="Suchen" bind:value={filter}
         oninput={searchInput}
         onkeydown={(e) => { if (e.key === "Enter") search(!e.shiftKey); else if (e.key === "Escape" && results) { filter = ""; endSearch(); } }}
         title="Eingabe: auf dem Server suchen · Umschalt+Eingabe: in allen Ordnern" /></label>
@@ -997,4 +1053,8 @@
 {#if prompt}
   <PromptDialog title={prompt.title} text={prompt.text} value={prompt.value} action={prompt.action} danger={prompt.danger}
     onsubmit={prompt.onsubmit} onclose={() => (prompt = null)} />
+{/if}
+
+{#if palette}
+  <CommandPalette commands={paletteCommands()} onclose={() => (palette = false)} />
 {/if}
