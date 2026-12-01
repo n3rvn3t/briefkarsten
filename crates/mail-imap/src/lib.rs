@@ -23,9 +23,6 @@ use tokio_rustls::TlsConnector;
 
 type ImapSession = Session<TlsStream<TcpStream>>;
 
-/// Beim ersten Abgleich eines Ordners werden höchstens so viele (neueste)
-/// Nachrichten geladen. Ältere folgen später beim Scrollen.
-
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const SUMMARY_ITEMS: &str = "(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE CONTENT-TYPE)])";
 
@@ -34,11 +31,18 @@ pub struct ImapBackend {
     credentials: Credentials,
     session: Option<ImapSession>,
     selected: Option<String>,
+    /// Gmail: Pfad von „Alle Nachrichten“ (`\All`), einmal je Verbindung ermittelt.
+    /// `Some(None)`: kein Gmail oder kein solcher Ordner.
+    gmail_all: Option<Option<String>>,
 }
+
+/// Gmail zeigt in „Alle Nachrichten“ auch alles aus dem Posteingang. Als Archiv
+/// gilt nur, was kein Posteingang-Label (mehr) trägt.
+const GMAIL_ARCHIVED: &str = "X-GM-RAW \"-in:inbox\"";
 
 impl ImapBackend {
     pub fn new(account: Account, credentials: Credentials) -> Self {
-        Self { account, credentials, session: None, selected: None }
+        Self { account, credentials, session: None, selected: None, gmail_all: None }
     }
 
     fn server(&self) -> Result<&ServerConfig> {
@@ -50,6 +54,76 @@ impl ImapBackend {
 
     fn session(&mut self) -> Result<&mut ImapSession> {
         self.session.as_mut().ok_or_else(|| MailError::Connection("nicht verbunden".into()))
+    }
+
+    /// Ist `folder` Gmails „Alle Nachrichten“? Dann wird es als Archiv ohne
+    /// Posteingang behandelt.
+    async fn is_gmail_all(&mut self, folder: &str) -> Result<bool> {
+        if self.gmail_all.is_none() {
+            let session = self.session()?;
+            let caps = session.capabilities().await.map_err(proto)?;
+            let mut path = None;
+            if caps.has_str("X-GM-EXT-1") {
+                let names: Vec<_> = session.list(Some(""), Some("*")).await.map_err(proto)?.try_collect().await.map_err(proto)?;
+                path = names.iter().find(|n| n.attributes().iter().any(|a| matches!(a, NameAttribute::All))).map(|n| n.name().to_string());
+            }
+            self.gmail_all = Some(path);
+        }
+        Ok(self.gmail_all.as_ref().and_then(|p| p.as_deref()) == Some(folder))
+    }
+
+    /// Abgleich von Gmails „Alle Nachrichten“ als Archiv: nur Mails ohne
+    /// Posteingang-Label. Mails, die anderswo archiviert wurden, behalten ihre
+    /// alte UID; sie landen in `fill_ids` und die Engine holt sie nach.
+    async fn sync_gmail_archive(&mut self, folder: &str, known: Option<FolderSyncState>) -> Result<FolderSync> {
+        let mailbox = self.select(folder).await?;
+        let account_id = self.account.id.clone();
+        let uid_validity = mailbox.uid_validity.unwrap_or(0);
+        let mut out = FolderSync::default();
+        let known = known.filter(|k| k.uid_validity == uid_validity);
+        out.reset = known.is_none();
+        let since = self.account.offline_since(chrono::Utc::now());
+        let session = self.session()?;
+        let since_q = since.map(|d| format!("SINCE {} ", d.format("%-d-%b-%Y"))).unwrap_or_default();
+        let mut recent: Vec<u32> = session.uid_search(format!("{since_q}{GMAIL_ARCHIVED}")).await.map_err(proto)?.into_iter().collect();
+        recent.sort_unstable();
+        let mut max_uid = known.map(|k| k.last_uid).unwrap_or(0);
+        let new: Vec<u32> = match known {
+            Some(k) => {
+                let mut archived: Vec<u32> =
+                    session.uid_search(GMAIL_ARCHIVED).await.map_err(proto)?.into_iter().filter(|u| *u <= k.last_uid).collect();
+                archived.sort_unstable();
+                if !archived.is_empty() {
+                    let flags: Vec<Fetch> = session.uid_fetch(uid_set(&archived), "(UID FLAGS)").await.map_err(proto)?.try_collect().await.map_err(proto)?;
+                    for f in &flags {
+                        let Some(uid) = f.uid.filter(|u| *u <= k.last_uid) else { continue };
+                        let fl: Vec<Flag<'_>> = f.flags().collect();
+                        out.present_ids.push(uid.to_string());
+                        out.flag_updates.push(FlagUpdate { id: uid.to_string(), seen: fl.contains(&Flag::Seen), flagged: fl.contains(&Flag::Flagged) });
+                    }
+                }
+                out.fill_ids = recent.iter().filter(|u| **u <= k.last_uid).map(u32::to_string).collect();
+                recent.into_iter().filter(|u| *u > k.last_uid).collect()
+            }
+            None => {
+                if let Some(next) = mailbox.uid_next {
+                    max_uid = max_uid.max(next.saturating_sub(1));
+                }
+                recent
+            }
+        };
+        if !new.is_empty() {
+            let fetched: Vec<Fetch> = session.uid_fetch(uid_set(&new), SUMMARY_ITEMS).await.map_err(proto)?.try_collect().await.map_err(proto)?;
+            for f in &fetched {
+                if let Some(s) = summary_from_fetch(&account_id, folder, f) {
+                    max_uid = max_uid.max(f.uid.unwrap_or(0));
+                    out.present_ids.push(s.id.clone());
+                    out.new_messages.push(s);
+                }
+            }
+        }
+        out.state = Some(FolderSyncState { uid_validity, last_uid: max_uid });
+        Ok(out)
     }
 
     async fn select(&mut self, folder: &str) -> Result<async_imap::types::Mailbox> {
@@ -377,10 +451,25 @@ impl MailBackend for ImapBackend {
                 f.unread = st.unseen.unwrap_or(0);
             }
         }
+        // Gmail: „Alle Nachrichten“ zählt als Archiv nur ohne Posteingang.
+        self.gmail_all = None;
+        let all = folders.iter().position(|f| f.role == FolderRole::Archive);
+        if let Some(i) = all {
+            let path = folders[i].path.clone();
+            if self.is_gmail_all(&path).await? {
+                self.select(&path).await?;
+                let session = self.session()?;
+                folders[i].total = session.uid_search(GMAIL_ARCHIVED).await.map_err(proto)?.len() as u32;
+                folders[i].unread = session.uid_search(format!("UNSEEN {GMAIL_ARCHIVED}")).await.map_err(proto)?.len() as u32;
+            }
+        }
         Ok(folders)
     }
 
     async fn sync_folder(&mut self, folder: &str, known: Option<FolderSyncState>) -> Result<FolderSync> {
+        if self.is_gmail_all(folder).await? {
+            return self.sync_gmail_archive(folder, known).await;
+        }
         let mailbox = self.select(folder).await?;
         let account_id = self.account.id.clone();
         let uid_validity = mailbox.uid_validity.unwrap_or(0);
@@ -562,6 +651,19 @@ impl MailBackend for ImapBackend {
         self.session()?.delete(path).await.map_err(proto)
     }
 
+    async fn fetch_summaries(&mut self, folder: &str, ids: &[String]) -> Result<Vec<MessageSummary>> {
+        let mut uids: Vec<u32> = ids.iter().filter_map(|i| i.parse().ok()).collect();
+        if uids.is_empty() {
+            return Ok(Vec::new());
+        }
+        uids.sort_unstable();
+        self.ensure_selected(folder).await?;
+        let account_id = self.account.id.clone();
+        let session = self.session()?;
+        let fetched: Vec<Fetch> = session.uid_fetch(uid_set(&uids), SUMMARY_ITEMS).await.map_err(proto)?.try_collect().await.map_err(proto)?;
+        Ok(fetched.iter().filter_map(|f| summary_from_fetch(&account_id, folder, f)).collect())
+    }
+
     async fn fetch_older(
         &mut self,
         folder: &str,
@@ -572,13 +674,15 @@ impl MailBackend for ImapBackend {
         if limit == 0 {
             return Ok(Vec::new());
         }
+        let gmail_all = self.is_gmail_all(folder).await?;
         self.ensure_selected(folder).await?;
         let account_id = self.account.id.clone();
         let session = self.session()?;
         // BEFORE zählt nur ganze Tage; ein Tag Zugabe, Bekanntes wird ohnehin ausgelassen.
         let day = (until + chrono::Duration::days(1)).date_naive();
+        let extra = if gmail_all { format!(" {GMAIL_ARCHIVED}") } else { String::new() };
         let mut uids: Vec<u32> = session
-            .uid_search(format!("BEFORE {}", day.format("%-d-%b-%Y")))
+            .uid_search(format!("BEFORE {}{extra}", day.format("%-d-%b-%Y")))
             .await
             .map_err(proto)?
             .into_iter()
