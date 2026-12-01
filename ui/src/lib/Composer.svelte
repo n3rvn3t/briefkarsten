@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { discardDraft, saveDraft, sendMessage } from "./api";
+  import { discardDraft, frequentAddresses, listContacts, saveDraft, sendMessage } from "./api";
   import { onDestroy } from "svelte";
   import Save from "@lucide/svelte/icons/save";
   import Bold from "@lucide/svelte/icons/bold";
@@ -14,6 +14,8 @@
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import { buildDraft, swapSignature, type ComposeInit } from "./compose";
   import ContactPicker from "./ContactPicker.svelte";
+  import RecipientInput from "./RecipientInput.svelte";
+  import type { Suggestion } from "./compose";
   import { settings } from "./settings.svelte";
   import type { Account, OutgoingAttachment } from "./types";
 
@@ -36,6 +38,11 @@
   let showBcc = $state(!!start.bcc);
   // Kontaktauswahl, geöffnet über die Beschriftung An/Cc/Bcc.
   let picking = $state<"to" | "cc" | "bcc" | null>(null);
+  // Vorschläge für die Empfängerfelder: Kontakte und bisher genutzte Adressen.
+  let pool = $state<Suggestion[]>([]);
+  Promise.all([listContacts().catch(() => []), frequentAddresses(300).catch(() => [])]).then(([c, f]) => {
+    pool = [...c.map((x) => ({ name: x.name || null, email: x.email, count: 1000 })), ...f];
+  });
   const join = (current: string, added: string[]) =>
     added.length ? [current.trim().replace(/[;,]\s*$/, ""), ...added].filter(Boolean).join("; ") : current;
   function picked(a: Record<"to" | "cc" | "bcc", string[]>) {
@@ -281,14 +288,14 @@
     {/if}
     <button class="who" onclick={() => (picking = "to")} title="Kontakte auswählen">An</button>
     <div class="with-toggle">
-      <input id="compose-to" bind:value={to} autocomplete="off" placeholder="name@beispiel.de; weitere@beispiel.de" aria-label="An" />
+      <RecipientInput id="compose-to" label="An" bind:value={to} {pool} placeholder="Name oder Adresse" onchange={() => (dirty = true)} />
       {#if !showBcc}<button class="link" onclick={() => (showBcc = true)}>Bcc</button>{/if}
     </div>
     <button class="who" onclick={() => (picking = "cc")} title="Kontakte auswählen">Cc</button>
-    <input id="compose-cc" bind:value={cc} autocomplete="off" aria-label="Cc" />
+    <RecipientInput id="compose-cc" label="Cc" bind:value={cc} {pool} onchange={() => (dirty = true)} />
     {#if showBcc}
       <button class="who" onclick={() => (picking = "bcc")} title="Kontakte auswählen">Bcc</button>
-      <input id="compose-bcc" bind:value={bcc} autocomplete="off" aria-label="Bcc" />
+      <RecipientInput id="compose-bcc" label="Bcc" bind:value={bcc} {pool} onchange={() => (dirty = true)} />
     {/if}
     <label for="compose-subject">Betreff</label>
     <input id="compose-subject" bind:value={subject} />
