@@ -1,0 +1,46 @@
+# Arch Linux / CachyOS: baut Briefkarsten aus diesem Repository.
+#   cd packaging/arch && makepkg -si
+# Die OAuth-Clients kommen wie sonst aus oauth/*.json (nicht im Repo).
+
+pkgname=briefkarsten
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Mailclient mit verschlüsseltem Offline-Cache (IMAP, POP3, Outlook, Gmail)"
+arch=('x86_64')
+url="https://github.com/n3rvn3t/mailwerk"
+license=('MIT OR Apache-2.0')
+depends=('webkit2gtk-4.1' 'gtk3' 'dbus' 'librsvg' 'hicolor-icon-theme')
+makedepends=('rust' 'nodejs' 'npm' 'perl')
+optdepends=(
+  'gnome-keyring: Zugangsdaten im Schlüsselbund (GNOME)'
+  'kwallet: Zugangsdaten im Schlüsselbund (KDE Plasma)'
+)
+# LTO von makepkg verträgt sich nicht mit dem mitgebauten OpenSSL/SQLCipher.
+options=('!lto' '!debug')
+
+_root="$(cd "$startdir/../.." && pwd)"
+
+pkgver() {
+  sed -n 's/^version = "\(.*\)"/\1/p' "$_root/Cargo.toml" | head -n1
+}
+
+build() {
+  cd "$_root"
+  npm install --no-audit --no-fund
+  npx tauri build --no-bundle
+}
+
+check() {
+  cd "$_root"
+  cargo test --release -p briefkarsten --lib
+}
+
+package() {
+  cd "$_root"
+  install -Dm755 target/release/briefkarsten "$pkgdir/usr/bin/briefkarsten"
+  install -Dm644 packaging/arch/briefkarsten.desktop "$pkgdir/usr/share/applications/briefkarsten.desktop"
+  install -Dm644 src-tauri/icons/32x32.png "$pkgdir/usr/share/icons/hicolor/32x32/apps/briefkarsten.png"
+  install -Dm644 src-tauri/icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/briefkarsten.png"
+  install -Dm644 src-tauri/icons/128x128@2x.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/briefkarsten.png"
+  install -Dm644 src-tauri/icons/icon-source.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/briefkarsten.svg"
+}

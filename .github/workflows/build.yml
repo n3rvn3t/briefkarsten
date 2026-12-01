@@ -15,6 +15,47 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Arch Linux / CachyOS: natives Paket (pkg.tar.zst) aus packaging/arch/PKGBUILD.
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: Pakete
+        run: pacman -Syu --noconfirm --needed git jq webkit2gtk-4.1 gtk3 dbus librsvg hicolor-icon-theme rust nodejs npm perl
+
+      - uses: actions/checkout@v5
+
+      - name: OAuth-Konfiguration
+        shell: bash
+        env:
+          GOOGLE_OAUTH_JSON: ${{ secrets.GOOGLE_OAUTH_JSON }}
+          MICROSOFT_OAUTH_JSON: ${{ secrets.MICROSOFT_OAUTH_JSON }}
+        run: |
+          if [ -n "$GOOGLE_OAUTH_JSON" ]; then printf '%s' "$GOOGLE_OAUTH_JSON" > oauth/google.json; fi
+          if [ -n "$MICROSOFT_OAUTH_JSON" ]; then printf '%s' "$MICROSOFT_OAUTH_JSON" > oauth/microsoft.json; fi
+
+      # makepkg läuft nicht als root.
+      - name: Paket bauen
+        run: |
+          useradd -m builder
+          chown -R builder "$GITHUB_WORKSPACE"
+          cd packaging/arch
+          su builder -c "makepkg -f --noconfirm"
+
+      - name: Paket prüfen
+        run: |
+          pacman -U --noconfirm packaging/arch/briefkarsten-*.pkg.tar.zst
+          ! ldd /usr/bin/briefkarsten | grep "not found"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: briefkarsten-arch
+          path: packaging/arch/*.pkg.tar.zst
+
+      - name: Secrets aufräumen
+        if: always()
+        run: rm -f oauth/google.json oauth/microsoft.json
+
   build:
     strategy:
       fail-fast: false

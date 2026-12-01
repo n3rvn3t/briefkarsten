@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Briefkarsten
+GenericName=E-Mail
+Comment=Mails lesen und schreiben
+Exec=briefkarsten
+Icon=briefkarsten
+Terminal=false
+Categories=Network;Email;
+StartupWMClass=briefkarsten
