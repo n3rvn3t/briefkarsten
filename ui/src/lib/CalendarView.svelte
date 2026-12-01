@@ -6,24 +6,42 @@
   import X from "@lucide/svelte/icons/x";
   import MapPin from "@lucide/svelte/icons/map-pin";
   import { deleteEvent, listEvents, saveEvent } from "./api";
-  import { WEEKDAYS, byDay, fromForm, isoDate, monthGrid, newEvent, timeOf, toForm, type EventForm } from "./calendar";
+  import {
+    CAL_MODES, WEEKDAYS, byDay, fromForm, isoDate, layoutDay, newEvent, newEventAt, shiftAnchor, timeOf, toForm,
+    viewDays, viewTitle, type CalMode, type EventForm,
+  } from "./calendar";
+  import { save, settings } from "./settings.svelte";
   import type { CalEvent } from "./types";
 
-  let month = $state(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  /** Höhe einer Stunde im Zeitraster (px). */
+  const HOUR = 48;
+  const HOURS = Array.from({ length: 24 }, (_, h) => h);
+
+  let anchor = $state(new Date());
   let events = $state<CalEvent[]>([]);
   let form = $state<EventForm | null>(null);
   let error = $state<string | null>(null);
   let saving = $state(false);
+  let now = $state(new Date());
+  let scroller = $state<HTMLElement | null>(null);
 
-  const days = $derived(monthGrid(month));
+  const mode = $derived<CalMode>(settings.calView ?? "month");
+  const days = $derived(viewDays(mode, anchor));
   const map = $derived(byDay(events));
-  const today = isoDate(new Date());
-  const title = $derived(month.toLocaleDateString("de-DE", { month: "long", year: "numeric" }));
+  const today = $derived(isoDate(now));
+  const title = $derived(viewTitle(mode, anchor));
+  const nowMinutes = $derived(now.getHours() * 60 + now.getMinutes());
+
+  // Linie für „jetzt“ jede Minute nachziehen.
+  $effect(() => {
+    const t = setInterval(() => (now = new Date()), 60_000);
+    return () => clearInterval(t);
+  });
 
   async function load() {
-    // Ganzes Raster plus einen Tag Rand (Ganztägiges liegt in UTC).
+    // Ganzer Zeitraum plus einen Tag Rand (Ganztägiges liegt in UTC).
     const from = Math.floor(days[0].getTime() / 1000) - 86400;
-    const to = Math.floor(days[41].getTime() / 1000) + 2 * 86400;
+    const to = Math.floor(days[days.length - 1].getTime() / 1000) + 2 * 86400;
     try {
       events = await listEvents(from, to);
     } catch (e) {
@@ -35,7 +53,23 @@
     load();
   });
 
-  const shift = (n: number) => (month = new Date(month.getFullYear(), month.getMonth() + n, 1));
+  // Zeitraster beim Wechsel der Ansicht auf den Arbeitstag (ab 7 Uhr) stellen.
+  $effect(() => {
+    if (scroller && mode !== "month") scroller.scrollTop = 7 * HOUR;
+  });
+
+  function setMode(m: CalMode) {
+    settings.calView = m;
+    save();
+  }
+
+  const shift = (n: number) => (anchor = shiftAnchor(mode, anchor, n));
+
+  // Tag im Monat anklicken: in die Tagesansicht springen.
+  function openDay(d: Date) {
+    anchor = d;
+    setMode("day");
+  }
 
   function open(ev: CalEvent) {
     error = null;
@@ -77,35 +111,95 @@
       form.endTime = `${String(Math.min(23, h + 1)).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
     }
   }
+
+  // Klick in eine leere Stelle des Zeitrasters: neuer Termin zur vollen Stunde.
+  function slotClick(e: MouseEvent, day: string) {
+    if (e.target !== e.currentTarget) return;
+    const y = e.offsetY;
+    open(newEventAt(day, Math.min(23, Math.max(0, Math.floor(y / HOUR)))));
+  }
+
+  const weekdayShort = (d: Date) => WEEKDAYS[(d.getDay() + 6) % 7];
 </script>
 
 <div class="cal">
   <section class="month" aria-label="Kalender">
     <header>
-      <h2>{title}</h2>
       <div class="nav">
-        <button onclick={() => shift(-1)} aria-label="Vorheriger Monat"><ChevronLeft size={18} /></button>
-        <button class="today" onclick={() => (month = new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>Heute</button>
-        <button onclick={() => shift(1)} aria-label="Nächster Monat"><ChevronRight size={18} /></button>
+        <button onclick={() => shift(-1)} aria-label="Zurück"><ChevronLeft size={18} /></button>
+        <button class="today" onclick={() => (anchor = new Date())}>Heute</button>
+        <button onclick={() => shift(1)} aria-label="Weiter"><ChevronRight size={18} /></button>
       </div>
-      <button class="new" onclick={() => open(newEvent(today))}><Plus size={16} /> Neuer Termin</button>
+      <h2>{title}</h2>
+      <div class="modes" role="tablist" aria-label="Ansicht">
+        {#each CAL_MODES as m (m.id)}
+          <button role="tab" aria-selected={mode === m.id} onclick={() => setMode(m.id)}>{m.label}</button>
+        {/each}
+      </div>
+      <button class="new" onclick={() => open(newEvent(mode === "month" ? today : isoDate(days.find((d) => isoDate(d) === today) ?? days[0])))}><Plus size={16} /> Neuer Termin</button>
     </header>
-    <div class="grid">
-      {#each WEEKDAYS as w (w)}<div class="wd">{w}</div>{/each}
-      {#each days as d (d.getTime())}
-        {@const key = isoDate(d)}
-        {@const list = map.get(key) ?? []}
-        <div class="day" class:other={d.getMonth() !== month.getMonth()} class:today={key === today}>
-          <button class="num" onclick={() => open(newEvent(key))} title="Neuer Termin am {d.toLocaleDateString('de-DE')}">{d.getDate()}</button>
-          {#each list.slice(0, 3) as ev (ev.id)}
-            <button class="ev" class:allday={ev.all_day} class:sel={form?.id === ev.id} onclick={() => open(ev)} title={ev.title}>
-              {#if !ev.all_day}<span class="t">{timeOf(ev.start)}</span>{/if}{ev.title}
-            </button>
+
+    {#if mode === "month"}
+      <div class="grid">
+        {#each WEEKDAYS as w (w)}<div class="wd">{w}</div>{/each}
+        {#each days as d (d.getTime())}
+          {@const key = isoDate(d)}
+          {@const list = map.get(key) ?? []}
+          <div class="day" class:other={d.getMonth() !== anchor.getMonth()} class:today={key === today}>
+            <button class="num" onclick={() => openDay(d)} ondblclick={() => open(newEvent(key))} title="Tagesansicht für {d.toLocaleDateString('de-DE')} (Doppelklick: neuer Termin)">{d.getDate()}</button>
+            {#each list.slice(0, 3) as ev (ev.id)}
+              <button class="ev" class:allday={ev.all_day} class:sel={form?.id === ev.id} onclick={() => open(ev)} title={ev.title}>
+                {#if !ev.all_day}<span class="t">{timeOf(ev.start)}</span>{/if}{ev.title}
+              </button>
+            {/each}
+            {#if list.length > 3}<button class="more" onclick={() => openDay(d)}>+{list.length - 3} weitere</button>{/if}
+          </div>
+        {/each}
+      </div>
+    {:else}
+      <div class="tg" style:--n={days.length}>
+        <div class="tghead">
+          <div class="gutter"></div>
+          {#each days as d (d.getTime())}
+            {@const key = isoDate(d)}
+            <div class="colhead" class:today={key === today}>
+              <span class="wdn">{weekdayShort(d)}</span>
+              <button class="num" onclick={() => openDay(d)} title="Tagesansicht">{d.getDate()}</button>
+            </div>
           {/each}
-          {#if list.length > 3}<span class="more">+{list.length - 3} weitere</span>{/if}
+          <div class="gutter allday-label">ganztägig</div>
+          {#each days as d (d.getTime())}
+            {@const key = isoDate(d)}
+            <div class="alldaycol">
+              {#each (map.get(key) ?? []).filter((e) => e.all_day) as ev (ev.id)}
+                <button class="ev allday" class:sel={form?.id === ev.id} onclick={() => open(ev)} title={ev.title}>{ev.title}</button>
+              {/each}
+            </div>
+          {/each}
         </div>
-      {/each}
-    </div>
+        <div class="tgbody" bind:this={scroller}>
+          <div class="hours" style:height="{24 * HOUR}px">
+            {#each HOURS as h (h)}<div class="hour" style:top="{h * HOUR}px">{h ? `${String(h).padStart(2, "0")}:00` : ""}</div>{/each}
+          </div>
+          {#each days as d (d.getTime())}
+            {@const key = isoDate(d)}
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div class="col" class:today={key === today} style:height="{24 * HOUR}px" onclick={(e) => slotClick(e, key)}>
+              {#each layoutDay(events, key) as p (p.ev.id)}
+                <button class="tev" class:sel={form?.id === p.ev.id} onclick={() => open(p.ev)} title="{timeOf(p.ev.start)}–{timeOf(p.ev.end)} {p.ev.title}"
+                  style:top="{(p.top / 60) * HOUR}px" style:height="{Math.max(18, (p.height / 60) * HOUR - 2)}px"
+                  style:left="calc({(p.col / p.cols) * 100}% + 2px)" style:width="calc({100 / p.cols}% - 4px)">
+                  <span class="tt">{p.ev.title || "(ohne Titel)"}</span>
+                  {#if p.height >= 45}<span class="t">{timeOf(p.ev.start)}–{timeOf(p.ev.end)}</span>{/if}
+                  {#if p.height >= 75 && p.ev.location}<span class="t">{p.ev.location}</span>{/if}
+                </button>
+              {/each}
+              {#if key === today}<div class="nowline" style:top="{(nowMinutes / 60) * HOUR}px" aria-hidden="true"></div>{/if}
+            </div>
+          {/each}
+        </div>
+      </div>
+    {/if}
   </section>
 
   {#if form}
@@ -147,13 +241,18 @@
 <style>
   .cal { flex: 1; display: flex; min-width: 0; min-height: 0; background: var(--pane); }
   .month { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 12px 16px 16px; }
-  header { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; flex-wrap: wrap; }
   h2 { margin: 0; font-size: 20px; font-weight: 600; min-width: 190px; }
+  .modes { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-left: auto; }
+  .modes button { padding: 4px 12px; font-size: 13px; }
+  .modes button + button { border-left: 1px solid var(--border); }
+  .modes button:hover { background: var(--hover); }
+  .modes button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
   .nav { display: inline-flex; align-items: center; gap: 2px; }
   .nav button { display: flex; align-items: center; padding: 5px 8px; border-radius: 6px; }
   .nav button:hover { background: var(--hover); }
   .nav .today { border: 1px solid var(--border); font-size: 13px; padding: 4px 12px; }
-  .new { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px; background: var(--accent-base); color: #fff; }
+  .new { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px; background: var(--accent-base); color: #fff; }
   .new:hover { filter: brightness(1.1); }
   .grid { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto repeat(6, minmax(0, 1fr)); border-top: 1px solid var(--border); border-left: 1px solid var(--border); min-height: 0; }
   .wd { padding: 6px 8px; font-size: 12px; font-weight: 600; color: var(--muted); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
@@ -171,7 +270,39 @@
   .ev.allday { background: var(--accent-base); color: #fff; border-left-color: transparent; }
   .ev.sel { outline: 2px solid var(--accent); outline-offset: -1px; }
   .ev .t { color: var(--muted); margin-right: 4px; font-variant-numeric: tabular-nums; }
-  .more { font-size: 11px; color: var(--muted); padding-left: 6px; }
+  .more { align-self: flex-start; font-size: 11px; color: var(--muted); padding: 0 6px; border-radius: 4px; }
+  .more:hover { background: var(--hover); color: var(--text); }
+
+  /* Zeitraster (Tag, Woche, Arbeitswoche) */
+  .tg { flex: 1; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--border); }
+  .tghead { display: grid; grid-template-columns: 64px repeat(var(--n), minmax(0, 1fr)); border-bottom: 1px solid var(--border); padding-right: var(--sbw, 0px); }
+  .colhead { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-left: 1px solid var(--border); }
+  .colhead .wdn { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .colhead.today .num { background: var(--accent-base); color: #fff; font-weight: 600; }
+  .gutter { font-size: 11px; color: var(--muted); }
+  .allday-label { display: flex; align-items: flex-end; justify-content: flex-end; padding: 0 6px 4px 0; border-top: 1px solid var(--border); }
+  .alldaycol { display: flex; flex-direction: column; gap: 2px; padding: 3px; min-height: 26px; border-left: 1px solid var(--border); border-top: 1px solid var(--border); }
+  .tgbody { flex: 1; overflow-y: auto; display: grid; grid-template-columns: 64px repeat(var(--n), minmax(0, 1fr)); scrollbar-gutter: stable; }
+  .tghead { scrollbar-gutter: stable; overflow-y: hidden; }
+  .hours { position: relative; }
+  .hour { position: absolute; right: 6px; transform: translateY(-50%); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .col {
+    position: relative; border-left: 1px solid var(--border); cursor: default;
+    background-image: linear-gradient(to bottom, var(--border) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--border) 50%, transparent) 1px, transparent 1px);
+    background-size: 100% 48px, 100% 24px;
+  }
+  .col.today { background-color: color-mix(in srgb, var(--accent-soft) 35%, transparent); }
+  .tev {
+    position: absolute; display: flex; flex-direction: column; align-items: flex-start; overflow: hidden; padding: 2px 6px;
+    border-radius: 4px; font-size: 12px; text-align: left; background: var(--accent-soft); color: var(--text);
+    border-left: 3px solid var(--accent); box-shadow: 0 0 0 1px var(--pane);
+  }
+  .tev:hover { filter: brightness(0.97); }
+  .tev.sel { outline: 2px solid var(--accent); outline-offset: -1px; z-index: 1; }
+  .tev .tt { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .tev .t { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .nowline { position: absolute; left: 0; right: 0; height: 2px; background: #d13438; pointer-events: none; }
+  .nowline::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: #d13438; }
   .detail { width: 340px; flex: none; overflow-y: auto; padding: 16px 20px; border-left: 1px solid var(--border); }
   form { display: flex; flex-direction: column; gap: 10px; }
   .head { display: flex; align-items: center; justify-content: space-between; }
