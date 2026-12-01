@@ -8,6 +8,7 @@
   import PanelBottom from "@lucide/svelte/icons/panel-bottom";
   import Square from "@lucide/svelte/icons/square";
   import Check from "@lucide/svelte/icons/check";
+  import Plus from "@lucide/svelte/icons/plus";
   import X from "@lucide/svelte/icons/x";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
@@ -27,12 +28,15 @@
     onremoved,
     onedit,
     onchanged,
+    onadd,
   }: {
     tab?: "appearance" | "ribbon" | "privacy" | "accounts";
     accounts: Account[];
     folders: Record<string, Folder[]>;
     onclose: () => void;
     onremoved: () => void;
+    /** Neues Konto anlegen (öffnet den Kontodialog). */
+    onadd: () => void;
     /** Konto bearbeiten (öffnet den Kontodialog). */
     onedit: (a: Account) => void;
     /** Reihenfolge geändert. */
@@ -261,6 +265,7 @@
       {:else}
         <p class="hint">Noch kein Konto eingerichtet.</p>
       {/each}
+      <button class="add" onclick={onadd}><Plus size={16} /> Konto hinzufügen …</button>
       {#if accounts.length}
         <label class="check"><input type="checkbox" bind:checked={settings.signatureOnReply} onchange={save} />
           Signatur auch beim Antworten und Weiterleiten einfügen</label>
@@ -308,6 +313,11 @@
   .swatch[aria-pressed="true"] { outline: 2px solid var(--c); outline-offset: 3px; }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
   .sig { margin-top: 10px; }
+  .add {
+    display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 14px; padding: 7px 12px;
+    border: 1px dashed var(--border); border-radius: 8px; color: var(--accent);
+  }
+  .add:hover { background: var(--hover); border-color: var(--accent); }
   textarea {
     font: inherit; color: var(--text); background: var(--bg); padding: 6px 8px; resize: vertical;
     border: 1px solid var(--border); border-radius: 6px;
