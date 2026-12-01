@@ -37,9 +37,12 @@ Fenster in den Vordergrund kommt, und alle zwei Minuten.
 
 ## Sicherheit
 
-- Passwörter und der Cache-Schlüssel liegen nur im Schlüsselbund des Systems
+- Passwörter und die Cache-Schlüssel liegen nur im Schlüsselbund des Systems
   (Windows-Anmeldeinformationsverwaltung, unter Linux Secret Service wie GNOME Keyring oder KWallet).
-- Der lokale Cache (`cache.db`) ist mit SQLCipher vollständig verschlüsselt (AES-256).
+- Der Offline-Cache liegt je Konto in einer eigenen Datei (`cache/mail-<konto>.db`) mit eigenem,
+  zufälligem 256-Bit-Schlüssel; Kontakte und Kalender in `cache/local.db`. Alle Dateien sind mit
+  SQLCipher 4 vollständig verschlüsselt (AES-256, HMAC-SHA512 je Seite). Wird ein Konto entfernt,
+  werden Datei und Schlüssel gelöscht.
 - `accounts.json` enthält nur Server und Benutzernamen.
 - Verbindungen nur über TLS oder STARTTLS, Zertifikate werden gegen den Systemspeicher geprüft.
 

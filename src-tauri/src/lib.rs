@@ -1,10 +1,11 @@
 mod accounts;
+mod cache;
 mod engine;
 mod paths;
 mod winnotify;
 
 use engine::{Changed, Engine, Notify};
-use mail_auth::secrets::{self, OsKeyring, SecretStore};
+use mail_auth::secrets::{OsKeyring, SecretStore};
 use mail_auth::vault::Vault;
 use mail_core::{MailBackend, MailError, Account, Address, AuthMethod, Draft, OAuthProvider, Folder, IncomingConfig, MessageSummary, Security, ServerConfig};
 use serde::{Deserialize, Serialize};
@@ -740,24 +741,10 @@ async fn delete_message(state: State<'_, AppState>, account_id: String, folder: 
 fn open_engine(app: &AppHandle, secrets_store: Arc<dyn SecretStore>) -> Result<Arc<Engine>, String> {
     let dir = paths::data_dir(app)?;
     let profile = paths::profile_id(&dir)?;
-    let key = secrets::cache_key(secrets_store.as_ref(), &profile).map_err(|e| {
-        format!("{e}. Briefkarsten speichert Zugangsdaten und den Cache-Schlüssel im Schlüsselbund des Systems (unter Linux z. B. GNOME Keyring oder KWallet).")
+    let stores = cache::Stores::open(&dir, &profile, secrets_store.clone()).map_err(|e| {
+        format!("{e}. Briefkarsten speichert Zugangsdaten und die Cache-Schlüssel im Schlüsselbund des Systems (unter Linux z. B. GNOME Keyring oder KWallet).")
     })?;
-    let db = dir.join("cache.db");
-    let store = match mail_store::Store::open(&db, &key) {
-        // Der Schlüssel fehlt (z. B. portable Kopie mit Schlüsselbund auf einem
-        // anderen Rechner). Der Cache ist ohne ihn wertlos und wird neu vom
-        // Server geladen; Zugangsdaten müssen dann neu eingegeben werden.
-        Err(mail_store::StoreError::WrongKey) => {
-            for ext in ["", "-wal", "-shm"] {
-                let _ = std::fs::remove_file(format!("{}{ext}", db.display()));
-            }
-            mail_store::Store::open(&db, &key)
-        }
-        other => other,
-    }
-    .map_err(|e| e.to_string())?;
-    Ok(Arc::new(Engine::new(store, accounts::AccountFile::new(&dir), secrets_store)?))
+    Ok(Arc::new(Engine::new(stores, accounts::AccountFile::new(&dir), secrets_store)?))
 }
 
 /// Was beim Start passiert: installiert immer Schlüsselbund; portabel je nach Wahl.

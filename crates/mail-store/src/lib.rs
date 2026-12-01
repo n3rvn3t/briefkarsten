@@ -651,6 +651,41 @@ impl Store {
     }
 
     /// Entfernt alle Daten eines Kontos.
+    /// Übernimmt Kontakte und Termine aus einer anderen verschlüsselten Datei
+    /// (früherer gemeinsamer Cache). Nur wenn hier noch keine vorhanden sind,
+    /// damit ein zweiter Aufruf nichts verdoppelt.
+    pub fn import_local(&mut self, path: &Path, key: &[u8; KEY_LEN]) -> Result<()> {
+        let have: i64 = self.conn.query_row("SELECT (SELECT count(*) FROM contacts) + (SELECT count(*) FROM events)", [], |r| r.get(0))?;
+        if have > 0 {
+            return Ok(());
+        }
+        let file = path.to_string_lossy().replace('\'', "''");
+        self.conn.execute_batch(&format!("ATTACH DATABASE '{file}' AS old KEY \"x'{}'\";", hex(key)))?;
+        let res = (|| -> Result<()> {
+            // Schlüssel prüfen, bevor kopiert wird.
+            if self.conn.query_row("SELECT count(*) FROM old.sqlite_master", [], |r| r.get::<_, i64>(0)).is_err() {
+                return Err(StoreError::WrongKey);
+            }
+            let tx = self.conn.transaction()?;
+            for table in ["contacts", "events"] {
+                let cols: Vec<String> = {
+                    let mut st = tx.prepare(&format!("PRAGMA old.table_info({table})"))?;
+                    let rows = st.query_map([], |r| r.get::<_, String>(1))?;
+                    rows.collect::<rusqlite::Result<_>>()?
+                };
+                if cols.is_empty() {
+                    continue;
+                }
+                let list = cols.iter().map(|c| format!("\"{c}\"")).collect::<Vec<_>>().join(", ");
+                tx.execute(&format!("INSERT INTO main.{table} ({list}) SELECT {list} FROM old.{table}"), [])?;
+            }
+            tx.commit()?;
+            Ok(())
+        })();
+        let _ = self.conn.execute_batch("DETACH DATABASE old;");
+        res
+    }
+
     pub fn remove_account(&mut self, account_id: &str) -> Result<()> {
         let tx = self.conn.transaction()?;
         for t in ["bodies", "messages"] {

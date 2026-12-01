@@ -10,6 +10,7 @@ use mail_core::{Account, AccountId, Address, AuthMethod, OAuthProvider, Security
 use mail_smtp::SmtpSender;
 use mail_imap::ImapBackend;
 use mail_store::Store;
+use crate::cache::Stores;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex, RwLock};
@@ -21,7 +22,7 @@ const PREFETCH_BODIES: u32 = 30;
 pub type Shared<T> = Arc<Mutex<T>>;
 
 pub struct Engine {
-    store: StdMutex<Store>,
+    stores: Stores,
     accounts: RwLock<Vec<Account>>,
     account_file: AccountFile,
     secrets: Arc<dyn SecretStore>,
@@ -80,16 +81,22 @@ fn err(e: impl std::fmt::Display) -> String {
 }
 
 impl Engine {
-    pub fn new(mut store: Store, account_file: AccountFile, secrets: Arc<dyn SecretStore>) -> R<Self> {
+    /// Verschlüsselter Speicher des Kontos (eigene Datei, eigener Schlüssel).
+    fn db(&self, account_id: &str) -> R<Arc<StdMutex<Store>>> {
+        self.stores.account(account_id)
+    }
+
+    pub fn new(stores: Stores, account_file: AccountFile, secrets: Arc<dyn SecretStore>) -> R<Self> {
         let accounts = account_file.load()?;
+        stores.remove_orphans(&accounts.iter().map(|a| a.id.clone()).collect::<Vec<_>>());
         // Mails außerhalb des Offline-Zeitraums (z. B. nachgeladene ältere) beim Start wieder freigeben.
         for a in &accounts {
             if let Some(cutoff) = offline_cutoff(a) {
-                store.prune_before(&a.id, cutoff).map_err(err)?;
+                stores.account(&a.id)?.lock().unwrap().prune_before(&a.id, cutoff).map_err(err)?;
             }
         }
         Ok(Self {
-            store: StdMutex::new(store),
+            stores,
             accounts: RwLock::new(accounts),
             account_file,
             secrets,
@@ -216,7 +223,7 @@ impl Engine {
                 return Err(e);
             }
         }
-        self.store.lock().unwrap().replace_folders(&account.id, &folders).map_err(err)?;
+        self.db(&account.id)?.lock().unwrap().replace_folders(&account.id, &folders).map_err(err)?;
         Ok(account)
     }
 
@@ -280,7 +287,8 @@ impl Engine {
         };
         // Alte Verbindung verwerfen, damit der Abgleich den neuen Zeitraum kennt.
         self.connections.lock().unwrap().remove(account_id);
-        let mut store = self.store.lock().unwrap();
+        let db = self.db(account_id)?;
+        let mut store = db.lock().unwrap();
         if let Some(cutoff) = offline_cutoff(&account) {
             store.prune_before(account_id, cutoff).map_err(err)?;
         }
@@ -289,7 +297,7 @@ impl Engine {
 
     /// Ältere Nachrichten als die lokal ältesten vom Server holen und ablegen.
     pub async fn load_older(&self, account_id: &str, folder: &str, limit: usize) -> R<Vec<MessageSummary>> {
-        let (oldest, known) = self.store.lock().unwrap().oldest_and_ids(account_id, folder).map_err(err)?;
+        let (oldest, known) = self.db(account_id)?.lock().unwrap().oldest_and_ids(account_id, folder).map_err(err)?;
         let until = oldest.unwrap_or_else(chrono::Utc::now);
         let f = folder.to_string();
         let known = Arc::new(known);
@@ -299,14 +307,14 @@ impl Engine {
                 Box::pin(async move { b.fetch_older(&f, until, &known, limit).await })
             })
             .await?;
-        self.store.lock().unwrap().upsert(&older).map_err(err)?;
+        self.db(account_id)?.lock().unwrap().upsert(&older).map_err(err)?;
         Ok(older)
     }
 
     // ----- Adressbuch -----
 
     pub fn contacts(&self) -> R<Vec<mail_core::Contact>> {
-        self.store.lock().unwrap().contacts().map_err(err)
+        self.stores.local.lock().unwrap().contacts().map_err(err)
     }
 
     pub fn save_contact(&self, c: &mail_core::Contact) -> R<i64> {
@@ -317,17 +325,31 @@ impl Engine {
         if !c.email.contains('@') || c.email.contains(char::is_whitespace) {
             return Err("Bitte eine gültige E-Mail-Adresse eingeben".into());
         }
-        self.store.lock().unwrap().save_contact(&c).map_err(err)
+        self.stores.local.lock().unwrap().save_contact(&c).map_err(err)
     }
 
     pub fn delete_contact(&self, id: i64) -> R<()> {
-        self.store.lock().unwrap().delete_contact(id).map_err(err)
+        self.stores.local.lock().unwrap().delete_contact(id).map_err(err)
     }
 
     /// Häufig verwendete Adressen ohne die eigenen Konten.
     pub fn frequent_addresses(&self, limit: usize) -> R<Vec<mail_core::FrequentAddress>> {
         let own: Vec<String> = self.accounts().iter().map(|a| a.email.to_lowercase()).collect();
-        self.store.lock().unwrap().frequent_addresses(&own, limit).map_err(err)
+        // Je Konto zählen und zusammenführen.
+        let mut merged: HashMap<String, mail_core::FrequentAddress> = HashMap::new();
+        for a in self.accounts() {
+            for f in self.db(&a.id)?.lock().unwrap().frequent_addresses(&own, limit.saturating_mul(4)).map_err(err)? {
+                let e = merged.entry(f.email.to_lowercase()).or_insert(mail_core::FrequentAddress { name: None, email: f.email.clone(), count: 0 });
+                e.count += f.count;
+                if e.name.is_none() {
+                    e.name = f.name;
+                }
+            }
+        }
+        let mut list: Vec<_> = merged.into_values().collect();
+        list.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.email.cmp(&b.email)));
+        list.truncate(limit);
+        Ok(list)
     }
 
     pub fn reorder_accounts(&self, ids: &[String]) -> R<()> {
@@ -351,20 +373,20 @@ impl Engine {
         }
         self.tokens.lock().await.remove(id);
         secrets::forget_account(self.secrets.as_ref(), id).map_err(err)?;
-        self.store.lock().unwrap().remove_account(id).map_err(err)
+        self.stores.remove(id)
     }
 
     pub fn folders(&self, account_id: &str) -> R<Vec<Folder>> {
-        self.store.lock().unwrap().folders(account_id).map_err(err)
+        self.db(account_id)?.lock().unwrap().folders(account_id).map_err(err)
     }
 
     pub fn messages(&self, account_id: &str, folder: &str, offset: u32, limit: u32) -> R<Vec<MessageSummary>> {
-        self.store.lock().unwrap().list(account_id, folder, limit, offset).map_err(err)
+        self.db(account_id)?.lock().unwrap().list(account_id, folder, limit, offset).map_err(err)
     }
 
     /// Schnelle Suche im lokalen Zwischenspeicher, über alle Ordner eines Kontos.
     pub fn search_local(&self, account_id: &str, query: &str, limit: u32) -> R<Vec<MessageSummary>> {
-        self.store.lock().unwrap().search(account_id, query, limit).map_err(err)
+        self.db(account_id)?.lock().unwrap().search(account_id, query, limit).map_err(err)
     }
 
     /// Volltextsuche auf dem Server in einem Ordner. Treffer werden zwischengespeichert,
@@ -380,7 +402,8 @@ impl Engine {
                 Box::pin(async move { b.search(&f, &q, limit).await })
             })
             .await?;
-        let store = &mut *self.store.lock().unwrap();
+        let db = self.db(account_id)?;
+        let store = &mut *db.lock().unwrap();
         store.upsert(&found).map_err(err)?;
         // Aus dem Speicher zurücklesen: dort steht schon eine Vorschau, falls bekannt.
         Ok(found
@@ -424,18 +447,18 @@ impl Engine {
 
     pub async fn get_message(&self, account_id: &str, folder: &str, id: &str) -> R<(Message, Vec<u8>)> {
         let summary = self
-            .store
+            .db(account_id)?
             .lock()
             .unwrap()
             .summary(account_id, folder, id)
             .map_err(err)?
             .ok_or("Nachricht nicht im Cache")?;
         let raw = self.raw(account_id, folder, id).await?;
-        let summary = self.store.lock().unwrap().summary(account_id, folder, id).map_err(err)?.unwrap_or(summary);
+        let summary = self.db(account_id)?.lock().unwrap().summary(account_id, folder, id).map_err(err)?.unwrap_or(summary);
         let mut msg = to_message(summary, &raw);
         // Schon übernommene Einladungen tragen die ID des Termins.
         {
-            let store = self.store.lock().unwrap();
+            let store = self.stores.local.lock().unwrap();
             for ev in &mut msg.invites {
                 ev.id = store.event_by_uid(&ev.uid).map_err(err)?.unwrap_or(0);
             }
@@ -446,7 +469,7 @@ impl Engine {
     // ----- Kalender -----
 
     pub fn events(&self, from: i64, to: i64) -> R<Vec<mail_core::CalEvent>> {
-        self.store.lock().unwrap().events(from, to).map_err(err)
+        self.stores.local.lock().unwrap().events(from, to).map_err(err)
     }
 
     pub fn save_event(&self, e: &mail_core::CalEvent) -> R<i64> {
@@ -458,16 +481,16 @@ impl Engine {
         if e.end <= e.start {
             return Err("Das Ende muss nach dem Beginn liegen".into());
         }
-        self.store.lock().unwrap().save_event(&e).map_err(err)
+        self.stores.local.lock().unwrap().save_event(&e).map_err(err)
     }
 
     pub fn delete_event(&self, id: i64) -> R<()> {
-        self.store.lock().unwrap().delete_event(id).map_err(err)
+        self.stores.local.lock().unwrap().delete_event(id).map_err(err)
     }
 
     /// Rohinhalt aus dem Cache oder vom Server.
     pub async fn raw(&self, account_id: &str, folder: &str, id: &str) -> R<Vec<u8>> {
-        let cached = self.store.lock().unwrap().body(account_id, folder, id).map_err(err)?;
+        let cached = self.db(account_id)?.lock().unwrap().body(account_id, folder, id).map_err(err)?;
         match cached {
             Some(raw) => Ok(raw),
             None => self.download_body(account_id, folder, id).await,
@@ -489,7 +512,7 @@ impl Engine {
             })
             .await?;
         let parsed = parse_body(&raw).unwrap_or_default();
-        self.store
+        self.db(account_id)?
             .lock()
             .unwrap()
             .put_body(account_id, folder, id, &raw, &parsed.preview, parsed.has_attachments)
@@ -498,7 +521,7 @@ impl Engine {
     }
 
     pub async fn set_seen(&self, account_id: &str, folder: &str, id: &str, seen: bool) -> R<()> {
-        self.store.lock().unwrap().set_seen(account_id, folder, id, seen).map_err(err)?;
+        self.db(account_id)?.lock().unwrap().set_seen(account_id, folder, id, seen).map_err(err)?;
         let (f, i) = (folder.to_string(), id.to_string());
         self.with_backend(account_id, |b| {
             let (f, i) = (f.clone(), i.clone());
@@ -508,7 +531,7 @@ impl Engine {
     }
 
     pub async fn set_flagged(&self, account_id: &str, folder: &str, id: &str, flagged: bool) -> R<()> {
-        self.store.lock().unwrap().set_flagged(account_id, folder, id, flagged).map_err(err)?;
+        self.db(account_id)?.lock().unwrap().set_flagged(account_id, folder, id, flagged).map_err(err)?;
         let (f, i) = (folder.to_string(), id.to_string());
         self.with_backend(account_id, |b| {
             let (f, i) = (f.clone(), i.clone());
@@ -519,7 +542,7 @@ impl Engine {
 
     /// Alle Nachrichten eines Ordners als gelesen markieren, lokal sofort und auf dem Server.
     pub async fn mark_folder_seen(&self, account_id: &str, folder: &str) -> R<()> {
-        self.store.lock().unwrap().set_folder_seen(account_id, folder).map_err(err)?;
+        self.db(account_id)?.lock().unwrap().set_folder_seen(account_id, folder).map_err(err)?;
         let f = folder.to_string();
         self.with_backend(account_id, |b| {
             let f = f.clone();
@@ -531,7 +554,7 @@ impl Engine {
     /// Papierkorb oder Junk-Ordner endgültig leeren. Andere Ordner lehnt die Engine ab.
     /// Erst der Server, dann der Cache: scheitert der Server, bleibt lokal alles stehen.
     pub async fn empty_folder(&self, account_id: &str, folder: &str) -> R<()> {
-        let role = self.store.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.path == folder).map(|f| f.role);
+        let role = self.db(account_id)?.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.path == folder).map(|f| f.role);
         if !matches!(role, Some(FolderRole::Trash | FolderRole::Junk)) {
             return Err("Nur „Gelöschte Elemente“ und „Junk-E-Mail“ können geleert werden".into());
         }
@@ -541,14 +564,15 @@ impl Engine {
             Box::pin(async move { b.empty_folder(&f).await })
         })
         .await?;
-        self.store.lock().unwrap().clear_folder(account_id, folder).map_err(err)
+        self.db(account_id)?.lock().unwrap().clear_folder(account_id, folder).map_err(err)
     }
 
     /// Verschiebt in „Gelöschte Elemente“; dort oder ohne Papierkorb endgültig.
     /// Lokal sofort weg; scheitert der Server, holt der nächste Abgleich sie zurück.
     pub async fn delete(&self, account_id: &str, folder: &str, id: &str) -> R<Moved> {
         let trash = {
-            let store = self.store.lock().unwrap();
+            let db = self.db(account_id)?;
+        let store = db.lock().unwrap();
             store.folders(account_id).map_err(err)?.into_iter().find(|f| f.role == FolderRole::Trash).map(|f| f.path)
         };
         // Aus dem Papierkorb (oder ohne Papierkorb) wird endgültig gelöscht: dann kein Rückgängig.
@@ -557,7 +581,7 @@ impl Engine {
             Some(t) => self.undo_info(account_id, folder, id, t).await,
             None => None,
         };
-        self.store.lock().unwrap().delete_message(account_id, folder, id).map_err(err)?;
+        self.db(account_id)?.lock().unwrap().delete_message(account_id, folder, id).map_err(err)?;
         let (f, i) = (folder.to_string(), id.to_string());
         self.with_backend(account_id, |b| {
             let (f, i, t) = (f.clone(), i.clone(), trash.clone());
@@ -570,7 +594,7 @@ impl Engine {
     /// Angaben zum Rückgängigmachen; `None`, wenn die Nachricht keine `Message-ID` hat.
     /// Erst aus dem lokalen Speicher, sonst nur den Kopf vom Server.
     async fn undo_info(&self, account_id: &str, folder: &str, id: &str, target: &str) -> Option<UndoMove> {
-        let cached = self.store.lock().unwrap().body(account_id, folder, id).ok().flatten();
+        let cached = self.db(account_id).ok()?.lock().unwrap().body(account_id, folder, id).ok().flatten();
         let mid = match cached.as_deref().and_then(mail_core::parse::message_id) {
             Some(m) => Some(m),
             None => {
@@ -602,7 +626,8 @@ impl Engine {
 
     /// Pfad des Ordners mit der Rolle `role`, falls vorhanden.
     fn role_path(&self, account_id: &str, role: FolderRole) -> R<Option<String>> {
-        let store = self.store.lock().unwrap();
+        let db = self.db(account_id)?;
+        let store = db.lock().unwrap();
         Ok(store.folders(account_id).map_err(err)?.into_iter().find(|f| f.role == role).map(|f| f.path))
     }
 
@@ -611,7 +636,7 @@ impl Engine {
         if folder == target {
             return Ok(());
         }
-        self.store.lock().unwrap().delete_message(account_id, folder, id).map_err(err)?;
+        self.db(account_id)?.lock().unwrap().delete_message(account_id, folder, id).map_err(err)?;
         let (f, i, t) = (folder.to_string(), id.to_string(), target.to_string());
         self.with_backend(account_id, |b| {
             let (f, i, t) = (f.clone(), i.clone(), t.clone());
@@ -654,7 +679,7 @@ impl Engine {
         let target = match self.role_path(account_id, FolderRole::Archive)? {
             Some(p) => p,
             None => {
-                let existing = self.store.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.name == "Archiv");
+                let existing = self.db(account_id)?.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.name == "Archiv");
                 match existing {
                     Some(f) => f.path,
                     None => self.create_folder(account_id, None, "Archiv").await?,
@@ -670,14 +695,14 @@ impl Engine {
     /// Ordnerliste neu vom Server holen (nach Anlegen, Umbenennen, Löschen).
     async fn refresh_folders(&self, account_id: &str) -> R<Vec<Folder>> {
         let folders = self.with_backend(account_id, |b| Box::pin(async move { b.list_folders().await })).await?;
-        self.store.lock().unwrap().replace_folders(account_id, &folders).map_err(err)?;
+        self.db(account_id)?.lock().unwrap().replace_folders(account_id, &folders).map_err(err)?;
         Ok(folders)
     }
 
     /// Baut den Serverpfad aus Elternordner und angezeigtem Namen.
     fn folder_path(&self, account_id: &str, parent: Option<&str>, name: &str) -> R<String> {
         let name = name.trim();
-        let folders = self.store.lock().unwrap().folders(account_id).map_err(err)?;
+        let folders = self.db(account_id)?.lock().unwrap().folders(account_id).map_err(err)?;
         let delim = parent
             .and_then(|p| folders.iter().find(|f| f.path == p))
             .or_else(|| folders.first())
@@ -714,7 +739,7 @@ impl Engine {
 
     /// Umbenennen und/oder unter einen anderen Elternordner verschieben.
     pub async fn rename_folder(&self, account_id: &str, path: &str, parent: Option<&str>, name: &str) -> R<String> {
-        let folder = self.store.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.path == path);
+        let folder = self.db(account_id)?.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.path == path);
         let folder = folder.ok_or("Ordner nicht gefunden")?;
         if folder.role == FolderRole::Inbox {
             return Err("Der Posteingang kann nicht umbenannt werden".into());
@@ -738,7 +763,7 @@ impl Engine {
 
     /// Löscht einen eigenen Ordner samt Inhalt (keine Sonderordner).
     pub async fn delete_folder(&self, account_id: &str, path: &str) -> R<()> {
-        let folders = self.store.lock().unwrap().folders(account_id).map_err(err)?;
+        let folders = self.db(account_id)?.lock().unwrap().folders(account_id).map_err(err)?;
         let folder = folders.iter().find(|f| f.path == path).ok_or("Ordner nicht gefunden")?;
         if folder.role != FolderRole::Other {
             return Err("Sonderordner wie Posteingang oder Papierkorb können nicht gelöscht werden".into());
@@ -768,7 +793,8 @@ impl Engine {
     }
 
     fn drafts_path(&self, account_id: &str) -> R<String> {
-        let store = self.store.lock().unwrap();
+        let db = self.db(account_id)?;
+        let store = db.lock().unwrap();
         let folders = store.folders(account_id).map_err(err)?;
         folders
             .into_iter()
@@ -813,7 +839,8 @@ impl Engine {
                 })
             })
             .await?;
-        let mut store = self.store.lock().unwrap();
+        let db = self.db(account_id)?;
+        let mut store = db.lock().unwrap();
         for i in ids {
             let _ = store.delete_message(account_id, &path, &i);
         }
@@ -837,7 +864,7 @@ impl Engine {
         if server_saves || !matches!(account.incoming, IncomingConfig::Imap(_)) {
             return Ok(None);
         }
-        let sent = self.store.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.role == FolderRole::Sent);
+        let sent = self.db(account_id)?.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.role == FolderRole::Sent);
         let Some(sent) = sent else {
             return Ok(Some("Gesendet, aber auf dem Server gibt es keinen Ordner „Gesendete Elemente“.".into()));
         };
@@ -856,7 +883,7 @@ impl Engine {
         let folders = self
             .with_backend(account_id, |b| Box::pin(async move { b.list_folders().await }))
             .await?;
-        self.store.lock().unwrap().replace_folders(account_id, &folders).map_err(err)?;
+        self.db(account_id)?.lock().unwrap().replace_folders(account_id, &folders).map_err(err)?;
         notify.changed(Changed { account_id: account_id.into(), folder: None });
 
         let mut order: Vec<&Folder> = folders.iter().collect();
@@ -869,7 +896,7 @@ impl Engine {
 
         // Vorschau-Texte für die neuesten Nachrichten im Posteingang laden.
         if let Some(inbox) = folders.iter().find(|f| f.role == FolderRole::Inbox) {
-            let missing = self.store.lock().unwrap().missing_bodies(account_id, &inbox.path, PREFETCH_BODIES).map_err(err)?;
+            let missing = self.db(account_id)?.lock().unwrap().missing_bodies(account_id, &inbox.path, PREFETCH_BODIES).map_err(err)?;
             for id in &missing {
                 if let Err(e) = self.download_body(account_id, &inbox.path, id).await {
                     notify.error(account_id, &e);
@@ -886,7 +913,7 @@ impl Engine {
     /// Gleicht einen Ordner ab und meldet Änderungen und neue Mails.
     async fn sync_one(&self, account_id: &str, folder: &Folder, notify: &dyn Notify) -> R<()> {
         let path = folder.path.clone();
-        let known = self.store.lock().unwrap().sync_state(account_id, &path).map_err(err)?;
+        let known = self.db(account_id)?.lock().unwrap().sync_state(account_id, &path).map_err(err)?;
         let had_state = known.is_some();
         let sync = self
             .with_backend(account_id, |b| {
@@ -895,7 +922,7 @@ impl Engine {
             })
             .await?;
         let mut changed = sync.reset || !sync.new_messages.is_empty() || !sync.flag_updates.is_empty();
-        self.store.lock().unwrap().apply_sync(account_id, &path, &sync).map_err(err)?;
+        self.db(account_id)?.lock().unwrap().apply_sync(account_id, &path, &sync).map_err(err)?;
         if !sync.fill_ids.is_empty() && self.fill_gaps(account_id, &path, &sync.fill_ids, notify).await? {
             changed = true;
         }
@@ -916,7 +943,7 @@ impl Engine {
     /// `true`, wenn etwas dazukam.
     async fn fill_gaps(&self, account_id: &str, path: &str, ids: &[String], notify: &dyn Notify) -> R<bool> {
         const BATCH: usize = 300;
-        let (_, local) = self.store.lock().unwrap().oldest_and_ids(account_id, path).map_err(err)?;
+        let (_, local) = self.db(account_id)?.lock().unwrap().oldest_and_ids(account_id, path).map_err(err)?;
         let mut missing: Vec<u32> = ids.iter().filter(|i| !local.contains(*i)).filter_map(|i| i.parse().ok()).collect();
         if missing.is_empty() {
             return Ok(false);
@@ -943,7 +970,7 @@ impl Engine {
                     return Err(e);
                 }
             };
-            self.store.lock().unwrap().upsert(&found).map_err(err)?;
+            self.db(account_id)?.lock().unwrap().upsert(&found).map_err(err)?;
             done += chunk.len();
             if !found.is_empty() {
                 added = true;
@@ -957,7 +984,7 @@ impl Engine {
     /// Einen einzelnen Ordner abgleichen, etwa den gerade angezeigten.
     /// Holt neue Nachrichten und Änderungen an Gelesen/Kennzeichnung vom Server.
     pub async fn sync_folder(&self, account_id: &str, path: &str, notify: &dyn Notify) -> R<()> {
-        let folder = self.store.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.path == path);
+        let folder = self.db(account_id)?.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.path == path);
         match folder {
             Some(f) => self.sync_one(account_id, &f, notify).await,
             None => Ok(()),
@@ -966,10 +993,10 @@ impl Engine {
 
     /// Nur den Posteingang abgleichen (nach einer IDLE-Meldung).
     pub async fn sync_inbox(&self, account_id: &str, notify: &dyn Notify) -> R<()> {
-        let inbox = self.store.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.role == FolderRole::Inbox);
+        let inbox = self.db(account_id)?.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.role == FolderRole::Inbox);
         let Some(inbox) = inbox else { return self.sync_account(account_id, notify).await };
         self.sync_one(account_id, &inbox, notify).await?;
-        let missing = self.store.lock().unwrap().missing_bodies(account_id, &inbox.path, PREFETCH_BODIES).map_err(err)?;
+        let missing = self.db(account_id)?.lock().unwrap().missing_bodies(account_id, &inbox.path, PREFETCH_BODIES).map_err(err)?;
         for id in &missing {
             self.download_body(account_id, &inbox.path, id).await?;
         }
@@ -987,7 +1014,7 @@ impl Engine {
             return Ok(None);
         }
         let inbox = self
-            .store
+            .db(account_id)?
             .lock()
             .unwrap()
             .folders(account_id)

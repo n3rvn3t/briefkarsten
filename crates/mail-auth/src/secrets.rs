@@ -95,14 +95,27 @@ pub fn forget_account(s: &dyn SecretStore, account_id: &str) -> Result<(), AuthE
 /// Liefert den Schlüssel für den verschlüsselten Cache; erzeugt ihn beim ersten Mal
 /// mit dem Zufallsgenerator des Betriebssystems.
 pub fn cache_key(s: &dyn SecretStore, profile: &str) -> Result<[u8; CACHE_KEY_LEN], AuthError> {
-    let name = format!("cache-key:{profile}");
-    if let Some(hex) = s.get(&name)? {
-        return parse_hex(&hex).ok_or_else(|| AuthError::Keyring("Cache-Schlüssel im Schlüsselbund ist beschädigt".into()));
+    if let Some(key) = existing_cache_key(s, profile)? {
+        return Ok(key);
     }
+    let name = format!("cache-key:{profile}");
     let mut key = [0u8; CACHE_KEY_LEN];
     getrandom::fill(&mut key).map_err(|e| AuthError::Keyring(format!("Zufallsgenerator: {e}")))?;
     s.set(&name, &key.iter().map(|b| format!("{b:02x}")).collect::<String>())?;
     Ok(key)
+}
+
+/// Vorhandener Cache-Schlüssel, ohne einen neuen anzulegen.
+pub fn existing_cache_key(s: &dyn SecretStore, profile: &str) -> Result<Option<[u8; CACHE_KEY_LEN]>, AuthError> {
+    match s.get(&format!("cache-key:{profile}"))? {
+        Some(hex) => parse_hex(&hex).map(Some).ok_or_else(|| AuthError::Keyring("Cache-Schlüssel im Schlüsselbund ist beschädigt".into())),
+        None => Ok(None),
+    }
+}
+
+/// Entfernt einen Cache-Schlüssel (die zugehörige Datei ist danach nicht mehr lesbar).
+pub fn forget_cache_key(s: &dyn SecretStore, profile: &str) -> Result<(), AuthError> {
+    s.delete(&format!("cache-key:{profile}"))
 }
 
 fn parse_hex(s: &str) -> Option<[u8; CACHE_KEY_LEN]> {
