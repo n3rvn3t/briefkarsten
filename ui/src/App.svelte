@@ -13,7 +13,8 @@
   import Splitter from "./lib/Splitter.svelte";
   import { arrange, autoRoot, collapseTree, decodeUtf7, ROLE_NAMES } from "./lib/folders";
   import {
-    accountColor, applyAppearance, folderHidden, RIBBON_ITEMS, save, setActiveAccount, setFolderHidden, settings, type RibbonId,
+    accountColor, accountTint, ACCENTS, applyAppearance, folderColor, folderHidden, moveFolderSettings, RIBBON_ITEMS, save,
+    setActiveAccount, setFolderColor, setFolderHidden, settings, type Accent, type RibbonId,
   } from "./lib/settings.svelte";
   import * as api from "./lib/api";
   import MenuIcon from "@lucide/svelte/icons/menu";
@@ -902,6 +903,8 @@
 
   /** Nach Umbenennen/Verschieben/Löschen: angezeigten Ordner nachziehen. */
   async function afterFolderChange(account: string, oldPath: string, newPath: string | null) {
+    const delimiter = folders[account]?.find((f) => f.path === oldPath)?.delimiter;
+    if (newPath && newPath !== oldPath) moveFolderSettings(account, oldPath, newPath, delimiter);
     await loadFolders(account);
     if (current?.account === account && current.folder === oldPath) {
       const inbox = folders[account]?.find((f) => f.role === "inbox")?.path;
@@ -960,6 +963,11 @@
           : folderHidden(account, f.path, f.delimiter)
             ? { label: "Elternordner ist ausgeblendet", icon: EyeOff, disabled: true, action: () => {} }
             : { label: "Ausblenden (unter „Mehr“)", icon: EyeOff, disabled: f.role === "inbox", action: () => setFolderHidden(account, f.path, true) },
+        {
+          label: "Ordnerfarbe", value: settings.folderColors[account]?.[f.path] ?? null,
+          colors: ACCENTS.map((c) => ({ id: c.id, color: c.color, name: c.name })),
+          pick: (id) => setFolderColor(account, f.path, id as Accent | null),
+        },
         "sep",
         {
           label: "Alle als gelesen markieren", icon: MailCheck, disabled: f.unread === 0,
@@ -1488,10 +1496,10 @@
             {#if unifiedUnread > 0}<span class="count">{unifiedUnread}</span>{/if}
           </button>
         {/if}
-        {#each accounts as a (a.id)}
+        {#each accounts as a, ai (a.id)}
           {@const closed = settings.collapsed.includes(a.id)}
           <button class="acct" title={a.email} aria-expanded={!closed} onclick={() => toggleAccount(a.id)}
-            style:--acct={accountColor(a.id)} class:colored={!!accountColor(a.id)}
+            style:--acct={accountTint(a.id, ai)} class:colored={accounts.length > 1 || !!accountColor(a.id)}
             oncontextmenu={(e) => accountMenu(e, a)}>
             {#if closed}<ChevronRight size={14} />{:else}<ChevronDown size={14} />{/if}{a.display_name}</button>
           {@const all = closed ? [] : arrange(folders[a.id] ?? [], rootOf(a.id))}
@@ -1527,7 +1535,7 @@
                   {#if v.closed}<ChevronRight size={12} />{:else}<ChevronDown size={12} />{/if}
                 </span>
               {/if}
-              <span class="icon"><Icon size={16} strokeWidth={1.75} /></span>
+              <span class="icon" style:color={folderColor(a.id, v.folder.path)}><Icon size={16} strokeWidth={1.75} /></span>
               <span class="name">{v.label}</span>
               {#if v.folder.unread + v.childUnread > 0}<span class="count" title={v.childUnread ? "Mit eingeklappten Unterordnern" : undefined}>{v.folder.unread + v.childUnread}</span>{/if}
             </button>
@@ -1609,6 +1617,7 @@
               {#each g.items as m (keyOf(m))}
                 {@const rcpt = showsRecipients(m)}
                 {@const isChecked = checkedSet.has(keyOf(m))}
+                {@const ai = unified && !results ? accounts.findIndex((x) => x.id === m.account_id) : -1}
                 <div class="rowwrap">
                   <button class="row" data-key={keyOf(m)} class:unread={!m.seen} class:selected={multi ? isChecked : keyOf(m) === selectedId}
                     class:picking={checked.length > 0}
@@ -1616,7 +1625,8 @@
                     oncontextmenu={(e) => mailMenu(e, m)}
                     onclick={(e) => rowClick(e, m)} ondblclick={(e) => !e.ctrlKey && !e.shiftKey && !e.metaKey && selectMessage(m, true)}
                     onkeydown={(e) => e.key === "Enter" && selectMessage(m, true)}>
-                    <span class="pickwrap">
+                    <span class="pickwrap" class:ring={ai >= 0} style:--ring={ai >= 0 ? accountTint(m.account_id, ai) : null}
+                      title={ai >= 0 ? accounts[ai].display_name : undefined}>
                       <Avatar avatar={rcpt ? (m.to_avatar ?? m.avatar) : m.avatar} offline={isJunk(m)} />
                       <span class="rowpick" role="checkbox" aria-checked={isChecked} aria-label="Auswählen" tabindex="-1"
                         onclick={(e) => { e.stopPropagation(); toggleChecked(m); }}
@@ -1635,7 +1645,6 @@
                         </span>
                       </span>
                       <span class="subject">{m.subject || "(kein Betreff)"}</span>
-                      {#if unified && !results}<span class="where">{accounts.find((a) => a.id === m.account_id)?.display_name ?? ""}</span>{/if}
                       {#if results}<span class="where">{accounts.length > 1 ? `${accounts.find((a) => a.id === m.account_id)?.display_name ?? ""} · ` : ""}{folderName(m.account_id, m.folder)}</span>{/if}
                       <span class="preview">{m.preview}</span>
                     </span>
