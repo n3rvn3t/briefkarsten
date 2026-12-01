@@ -42,6 +42,7 @@
   import HtmlView from "./lib/HtmlView.svelte";
   import MailOpen from "@lucide/svelte/icons/mail-open";
   import MailCheck from "@lucide/svelte/icons/mail-check";
+  import { checkLink } from "./lib/linkcheck";
   import BrushCleaning from "@lucide/svelte/icons/brush-cleaning";
   import ContextMenu, { type MenuItem } from "./lib/ContextMenu.svelte";
   import FolderPicker from "./lib/FolderPicker.svelte";
@@ -205,11 +206,28 @@
     }
   }
 
-  function followLink(href: string) {
+  // Junk-Mails: keine Logos aus dem Internet laden.
+  const isJunk = (m: MessageSummary) => folders[m.account_id]?.find((f) => f.path === m.folder)?.role === "junk";
+
+  function followLink(href: string, text = "") {
     if (href.toLowerCase().startsWith("mailto:")) {
       const to = decodeURIComponent(href.slice(7).split("?")[0]);
       startCompose("new");
       if (compose) compose.to = to;
+      return;
+    }
+    const c = checkLink(href, text);
+    if (c.level === "danger") {
+      // Auffällige Links nur nach Rückfrage öffnen.
+      prompt = {
+        title: "Dieser Link sieht auffällig aus",
+        text: `${c.reasons.join(". ")}.\n\nZiel: ${c.url}\n\nNur öffnen, wenn du dem Absender vertraust und das Ziel erwartest.`,
+        action: "Trotzdem öffnen",
+        danger: true,
+        onsubmit: async () => {
+          await api.openLink(href);
+        },
+      };
       return;
     }
     api.openLink(href).catch(show);
@@ -1218,7 +1236,7 @@
       <div class="enter">
       <h1>{open.summary.subject || "(kein Betreff)"}</h1>
       <div class="sender">
-        <Avatar avatar={open.summary.avatar} size={44} />
+        <Avatar avatar={open.summary.avatar} size={44} offline={isJunk(open.summary)} />
         <div>
           <div class="from">{open.summary.from.name ?? open.summary.from.email}
             <span class="addr">&lt;{open.summary.from.email}&gt;</span></div>
@@ -1436,7 +1454,7 @@
                     onclick={(e) => rowClick(e, m)} ondblclick={(e) => !e.ctrlKey && !e.shiftKey && !e.metaKey && selectMessage(m, true)}
                     onkeydown={(e) => e.key === "Enter" && selectMessage(m, true)}>
                     <span class="pickwrap">
-                      <Avatar avatar={rcpt ? (m.to_avatar ?? m.avatar) : m.avatar} />
+                      <Avatar avatar={rcpt ? (m.to_avatar ?? m.avatar) : m.avatar} offline={isJunk(m)} />
                       <span class="rowpick" role="checkbox" aria-checked={isChecked} aria-label="Auswählen" tabindex="-1"
                         onclick={(e) => { e.stopPropagation(); toggleChecked(m); }}
                         onkeydown={(e) => { if (e.key === " ") { e.preventDefault(); e.stopPropagation(); toggleChecked(m); } }}
