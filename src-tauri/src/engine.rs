@@ -884,7 +884,7 @@ fn oauth_account(provider: OAuthProvider, email: &str, name: Option<&str>) -> Ac
         OAuthProvider::Google => (server(mail_auth::google::IMAP_HOST, 993, Security::Tls), server(mail_auth::google::SMTP_HOST, 465, Security::Tls)),
         OAuthProvider::Microsoft => (
             server(mail_auth::microsoft::IMAP_HOST, 993, Security::Tls),
-            server(mail_auth::microsoft::SMTP_HOST, 587, Security::StartTls),
+            server(mail_auth::microsoft::smtp_host(email), 587, Security::StartTls),
         ),
     };
     Account {

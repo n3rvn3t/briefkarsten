@@ -1123,7 +1123,8 @@
 {#if settingsTab}
   <SettingsDialog tab={settingsTab} {accounts} {folders} onclose={() => (settingsTab = null)}
     onremoved={async () => { current = null; open = null; messages = []; await reloadAll(); }}
-    onedit={(a) => { settingsTab = null; editAccount = a; }} onchanged={reloadAll} />
+    onedit={(a) => { settingsTab = null; editAccount = a; }} onchanged={reloadAll}
+    onadd={() => { settingsTab = null; showDialog = true; }} />
 {/if}
 
 {#if ctx}
