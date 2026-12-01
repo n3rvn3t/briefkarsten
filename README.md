@@ -100,6 +100,21 @@ funktioniert danach für alle privaten Konten.
 Private Konten verbinden sich mit `outlook.office365.com` (IMAP) und
 `smtp-mail.outlook.com` (SMTP), Firmenkonten mit `smtp.office365.com`.
 
+## Arch Linux / CachyOS
+
+Der CI-Build erzeugt zusätzlich ein natives Paket `briefkarsten-<version>-1-x86_64.pkg.tar.zst`
+(Artefakt `briefkarsten-arch`). Installieren mit:
+
+    sudo pacman -U briefkarsten-*.pkg.tar.zst
+
+Selbst bauen geht aus dem Repository heraus:
+
+    cd packaging/arch && makepkg -si
+
+Für den Schlüsselbund braucht es unter KDE Plasma `kwallet` (bei CachyOS meist
+schon da), unter GNOME `gnome-keyring`. Alternativ den Tresor mit Master-Passwort
+nutzen.
+
 ## Portable Windows-Version
 
 Der GitHub-Actions-Build (`.github/workflows/build.yml`) erzeugt
