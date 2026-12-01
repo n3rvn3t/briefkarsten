@@ -191,3 +191,36 @@ export function buildDraft(init: ComposeInit, to: string, cc: string, bcc: strin
     bad: [...t.bad, ...c.bad, ...b.bad],
   };
 }
+
+/** Teilt „Name <a@b.de>, c@d.de; …“ in einzelne Einträge (Kommas in Anführungszeichen bleiben). */
+export function splitAddresses(input: string): string[] {
+  return (input.match(/("[^"]*"|[^,;])+/g) ?? []).map((p) => p.trim()).filter(Boolean);
+}
+
+export interface Suggestion { name: string | null; email: string; count: number }
+
+/**
+ * Vorschläge fürs Empfängerfeld: Treffer im Namen oder in der Adresse, Wortanfänge
+ * zuerst, dann nach Häufigkeit. Schon eingetragene Adressen fallen weg.
+ */
+export function suggestAddresses(query: string, pool: Suggestion[], exclude: string[] = [], limit = 8): Suggestion[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const skip = new Set(exclude.map((e) => e.toLowerCase()));
+  const scored: { s: Suggestion; score: number }[] = [];
+  const seen = new Set<string>();
+  for (const s of pool) {
+    const email = s.email.toLowerCase();
+    if (skip.has(email) || seen.has(email)) continue;
+    const name = (s.name ?? "").toLowerCase();
+    let score = -1;
+    if (email.startsWith(q)) score = 3;
+    else if (name.split(/[\s.,-]+/).some((w) => w.startsWith(q))) score = 3;
+    else if (email.split(/[@.]/).some((w) => w.startsWith(q))) score = 2;
+    else if (email.includes(q) || name.includes(q)) score = 1;
+    if (score < 0) continue;
+    seen.add(email);
+    scored.push({ s, score });
+  }
+  return scored.sort((a, b) => b.score - a.score || b.s.count - a.s.count).slice(0, limit).map((x) => x.s);
+}

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { htmlToText, initCompose, parseAddresses, swapSignature } from "./compose";
+import { htmlToText, initCompose, parseAddresses, splitAddresses, suggestAddresses, swapSignature } from "./compose";
 import type { Account, Message } from "./types";
 
 const me: Account = {
@@ -78,5 +78,24 @@ describe("Signaturen", () => {
     expect(ed.querySelector("[data-signature]")).toBeNull();
     swapSignature(ed, "Wieder da");
     expect(ed.querySelector("[data-signature]")!.nextElementSibling!.tagName).toBe("HR");
+  });
+});
+
+describe("Empfänger-Chips", () => {
+  it("teilt an Komma und Semikolon, Kommas im Namen bleiben", () => {
+    expect(splitAddresses('a@b.de, "Müller, Anna" <anna@x.de>; c@d.de ;')).toEqual(["a@b.de", '"Müller, Anna" <anna@x.de>', "c@d.de"]);
+  });
+
+  it("schlägt Wortanfänge zuerst vor, dann nach Häufigkeit, ohne schon Eingetragene", () => {
+    const pool = [
+      { name: "Max Mustermann", email: "max@web.de", count: 2 },
+      { name: "Anna Müller", email: "anna.mueller@example.net", count: 12 },
+      { name: null, email: "info@maxpower.de", count: 50 },
+      { name: "Tom", email: "tom@firma.de", count: 1 },
+    ];
+    expect(suggestAddresses("m", pool).map((s) => s.email)).toEqual(["anna.mueller@example.net", "max@web.de", "info@maxpower.de", "tom@firma.de"]);
+    expect(suggestAddresses("max", pool, ["max@web.de"]).map((s) => s.email)).toEqual(["info@maxpower.de"]);
+    expect(suggestAddresses("firma", pool).map((s) => s.email)).toEqual(["tom@firma.de"]);
+    expect(suggestAddresses("  ", pool)).toEqual([]);
   });
 });
