@@ -84,6 +84,8 @@
   import FolderTree from "@lucide/svelte/icons/folder-tree";
   import FolderX from "@lucide/svelte/icons/folder-x";
   import RotateCw from "@lucide/svelte/icons/rotate-cw";
+  import Printer from "@lucide/svelte/icons/printer";
+  import { printMessage } from "./lib/print";
   import type { Account, CalEvent, Folder, FolderRole, Message, MessageSummary, Status } from "./lib/types";
 
   let status = $state<Status | null>(null);
@@ -910,6 +912,12 @@
     };
   }
 
+  // Druckt die Mail; im Systemdialog lässt sie sich auch als PDF speichern.
+  async function printMail(m: MessageSummary) {
+    await selectMessage(m);
+    if (open && keyOf(open.summary) === keyOf(m)) await printMessage(open).catch(show);
+  }
+
   async function mailMenu(e: MouseEvent, m: MessageSummary) {
     e.preventDefault();
     const at = { x: e.clientX, y: e.clientY };
@@ -937,6 +945,7 @@
           disabled: m.folder === archivePath(m.account_id) },
         { label: "Verschieben …", icon: FolderInput, action: () => pickFolder(m, false) },
         { label: "Kopieren …", icon: Copy, action: () => pickFolder(m, true) },
+        { label: "Drucken / als PDF …", icon: Printer, action: () => printMail(m), hint: "Strg+P" },
         { label: isJunk ? "Kein Junk" : "Junk", icon: Ban, action: () => junk(m), disabled: !junkPath(m.account_id) },
         "sep",
         { label: "Löschen", icon: Trash2, action: () => remove(m), danger: true, hint: "Entf" },
@@ -1171,6 +1180,8 @@
       cmds.push({ id: "do:junk", label: "Als Junk markieren", group: "Befehle", keywords: "spam", run: () => junk(m) });
       cmds.push({ id: "do:move", label: "Verschieben …", group: "Befehle", run: () => pickFolder(m, false) });
       cmds.push({ id: "do:copy", label: "Kopieren …", group: "Befehle", run: () => pickFolder(m, true) });
+      cmds.push({ id: "do:print", label: "Drucken / als PDF speichern …", group: "Befehle", shortcut: "Strg+P",
+        keywords: "pdf exportieren ausdrucken", run: () => printMail(m) });
     }
     const multi = accounts.length > 1;
     if (multi) cmds.push({ id: "go:unified", label: "Alle Posteingänge", group: "Gehe zu", run: () => selectUnified() });
@@ -1221,6 +1232,12 @@
       return;
     }
     if (palette) return;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "p") {
+      // Nie den Druck der ganzen App-Oberfläche zulassen.
+      e.preventDefault();
+      if (selected && view === "mail" && !compose && !settingsTab && !showDialog) printMail(selected);
+      return;
+    }
     if (!(e.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) secret(e);
     const busy = compose || settingsTab || showDialog || editAccount || ctx || picker || prompt || view !== "mail";
     const inField = (e.target as HTMLElement).closest("input, textarea, select, [contenteditable]");
@@ -1433,6 +1450,7 @@
           aria-pressed={cur.flagged}><Flag size={15} /><span>{cur.flagged ? "Gekennzeichnet" : "Kennzeichnen"}</span></button>
         <button onclick={() => toggleSeen(cur)} title={cur.seen ? "Als ungelesen markieren" : "Als gelesen markieren"}>
           {#if cur.seen}<Mail size={15} /><span>Ungelesen</span>{:else}<MailOpen size={15} /><span>Gelesen</span>{/if}</button>
+        <button onclick={() => printMail(cur)} title="Drucken / als PDF speichern (Strg+P)" aria-label="Drucken"><Printer size={15} /><span>Drucken</span></button>
         {/if}
       </div>
       <h1>{open.summary.subject || "(kein Betreff)"}</h1>

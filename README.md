@@ -46,6 +46,12 @@ den Ordner „Wiedervorlage“ und kommt zum Zeitpunkt (beim nächsten Abgleich,
 spätestens nach fünf Minuten) zurück in ihren Ordner. Wird sie vorher von Hand
 verschoben, bleibt sie dort.
 
+**Drucken und PDF:** Strg+P, das Druckersymbol über der Mail oder Rechtsklick ›
+„Drucken / als PDF …“. Gedruckt wird die Mail mit Kopf (Betreff, Von, An, Cc,
+Datum, Anhänge). Als PDF speichern geht über den Druckdialog des Systems
+(Windows: „Microsoft Print to PDF“, Linux: „In Datei drucken“). Externe Bilder
+erscheinen nur, wenn sie für die Mail geladen wurden.
+
 ## Outlook-Datendateien (.pst) importieren
 
 Hauptmenü › „PST-Datei importieren …“ (oder Rechtsklick auf ein IMAP-Konto).
