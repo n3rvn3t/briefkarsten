@@ -124,6 +124,9 @@ pub struct MessageSummary {
     pub seen: bool,
     pub flagged: bool,
     pub has_attachments: bool,
+    /// Die ersten Empfänger aus „An“ (höchstens fünf), für Gesendet und Entwürfe.
+    #[serde(default)]
+    pub to: Vec<Address>,
 }
 
 /// Komplette Nachricht für den Lesebereich.

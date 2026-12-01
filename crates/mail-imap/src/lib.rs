@@ -28,7 +28,7 @@ type ImapSession = Session<TlsStream<TcpStream>>;
 pub const INITIAL_WINDOW: u32 = 500;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
-const SUMMARY_ITEMS: &str = "(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE CONTENT-TYPE)])";
+const SUMMARY_ITEMS: &str = "(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE CONTENT-TYPE)])";
 
 pub struct ImapBackend {
     account: Account,
@@ -298,9 +298,9 @@ fn summary_from_fetch(account: &str, folder: &str, f: &Fetch) -> Option<MessageS
         .and_then(|h| h.date)
         .or_else(|| f.internal_date().map(|d| d.with_timezone(&chrono::Utc)))
         .unwrap_or_default();
-    let (from, subject, has_attachments) = match header {
-        Some(h) => (h.from, h.subject, h.has_attachments),
-        None => (Address { name: None, email: String::new() }, String::new(), false),
+    let (from, to, subject, has_attachments) = match header {
+        Some(h) => (h.from, h.to, h.subject, h.has_attachments),
+        None => (Address { name: None, email: String::new() }, Vec::new(), String::new(), false),
     };
     Some(MessageSummary {
         id: uid.to_string(),
@@ -313,6 +313,7 @@ fn summary_from_fetch(account: &str, folder: &str, f: &Fetch) -> Option<MessageS
         seen: flags.contains(&Flag::Seen),
         flagged: flags.contains(&Flag::Flagged),
         has_attachments,
+        to,
     })
 }
 

@@ -76,6 +76,9 @@ export interface MessageSummary {
   flagged: boolean;
   has_attachments: boolean;
   avatar: Avatar;
+  /** Erste Empfänger aus „An“ (höchstens fünf). */
+  to?: Address[];
+  to_avatar?: Avatar | null;
 }
 
 export interface Message {
