@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { GROUND, PER_LEVEL, UNLOCK, jump, levelFor, newState, release, secretWatcher, spawnTable, step } from "./minigame";
+import { GROUND, PER_LEVEL, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, thiefComing } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -97,5 +97,61 @@ describe("Minispiel", () => {
     s.things.push({ kind: "senior", x: 112, y: GROUND - 40, w: 44, h: 40, done: false, vx: 0 });
     step(s, 1 / 60);
     expect(s.hearts).toBe(2);
+  });
+});
+
+describe("Minispiel: Warnung, Drohnen, Pinguin", () => {
+  it("Dieb startet außerhalb und wird vorher angekündigt", () => {
+    const s = newState(); s.phase = "run"; s.level = UNLOCK.thief; s.nextSpawn = 0;
+    // Zufall so wählen, dass der Dieb gezogen wird (letzter Eintrag vor Drohne/Pinguin ist egal: wir suchen ihn).
+    let r = 0;
+    for (; r < 1; r += 0.01) {
+      const t = newState(); t.phase = "run"; t.level = UNLOCK.thief; t.nextSpawn = 0;
+      step(t, 1 / 60, () => r);
+      if (t.things[0]?.kind === "thief") break;
+    }
+    step(s, 1 / 60, () => r);
+    expect(s.things[0].kind).toBe("thief");
+    expect(thiefComing(s)).toBe(true);
+    s.nextSpawn = 1e9;
+    let seen = false;
+    for (let i = 0; i < 120 && !seen; i++) { step(s, 1 / 60); seen = s.things.some((t) => t.kind === "thief" && t.x <= W); }
+    expect(seen).toBe(true);
+    expect(thiefComing(s)).toBe(false);
+  });
+
+  it("Drohne wirft Elektroschrott ab, der auf dem Boden liegen bleibt", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+    s.things.push({ kind: "drone", x: 500, y: 26, w: 40, h: 16, done: false, vx: 0, dropAt: 480 });
+    for (let i = 0; i < 60; i++) step(s, 1 / 60, () => 0.9);
+    const junk = s.things.find((t) => t.kind === "monitor" || t.kind === "bluescreen");
+    expect(junk).toBeDefined();
+    expect(junk!.y).toBe(GROUND - junk!.h);
+  });
+
+  it("Pinguin gibt Postrüstung: kein Schaden, bis sie abläuft", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+    s.things.push({ kind: "tux", x: 110, y: GROUND - 30, w: 24, h: 28, done: false, vx: 0 });
+    step(s, 1 / 60);
+    expect(s.shield).toBeGreaterThan(SHIELD_SECS - 0.1);
+    s.things.push({ kind: "bluescreen", x: 110, y: GROUND - 24, w: 30, h: 24, done: false, vx: 0, vy: 0 });
+    step(s, 1 / 60);
+    expect(s.hearts).toBe(3);
+    s.delivered = 5;
+    s.things.push({ kind: "thief", x: 110, y: GROUND - 38, w: 24, h: 38, done: false, vx: 0 });
+    step(s, 1 / 60);
+    expect(s.delivered).toBe(5);
+    run(s, SHIELD_SECS);
+    expect(s.shield).toBe(0);
+    s.things.push({ kind: "monitor", x: 110, y: GROUND - 24, w: 30, h: 24, done: false, vx: 0, vy: 0 });
+    step(s, 1 / 60);
+    expect(s.hearts).toBe(2);
+  });
+
+  it("Drohnen ab ihrer Stufe, Pinguine ab Stufe 2", () => {
+    const kinds = (lv: number) => spawnTable(lv).map(([k]) => k);
+    expect(kinds(UNLOCK.drone - 1)).not.toContain("drone");
+    expect(kinds(UNLOCK.drone)).toContain("drone");
+    expect(kinds(UNLOCK.tux)).toContain("tux");
   });
 });

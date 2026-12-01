@@ -12,8 +12,14 @@ const PW = 24;
 const PH = 42;
 const HEARTS = 3;
 
-export type Kind = "box" | "parcel" | "dog" | "fence" | "senior" | "chaser" | "thief";
-export interface Thing { kind: Kind; x: number; y: number; w: number; h: number; done: boolean; vx: number }
+export type Kind = "box" | "parcel" | "dog" | "fence" | "senior" | "chaser" | "thief" | "drone" | "monitor" | "bluescreen" | "tux";
+export interface Thing {
+  kind: Kind; x: number; y: number; w: number; h: number; done: boolean; vx: number;
+  /** Fallgeschwindigkeit (abgeworfener Elektroschrott). */
+  vy?: number;
+  /** Drohne: wirft ab, sobald sie diese x-Position erreicht. */
+  dropAt?: number;
+}
 export interface State {
   phase: "start" | "run" | "pause" | "over";
   t: number;
@@ -35,13 +41,19 @@ export interface State {
   level: number;
   /** Einblendung „Stufe n“ (Sekunden seit dem Aufstieg). */
   banner: number;
+  /** Restzeit der Postrüstung (Pinguin-Powerup) in Sekunden. */
+  shield: number;
 }
 
 /** Zustellungen bis zur nächsten Stufe. */
 export const PER_LEVEL = 8;
 export const MAX_LEVEL = 8;
 /** Ab diesen Stufen kommen neue Gegner und Pakete dazu. */
-export const UNLOCK = { senior: 2, parcel: 3, chaser: 3, thief: 4 } as const;
+export const UNLOCK = { senior: 2, tux: 2, parcel: 3, chaser: 3, thief: 4, drone: 5 } as const;
+/** So lange schützt die Postrüstung. */
+export const SHIELD_SECS = 5;
+/** So lange vor seinem Auftauchen warnt ein Ausrufezeichen vor dem Dieb. */
+export const THIEF_WARN = 0.8;
 
 export const levelFor = (delivered: number) => Math.min(MAX_LEVEL, 1 + Math.floor(delivered / PER_LEVEL));
 
@@ -49,7 +61,7 @@ export function newState(best = 0): State {
   return {
     phase: "start", t: 0, speed: 260, y: GROUND - PH, vy: 0, jumping: false, holding: false,
     things: [], nextSpawn: 300, delivered: 0, streak: 0, hearts: HEARTS, hurt: 0, dist: 0, pops: [], best,
-    level: 1, banner: 9,
+    level: 1, banner: 9, shield: 0,
   };
 }
 
@@ -76,6 +88,8 @@ export function spawnTable(level: number): [Kind, number][] {
   if (level >= UNLOCK.parcel) t.push(["parcel", 22]);
   if (level >= UNLOCK.chaser) t.push(["chaser", 8 + level]);
   if (level >= UNLOCK.thief) t.push(["thief", 8 + level]);
+  if (level >= UNLOCK.drone) t.push(["drone", 6 + level * 2]);
+  if (level >= UNLOCK.tux) t.push(["tux", 5]);
   return t;
 }
 
@@ -114,9 +128,20 @@ function spawn(s: State, rnd: () => number) {
       thing = { kind, x: -60, y: GROUND - 40, w: 26, h: 40, done: false, vx: -(s.speed + 150 + s.level * 10) };
       s.pops.push({ x: 18, y: GROUND - 60, text: "Achtung, hinten!", t: 0 });
       break;
-    case "thief":
-      // Rennt entgegen und klaut bei Berührung Post, kostet aber kein Herz.
-      thing = { kind, x, y: GROUND - 38, w: 24, h: 38, done: false, vx: 140 + s.level * 15 };
+    case "thief": {
+      // Rennt entgegen und klaut bei Berührung Post, kostet aber kein Herz. Startet weiter rechts
+      // außerhalb, damit vorher ein Ausrufezeichen über dem Postboten warnen kann.
+      const vx = 140 + s.level * 15;
+      thing = { kind, x: x + (s.speed + vx) * THIEF_WARN, y: GROUND - 38, w: 24, h: 38, done: false, vx };
+      break;
+    }
+    case "drone":
+      // Fliegt hoch über allem und wirft vor dem Postboten Elektroschrott ab.
+      thing = { kind, x, y: 26, w: 40, h: 16, done: false, vx: -40, dropAt: PX + 300 + rnd() * 220 };
+      break;
+    case "tux":
+      // Pinguin-Powerup: mal am Boden, mal nur mit Sprung erreichbar.
+      thing = { kind, x, y: rnd() < 0.5 ? GROUND - 30 : GROUND - 110, w: 24, h: 28, done: false, vx: 0 };
       break;
     default:
       thing = { kind: "fence", x, y: GROUND - 30, w: 16, h: 30, done: false, vx: 0 };
@@ -143,14 +168,36 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   s.y += s.vy * dt;
   if (s.y >= GROUND - PH) { s.y = GROUND - PH; s.vy = 0; s.jumping = false; }
   if (s.hurt > 0) s.hurt -= dt;
+  if (s.shield > 0) s.shield = Math.max(0, s.shield - dt);
 
   s.nextSpawn -= dx;
   if (s.nextSpawn <= 0) spawn(s, rnd);
 
   const me = player(s);
+  const dropped: Thing[] = [];
   for (const th of s.things) {
     th.x -= dx + th.vx * dt;
+    if (th.vy !== undefined) {
+      th.vy += GRAVITY * 0.6 * dt;
+      th.y = Math.min(GROUND - th.h, th.y + th.vy * dt);
+    }
+    if (th.kind === "drone") {
+      if (!th.done && th.dropAt !== undefined && th.x <= th.dropAt) {
+        th.done = true;
+        const blue = rnd() < 0.5;
+        dropped.push({ kind: blue ? "bluescreen" : "monitor", x: th.x + 6, y: th.y + th.h, w: 30, h: 24, done: false, vx: 0, vy: 0 });
+      }
+      continue;
+    }
     if (th.done) continue;
+    if (th.kind === "tux") {
+      if (hit(me, th)) {
+        th.done = true;
+        s.shield = SHIELD_SECS;
+        s.pops.push({ x: PX, y: s.y - 8, text: "+Postrüstung!", t: 0 });
+      }
+      continue;
+    }
     if (th.kind === "box" || th.kind === "parcel") {
       if (hit(me, th)) {
         th.done = true;
@@ -169,7 +216,9 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       th.done = true;
     } else if (hit(me, { x: th.x + 3, y: th.y + 3, w: th.w - 6, h: th.h - 3 })) {
       th.done = true;
-      if (th.kind === "thief") {
+      if (s.shield > 0) {
+        s.pops.push({ x: PX, y: s.y - 8, text: "+Abgeprallt!", t: 0 });
+      } else if (th.kind === "thief") {
         const lost = Math.min(3, s.delivered);
         s.delivered -= lost;
         s.streak = 0;
@@ -179,10 +228,17 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       }
     }
   }
-  s.things = s.things.filter((th) => th.x > -80 && th.x < W + 120);
+  s.things.push(...dropped);
+  s.things = s.things.filter((th) => th.x > -80 && th.x < (th.kind === "thief" && !th.done ? W + 1200 : W + 120));
 }
 
-const OUCH: Partial<Record<Kind, string>> = { dog: "Wuff!", senior: "Na hören Sie mal!", chaser: "Erwischt!" };
+/** Taucht gleich ein Dieb auf? Dann warnt ein Ausrufezeichen über dem Postboten. */
+export const thiefComing = (s: State) => s.things.some((th) => th.kind === "thief" && !th.done && th.x > W);
+
+const OUCH: Partial<Record<Kind, string>> = {
+  dog: "Wuff!", senior: "Na hören Sie mal!", chaser: "Erwischt!",
+  monitor: "Update fehlgeschlagen!", bluescreen: "Bluescreen!",
+};
 
 function levelUp(s: State) {
   const lv = levelFor(s.delivered);
@@ -192,6 +248,7 @@ function levelUp(s: State) {
 }
 
 function damage(s: State, x: number, y: number, text: string) {
+  if (s.shield > 0) return;
   s.pops.push({ x, y, text, t: 0 });
   if (s.hurt > 0) return;
   s.hearts--;
@@ -287,6 +344,10 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     else if (th.kind === "senior") drawSenior(ctx, th, s.t, dark);
     else if (th.kind === "chaser") drawRunner(ctx, th, s.t, "#5b6b7f", false, dark);
     else if (th.kind === "thief") drawRunner(ctx, th, s.t, "#2b2b3a", true, dark);
+    else if (th.kind === "drone") drawDrone(ctx, th, s.t, dark);
+    else if (th.kind === "monitor") drawMonitor(ctx, th);
+    else if (th.kind === "bluescreen") drawBluescreen(ctx, th);
+    else if (th.kind === "tux") { if (!th.done) drawPenguin(ctx, th, s.t); }
     else drawFence(ctx, th, dark);
   }
   // Warnpfeil, solange ein Verfolger noch links außerhalb ist.
@@ -298,6 +359,16 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   }
 
   if (!(s.hurt > 0 && Math.floor(s.hurt * 12) % 2)) drawPostman(ctx, s, pal);
+  // Ausrufezeichen über dem Postboten, kurz bevor ein Dieb auftaucht.
+  if (s.phase === "run" && thiefComing(s)) {
+    const bob = Math.sin(s.t * 14) * 2;
+    ctx.fillStyle = "#d13438";
+    ctx.beginPath(); ctx.arc(PX + 12, s.y - 22 + bob, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 13px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("!", PX + 12, s.y - 17 + bob);
+  }
 
   ctx.font = "bold 14px system-ui, sans-serif";
   ctx.textAlign = "center";
@@ -385,12 +456,129 @@ function drawPostman(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.fillRect(x + 15, y + 2, 9, 2);
   ctx.fillStyle = "#2b2b3a";
   ctx.fillRect(x + 16, y + 7, 2, 2);
+  // Postrüstung (Pinguin-Powerup): Brustpanzer mit Posthorn und Helm; blinkt kurz vor dem Ende.
+  if (s.shield > 0 && !(s.shield < 1 && Math.floor(s.shield * 10) % 2)) {
+    const metal = ctx.createLinearGradient(x, y, x + 24, y + 32);
+    metal.addColorStop(0, "#f4f6f8");
+    metal.addColorStop(0.5, "#a9b2bd");
+    metal.addColorStop(1, "#dfe4ea");
+    ctx.fillStyle = metal;
+    roundRect(ctx, x + 1, y + 12, 22, 20, 6);
+    ctx.fillStyle = "#ffcc00";
+    ctx.beginPath(); ctx.arc(x + 12, y + 22, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#2b2b3a";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(x + 12, y + 22, 2, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = metal;
+    ctx.beginPath(); ctx.arc(x + 13, y + 5, 8.5, Math.PI, 0); ctx.fill();
+    ctx.fillRect(x + 4, y + 4, 18, 3);
+    ctx.fillStyle = "#ffcc00";
+    ctx.fillRect(x + 12, y - 6, 2, 5);
+    // Schimmer rundherum
+    ctx.strokeStyle = "rgba(255, 204, 0, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(x + 12, y + 20, 22, 28, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+}
+
+function drawDrone(ctx: CanvasRenderingContext2D, th: Thing, t: number, dark: boolean) {
+  const x = th.x, y = th.y + Math.sin(t * 5 + th.x * 0.01) * 2;
+  ctx.fillStyle = dark ? "#b8c0cc" : "#3d4552";
+  ctx.fillRect(x + 2, y + 2, th.w - 4, 3);
+  ctx.fillRect(x + 6, y - 1, 2, 4);
+  ctx.fillRect(x + th.w - 8, y - 1, 2, 4);
+  // Rotoren
+  ctx.fillStyle = dark ? "rgba(220,230,240,0.7)" : "rgba(60,70,80,0.55)";
+  const spin = Math.abs(Math.sin(t * 40)) * 8 + 3;
+  ctx.fillRect(x + 7 - spin, y - 2, spin * 2, 2);
+  ctx.fillRect(x + th.w - 7 - spin, y - 2, spin * 2, 2);
+  roundRect(ctx, x + 12, y + 4, th.w - 24, 8, 3);
+  ctx.fillStyle = th.done ? "#6b6b6b" : "#d13438";
+  ctx.beginPath(); ctx.arc(x + th.w / 2, y + 8, 2, 0, Math.PI * 2); ctx.fill();
+  // Greifer mit Fracht, solange nichts abgeworfen ist
+  if (!th.done) {
+    ctx.fillStyle = "#1f6feb";
+    ctx.fillRect(x + 13, y + 13, 14, 10);
+  }
+}
+
+/** Vier Fensterkacheln in den bekannten Farben. */
+function drawTiles(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
+  const g = size * 0.12, q = (size - g) / 2;
+  ctx.fillStyle = "#f25022"; ctx.fillRect(x, y, q, q);
+  ctx.fillStyle = "#7fba00"; ctx.fillRect(x + q + g, y, q, q);
+  ctx.fillStyle = "#00a4ef"; ctx.fillRect(x, y + q + g, q, q);
+  ctx.fillStyle = "#ffb900"; ctx.fillRect(x + q + g, y + q + g, q, q);
+}
+
+function drawMonitor(ctx: CanvasRenderingContext2D, th: Thing) {
+  const x = th.x, y = th.y, tilt = th.vy !== undefined && th.y < GROUND - th.h ? 0.25 : 0.08;
+  ctx.save();
+  ctx.translate(x + th.w / 2, y + th.h / 2);
+  ctx.rotate(-tilt);
+  ctx.translate(-th.w / 2, -th.h / 2);
+  ctx.fillStyle = "#2b2b2b";
+  roundRect(ctx, 0, 0, th.w, th.h - 5, 2);
+  ctx.fillRect(th.w / 2 - 3, th.h - 6, 6, 4);
+  ctx.fillRect(th.w / 2 - 8, th.h - 2, 16, 2);
+  ctx.fillStyle = "#111820";
+  ctx.fillRect(2, 2, th.w - 4, th.h - 9);
+  drawTiles(ctx, th.w / 2 - 6, 4, 12);
+  // Sprung im Glas
+  ctx.strokeStyle = "#e6edf5";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(4, 3); ctx.lineTo(11, 9); ctx.lineTo(9, 14); ctx.lineTo(16, 17);
+  ctx.moveTo(11, 9); ctx.lineTo(19, 7); ctx.lineTo(26, 12);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawBluescreen(ctx: CanvasRenderingContext2D, th: Thing) {
+  const x = th.x, y = th.y;
+  ctx.fillStyle = "#2b2b2b";
+  roundRect(ctx, x, y, th.w, th.h - 5, 2);
+  ctx.fillRect(x + th.w / 2 - 3, y + th.h - 6, 6, 4);
+  ctx.fillRect(x + th.w / 2 - 8, y + th.h - 2, 16, 2);
+  ctx.fillStyle = "#0a5fc2";
+  ctx.fillRect(x + 2, y + 2, th.w - 4, th.h - 9);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 9px system-ui, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(":(", x + 4, y + 11);
+  ctx.fillRect(x + 4, y + 13, 18, 1.5);
+  ctx.fillRect(x + 4, y + 16, 12, 1.5);
+}
+
+function drawPenguin(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
+  const x = th.x, y = th.y + Math.sin(t * 6) * 2;
+  const cx = x + th.w / 2;
+  // Leuchten, damit man das Powerup erkennt
+  ctx.fillStyle = "rgba(255, 204, 0, 0.25)";
+  ctx.beginPath(); ctx.arc(cx, y + 14, 17, 0, Math.PI * 2); ctx.fill();
+  // Körper
+  ctx.fillStyle = "#1b1b1f";
+  ctx.beginPath(); ctx.ellipse(cx, y + 16, 10, 12, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, y + 6, 7, 0, Math.PI * 2); ctx.fill();
+  // Bauch und Gesicht
+  ctx.fillStyle = "#f5f2e8";
+  ctx.beginPath(); ctx.ellipse(cx, y + 18, 6.5, 8.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(cx, y + 7, 4.5, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#1b1b1f";
+  ctx.fillRect(cx - 3, y + 5, 2, 2);
+  ctx.fillRect(cx + 1, y + 5, 2, 2);
+  // Schnabel und Füße
+  ctx.fillStyle = "#f5a623";
+  ctx.beginPath(); ctx.moveTo(cx - 3, y + 8); ctx.lineTo(cx + 3, y + 8); ctx.lineTo(cx, y + 11); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(cx - 5, y + 28, 4, 1.8, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(cx + 5, y + 28, 4, 1.8, 0, 0, Math.PI * 2); ctx.fill();
 }
 
 const NEWS: Record<number, string> = {
-  [UNLOCK.senior]: "Vorsicht: Senioren mit Rollator auf dem Gehweg",
+  [UNLOCK.senior]: "Vorsicht: Senioren mit Rollator. Pinguine schenken dir kurz eine Postrüstung",
   [UNLOCK.parcel]: "Pakete! In den Paketkasten laufen (doppelte Punkte). Und jemand ist hinter dir her …",
-  [UNLOCK.thief]: "Diebe unterwegs: Drüberspringen, sonst ist Post weg",
+  [UNLOCK.thief]: "Diebe unterwegs: Achte auf das Ausrufezeichen und spring drüber, sonst ist Post weg",
+  [UNLOCK.drone]: "Drohnen werfen Elektroschrott ab: kaputte Monitore und Bluescreens",
 };
 
 function drawParcel(ctx: CanvasRenderingContext2D, th: Thing, pal: Palette) {
