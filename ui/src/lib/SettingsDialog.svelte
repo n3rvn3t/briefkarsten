@@ -216,6 +216,9 @@
             </button>
           {/each}
         </div>
+        <label class="check"><input type="checkbox" bind:checked={settings.accountAccent} onchange={update} />
+          Akzentfarbe je Konto: wechselt mit dem angezeigten Konto</label>
+        <p class="hint">Die Farbe je Konto legst du unter „Konten“ fest. Konten ohne eigene Farbe nutzen die Akzentfarbe oben.</p>
       </section>
       <section>
         <h3>Layoutgröße</h3>
@@ -335,6 +338,21 @@
             </label>
             <p class="hint">Mails aus diesem Zeitraum liegen verschlüsselt auf dem Rechner. Ältere bleiben auf dem Server und lassen sich am Ende der Liste nachladen.</p>
           {/if}
+          <div class="acc-color">
+            <span>Farbe</span>
+            <div class="swatches small" role="radiogroup" aria-label="Farbe für {a.display_name}">
+              <button class="swatch none" role="radio" aria-checked={!settings.accountColors[a.id]} title="Keine" aria-label="Keine Farbe"
+                onclick={() => { delete settings.accountColors[a.id]; update(); }}>
+                {#if !settings.accountColors[a.id]}<Check size={14} strokeWidth={2.5} />{/if}
+              </button>
+              {#each ACCENTS as c (c.id)}
+                <button class="swatch" role="radio" style:--c={c.color} aria-checked={settings.accountColors[a.id] === c.id} title={c.name} aria-label={c.name}
+                  onclick={() => { settings.accountColors[a.id] = c.id; update(); }}>
+                  {#if settings.accountColors[a.id] === c.id}<Check size={14} strokeWidth={2.5} />{/if}
+                </button>
+              {/each}
+            </div>
+          </div>
           <label class="sig">Signatur
             <textarea rows="4" placeholder="Viele Grüße&#10;{a.display_name}" value={settings.signatures[a.id] ?? ""}
               oninput={(e) => { settings.signatures[a.id] = e.currentTarget.value; save(); }}></textarea>
@@ -418,6 +436,11 @@
     box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
   }
   .swatch[aria-pressed="true"] { outline: 2px solid var(--c); outline-offset: 3px; }
+  .swatch[aria-checked="true"] { outline: 2px solid var(--c, var(--muted)); outline-offset: 2px; }
+  .swatches.small { gap: 7px; }
+  .swatches.small .swatch { width: 22px; height: 22px; }
+  .swatch.none { background: var(--pane); color: var(--muted); box-shadow: inset 0 0 0 1px var(--border); }
+  .acc-color { display: flex; align-items: center; gap: 12px; margin-top: 10px; font-size: 13px; color: var(--muted); }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
   .sig { margin-top: 10px; }
   .add {
