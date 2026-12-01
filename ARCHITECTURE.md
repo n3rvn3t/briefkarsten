@@ -41,10 +41,19 @@ Abhängigkeiten zeigen nur nach innen: Protokoll-Crates kennen `mail-core`,
 
 ## Portable Windows-Version
 
-Neben MSI/EXE-Installer gibt es eine ZIP-Datei mit `Briefkarsten.exe`. Liegt
-daneben eine Datei `portable.txt` (oder ein Ordner `data`), speichert Briefkarsten
-Konfiguration und verschlüsselten Cache in `data\` neben der EXE statt im
-Benutzerprofil. WebView2 ist bei Windows 10/11 vorhanden.
+Neben MSI/EXE-Installer gibt es eine ZIP-Datei mit `Briefkarsten.exe`. Unter
+Windows ist die EXE immer portabel: Konfiguration und verschlüsselter Cache
+liegen in `data\` neben der EXE (`src-tauri/src/paths.rs`). Ins Benutzerprofil
+geht es nur, wenn der Ordner nicht beschreibbar ist (Programme), der
+Deinstaller des Setups daneben liegt oder eine installierte Version dort schon
+Daten hat. Auf anderen Systemen schaltet weiterhin `portable.txt` oder ein
+`data`-Ordner den Modus ein.
+
+Ein anderer Datenordner lässt sich in den Einstellungen wählen. Die Wahl wird
+als `data.move` neben der EXE vorgemerkt; beim nächsten Start wird kopiert,
+bevor irgendetwas geöffnet ist, und der Ort in `data.location` gemerkt (relativ,
+wenn er im Ordner der EXE liegt). Der alte Ordner bleibt stehen. WebView-Profil
+und `tmp` werden nicht kopiert. WebView2 ist bei Windows 10/11 vorhanden.
 
 Auch die WebView-Daten (Cookies, Cache, WebView2-Profil) liegen dann in
 `data\webview`, damit auf dem Rechner nichts zurückbleibt. Jede portable Kopie

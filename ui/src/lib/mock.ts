@@ -81,6 +81,12 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
   switch (cmd) {
     case "app_status":
       return { ready: true, error: null, portable: false, secrets: "keyring", pending: null };
+    case "data_location":
+      return { path: "D:\\Briefkarsten\\data", custom: false, movable: true, error: null };
+    case "choose_data_dir":
+      return "E:\\Mails\\Briefkarsten";
+    case "set_data_dir":
+      return null;
     case "list_accounts":
       return [account, work];
     case "suggest_servers": {

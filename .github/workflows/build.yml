@@ -93,7 +93,6 @@ jobs:
           $dir = "Briefkarsten-portable"
           New-Item -ItemType Directory $dir | Out-Null
           Copy-Item target/release/briefkarsten.exe "$dir/Briefkarsten.exe"
-          Set-Content "$dir/portable.txt" "Diese Datei schaltet den portablen Modus ein: Alle Daten liegen im Ordner data neben der EXE."
           Compress-Archive -Path "$dir/*" -DestinationPath Briefkarsten-portable-windows-x64.zip
 
       - uses: actions/upload-artifact@v5

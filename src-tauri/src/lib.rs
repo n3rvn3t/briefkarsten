@@ -177,6 +177,34 @@ fn app_status(state: State<'_, AppState>) -> Status {
     }
 }
 
+#[derive(Serialize)]
+struct DataLocation {
+    path: String,
+    custom: bool,
+    movable: bool,
+    error: Option<String>,
+}
+
+#[tauri::command]
+fn data_location(app: AppHandle) -> Result<DataLocation, String> {
+    let l = paths::current_location(&app)?;
+    Ok(DataLocation { path: l.path.display().to_string(), custom: l.custom, movable: l.movable, error: l.error })
+}
+
+/// Ordnerauswahl für den Datenordner.
+#[tauri::command]
+async fn choose_data_dir(app: AppHandle) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+    app.dialog().file().set_title("Datenordner wählen").blocking_pick_folder().map(|p| p.to_string())
+}
+
+/// Merkt den Umzug vor und startet neu; kopiert wird beim Start, bevor etwas geöffnet ist.
+#[tauri::command]
+fn set_data_dir(app: AppHandle, path: Option<String>) -> Result<(), String> {
+    paths::schedule_move(&app, path.as_deref().map(std::path::Path::new))?;
+    app.restart()
+}
+
 /// Erster Start der portablen Version: Schlüsselbund oder Tresor mit Master-Passwort.
 #[tauri::command]
 async fn setup_secrets(app: AppHandle, state: State<'_, AppState>, mode: String, password: Option<String>) -> Result<(), String> {
@@ -919,6 +947,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let handle = app.handle().clone();
             let mut window = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
@@ -956,6 +985,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_status,
+            data_location,
+            choose_data_dir,
+            set_data_dir,
             setup_secrets,
             unlock_vault,
             list_accounts,

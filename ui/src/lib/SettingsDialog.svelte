@@ -21,6 +21,7 @@
     type ReadingPane, type RibbonId, type Style, type Theme,
   } from "./settings.svelte";
   import { autoRoot, rootCandidates } from "./folders";
+  import { chooseDataDir, dataLocation, setDataDir, type DataLocation } from "./api";
   import { getMicrosoftApp, removeAccount, reorderAccounts, setMicrosoftApp, setOfflineMonths, setNotifications, testNotification } from "./api";
   import type { Account, Folder } from "./types";
 
@@ -146,6 +147,24 @@
 
   // Eigene Microsoft-App (nur Client-ID und Mandant, kein Geheimnis).
   let msApp = $state({ client_id: "", tenant: "" });
+
+  // Datenordner (nur portabel änderbar). Der Umzug passiert beim Neustart.
+  let location = $state<DataLocation | null>(null);
+  let newLocation = $state<string | null | undefined>(undefined);
+  dataLocation().then((l) => (location = l)).catch(() => {});
+  async function pickLocation() {
+    error = null;
+    const dir = await chooseDataDir().catch((e) => { error = String(e); return null; });
+    if (dir) newLocation = dir;
+  }
+  async function moveLocation() {
+    error = null;
+    try {
+      await setDataDir(newLocation ?? null);
+    } catch (e) {
+      error = String(e);
+    }
+  }
   let msSaved = $state(false);
   getMicrosoftApp().then((a) => (msApp = a)).catch(() => {});
   async function saveMsApp() {
@@ -311,6 +330,32 @@
           <input placeholder="name@firma.de oder @firma.de" aria-label="Absender oder Domain" bind:value={newTrusted} />
           <button type="submit" disabled={!/^[^\s@]*@[^\s@]+\.[^\s@]+$/.test(newTrusted.trim())}>Hinzufügen</button>
         </form>
+      </section>
+      <section>
+        <h3>Datenordner</h3>
+        <p class="hint top">Konten, Einstellungen und der verschlüsselte Mail-Cache liegen hier.
+          {#if location?.movable}Standard ist der Ordner <code>data</code> neben der EXE.{/if}</p>
+        {#if location}
+          <p class="path"><code>{location.path}</code></p>
+          {#if location.error}<p class="error">Umzug fehlgeschlagen: {location.error}</p>{/if}
+          {#if location.movable}
+            {#if newLocation === undefined}
+              <div class="row-btns">
+                <button onclick={pickLocation}>Ordner wählen…</button>
+                {#if location.custom}<button class="link" onclick={() => (newLocation = null)}>Zurück zum Standard</button>{/if}
+              </div>
+            {:else}
+              <p class="hint">Neu: <code>{newLocation ?? "data neben der EXE"}</code>. Briefkarsten startet neu und kopiert die Daten dorthin.
+                Der alte Ordner bleibt erhalten, du kannst ihn danach selbst löschen.</p>
+              <div class="row-btns">
+                <button class="primary" onclick={moveLocation}>Umziehen und neu starten</button>
+                <button onclick={() => (newLocation = undefined)}>Abbrechen</button>
+              </div>
+            {/if}
+          {:else}
+            <p class="hint">Bei der installierten Version liegt der Ordner fest im Benutzerprofil.</p>
+          {/if}
+        {/if}
       </section>
     {:else}
       {#each accounts as a, i (a.id)}
@@ -490,6 +535,11 @@
   .acc-head h3 { flex: 1; margin-bottom: 0; }
   .acc-actions { display: flex; gap: 16px; align-items: center; }
   .link { margin-top: 10px; color: var(--accent); font-size: 13px; }
+  .path code { font-size: 12px; word-break: break-all; padding: 3px 6px; border-radius: 4px; background: var(--hover); }
+  .row-btns { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .row-btns button:not(.link) { padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; }
+  .row-btns .link { margin-top: 0; }
+  .row-btns .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .link-danger { margin-top: 10px; color: #c50f1f; font-size: 13px; }
   .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; }
   .confirm span { flex-basis: 100%; }
