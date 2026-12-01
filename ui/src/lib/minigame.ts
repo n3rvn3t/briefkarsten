@@ -12,7 +12,7 @@ const PW = 24;
 const PH = 42;
 const HEARTS = 3;
 
-export type Kind = "box" | "dog" | "fence";
+export type Kind = "box" | "parcel" | "dog" | "fence" | "senior" | "chaser" | "thief";
 export interface Thing { kind: Kind; x: number; y: number; w: number; h: number; done: boolean; vx: number }
 export interface State {
   phase: "start" | "run" | "pause" | "over";
@@ -31,12 +31,25 @@ export interface State {
   dist: number;
   pops: { x: number; y: number; text: string; t: number }[];
   best: number;
+  /** Schwierigkeitsstufe, steigt mit den Zustellungen. */
+  level: number;
+  /** Einblendung „Stufe n“ (Sekunden seit dem Aufstieg). */
+  banner: number;
 }
+
+/** Zustellungen bis zur nächsten Stufe. */
+export const PER_LEVEL = 8;
+export const MAX_LEVEL = 8;
+/** Ab diesen Stufen kommen neue Gegner und Pakete dazu. */
+export const UNLOCK = { senior: 2, parcel: 3, chaser: 3, thief: 4 } as const;
+
+export const levelFor = (delivered: number) => Math.min(MAX_LEVEL, 1 + Math.floor(delivered / PER_LEVEL));
 
 export function newState(best = 0): State {
   return {
     phase: "start", t: 0, speed: 260, y: GROUND - PH, vy: 0, jumping: false, holding: false,
     things: [], nextSpawn: 300, delivered: 0, streak: 0, hearts: HEARTS, hurt: 0, dist: 0, pops: [], best,
+    level: 1, banner: 9,
   };
 }
 
@@ -56,22 +69,62 @@ export function release(s: State) {
   if (s.vy < SHORT_HOP) s.vy = SHORT_HOP;
 }
 
+/** Gewichte der Dinge, die auf Stufe `level` erscheinen können. */
+export function spawnTable(level: number): [Kind, number][] {
+  const t: [Kind, number][] = [["box", 50], ["dog", 30], ["fence", 20]];
+  if (level >= UNLOCK.senior) t.push(["senior", 12]);
+  if (level >= UNLOCK.parcel) t.push(["parcel", 22]);
+  if (level >= UNLOCK.chaser) t.push(["chaser", 8 + level]);
+  if (level >= UNLOCK.thief) t.push(["thief", 8 + level]);
+  return t;
+}
+
+function pick(level: number, r: number): Kind {
+  const t = spawnTable(level);
+  let x = r * t.reduce((n, [, w]) => n + w, 0);
+  for (const [k, w] of t) if ((x -= w) < 0) return k;
+  return t[t.length - 1][0];
+}
+
 function spawn(s: State, rnd: () => number) {
-  const r = rnd();
+  const kind = pick(s.level, rnd());
   const x = W + 20;
   let thing: Thing;
-  if (r < 0.5) {
-    // Briefkasten auf einem Pfahl: niedrig (kleiner Hüpfer) oder hoch (voller Sprung).
-    const high = rnd() < 0.45;
-    const top = GROUND - (high ? 128 : 68);
-    thing = { kind: "box", x, y: top, w: 30, h: 22, done: false, vx: 0 };
-  } else if (r < 0.8) {
-    thing = { kind: "dog", x, y: GROUND - 22, w: 34, h: 22, done: false, vx: 40 + rnd() * 50 };
-  } else {
-    thing = { kind: "fence", x, y: GROUND - 30, w: 16, h: 30, done: false, vx: 0 };
+  switch (kind) {
+    case "box": {
+      // Briefkasten auf einem Pfahl: niedrig (kleiner Hüpfer) oder hoch (voller Sprung).
+      const high = rnd() < 0.45;
+      thing = { kind, x, y: GROUND - (high ? 128 : 68), w: 30, h: 22, done: false, vx: 0 };
+      break;
+    }
+    case "parcel":
+      // Paketkasten: breiter, steht auf dem Boden, zählt doppelt. Man läuft hinein (kein Sprung nötig),
+      // springt man drüber, ist das Paket verpasst.
+      thing = { kind, x, y: GROUND - 46, w: 38, h: 46, done: false, vx: 0 };
+      break;
+    case "dog":
+      thing = { kind, x, y: GROUND - 22, w: 34, h: 22, done: false, vx: 40 + rnd() * 50 };
+      break;
+    case "senior":
+      // Langsam mit Rollator unterwegs, breit: früh abspringen.
+      thing = { kind, x, y: GROUND - 40, w: 44, h: 40, done: false, vx: -25 };
+      break;
+    case "chaser":
+      // Kommt von hinten und überholt; rechtzeitig hochspringen, wenn er ankommt.
+      thing = { kind, x: -60, y: GROUND - 40, w: 26, h: 40, done: false, vx: -(s.speed + 150 + s.level * 10) };
+      s.pops.push({ x: 18, y: GROUND - 60, text: "Achtung, hinten!", t: 0 });
+      break;
+    case "thief":
+      // Rennt entgegen und klaut bei Berührung Post, kostet aber kein Herz.
+      thing = { kind, x, y: GROUND - 38, w: 24, h: 38, done: false, vx: 140 + s.level * 15 };
+      break;
+    default:
+      thing = { kind: "fence", x, y: GROUND - 30, w: 16, h: 30, done: false, vx: 0 };
   }
   s.things.push(thing);
-  const gap = 220 + rnd() * 260;
+  // Höhere Stufe: dichter. Nach einem Verfolger kurz Luft lassen.
+  const dense = 1 - (s.level - 1) * 0.06;
+  const gap = (220 + rnd() * 260) * dense + (kind === "chaser" ? 260 : 0);
   s.nextSpawn = gap * (s.speed / 260);
 }
 
@@ -81,7 +134,8 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   s.pops = s.pops.filter((p) => p.t < 0.9);
   if (s.phase !== "run") return;
   s.t += dt;
-  s.speed = Math.min(560, 260 + s.t * 5);
+  s.banner += dt;
+  s.speed = Math.min(520 + s.level * 20, 250 + s.t * 4 + s.level * 18);
   const dx = s.speed * dt;
   s.dist += dx;
 
@@ -97,23 +151,44 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   for (const th of s.things) {
     th.x -= dx + th.vx * dt;
     if (th.done) continue;
-    if (th.kind === "box") {
+    if (th.kind === "box" || th.kind === "parcel") {
       if (hit(me, th)) {
         th.done = true;
-        s.delivered++;
+        const n = th.kind === "parcel" ? 2 : 1;
+        s.delivered += n;
         s.streak++;
-        s.pops.push({ x: th.x, y: th.y - 6, text: s.streak > 1 ? `+1 ×${s.streak}` : "+1", t: 0 });
+        s.pops.push({ x: th.x, y: th.y - 6, text: (s.streak > 1 ? `+${n} ×${s.streak}` : `+${n}`) + (n > 1 ? " Paket" : ""), t: 0 });
+        levelUp(s);
       } else if (th.x + th.w < PX) {
         th.done = true;
         s.streak = 0;
         damage(s, th.x + 10, th.y - 6, "verpasst");
       }
+    } else if (th.kind === "chaser" && th.x > PX + PW + 40) {
+      // Überholt, ohne zu erwischen.
+      th.done = true;
     } else if (hit(me, { x: th.x + 3, y: th.y + 3, w: th.w - 6, h: th.h - 3 })) {
       th.done = true;
-      damage(s, PX, s.y - 8, th.kind === "dog" ? "Wuff!" : "Autsch");
+      if (th.kind === "thief") {
+        const lost = Math.min(3, s.delivered);
+        s.delivered -= lost;
+        s.streak = 0;
+        s.pops.push({ x: PX, y: s.y - 8, text: lost ? `Geklaut! −${lost}` : "Nichts zu holen!", t: 0 });
+      } else {
+        damage(s, PX, s.y - 8, OUCH[th.kind] ?? "Autsch");
+      }
     }
   }
-  s.things = s.things.filter((th) => th.x > -60);
+  s.things = s.things.filter((th) => th.x > -80 && th.x < W + 120);
+}
+
+const OUCH: Partial<Record<Kind, string>> = { dog: "Wuff!", senior: "Na hören Sie mal!", chaser: "Erwischt!" };
+
+function levelUp(s: State) {
+  const lv = levelFor(s.delivered);
+  if (lv <= s.level) return;
+  s.level = lv;
+  s.banner = 0;
 }
 
 function damage(s: State, x: number, y: number, text: string) {
@@ -171,7 +246,7 @@ export function createGame(canvas: HTMLCanvasElement, pal: Palette): Game {
   };
 }
 
-function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
+export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   const dark = isDark(pal.pane);
   // Himmel
   const sky = ctx.createLinearGradient(0, 0, 0, GROUND);
@@ -207,8 +282,19 @@ function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
 
   for (const th of s.things) {
     if (th.kind === "box") drawBox(ctx, th, pal);
+    else if (th.kind === "parcel") drawParcel(ctx, th, pal);
     else if (th.kind === "dog") drawDog(ctx, th, s.t, dark);
+    else if (th.kind === "senior") drawSenior(ctx, th, s.t, dark);
+    else if (th.kind === "chaser") drawRunner(ctx, th, s.t, "#5b6b7f", false, dark);
+    else if (th.kind === "thief") drawRunner(ctx, th, s.t, "#2b2b3a", true, dark);
     else drawFence(ctx, th, dark);
+  }
+  // Warnpfeil, solange ein Verfolger noch links außerhalb ist.
+  if (s.things.some((th) => th.kind === "chaser" && !th.done && th.x < 0) && Math.floor(s.t * 6) % 2) {
+    ctx.fillStyle = "#d13438";
+    ctx.beginPath();
+    ctx.moveTo(6, GROUND - 22); ctx.lineTo(20, GROUND - 32); ctx.lineTo(20, GROUND - 12); ctx.closePath();
+    ctx.fill();
   }
 
   if (!(s.hurt > 0 && Math.floor(s.hurt * 12) % 2)) drawPostman(ctx, s, pal);
@@ -233,6 +319,24 @@ function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.fillStyle = dark ? "#f0f0f0" : "#242424";
   ctx.font = "12px system-ui, sans-serif";
   ctx.fillText(`Rekord ${s.best}`, W - 14, 42);
+  ctx.textAlign = "left";
+  ctx.fillText(`Stufe ${s.level}`, 14, 42);
+
+  // Aufstieg: kurz einblenden, was neu dazukommt.
+  if (s.phase === "run" && s.banner < 2.2 && s.level > 1) {
+    ctx.globalAlpha = Math.min(1, (2.2 - s.banner) * 2);
+    ctx.textAlign = "center";
+    ctx.fillStyle = pal.accent;
+    ctx.font = "bold 22px system-ui, sans-serif";
+    ctx.fillText(`Stufe ${s.level}`, W / 2, 80);
+    const news = NEWS[s.level];
+    if (news) {
+      ctx.font = "14px system-ui, sans-serif";
+      ctx.fillStyle = dark ? "#f0f0f0" : "#242424";
+      ctx.fillText(news, W / 2, 102);
+    }
+    ctx.globalAlpha = 1;
+  }
 
   if (s.phase !== "run") {
     ctx.fillStyle = dark ? "rgba(0,0,0,0.55)" : "rgba(255,255,255,0.75)";
@@ -241,11 +345,11 @@ function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     ctx.textAlign = "center";
     ctx.font = "bold 24px system-ui, sans-serif";
     const title = s.phase === "start" ? "Briefkarsten, der Postbote"
-      : s.phase === "pause" ? "Pause" : `Feierabend! ${s.delivered} ${s.delivered === 1 ? "Brief" : "Briefe"} zugestellt`;
+      : s.phase === "pause" ? "Pause" : `Feierabend! ${s.delivered} ${s.delivered === 1 ? "Punkt" : "Punkte"} auf Stufe ${s.level}`;
     ctx.fillText(title, W / 2, 110);
     ctx.font = "15px system-ui, sans-serif";
     const sub = s.phase === "start"
-      ? "Spring an die Briefkästen, um Briefe einzuwerfen. Vorsicht vor Hunden und Zäunen."
+      ? "Spring an die Briefkästen, um Briefe einzuwerfen. Später kommen Pakete und neue Gegner dazu."
       : s.phase === "pause" ? "" : s.delivered >= s.best && s.delivered > 0 ? "Neuer Rekord!" : `Rekord: ${s.best}`;
     ctx.fillText(sub, W / 2, 140);
     ctx.font = "600 15px system-ui, sans-serif";
@@ -281,6 +385,89 @@ function drawPostman(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.fillRect(x + 15, y + 2, 9, 2);
   ctx.fillStyle = "#2b2b3a";
   ctx.fillRect(x + 16, y + 7, 2, 2);
+}
+
+const NEWS: Record<number, string> = {
+  [UNLOCK.senior]: "Vorsicht: Senioren mit Rollator auf dem Gehweg",
+  [UNLOCK.parcel]: "Pakete! In den Paketkasten laufen (doppelte Punkte). Und jemand ist hinter dir her …",
+  [UNLOCK.thief]: "Diebe unterwegs: Drüberspringen, sonst ist Post weg",
+};
+
+function drawParcel(ctx: CanvasRenderingContext2D, th: Thing, pal: Palette) {
+  // Paketkasten mit Paket-Symbol; nach dem Zustellen grau mit Häkchen.
+  ctx.fillStyle = th.done ? "#9e9e9e" : "#ffcc00";
+  roundRect(ctx, th.x, th.y, th.w, th.h, 4);
+  ctx.fillStyle = "#2b2b3a";
+  ctx.fillRect(th.x + 4, th.y + 4, th.w - 8, 2);
+  ctx.fillStyle = th.done ? "#e0e0e0" : "#b07a3f";
+  ctx.fillRect(th.x + 9, th.y + 14, th.w - 18, 18);
+  ctx.fillStyle = th.done ? pal.accent : "#e8c58a";
+  ctx.fillRect(th.x + th.w / 2 - 2, th.y + 14, 4, 18);
+}
+
+function drawSenior(ctx: CanvasRenderingContext2D, th: Thing, t: number, dark: boolean) {
+  const x = th.x, y = th.y;
+  const step = Math.sin(t * 6) * 2;
+  // Rollator vorne (links, Laufrichtung zum Spieler)
+  ctx.strokeStyle = dark ? "#c0c0c0" : "#6b6b6b";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x + 2, y + 36); ctx.lineTo(x + 6, y + 14); ctx.lineTo(x + 18, y + 14); ctx.lineTo(x + 18, y + 36);
+  ctx.stroke();
+  ctx.fillStyle = "#d13438";
+  ctx.fillRect(x + 5, y + 20, 13, 6);
+  ctx.fillStyle = "#2b2b3a";
+  for (const wx of [x + 2, x + 18]) { ctx.beginPath(); ctx.arc(wx, y + 37, 3, 0, Math.PI * 2); ctx.fill(); }
+  // Person, leicht gebeugt
+  ctx.strokeStyle = "#4a4a5a";
+  ctx.lineWidth = 4;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(x + 30, y + 28); ctx.lineTo(x + 28 + step, y + 40);
+  ctx.moveTo(x + 34, y + 28); ctx.lineTo(x + 36 - step, y + 40);
+  ctx.stroke();
+  ctx.fillStyle = "#7b5ea7";
+  roundRect(ctx, x + 24, y + 12, 16, 18, 5);
+  ctx.strokeStyle = "#f2c9a0";
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x + 26, y + 17); ctx.lineTo(x + 18, y + 15); ctx.stroke();
+  ctx.fillStyle = "#f2c9a0";
+  ctx.beginPath(); ctx.arc(x + 27, y + 7, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#e6e6e6";
+  ctx.beginPath(); ctx.arc(x + 28, y + 4, 6, Math.PI, 0); ctx.fill();
+}
+
+/** Läufer: Verfolger (rennt nach rechts) oder Dieb (rennt nach links, mit Maske und Sack). */
+function drawRunner(ctx: CanvasRenderingContext2D, th: Thing, t: number, body: string, thief: boolean, dark: boolean) {
+  const x = th.x, y = th.y;
+  const run = Math.sin(t * 20) * 6;
+  const face = thief ? -1 : 1;
+  const cx = x + th.w / 2;
+  ctx.strokeStyle = dark ? "#9aa3b5" : "#2b2b3a";
+  ctx.lineWidth = 4;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(cx - 2, y + 28); ctx.lineTo(cx - 2 + run, y + th.h);
+  ctx.moveTo(cx + 2, y + 28); ctx.lineTo(cx + 2 - run, y + th.h);
+  ctx.stroke();
+  ctx.fillStyle = body;
+  roundRect(ctx, cx - 8, y + 11, 16, 19, 5);
+  ctx.fillStyle = "#f2c9a0";
+  ctx.beginPath(); ctx.arc(cx + face * 2, y + 6, 6, 0, Math.PI * 2); ctx.fill();
+  if (thief) {
+    ctx.fillStyle = "#111";
+    ctx.fillRect(cx - 5, y + 3, 11, 4);
+    ctx.fillStyle = "#c8b48a";
+    ctx.beginPath(); ctx.arc(cx + 9, y + 16, 6, 0, Math.PI * 2); ctx.fill();
+  } else {
+    // Verfolger mit Schirmmütze, Arm nach vorn ausgestreckt
+    ctx.fillStyle = "#2b2b3a";
+    ctx.fillRect(cx - 4, y - 1, 10, 3);
+    ctx.fillRect(cx + 4, y + 1, 5, 2);
+    ctx.strokeStyle = "#f2c9a0";
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(cx + 6, y + 15); ctx.lineTo(cx + 15, y + 13); ctx.stroke();
+  }
 }
 
 function drawBox(ctx: CanvasRenderingContext2D, th: Thing, pal: Palette) {

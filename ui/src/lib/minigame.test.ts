@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { GROUND, jump, newState, release, secretWatcher, step } from "./minigame";
+import { GROUND, PER_LEVEL, UNLOCK, jump, levelFor, newState, release, secretWatcher, spawnTable, step } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -51,5 +51,51 @@ describe("Minispiel", () => {
     const watch = secretWatcher(found);
     for (const key of "briefkarsten") watch({ key } as KeyboardEvent);
     expect(found).toHaveBeenCalledOnce();
+  });
+
+  it("Stufen steigen mit den Zustellungen und schalten Gegner frei", () => {
+    expect(levelFor(0)).toBe(1);
+    expect(levelFor(PER_LEVEL)).toBe(2);
+    const kinds = (lv: number) => spawnTable(lv).map(([k]) => k);
+    expect(kinds(1)).toEqual(["box", "dog", "fence"]);
+    expect(kinds(UNLOCK.senior)).toContain("senior");
+    expect(kinds(UNLOCK.parcel)).toEqual(expect.arrayContaining(["parcel", "chaser"]));
+    expect(kinds(UNLOCK.thief)).toContain("thief");
+  });
+
+  it("Paket zählt doppelt und hebt die Stufe", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.delivered = PER_LEVEL - 1;
+    s.things.push({ kind: "parcel", x: 104, y: GROUND - 46, w: 38, h: 46, done: false, vx: 0 });
+    step(s, 1 / 60);
+    expect(s.delivered).toBe(PER_LEVEL + 1);
+    expect(s.level).toBe(2);
+  });
+
+  it("Dieb klaut Post, kostet aber kein Herz", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.delivered = 5;
+    s.things.push({ kind: "thief", x: 110, y: GROUND - 38, w: 24, h: 38, done: false, vx: 0 });
+    step(s, 1 / 60);
+    expect(s.delivered).toBe(2);
+    expect(s.hearts).toBe(3);
+  });
+
+  it("Verfolger kommt von hinten; wer hochspringt, wird überholt", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+    s.things.push({ kind: "chaser", x: -60, y: GROUND - 40, w: 26, h: 40, done: false, vx: -(s.speed + 200) });
+    let jumped = false;
+    for (let i = 0; i < 420; i++) {
+      const c = s.things[0];
+      if (!jumped && c && c.x > 30) { jump(s); jumped = true; }
+      step(s, 1 / 60);
+    }
+    expect(s.hearts).toBe(3);
+    expect(s.things.length).toBe(0);
+  });
+
+  it("Senior mit Rollator kostet ein Herz", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+    s.things.push({ kind: "senior", x: 112, y: GROUND - 40, w: 44, h: 40, done: false, vx: 0 });
+    step(s, 1 / 60);
+    expect(s.hearts).toBe(2);
   });
 });
