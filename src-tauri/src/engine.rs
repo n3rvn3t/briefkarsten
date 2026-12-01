@@ -506,6 +506,33 @@ impl Engine {
         .await
     }
 
+    /// Alle Nachrichten eines Ordners als gelesen markieren, lokal sofort und auf dem Server.
+    pub async fn mark_folder_seen(&self, account_id: &str, folder: &str) -> R<()> {
+        self.store.lock().unwrap().set_folder_seen(account_id, folder).map_err(err)?;
+        let f = folder.to_string();
+        self.with_backend(account_id, |b| {
+            let f = f.clone();
+            Box::pin(async move { b.mark_folder_seen(&f).await })
+        })
+        .await
+    }
+
+    /// Papierkorb oder Junk-Ordner endgültig leeren. Andere Ordner lehnt die Engine ab.
+    /// Erst der Server, dann der Cache: scheitert der Server, bleibt lokal alles stehen.
+    pub async fn empty_folder(&self, account_id: &str, folder: &str) -> R<()> {
+        let role = self.store.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.path == folder).map(|f| f.role);
+        if !matches!(role, Some(FolderRole::Trash | FolderRole::Junk)) {
+            return Err("Nur „Gelöschte Elemente“ und „Junk-E-Mail“ können geleert werden".into());
+        }
+        let f = folder.to_string();
+        self.with_backend(account_id, |b| {
+            let f = f.clone();
+            Box::pin(async move { b.empty_folder(&f).await })
+        })
+        .await?;
+        self.store.lock().unwrap().clear_folder(account_id, folder).map_err(err)
+    }
+
     /// Verschiebt in „Gelöschte Elemente“; dort oder ohne Papierkorb endgültig.
     /// Lokal sofort weg; scheitert der Server, holt der nächste Abgleich sie zurück.
     pub async fn delete(&self, account_id: &str, folder: &str, id: &str) -> R<Moved> {
