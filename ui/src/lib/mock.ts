@@ -136,6 +136,7 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "sync_now":
     case "sync_folder":
     case "test_notification":
+    case "watch_folder":
     case "set_seen":
     case "remove_account":
       return null;
