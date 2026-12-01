@@ -123,3 +123,9 @@ export const dataLocation = () => call<DataLocation>("data_location");
 export const chooseDataDir = () => call<string | null>("choose_data_dir");
 /** Merkt den Umzug vor und startet die App neu (`null`: zurück zum Standard). */
 export const setDataDir = (path: string | null) => call<void>("set_data_dir", { path });
+export type PstFolder = { name: string; depth: number; count: number };
+export type PstChosen = { name: string; size: number; folders: PstFolder[] };
+export type PstImported = { folder: string; imported: number; failed: number; error: string | null };
+/** Dateiauswahl; `null`, wenn abgebrochen. Den Pfad behält die Rust-Seite. */
+export const choosePstFile = () => call<PstChosen | null>("choose_pst_file");
+export const importPst = (accountId: string) => call<PstImported>("import_pst", { accountId });

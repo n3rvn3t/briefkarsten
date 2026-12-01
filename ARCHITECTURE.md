@@ -30,6 +30,8 @@ briefkarsten/
 │   │                 Token-Refresh, Passwörter/Tokens im OS-Schlüsselbund (keyring)
 │   ├── mail-store    Lokaler Cache, verschlüsselt mit SQLCipher; Ordner,
 │   │                 Kopfdaten, Rohmails, später Volltextsuche (FTS5)
+│   ├── mail-pst      Outlook-Datendateien lesen (Microsofts outlook-pst) und
+│   │                 jede Mail als RFC 822 bauen; RTF-Körper → HTML (MS-OXRTFEX)
 │   └── avatar        Absender-Avatare: Favicon der Domain (gecacht),
 │                     Fallback Initialen mit stabiler Farbe
 ├── src-tauri/        Tauri-App: Commands, Sync-Tasks, Events ans Frontend
@@ -151,6 +153,24 @@ Bis OAuth fertig ist, geht Gmail bereits per IMAP mit einem App-Passwort.
 - Login im System-Browser, Redirect auf `http://localhost:<port>`, PKCE.
 - Refresh-Token im Schlüsselbund, Access-Token nur im Speicher.
 - IMAP/POP3/SMTP authentifizieren dann per SASL `XOAUTH2`.
+
+## PST-Import
+
+`mail-pst` öffnet die Datei mit Microsofts `outlook-pst` (MIT, nur lesend) und
+geht die Ordner unterhalb des sichtbaren Wurzelordners durch. Jede Mail wird aus
+ihren MAPI-Eigenschaften neu als MIME-Nachricht gebaut: Sind die originalen
+Transport-Kopfzeilen gespeichert, bleiben sie (ohne `Content-*`) erhalten; sonst
+entstehen From/To/Cc/Subject/Date/Message-ID aus den Eigenschaften. Text, HTML
+(oder aus RTF zurückgewonnenes HTML), eingebettete Bilder (`cid:`), Anhänge und
+angehängte Mails werden übernommen. Werte aus der Datei werden vor dem Einsetzen
+in Kopfzeilen von Steuerzeichen befreit.
+
+Die Bibliothek ist `Rc`-basiert; das Lesen läuft deshalb in einem eigenen
+Thread und reicht die Mails über einen kleinen Kanal an die Engine weiter, die
+sie per IMAP APPEND hochlädt. Der Dateipfad bleibt auf der Rust-Seite; die
+WebView bekommt nur Namen und Ordnervorschau. Tests nutzen kleine Beispieldateien
+in `crates/mail-pst/tests/data` und prüfen, dass beschädigte Dateien nur Fehler
+liefern.
 
 ## Übernahmen aus Velo
 

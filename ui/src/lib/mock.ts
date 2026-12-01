@@ -87,6 +87,17 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return "E:\\Mails\\Briefkarsten";
     case "set_data_dir":
       return null;
+    case "choose_pst_file":
+      return {
+        name: "Archiv 2019.pst", size: 1_843_000_000,
+        folders: [
+          { name: "Posteingang", depth: 0, count: 4210 }, { name: "Rechnungen", depth: 1, count: 312 },
+          { name: "Kunden", depth: 1, count: 0 }, { name: "Müller GmbH", depth: 2, count: 87 },
+          { name: "Gesendete Elemente", depth: 0, count: 1630 }, { name: "Kontakte", depth: 0, count: 0 },
+        ],
+      };
+    case "import_pst":
+      return { folder: "PST-Import Archiv 2019", imported: 6237, failed: 2, error: "Mail zu groß für den Server" };
     case "list_accounts":
       return [account, work];
     case "suggest_servers": {

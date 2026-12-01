@@ -198,6 +198,57 @@ async fn choose_data_dir(app: AppHandle) -> Option<String> {
     app.dialog().file().set_title("Datenordner wählen").blocking_pick_folder().map(|p| p.to_string())
 }
 
+/// Zuletzt gewählte PST-Datei. Die Oberfläche bekommt nur den Namen; Vorschau und
+/// Import lesen immer diese Datei, nie einen Pfad aus der WebView.
+static PST_FILE: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+
+fn pst_file() -> Result<std::path::PathBuf, String> {
+    PST_FILE.lock().unwrap().clone().ok_or_else(|| "Keine PST-Datei gewählt".into())
+}
+
+#[derive(Serialize)]
+struct PstChosen {
+    name: String,
+    size: u64,
+    folders: Vec<engine::pst_import::PstFolder>,
+}
+
+/// Dateiauswahl für den PST-Import, gleich mit Ordnervorschau.
+#[tauri::command]
+async fn choose_pst_file(app: AppHandle) -> Result<Option<PstChosen>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("Outlook-Datendatei importieren")
+        .add_filter("Outlook-Datendatei", &["pst", "PST"])
+        .blocking_pick_file();
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(None) };
+    let folders = engine::pst_import::preview(path.clone()).await?;
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    *PST_FILE.lock().unwrap() = Some(path);
+    Ok(Some(PstChosen { name, size, folders }))
+}
+
+/// Importiert die gewählte PST-Datei in ein IMAP-Konto; Fortschritt über „mail://progress“.
+#[tauri::command]
+async fn import_pst(app: AppHandle, state: State<'_, AppState>, account_id: String) -> Result<engine::pst_import::PstImported, String> {
+    let file = pst_file()?;
+    let engine = state.engine()?;
+    let notify = Events(app.clone());
+    let result = engine.import_pst(&account_id, file, &notify).await?;
+    *PST_FILE.lock().unwrap() = None;
+    // Die neuen Ordner im Hintergrund abgleichen.
+    tauri::async_runtime::spawn(async move {
+        let notify = Events(app);
+        if let Err(e) = engine.sync_account(&account_id, &notify).await {
+            notify.error(&account_id, &e);
+        }
+    });
+    Ok(result)
+}
+
 /// Merkt den Umzug vor und startet neu; kopiert wird beim Start, bevor etwas geöffnet ist.
 #[tauri::command]
 fn set_data_dir(app: AppHandle, path: Option<String>) -> Result<(), String> {
@@ -988,6 +1039,8 @@ pub fn run() {
             data_location,
             choose_data_dir,
             set_data_dir,
+            choose_pst_file,
+            import_pst,
             setup_secrets,
             unlock_vault,
             list_accounts,
