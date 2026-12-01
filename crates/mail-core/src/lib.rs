@@ -70,7 +70,8 @@ pub struct Account {
     pub offline_months: u32,
 }
 
-pub const DEFAULT_OFFLINE_MONTHS: u32 = 12;
+/// 0 = alles: Beim Update verschwindet nichts aus dem Cache, kürzere Zeiträume wählt man selbst.
+pub const DEFAULT_OFFLINE_MONTHS: u32 = 0;
 fn default_offline_months() -> u32 {
     DEFAULT_OFFLINE_MONTHS
 }

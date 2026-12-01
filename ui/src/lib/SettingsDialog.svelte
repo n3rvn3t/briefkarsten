@@ -256,7 +256,7 @@
           <p class="hint">Unterordner des Stammordners erscheinen direkt in der obersten Ebene, der Stammordner selbst wird ausgeblendet.</p>
           {#if a.incoming.protocol === "imap"}
             <label class="sig">Offline speichern
-              <select value={a.offline_months ?? 12} onchange={(e) => setOffline(a, Number(e.currentTarget.value))}>
+              <select value={a.offline_months ?? 0} onchange={(e) => setOffline(a, Number(e.currentTarget.value))}>
                 {#each OFFLINE as o (o.v)}<option value={o.v}>{o.label}</option>{/each}
               </select>
             </label>
