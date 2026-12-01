@@ -22,6 +22,18 @@ das Symbol oder Symbol und Text erscheinen.
 
 ![Rechtsklick-Menü](docs/context-menu.png)
 
+## Outlook-Datendateien (.pst) importieren
+
+Hauptmenü › „PST-Datei importieren …“ (oder Rechtsklick auf ein IMAP-Konto).
+Nach der Dateiauswahl zeigt Briefkarsten die Ordner der Datei mit der Zahl
+ihrer Mails. Der Import lädt alle Mails in einen neuen Ordner
+„PST-Import <Dateiname>“ des gewählten Kontos hoch, die Ordnerstruktur bleibt
+darunter erhalten, Gelesen/Ungelesen ebenso. Bestehende Ordner werden nicht
+angefasst. Kontakte, Termine und Aufgaben werden übersprungen. Unterstützt
+werden Unicode-PST (Outlook 2003 und neuer) und ältere ANSI-Dateien;
+gelesen wird mit Microsofts Bibliothek
+[outlook-pst](https://github.com/microsoft/outlook-pst-rs) (MIT).
+
 ## Suche
 
 Tippen im Suchfeld filtert die angezeigte Liste sofort. **Eingabe** sucht

@@ -1,0 +1,17 @@
+[package]
+name = "mail-pst"
+description = "Liest Outlook-Datendateien (.pst) und wandelt Mails in RFC 822 um"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+outlook-pst = "1.2"
+compressed-rtf = "1"
+encoding_rs = "0.8"
+codepage = "0.1"
+base64 = "0.22"
+chrono.workspace = true
+
+[dev-dependencies]
+mail-parser = "0.11"

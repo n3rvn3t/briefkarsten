@@ -56,6 +56,7 @@
   import ContextMenu, { type MenuItem } from "./lib/ContextMenu.svelte";
   import FolderPicker from "./lib/FolderPicker.svelte";
   import PromptDialog from "./lib/PromptDialog.svelte";
+  import PstImportDialog from "./lib/PstImportDialog.svelte";
   import { imagesTrusted, trustImages } from "./lib/settings.svelte";
   import FolderInput from "@lucide/svelte/icons/folder-input";
   import Copy from "@lucide/svelte/icons/copy";
@@ -71,6 +72,7 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import FolderPlus from "@lucide/svelte/icons/folder-plus";
+  import FileUp from "@lucide/svelte/icons/file-up";
   import FolderPen from "@lucide/svelte/icons/folder-pen";
   import FolderTree from "@lucide/svelte/icons/folder-tree";
   import FolderX from "@lucide/svelte/icons/folder-x";
@@ -132,6 +134,27 @@
   let syncing = $state(false);
   let compose = $state<ComposeInit | null>(null);
   let menuOpen = $state(false);
+  // PST-Import: Dialog offen (mit vorgewähltem Konto) und laufende Importe.
+  let pstDialog = $state<{ account?: string } | null>(null);
+  let pstRunning = $state(0);
+
+  async function startPstImport(accountId: string, file: api.PstChosen) {
+    pstDialog = null;
+    pstRunning++;
+    notice = `Import von „${file.name}“ läuft. Den Fortschritt siehst du unten in der Statusleiste.`;
+    try {
+      const r = await api.importPst(accountId);
+      const where = folderName(accountId, r.folder);
+      notice = r.failed
+        ? `${r.imported.toLocaleString("de-DE")} Mails nach „${where}“ importiert, ${r.failed.toLocaleString("de-DE")} nicht möglich${r.error ? ` (${r.error})` : ""}.`
+        : `${r.imported.toLocaleString("de-DE")} Mails nach „${where}“ importiert.`;
+      await loadFolders(accountId);
+    } catch (e) {
+      show(e);
+    } finally {
+      pstRunning--;
+    }
+  }
   let game = $state(false);
   const secret = secretWatcher(() => (game = true));
   let composeKey = $state(0);
@@ -1045,6 +1068,7 @@
       items: [
         { label: "Neuer Ordner …", icon: FolderPlus, action: () => newFolder(a.id, null) },
         { label: "Alle Ordner abgleichen", icon: RotateCw, action: () => sync() },
+        ...(a.incoming.protocol === "imap" ? [{ label: "PST-Datei importieren …", icon: FileUp, action: () => (pstDialog = { account: a.id }) }] : []),
       ],
     };
   }
@@ -1137,6 +1161,7 @@
       { id: "set:privacy", label: "Datenschutz", group: "Einstellungen", keywords: "bilder", run: () => (settingsTab = "privacy") },
       { id: "set:accounts", label: "Konten verwalten", group: "Einstellungen", run: () => (settingsTab = "accounts") },
       { id: "set:add", label: "Konto hinzufügen", group: "Einstellungen", disabled: !status?.ready, run: () => (showDialog = true) },
+      { id: "do:pst", label: "PST-Datei importieren …", group: "Befehle", keywords: "outlook import datendatei archiv", disabled: !status?.ready, run: () => (pstDialog = {}) },
     );
     return cmds;
   }
@@ -1443,6 +1468,8 @@
         <div class="menu-list" role="menu">
           <button role="menuitem" disabled={!status?.ready} onclick={() => { menuOpen = false; showDialog = true; }}>
             <UserPlus size={16} /> Konto hinzufügen</button>
+          <button role="menuitem" disabled={!status?.ready} onclick={() => { menuOpen = false; pstDialog = {}; }}>
+            <FileUp size={16} /> PST-Datei importieren …</button>
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "general"; }}>
             <SettingsIcon size={16} /> Einstellungen</button>
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "appearance"; }}>
@@ -1690,7 +1717,7 @@
       {@const acct = accounts.find((a) => a.id === p.account_id)}
       <div class="statusbar" role="status" aria-live="polite">
         <RotateCw size={13} class="spin" />
-        <span>Lade Mails: „{folderName(p.account_id, p.folder)}“{accounts.length > 1 && acct ? ` (${acct.display_name})` : ""}</span>
+        <span>{decodeUtf7(p.folder).includes("PST-Import") ? "Importiere nach" : "Lade Mails:"} „{folderName(p.account_id, p.folder)}“{accounts.length > 1 && acct ? ` (${acct.display_name})` : ""}</span>
         <progress max={p.total} value={p.done}></progress>
         <span class="num">{p.done.toLocaleString("de-DE")} von {p.total.toLocaleString("de-DE")}</span>
         {#if loading.length > 1}<span class="more">und {loading.length - 1} weitere Ordner</span>{/if}
@@ -1728,6 +1755,10 @@
 {#if prompt}
   <PromptDialog title={prompt.title} text={prompt.text} value={prompt.value} action={prompt.action} danger={prompt.danger}
     alt={prompt.alt} onsubmit={prompt.onsubmit} onclose={() => (prompt = null)} />
+{/if}
+
+{#if pstDialog}
+  <PstImportDialog {accounts} account={pstDialog.account} onstart={startPstImport} onclose={() => (pstDialog = null)} />
 {/if}
 
 {#if palette}

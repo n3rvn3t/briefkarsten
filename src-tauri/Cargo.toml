@@ -23,6 +23,7 @@ mail-pop3.workspace = true
 mail-smtp.workspace = true
 mail-auth.workspace = true
 mail-store.workspace = true
+mail-pst.workspace = true
 avatar.workspace = true
 tokio = { workspace = true, features = ["sync", "time"] }
 getrandom = "0.3"

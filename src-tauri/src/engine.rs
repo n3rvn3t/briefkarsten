@@ -19,6 +19,8 @@ use tokio::sync::Mutex;
 /// So viele neueste Nachrichten je Ordner werden für die Vorschau vorgeladen.
 const PREFETCH_BODIES: u32 = 30;
 
+pub mod pst_import;
+
 pub type Shared<T> = Arc<Mutex<T>>;
 
 pub struct Engine {
