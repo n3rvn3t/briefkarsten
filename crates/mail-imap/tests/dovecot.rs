@@ -24,6 +24,7 @@ fn setup() -> Option<(Account, Credentials, Security)> {
         incoming: IncomingConfig::Imap(server.clone()),
         outgoing: server,
         auth: AuthMethod::Password { username: user.into() },
+        offline_months: 0,
     };
     Some((account, Credentials::Password { username: user.into(), password: pass.into() }, security))
 }
@@ -44,7 +45,7 @@ async fn sync_roundtrip() {
 
     let first = imap.sync_folder(&inbox.path, None).await.expect("Erstabgleich");
     assert!(first.reset);
-    assert_eq!(first.new_messages.len() as u32, inbox.total.min(mail_imap::INITIAL_WINDOW));
+    assert_eq!(first.new_messages.len() as u32, inbox.total, "offline_months 0 lädt alles");
     let state = first.state.unwrap();
 
     // Zweiter Abgleich ohne Änderungen: nichts Neues, alle Flags bekannt.
@@ -106,6 +107,7 @@ async fn xoauth2_login() {
         incoming: IncomingConfig::Imap(server.clone()),
         outgoing: server,
         auth: AuthMethod::OAuth2 { provider: OAuthProvider::Google, username: user.to_string() },
+        offline_months: 0,
     };
     let creds = |t: &str| Credentials::OAuth2 { username: user.to_string(), access_token: t.to_string() };
 
@@ -297,4 +299,38 @@ async fn move_and_find_again_by_message_id() {
     assert_eq!(back.len(), 1);
     assert!(imap.find_by_header("Trash", "Message-ID", &mid).await.unwrap().is_empty());
     imap.expunge("INBOX", &back).await.unwrap();
+}
+
+#[tokio::test]
+async fn fetch_older_pages_backwards() {
+    let Some((account, creds, _)) = setup() else {
+        eprintln!("BRIEFKARSTEN_TEST_IMAP nicht gesetzt, Test übersprungen");
+        return;
+    };
+    let _serial = SERIAL.lock().await;
+    let mut imap = ImapBackend::new(account, creds);
+    imap.connect().await.unwrap();
+    let folder = format!("Aelter{}", std::process::id());
+    imap.create_folder(&folder).await.unwrap();
+    for i in 1..=3 {
+        imap.append(&folder, format!("From: t@example.org\r\nSubject: Nr {i}\r\n\r\nText\r\n").as_bytes(), true).await.unwrap();
+    }
+    let s = imap.sync_folder(&folder, None).await.unwrap();
+    let mut uids: Vec<u32> = s.new_messages.iter().map(|m| m.id.parse().unwrap()).collect();
+    uids.sort_unstable();
+    assert_eq!(uids.len(), 3);
+
+    // Die neueste ist „bekannt“; die nächstältere kommt zuerst, dann der Rest.
+    let now = chrono::Utc::now();
+    let mut known: std::collections::HashSet<String> = [uids[2].to_string()].into();
+    let older = imap.fetch_older(&folder, now, &known, 1).await.unwrap();
+    assert_eq!(older.len(), 1);
+    assert_eq!(older[0].id, uids[1].to_string());
+    assert_eq!(older[0].subject, "Nr 2");
+    known.insert(uids[1].to_string());
+    let rest = imap.fetch_older(&folder, now, &known, 10).await.unwrap();
+    assert_eq!(rest.iter().map(|m| m.subject.as_str()).collect::<Vec<_>>(), ["Nr 1"]);
+    known.insert(uids[0].to_string());
+    assert!(imap.fetch_older(&folder, now, &known, 10).await.unwrap().is_empty());
+    imap.delete_folder(&folder).await.unwrap();
 }

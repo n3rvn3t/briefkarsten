@@ -35,6 +35,7 @@ Legende: ✅ vorhanden · 🔧 in Arbeit · 🟡 teilweise · ⬜ geplant
 - ✅ Mehrere Konten: mit zwei Konten getestet, „Alle Posteingänge“, Konten einklappen,
   bearbeiten (Name, Server, Passwort) und sortieren, Absenderkonto beim Antworten automatisch
 - 🔧 Microsoft-Anmeldung (Outlook.com, Microsoft 365): Code fertig, wartet auf die App-Registrierung
+- 🔧 Offline-Zeitraum je Konto (1, 3, 6, 12 Monate oder alles), ältere Mails in der Liste vom Server nachladen
 
 ## Extras
 

@@ -261,8 +261,34 @@
     }
     if (!current) return;
     const { account, folder } = current;
-    const list = await api.listMessages(account, folder);
+    const list = await api.listMessages(account, folder, 0, listLimit);
     if (!results && current?.account === account && current.folder === folder) messages = list;
+  }
+
+  // Liste seitenweise: erst weitere lokal gespeicherte, danach ältere vom Server.
+  let listLimit = $state(200);
+  let olderDone = $state(false);
+  let loadingMore = $state(false);
+  const currentFolderInfo = $derived(current ? folders[current.account]?.find((f) => f.path === current!.folder) : undefined);
+  const canLoadMore = $derived(!!current && !unified && !results && !olderDone && (currentFolderInfo?.total ?? 0) > messages.length);
+  async function loadMore() {
+    if (!current || loadingMore) return;
+    const { account, folder } = current;
+    loadingMore = true;
+    try {
+      listLimit += 200;
+      await loadMessages();
+      if (messages.length < listLimit) {
+        const older = await api.loadOlder(account, folder);
+        if (current?.account !== account || current.folder !== folder) return;
+        if (!older.length) olderDone = true;
+        await loadMessages();
+      }
+    } catch (e) {
+      show(e);
+    } finally {
+      loadingMore = false;
+    }
   }
 
   /** In Gesendet und Entwürfen zeigt die Liste wie Outlook die Empfänger statt des Absenders. */
@@ -314,6 +340,8 @@
 
   async function selectUnified() {
     results = null;
+    listLimit = 200;
+    olderDone = false;
     unified = true;
     current = null;
     fullView = false;
@@ -335,6 +363,8 @@
 
   async function selectFolder(account: string, folder: string) {
     results = null;
+    listLimit = 200;
+    olderDone = false;
     unified = false;
     current = { account, folder };
     fullView = false;
@@ -1060,6 +1090,11 @@
             {:else}
               <div class="empty">{results ? "Keine Treffer." : current || unified ? "Keine Elemente in diesem Ordner." : ""}</div>
             {/each}
+            {#if canLoadMore && messages.length}
+              <button class="more" onclick={loadMore} disabled={loadingMore}>
+                {loadingMore ? "Wird geladen …" : `Ältere Nachrichten laden (${(currentFolderInfo?.total ?? 0) - messages.length} weitere auf dem Server)`}
+              </button>
+            {/if}
           </section>
           {#if settings.readingPane === "right"}
             <Splitter label="Breite der Nachrichtenliste" size={settings.listWidth} min={260} max={900}

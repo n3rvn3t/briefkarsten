@@ -315,3 +315,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .toast button:hover { background: rgb(255 255 255 / 0.1); }
 .toast .x { display: flex; padding: 4px; color: #bbb; font-weight: 400; }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+
+/* „Ältere Nachrichten laden“ am Ende der Liste */
+.list .more {
+  display: block; width: calc(100% - 24px); margin: 10px 12px 14px; padding: 8px 12px; border-radius: 8px;
+  border: 1px dashed var(--border); color: var(--accent); text-align: center; font-size: 13px;
+}
+.list .more:hover:not(:disabled) { background: var(--hover); border-color: var(--accent); }
+.list .more:disabled { color: var(--muted); cursor: default; }
