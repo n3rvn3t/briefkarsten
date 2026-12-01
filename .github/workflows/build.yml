@@ -60,6 +60,14 @@ jobs:
         run: |
           if [ -n "$GOOGLE_OAUTH_JSON" ]; then printf '%s' "$GOOGLE_OAUTH_JSON" > oauth/google.json; echo "Google: ja"; else echo "Google: nein"; fi
           if [ -n "$MICROSOFT_OAUTH_JSON" ]; then printf '%s' "$MICROSOFT_OAUTH_JSON" > oauth/microsoft.json; echo "Microsoft: ja"; else echo "Microsoft: nein"; fi
+          # Nur prüfen, nie ausgeben: Fehlt die Client-ID oder ist das JSON kaputt, fällt es hier auf.
+          if [ -f oauth/microsoft.json ]; then
+            if jq -e '(.client_id // "") | test("^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$")' oauth/microsoft.json > /dev/null 2>&1; then
+              echo "Microsoft-Client-ID: Format gültig"
+            else
+              echo "::warning::MICROSOFT_OAUTH_JSON muss so aussehen: {\"client_id\": \"<Anwendungs-ID>\"}"
+            fi
+          fi
 
       - run: npm install
 

@@ -17,7 +17,7 @@
     type ReadingPane, type RibbonId, type Style, type Theme,
   } from "./settings.svelte";
   import { autoRoot, rootCandidates } from "./folders";
-  import { removeAccount, reorderAccounts, setOfflineMonths, setNotifications, testNotification } from "./api";
+  import { getMicrosoftApp, removeAccount, reorderAccounts, setMicrosoftApp, setOfflineMonths, setNotifications, testNotification } from "./api";
   import type { Account, Folder } from "./types";
 
   let {
