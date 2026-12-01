@@ -71,6 +71,24 @@ Die Client-IDs kommen nicht ins Repository. Beim Bauen werden sie so eingebunden
 Der Ordner `oauth/` ist per `.gitignore` ausgeschlossen. Ohne Client-ID sind die
 Anmelde-Knöpfe ausgegraut, die Passwort-Anmeldung geht weiterhin.
 
+### Microsoft-App registrieren (kostenlos, für outlook.com, hotmail, live)
+
+1. https://entra.microsoft.com öffnen, mit dem (privaten) Microsoft-Konto anmelden.
+2. **Anwendungen › App-Registrierungen › Neue Registrierung**, Name „Briefkarsten“.
+3. **Unterstützte Kontotypen**: „Konten in einem beliebigen Organisationsverzeichnis
+   und persönliche Microsoft-Konten“. Wer nur „Persönliche Microsoft-Konten“ wählt,
+   trägt in `microsoft.json` zusätzlich `"tenant": "consumers"` ein.
+4. **Umleitungs-URI**: Plattform „Öffentlicher Client/nativ (mobil und Desktop)“,
+   `http://localhost`. Danach unter **Authentifizierung** noch `http://127.0.0.1`
+   hinzufügen. Den Port wählt die App beim Anmelden selbst, Microsoft ignoriert ihn.
+5. **API-Berechtigungen › Microsoft Graph › Delegiert**: `IMAP.AccessAsUser.All`,
+   `SMTP.Send`, `offline_access`, `openid`, `email`.
+6. Die **Anwendungs-ID (Client)** in `oauth/microsoft.json` eintragen:
+   `{ "client_id": "…" }`. Ein geheimer Clientschlüssel ist nicht nötig (PKCE).
+
+Private Konten verbinden sich mit `outlook.office365.com` (IMAP) und
+`smtp-mail.outlook.com` (SMTP), Firmenkonten mit `smtp.office365.com`.
+
 ## Portable Windows-Version
 
 Der GitHub-Actions-Build (`.github/workflows/build.yml`) erzeugt

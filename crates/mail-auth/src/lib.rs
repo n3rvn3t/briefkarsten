@@ -22,14 +22,19 @@ pub mod google {
 }
 
 pub mod microsoft {
-    /// `common` erlaubt private (outlook.com) und Firmenkonten (Entra ID).
-    pub const AUTHORITY: &str = "https://login.microsoftonline.com/common/oauth2/v2.0";
-    pub const AUTHORIZE_URL: &str = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize";
-    pub const TOKEN_URL: &str = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
+    /// Mandant: `common` erlaubt private (outlook.com) und Firmenkonten (Entra ID),
+    /// `consumers` nur private. Muss zu den „Unterstützten Kontotypen“ der App-Registrierung passen.
+    pub const DEFAULT_TENANT: &str = "common";
+
+    pub fn authorize_url(tenant: &str) -> String {
+        format!("https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize")
+    }
+    pub fn token_url(tenant: &str) -> String {
+        format!("https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token")
+    }
 
     pub const SCOPES: &[&str] = &[
         "https://outlook.office.com/IMAP.AccessAsUser.All",
-        "https://outlook.office.com/POP.AccessAsUser.All",
         "https://outlook.office.com/SMTP.Send",
         "offline_access",
         "openid",
@@ -39,6 +44,37 @@ pub mod microsoft {
     pub const IMAP_HOST: &str = "outlook.office365.com";
     pub const POP3_HOST: &str = "outlook.office365.com";
     pub const SMTP_HOST: &str = "smtp.office365.com";
+    /// Private Konten (outlook.com, hotmail.*, live.*, msn.com) senden über diesen Server.
+    pub const CONSUMER_SMTP_HOST: &str = "smtp-mail.outlook.com";
+
+    /// Gehört die Adresse zu einem privaten Microsoft-Konto?
+    pub fn is_consumer(email: &str) -> bool {
+        let domain = email.rsplit('@').next().unwrap_or("").to_ascii_lowercase();
+        let base = domain.split('.').next().unwrap_or("");
+        matches!(base, "outlook" | "hotmail" | "live" | "msn" | "passport" | "windowslive")
+    }
+
+    /// SMTP-Server passend zur Adresse.
+    pub fn smtp_host(email: &str) -> &'static str {
+        if is_consumer(email) { CONSUMER_SMTP_HOST } else { SMTP_HOST }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn consumer_domains() {
+            for e in ["a@outlook.com", "a@outlook.de", "a@hotmail.de", "A@Live.de", "a@live.com", "a@msn.com"] {
+                assert!(is_consumer(e), "{e}");
+                assert_eq!(smtp_host(e), CONSUMER_SMTP_HOST);
+            }
+            for e in ["a@firma.de", "a@firma.onmicrosoft.com", "a@gmail.com"] {
+                assert!(!is_consumer(e), "{e}");
+                assert_eq!(smtp_host(e), SMTP_HOST);
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

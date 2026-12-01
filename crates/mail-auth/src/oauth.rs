@@ -53,12 +53,15 @@ impl OAuthConfig {
     pub fn microsoft() -> Result<Self, AuthError> {
         let client_id = setting("BRIEFKARSTEN_MICROSOFT_CLIENT_ID", option_env!("BRIEFKARSTEN_MICROSOFT_CLIENT_ID"))
             .ok_or_else(|| AuthError::NotConfigured("Microsoft".into()))?;
+        let tenant = setting("BRIEFKARSTEN_MICROSOFT_TENANT", option_env!("BRIEFKARSTEN_MICROSOFT_TENANT"))
+            .filter(|t| t.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.'))
+            .unwrap_or_else(|| crate::microsoft::DEFAULT_TENANT.into());
         Ok(Self {
             provider: OAuthProvider::Microsoft,
             client_id,
             client_secret: None,
-            authorize_url: crate::microsoft::AUTHORIZE_URL.into(),
-            token_url: crate::microsoft::TOKEN_URL.into(),
+            authorize_url: crate::microsoft::authorize_url(&tenant),
+            token_url: crate::microsoft::token_url(&tenant),
             scopes: crate::microsoft::SCOPES.iter().map(|s| s.to_string()).collect(),
             extra_params: vec![("prompt".into(), "select_account".into())],
         })
