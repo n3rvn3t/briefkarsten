@@ -23,6 +23,9 @@
   import Forward from "@lucide/svelte/icons/forward";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Search from "@lucide/svelte/icons/search";
+  import ArrowDownWideNarrow from "@lucide/svelte/icons/arrow-down-wide-narrow";
+  import ArrowUpNarrowWide from "@lucide/svelte/icons/arrow-up-narrow-wide";
+  import { SORT_OPTIONS, defaultAsc, directionLabels, groupMessages, sortMessages, type SortBy } from "./lib/sort";
   import Inbox from "@lucide/svelte/icons/inbox";
   import FilePen from "@lucide/svelte/icons/file-pen";
   import Send from "@lucide/svelte/icons/send";
@@ -282,15 +285,14 @@
     return "Älter";
   }
 
-  const groups = $derived.by(() => {
-    const out: { label: string; items: MessageSummary[] }[] = [];
-    for (const m of visible) {
-      const label = group(new Date(m.date));
-      if (out.at(-1)?.label !== label) out.push({ label, items: [] });
-      out.at(-1)!.items.push(m);
-    }
-    return out;
-  });
+  const sorted = $derived(sortMessages(visible, settings.sortBy, settings.sortAsc));
+  const groups = $derived(groupMessages(sorted, settings.sortBy, group));
+
+  function setSort(by: SortBy) {
+    if (by === settings.sortBy) return;
+    settings.sortBy = by;
+    settings.sortAsc = defaultAsc(by);
+  }
 
   function shortDate(iso: string): string {
     const d = new Date(iso);
@@ -510,7 +512,7 @@
   }
 
   function rangeTo(m: MessageSummary) {
-    const keys = visible.map(keyOf);
+    const keys = sorted.map(keyOf);
     const from = keys.indexOf(anchor ?? selectedId ?? keyOf(m));
     const to = keys.indexOf(keyOf(m));
     if (from < 0 || to < 0) return toggleChecked(m);
@@ -694,7 +696,7 @@
 
   /** Nimmt eine Nachricht aus der Liste und wählt die nächste. */
   function takeOut(m: MessageSummary) {
-    const list = visible;
+    const list = sorted;
     const i = list.findIndex((x) => x === m);
     const next = list[i + 1] ?? list[i - 1] ?? null;
     messages = messages.filter((x) => x !== m);
@@ -1422,8 +1424,24 @@
                 <button disabled={searching} onclick={() => search(false)}>In allen Ordnern suchen</button>
               </div>
             {/if}
+            {#if messages.length}
+              {@const dl = directionLabels(settings.sortBy)}
+              <div class="sortbar">
+                <label>
+                  <span>Sortieren nach</span>
+                  <select value={settings.sortBy} onchange={(e) => setSort(e.currentTarget.value as SortBy)}>
+                    {#each SORT_OPTIONS as o (o.id)}<option value={o.id}>{o.label}</option>{/each}
+                  </select>
+                </label>
+                <button onclick={() => (settings.sortAsc = !settings.sortAsc)} title="Reihenfolge umkehren"
+                  aria-label={`Reihenfolge: ${settings.sortAsc ? dl[1] : dl[0]}, umkehren`}>
+                  {#if settings.sortAsc}<ArrowUpNarrowWide size={14} />{:else}<ArrowDownWideNarrow size={14} />{/if}
+                  {settings.sortAsc ? dl[1] : dl[0]}
+                </button>
+              </div>
+            {/if}
             {#key listKey}
-            {#each groups as g (g.label)}
+            {#each groups as g (g.key)}
               <div class="group">{g.label}</div>
               {#each g.items as m (keyOf(m))}
                 {@const rcpt = showsRecipients(m)}

@@ -1,6 +1,8 @@
 // Einstellungen der Oberfläche. Liegen im localStorage der WebView, im
 // portablen Modus also ebenfalls in data\webview neben der EXE.
 
+import type { SortBy } from "./sort";
+
 export type Theme = "system" | "light" | "dark";
 export type ReadingPane = "right" | "bottom" | "off";
 
@@ -70,6 +72,9 @@ export interface Settings {
   animFolders: boolean;
   /** Zuletzt gewählte Kalenderansicht. */
   calView: "day" | "workweek" | "week" | "month";
+  /** Sortierung der Mailliste. */
+  sortBy: SortBy;
+  sortAsc: boolean;
 }
 
 export const DEFAULTS: Settings = {
@@ -93,7 +98,11 @@ export const DEFAULTS: Settings = {
   animMail: true,
   animFolders: true,
   calView: "month",
+  sortBy: "date",
+  sortAsc: false,
 };
+
+const SORT_IDS = ["date", "from", "subject", "unread", "flagged", "attachments"];
 
 const KEY = "briefkarsten.settings";
 
@@ -132,6 +141,7 @@ function load(): Settings {
     const trustedImages = Array.isArray(raw.trustedImages) ? raw.trustedImages.filter((x: unknown) => typeof x === "string") : [];
     const ribbonText = Array.isArray(raw.ribbonText) ? raw.ribbonText.filter((x: string) => known.has(x)) : [...DEFAULT_RIBBON_TEXT];
     migrateAnimations(raw);
+    if (!SORT_IDS.includes(raw.sortBy)) { delete raw.sortBy; delete raw.sortAsc; }
     return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) }, ribbon, ribbonText, trustedImages };
   } catch {
     return { ...DEFAULTS, rootFolder: {}, signatures: {}, ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [] };
