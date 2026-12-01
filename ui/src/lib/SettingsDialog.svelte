@@ -9,6 +9,8 @@
   import Square from "@lucide/svelte/icons/square";
   import Check from "@lucide/svelte/icons/check";
   import Plus from "@lucide/svelte/icons/plus";
+  import Globe from "@lucide/svelte/icons/globe";
+  import CaseUpper from "@lucide/svelte/icons/case-upper";
   import X from "@lucide/svelte/icons/x";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
@@ -215,6 +217,24 @@
           Probe-Benachrichtigung senden</button>
         {#if testResult}<p class="hint">{testResult}</p>{/if}
       </section>
+      <section>
+        <h3>Avatare</h3>
+        <div class="choices two">
+          <button class="choice" aria-pressed={settings.avatars !== "initials"} onclick={() => { settings.avatars = "logos"; save(); }}>
+            <Globe size={20} strokeWidth={1.75} /><span>Logos der Absender</span>
+          </button>
+          <button class="choice" aria-pressed={settings.avatars === "initials"} onclick={() => { settings.avatars = "initials"; save(); }}>
+            <CaseUpper size={20} strokeWidth={1.75} /><span>Initialen</span>
+          </button>
+        </div>
+        <p class="hint">Logos sind die Favicons der Absender-Domain (nicht bei Freemail wie GMX oder Gmail). Dafür fragt Briefkarsten die Website der Domain an. „Initialen“ lädt nichts aus dem Internet.</p>
+      </section>
+      <section>
+        <h3>Bewegung</h3>
+        <label class="check"><input type="checkbox" bind:checked={settings.animations} onchange={update} />
+          Dezente Animationen beim Öffnen von Mails, beim Schreiben und beim Ordnerwechsel</label>
+        <p class="hint">Ist im System „Bewegung reduzieren“ eingeschaltet, bleiben sie immer aus.</p>
+      </section>
     {:else if tab === "ribbon"}
       <p class="hint top">Welche Knöpfe in der Menüleiste stehen und in welcher Reihenfolge.</p>
       <ul class="items">
@@ -346,6 +366,7 @@
   section { padding: 12px 0; }
   section + section { border-top: 1px solid var(--border); }
   .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .choices.two { grid-template-columns: repeat(2, 1fr); }
   .choice {
     display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 8px;
     border: 1px solid var(--border); border-radius: 8px; color: var(--muted);
