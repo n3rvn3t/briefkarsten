@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addNewItems, migrateAnimations } from "./settings.svelte";
+import { DEFAULTS, accentColor, addNewItems, migrateAnimations } from "./settings.svelte";
 
 describe("addNewItems", () => {
   it("fügt Archivieren einmal nach Löschen ein", () => {
@@ -19,5 +19,15 @@ describe("migrateAnimations", () => {
   it("lässt eingeschaltete und neue Werte in Ruhe", () => {
     expect(migrateAnimations({ animations: true })).toEqual({});
     expect(migrateAnimations({ animations: false, animMail: true })).toEqual({ animMail: true, animFolders: false });
+  });
+});
+
+describe("accentColor", () => {
+  it("nimmt die Kontofarbe nur, wenn die Option an ist", () => {
+    const s = { ...DEFAULTS, accent: "blue" as const, accountColors: { a: "green" as const }, accountAccent: false };
+    expect(accentColor(s, "a")).toBe("#0f6cbd");
+    expect(accentColor({ ...s, accountAccent: true }, "a")).toBe("#107c41");
+    expect(accentColor({ ...s, accountAccent: true }, "b")).toBe("#0f6cbd");
+    expect(accentColor({ ...s, accountAccent: true }, null)).toBe("#0f6cbd");
   });
 });

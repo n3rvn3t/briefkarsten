@@ -72,6 +72,14 @@ export interface Settings {
   animMail: boolean;
   /** Animationen beim Ordnerwechsel (Liste und rutschende Markierung in der Ordnerleiste). */
   animFolders: boolean;
+  /** Ausgeblendete Ordner je Konto; sie stehen unter „Mehr“. */
+  hiddenFolders: Record<string, string[]>;
+  /** Konten, deren „Mehr“ aufgeklappt ist. */
+  moreOpen: string[];
+  /** Farbe je Konto (Kennzeichnung in der Ordnerliste). */
+  accountColors: Record<string, Accent>;
+  /** Akzentfarbe wechselt mit dem angezeigten Konto, sofern es eine Farbe hat. */
+  accountAccent: boolean;
   /** Zuletzt gewählte Kalenderansicht. */
   calView: "day" | "workweek" | "week" | "month";
   /** Sortierung der Mailliste. */
@@ -101,6 +109,10 @@ export const DEFAULTS: Settings = {
   animMail: true,
   animFolders: true,
   calView: "month",
+  hiddenFolders: {},
+  moreOpen: [],
+  accountColors: {},
+  accountAccent: false,
   sortBy: "date",
   sortAsc: false,
 };
@@ -145,9 +157,10 @@ function load(): Settings {
     const ribbonText = Array.isArray(raw.ribbonText) ? raw.ribbonText.filter((x: string) => known.has(x)) : [...DEFAULT_RIBBON_TEXT];
     migrateAnimations(raw);
     if (!SORT_IDS.includes(raw.sortBy)) { delete raw.sortBy; delete raw.sortAsc; }
-    return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) }, ribbon, ribbonText, trustedImages };
+    return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) },
+      hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], ribbon, ribbonText, trustedImages };
   } catch {
-    return { ...DEFAULTS, rootFolder: {}, signatures: {}, ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [] };
+    return { ...DEFAULTS, rootFolder: {}, signatures: {}, hiddenFolders: {}, accountColors: {}, moreOpen: [], ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [] };
   }
 }
 
@@ -166,8 +179,42 @@ export function applyAppearance(s: Settings = settings) {
   root.dataset.density = s.density === "compact" || s.density === "wide" ? s.density : "normal";
   root.dataset.motionMail = s.animMail === false ? "off" : "on";
   root.dataset.motionFolders = s.animFolders === false ? "off" : "on";
-  const accent = ACCENTS.find((a) => a.id === s.accent) ?? ACCENTS[0];
-  root.style.setProperty("--accent-base", accent.color);
+  root.style.setProperty("--accent-base", accentColor(s, activeAccount));
+}
+
+let activeAccount: string | null = null;
+
+/** Akzentfarbe: die des Kontos, wenn „Akzentfarbe je Konto“ an ist und es eine hat, sonst die allgemeine. */
+export function accentColor(s: Settings, account: string | null): string {
+  const own = s.accountAccent && account ? s.accountColors?.[account] : undefined;
+  const id = own ?? s.accent;
+  return (ACCENTS.find((a) => a.id === id) ?? ACCENTS[0]).color;
+}
+
+/** Angezeigtes Konto melden; bei „Akzentfarbe je Konto“ wechselt damit die Farbe. */
+export function setActiveAccount(id: string | null) {
+  activeAccount = id;
+  applyAppearance();
+}
+
+/** Farbe eines Kontos (für die Kennzeichnung), sonst `null`. */
+export function accountColor(id: string): string | null {
+  const c = settings.accountColors?.[id];
+  return c ? (ACCENTS.find((a) => a.id === c)?.color ?? null) : null;
+}
+
+/** Ist der Ordner (oder einer seiner Elternordner) ausgeblendet? */
+export function folderHidden(account: string, path: string, delimiter: string | null | undefined): boolean {
+  const list = settings.hiddenFolders?.[account];
+  if (!list?.length) return false;
+  return list.some((h) => h === path || (!!delimiter && path.startsWith(h + delimiter)));
+}
+
+export function setFolderHidden(account: string, path: string, hidden: boolean) {
+  const list = (settings.hiddenFolders[account] ?? []).filter((p) => p !== path);
+  if (hidden) list.push(path);
+  settings.hiddenFolders[account] = list;
+  save();
 }
 
 export const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));

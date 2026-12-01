@@ -11,7 +11,9 @@
   import SettingsDialog from "./lib/SettingsDialog.svelte";
   import Splitter from "./lib/Splitter.svelte";
   import { arrange, autoRoot, decodeUtf7, ROLE_NAMES } from "./lib/folders";
-  import { applyAppearance, RIBBON_ITEMS, save, settings, type RibbonId } from "./lib/settings.svelte";
+  import {
+    accountColor, applyAppearance, folderHidden, RIBBON_ITEMS, save, setActiveAccount, setFolderHidden, settings, type RibbonId,
+  } from "./lib/settings.svelte";
   import * as api from "./lib/api";
   import MenuIcon from "@lucide/svelte/icons/menu";
   import UserPlus from "@lucide/svelte/icons/user-plus";
@@ -45,6 +47,8 @@
   import HtmlView from "./lib/HtmlView.svelte";
   import MailOpen from "@lucide/svelte/icons/mail-open";
   import MailCheck from "@lucide/svelte/icons/mail-check";
+  import Eye from "@lucide/svelte/icons/eye";
+  import EyeOff from "@lucide/svelte/icons/eye-off";
   import { checkLink } from "./lib/linkcheck";
   import BrushCleaning from "@lucide/svelte/icons/brush-cleaning";
   import ContextMenu, { type MenuItem } from "./lib/ContextMenu.svelte";
@@ -274,7 +278,7 @@
   }
   $effect(() => {
     // Abhängigkeiten: alles, was die Position des aktiven Ordners ändern kann.
-    void [current?.account, current?.folder, unified, accounts.length, settings.collapsed.length, settings.folderWidth, ...Object.values(folders).map((l) => l?.length)];
+    void [current?.account, current?.folder, unified, accounts.length, settings.collapsed.length, settings.folderWidth, JSON.stringify(settings.hiddenFolders), settings.moreOpen.length, ...Object.values(folders).map((l) => l?.length)];
     placeMarker();
   });
   $effect(() => {
@@ -918,6 +922,11 @@
             }),
         },
         { label: "Jetzt abgleichen", icon: RotateCw, action: () => api.syncFolder(account, f.path).catch(show) },
+        folderHidden(account, f.path, null)
+          ? { label: "Wieder einblenden", icon: Eye, action: () => setFolderHidden(account, f.path, false) }
+          : folderHidden(account, f.path, f.delimiter)
+            ? { label: "Elternordner ist ausgeblendet", icon: EyeOff, disabled: true, action: () => {} }
+            : { label: "Ausblenden (unter „Mehr“)", icon: EyeOff, disabled: f.role === "inbox", action: () => setFolderHidden(account, f.path, true) },
         "sep",
         {
           label: "Alle als gelesen markieren", icon: MailCheck, disabled: f.unread === 0,
@@ -966,6 +975,19 @@
       ],
     };
   }
+
+  function toggleMore(id: string) {
+    settings.moreOpen = settings.moreOpen.includes(id) ? settings.moreOpen.filter((x) => x !== id) : [...settings.moreOpen, id];
+    save();
+  }
+
+  // Akzentfarbe je Konto: das angezeigte Konto (in „Alle Posteingänge“ das der geöffneten Mail).
+  $effect(() => {
+    void settings.accountAccent;
+    void JSON.stringify(settings.accountColors);
+    void settings.accent;
+    setActiveAccount(view !== "mail" ? null : unified ? (open?.summary.account_id ?? null) : (current?.account ?? null));
+  });
 
   // Nach „alle gelesen“ oder „leeren“: Zähler und, falls angezeigt, die Liste neu laden.
   async function refreshAfter(account: string, path: string) {
@@ -1399,10 +1421,18 @@
         {#each accounts as a (a.id)}
           {@const closed = settings.collapsed.includes(a.id)}
           <button class="acct" title={a.email} aria-expanded={!closed} onclick={() => toggleAccount(a.id)}
+            style:--acct={accountColor(a.id)} class:colored={!!accountColor(a.id)}
             oncontextmenu={(e) => accountMenu(e, a)}>
             {#if closed}<ChevronRight size={14} />{:else}<ChevronDown size={14} />{/if}{a.display_name}</button>
-          {#each closed ? [] : arrange(folders[a.id] ?? [], rootOf(a.id)) as v (v.folder.path)}
+          {@const all = closed ? [] : arrange(folders[a.id] ?? [], rootOf(a.id))}
+          {@const shown = all.filter((v) => !folderHidden(a.id, v.folder.path, v.folder.delimiter))}
+          {@const hidden = all.filter((v) => folderHidden(a.id, v.folder.path, v.folder.delimiter))}
+          {@const moreOpen = settings.moreOpen.includes(a.id)}
+          {#each moreOpen ? [...shown, ...hidden] : shown as v (v.folder.path)}
             {@const Icon = icons[v.folder.role]}
+            {#if moreOpen && hidden.length && v === hidden[0]}
+              <button class="more-toggle" aria-expanded="true" onclick={() => toggleMore(a.id)}><ChevronDown size={14} /> Weniger</button>
+            {/if}
             <button class="folder" class:active={current?.account === a.id && current.folder === v.folder.path}
               class:drop={dropTarget === `${a.id}\u0000${v.folder.path}`}
               oncontextmenu={(e) => folderMenu(e, a.id, v.folder)}
@@ -1415,6 +1445,10 @@
               {#if v.folder.unread > 0}<span class="count">{v.folder.unread}</span>{/if}
             </button>
           {/each}
+          {#if !moreOpen && hidden.length}
+            <button class="more-toggle" aria-expanded="false" onclick={() => toggleMore(a.id)}
+              title={hidden.map((v) => v.label).join(", ")}><ChevronRight size={14} /> Mehr ({hidden.length})</button>
+          {/if}
         {:else}
           <div class="empty">Noch kein Konto eingerichtet.</div>
         {/each}
