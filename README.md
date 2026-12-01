@@ -113,6 +113,10 @@ Run workflow“ den Zweig `main` wählen und „Release“ ankreuzen. Das Tag en
 dann aus der Version in `tauri.conf.json`. Ein auf github.com schon angelegtes
 Release bekommt die Dateien nachträglich angehängt.
 
+Pull Requests und Pushes auf `main` prüfen nur unter Linux (Oberfläche, Tests,
+Sicherheitsprüfung). Windows- und Arch-Pakete baut die CI nur bei einem Release
+oder per „Run workflow“, um Actions-Minuten zu sparen.
+
 ## Arch Linux / CachyOS
 
 Der CI-Build erzeugt zusätzlich ein natives Paket `briefkarsten-<version>-1-x86_64.pkg.tar.zst`
