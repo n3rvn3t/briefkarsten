@@ -139,6 +139,27 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 .row:hover { background: var(--hover); }
 .row.selected { background: var(--accent-soft); }
+/* Mehrfachauswahl: Kästchen über dem Avatar, beim Überfahren oder solange ausgewählt wird. */
+.pickwrap { position: relative; flex: none; display: inline-flex; align-self: flex-start; }
+.pick {
+  position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+  border-radius: 50%; background: var(--pane); color: var(--muted); cursor: pointer;
+}
+.pick[aria-checked="true"] { color: var(--accent); }
+.row:hover .pick, .row.picking .pick { display: flex; }
+.pick:hover { color: var(--accent); }
+.bulk { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 18vh; padding: 0 24px; color: var(--muted); text-align: center; }
+.bulk h2 { margin: 0; font-size: 20px; font-weight: 600; color: var(--text); }
+.bulk-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 560px; }
+.bulk-actions button {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px;
+  border: 1px solid var(--border); border-radius: 8px; color: var(--text); background: var(--pane);
+}
+.bulk-actions button:hover:not(:disabled) { background: var(--hover); border-color: var(--accent); }
+.bulk-actions button:disabled { opacity: 0.45; cursor: default; }
+.bulk-actions button.danger { color: #c50f1f; }
+.bulk .link { color: var(--accent); font-size: 13px; }
+.bulk .hint { margin: 0; font-size: 12px; }
 .row.unread { border-left-color: var(--accent); }
 .row.unread .from, .row.unread .subject { font-weight: 600; }
 .row.unread .subject { color: var(--accent); }
