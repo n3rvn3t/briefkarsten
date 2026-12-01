@@ -13,3 +13,4 @@ chrono.workspace = true
 mail-parser = "0.11"
 ammonia = "4"
 base64 = "0.23.1"
+chrono-tz = { version = "0.10", default-features = false, features = ["std"] }

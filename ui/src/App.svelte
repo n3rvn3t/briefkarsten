@@ -49,6 +49,10 @@
   import Copy from "@lucide/svelte/icons/copy";
   import ContactsIcon from "@lucide/svelte/icons/contact-round";
   import ContactsView from "./lib/ContactsView.svelte";
+  import CalendarView from "./lib/CalendarView.svelte";
+  import CalendarIcon from "@lucide/svelte/icons/calendar-days";
+  import CalendarCheck from "@lucide/svelte/icons/calendar-check";
+  import { describe as describeEvent } from "./lib/calendar";
   import Layers from "@lucide/svelte/icons/layers";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
@@ -57,7 +61,7 @@
   import FolderTree from "@lucide/svelte/icons/folder-tree";
   import FolderX from "@lucide/svelte/icons/folder-x";
   import RotateCw from "@lucide/svelte/icons/rotate-cw";
-  import type { Account, Folder, FolderRole, Message, MessageSummary, Status } from "./lib/types";
+  import type { Account, CalEvent, Folder, FolderRole, Message, MessageSummary, Status } from "./lib/types";
 
   let status = $state<Status | null>(null);
   let accounts = $state<Account[]>([]);
@@ -119,7 +123,17 @@
   const paneOff = $derived(settings.readingPane === "off");
 
   // Bereich: Mail oder Kontakte (unten in der Ordnerleiste umschaltbar).
-  let view = $state<"mail" | "contacts">("mail");
+  let view = $state<"mail" | "contacts" | "calendar">("mail");
+
+  /** Termin aus einer Einladung in den Kalender übernehmen. */
+  async function takeInvite(ev: CalEvent) {
+    try {
+      ev.id = await api.saveEvent({ ...$state.snapshot(ev), id: 0 });
+      notice = `„${ev.title}“ steht jetzt im Kalender.`;
+    } catch (e) {
+      show(e);
+    }
+  }
 
   /** Neue Mail an `to` (aus den Kontakten). */
   function writeTo(to: string) {
@@ -741,6 +755,7 @@
       cmds.push({ id: `do:${item.id}`, label: item.label, group: "Befehle", shortcut: shortcuts[item.id],
         disabled: ribbonDisabled(item.id), run: () => ribbonAction(item.id) });
     }
+    cmds.push({ id: "go:calendar", label: "Kalender", group: "Gehe zu", keywords: "termine", run: () => (view = "calendar") });
     cmds.push({ id: "go:contacts", label: "Kontakte", group: "Gehe zu", keywords: "adressbuch personen", run: () => (view = "contacts") });
     cmds.push({ id: "do:search", label: "Suchen", group: "Befehle", keywords: "finden filter", run: () => searchField?.focus() });
     if (selected) {
@@ -901,6 +916,20 @@
         </div>
         <div class="when">{new Date(open.summary.date).toLocaleString("de-DE")}</div>
       </div>
+      {#each open.invites ?? [] as ev (ev.uid || ev.start)}
+        <div class="invite" class:cancelled={ev.cancelled}>
+          <CalendarIcon size={20} />
+          <div class="what">
+            <strong>{ev.cancelled ? "Abgesagt: " : ""}{ev.title}</strong>
+            <span>{describeEvent(ev)}{ev.location ? ` · ${ev.location}` : ""}{ev.recurring ? " · Serie (nur erster Termin)" : ""}</span>
+          </div>
+          {#if ev.id}
+            <button onclick={() => (view = "calendar")}><CalendarCheck size={15} /> Im Kalender</button>
+          {:else if !ev.cancelled}
+            <button class="take" onclick={() => takeInvite(ev)}>In Kalender übernehmen</button>
+          {/if}
+        </div>
+      {/each}
       {#if open.attachments.length}
         <div class="attachments" aria-label="Anhänge">
           {#each open.attachments as a (a.part)}
@@ -1036,6 +1065,7 @@
       </nav>
       <div class="modules" role="tablist" aria-label="Bereich">
         <button role="tab" aria-selected={view === "mail"} onclick={() => (view = "mail")} title="E-Mail"><Mail size={18} /><span>E-Mail</span></button>
+        <button role="tab" aria-selected={view === "calendar"} onclick={() => (view = "calendar")} title="Kalender"><CalendarIcon size={18} /><span>Kalender</span></button>
         <button role="tab" aria-selected={view === "contacts"} onclick={() => (view = "contacts")} title="Kontakte"><ContactsIcon size={18} /><span>Kontakte</span></button>
       </div>
       </div>
@@ -1044,6 +1074,8 @@
 
       {#if view === "contacts"}
         <ContactsView onwrite={writeTo} />
+      {:else if view === "calendar"}
+        <CalendarView />
       {:else if fullView}
         <div class="full">
           <button class="back" onclick={closeFull}><ArrowLeft size={16} /> Zurück zur Liste</button>

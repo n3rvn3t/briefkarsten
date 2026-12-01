@@ -119,8 +119,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .folders { flex: 1; overflow-y: auto; padding: 8px 6px; }
 .modules { display: flex; gap: 2px; padding: 6px; border-top: 1px solid var(--border); }
 .modules button {
-  flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 4px;
-  border-radius: 6px; color: var(--muted); font-size: 13px; min-width: 0;
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 5px 2px;
+  border-radius: 6px; color: var(--muted); font-size: 11px; min-width: 0;
 }
 .modules button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modules button:hover { background: var(--hover); color: var(--text); }
@@ -344,3 +344,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   [data-motion="on"] .composer { animation: bk-rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   [data-motion="on"] .reader .bulk { animation: bk-fade 140ms ease-out; }
 }
+
+/* Einladung im Lesebereich */
+.invite {
+  display: flex; align-items: center; gap: 12px; margin: 0 0 14px; padding: 10px 14px;
+  border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 8px; color: var(--accent);
+}
+.invite .what { flex: 1; display: flex; flex-direction: column; gap: 2px; color: var(--text); min-width: 0; }
+.invite .what span { font-size: 13px; color: var(--muted); }
+.invite button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); white-space: nowrap; }
+.invite button.take { background: var(--accent-base); border-color: var(--accent-base); color: #fff; }
+.invite.cancelled { border-left-color: #c50f1f; color: #c50f1f; }

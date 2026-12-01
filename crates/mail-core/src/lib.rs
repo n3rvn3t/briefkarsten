@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 
 pub mod html;
 pub mod parse;
+pub mod ical;
+pub use ical::CalEvent;
 
 pub type AccountId = String;
 
@@ -183,6 +185,9 @@ pub struct Message {
     pub message_id: Option<String>,
     pub references: Vec<String>,
     pub attachments: Vec<Attachment>,
+    /// Termine aus Einladungen (text/calendar, .ics).
+    #[serde(default)]
+    pub invites: Vec<CalEvent>,
 }
 
 /// Anhang einer empfangenen Nachricht (ohne Inhalt).

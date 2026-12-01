@@ -17,6 +17,7 @@ pub struct ParsedBody {
     pub message_id: Option<String>,
     pub references: Vec<String>,
     pub attachments: Vec<Attachment>,
+    pub invites: Vec<crate::CalEvent>,
 }
 
 /// Kopfdaten für die Mailliste (Absender, Betreff, Datum, Anhang-Vermutung).
@@ -127,6 +128,7 @@ pub fn parse_body(raw: &[u8]) -> Option<ParsedBody> {
         preview: text_body.as_deref().map(|t| preview_of(t, 160)).unwrap_or_default(),
         has_attachments: msg.attachment_count() > 0,
         attachments: list_attachments(&msg),
+        invites: invites(&msg),
         text_body,
         html_body,
     })
@@ -145,7 +147,27 @@ pub fn to_message(summary: MessageSummary, raw: &[u8]) -> Message {
         message_id: body.message_id,
         references: body.references,
         attachments: body.attachments,
+        invites: body.invites,
     }
+}
+
+/// Termine aus allen Kalender-Teilen (text/calendar oder *.ics), ohne Doppelte.
+fn invites(msg: &mail_parser::Message<'_>) -> Vec<crate::CalEvent> {
+    let mut out: Vec<crate::CalEvent> = Vec::new();
+    for p in &msg.parts {
+        let is_cal = part_mime(p) == "text/calendar"
+            || p.attachment_name().is_some_and(|n| n.to_ascii_lowercase().ends_with(".ics"));
+        if !is_cal {
+            continue;
+        }
+        let text = String::from_utf8_lossy(p.contents());
+        for ev in crate::ical::parse_events(&text) {
+            if !out.iter().any(|o| (!o.uid.is_empty() && o.uid == ev.uid) || (o.start == ev.start && o.title == ev.title)) {
+                out.push(ev);
+            }
+        }
+    }
+    out
 }
 
 fn part_name(p: &mail_parser::MessagePart<'_>, n: usize) -> String {
@@ -201,6 +223,15 @@ pub fn inline_images(raw: &[u8]) -> Vec<(String, String, Vec<u8>)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn invite_from_calendar_part() {
+        let raw = b"From: a@x.de\r\nTo: b@y.de\r\nSubject: Einladung\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: text/plain\r\n\r\nHallo\r\n--B\r\nContent-Type: text/calendar; method=REQUEST\r\n\r\nBEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Treffen\r\nDTSTART:20261204T090000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n--B--\r\n";
+        let b = parse_body(raw).unwrap();
+        assert_eq!(b.invites.len(), 1);
+        assert_eq!(b.invites[0].title, "Treffen");
+        assert_eq!(b.invites[0].end - b.invites[0].start, 3600);
+    }
+
     use super::*;
 
     const MAIL: &[u8] = b"From: =?UTF-8?Q?Anna_M=C3=BCller?= <anna@firma.de>\r\n\

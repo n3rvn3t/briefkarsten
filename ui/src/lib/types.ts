@@ -93,6 +93,8 @@ export interface Message {
   html: string | null;
   blocked_remote: boolean;
   attachments: Attachment[];
+  /** Termine aus Einladungen (.ics); `id` > 0: schon im Kalender. */
+  invites?: CalEvent[];
   message_id: string | null;
   references: string[];
   /** Nur im Entwürfe-Ordner: Angaben zum Weiterbearbeiten. */
@@ -124,4 +126,19 @@ export interface Draft {
   in_reply_to: string | null;
   references: string[];
   attachments: OutgoingAttachment[];
+}
+
+/** Termin; Zeiten in Unix-Sekunden (UTC). Ganztägig: Mitternacht UTC, Ende exklusiv. */
+export interface CalEvent {
+  id: number;
+  uid: string;
+  title: string;
+  start: number;
+  end: number;
+  all_day: boolean;
+  location: string;
+  description: string;
+  organizer: string;
+  recurring?: boolean;
+  cancelled?: boolean;
 }

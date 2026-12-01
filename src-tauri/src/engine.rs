@@ -421,7 +421,37 @@ impl Engine {
             .ok_or("Nachricht nicht im Cache")?;
         let raw = self.raw(account_id, folder, id).await?;
         let summary = self.store.lock().unwrap().summary(account_id, folder, id).map_err(err)?.unwrap_or(summary);
-        Ok((to_message(summary, &raw), raw))
+        let mut msg = to_message(summary, &raw);
+        // Schon übernommene Einladungen tragen die ID des Termins.
+        {
+            let store = self.store.lock().unwrap();
+            for ev in &mut msg.invites {
+                ev.id = store.event_by_uid(&ev.uid).map_err(err)?.unwrap_or(0);
+            }
+        }
+        Ok((msg, raw))
+    }
+
+    // ----- Kalender -----
+
+    pub fn events(&self, from: i64, to: i64) -> R<Vec<mail_core::CalEvent>> {
+        self.store.lock().unwrap().events(from, to).map_err(err)
+    }
+
+    pub fn save_event(&self, e: &mail_core::CalEvent) -> R<i64> {
+        let mut e = e.clone();
+        e.title = e.title.trim().to_string();
+        if e.title.is_empty() {
+            e.title = "(ohne Titel)".into();
+        }
+        if e.end <= e.start {
+            return Err("Das Ende muss nach dem Beginn liegen".into());
+        }
+        self.store.lock().unwrap().save_event(&e).map_err(err)
+    }
+
+    pub fn delete_event(&self, id: i64) -> R<()> {
+        self.store.lock().unwrap().delete_event(id).map_err(err)
     }
 
     /// Rohinhalt aus dem Cache oder vom Server.

@@ -37,6 +37,25 @@ const messages: MessageSummary[] = [
     avatar: { kind: "initials", ...ini("MM", "#498205") } },
 ];
 
+const at = (days: number, h: number, m = 0) => {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  d.setHours(h, m, 0, 0);
+  return Math.floor(d.getTime() / 1000);
+};
+const utcDay = (days: number) => {
+  const d = new Date();
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + days) / 1000;
+};
+const mockEvents = [
+  { id: 1, uid: "", title: "Zahnarzt", start: at(1, 8, 30), end: at(1, 9, 15), all_day: false, location: "Praxis Dr. Weber", description: "", organizer: "" },
+  { id: 2, uid: "", title: "Team-Retro", start: at(3, 14), end: at(3, 15), all_day: false, location: "", description: "", organizer: "" },
+  { id: 3, uid: "", title: "Urlaub", start: utcDay(8), end: utcDay(11), all_day: true, location: "", description: "", organizer: "" },
+  { id: 4, uid: "", title: "Geburtstag Oma", start: utcDay(-4), end: utcDay(-3), all_day: true, location: "", description: "", organizer: "" },
+];
+/** Einladung in der Demo-Mail von Anna. */
+export const mockInvite = { id: 0, uid: "treffen-donnerstag@demo", title: "Treffen am Donnerstag", start: at(2, 10), end: at(2, 11, 30), all_day: false, location: "Café am Markt", description: "Kurz über das Projekt sprechen.", organizer: "Anna Müller <anna.mueller@example.net>", recurring: false, cancelled: false };
+
 const mockContacts = [
   { id: 1, name: "Anna Müller", email: "anna.mueller@example.net", phone: "0170 1234567", note: "Projekt Sommerfest" },
   { id: 2, name: "Bernd Becker", email: "bernd@example.org", phone: "", note: "" },
@@ -62,6 +81,23 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       throw "Im Browser-Modus ist keine Anmeldung möglich.";
     case "cancel_oauth":
       return null;
+    case "list_events": {
+      const { from, to } = args as { from: number; to: number };
+      return mockEvents.filter((e) => e.start < to && e.end > from).map((e) => ({ ...e }));
+    }
+    case "save_event": {
+      const e = { ...(args as { event: (typeof mockEvents)[number] }).event };
+      const byUid = e.uid ? mockEvents.find((x) => x.uid === e.uid) : undefined;
+      if (!e.id) e.id = byUid?.id ?? Math.max(0, ...mockEvents.map((x) => x.id)) + 1;
+      const i = mockEvents.findIndex((x) => x.id === e.id);
+      if (i >= 0) mockEvents[i] = e; else mockEvents.push(e);
+      return e.id;
+    }
+    case "delete_event": {
+      const id = (args as { id: number }).id;
+      mockEvents.splice(mockEvents.findIndex((x) => x.id === id), 1);
+      return null;
+    }
     case "list_contacts":
       return mockContacts.map((c) => ({ ...c }));
     case "save_contact": {
@@ -120,7 +156,8 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "get_message": {
       const summary = messages.find((m) => m.id === args.id)!;
       return { summary, to: [{ name: "Tobi", email: "tobi@example.org" }], cc: [], reply_to: [], text_body: summary.preview, html: null, blocked_remote: false, attachments: [],
-        message_id: `${summary.id}@mock`, references: [] } satisfies Message;
+        message_id: `${summary.id}@mock`, references: [],
+        invites: summary.subject.startsWith("Treffen") ? [{ ...mockInvite, id: mockEvents.find((e) => e.uid === mockInvite.uid)?.id ?? 0 }] : [] } satisfies Message;
     }
   }
   throw new Error(`Unbekannter Befehl ${cmd}`);
