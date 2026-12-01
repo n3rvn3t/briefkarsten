@@ -241,6 +241,24 @@ async fn send_outbox(app: AppHandle, state: State<'_, AppState>) -> Result<usize
     Ok(sent)
 }
 
+#[tauri::command]
+fn get_rules(state: State<'_, AppState>, account_id: String) -> Result<Vec<mail_core::rules::Rule>, String> {
+    state.engine()?.rules(&account_id)
+}
+
+#[tauri::command]
+fn set_rules(state: State<'_, AppState>, account_id: String, rules: Vec<mail_core::rules::Rule>) -> Result<(), String> {
+    state.engine()?.set_rules(&account_id, rules)
+}
+
+/// Regeln jetzt auf den ganzen Posteingang anwenden; Anzahl betroffener Mails.
+#[tauri::command]
+async fn run_rules(app: AppHandle, state: State<'_, AppState>, account_id: String) -> Result<usize, String> {
+    let n = state.engine()?.run_rules(&account_id).await?;
+    let _ = app.emit("mail://changed", Changed { account_id, folder: None });
+    Ok(n)
+}
+
 /// Zuletzt gewählte PST-Datei. Die Oberfläche bekommt nur den Namen; Vorschau und
 /// Import lesen immer diese Datei, nie einen Pfad aus der WebView.
 static PST_FILE: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
@@ -1085,6 +1103,9 @@ pub fn run() {
             set_data_dir,
             choose_pst_file,
             list_outbox,
+            get_rules,
+            set_rules,
+            run_rules,
             remove_outbox,
             send_outbox,
             import_pst,

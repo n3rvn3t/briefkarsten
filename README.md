@@ -34,6 +34,12 @@ nächsten Abgleich automatisch gesendet. Solange etwas wartet, steht
 löschen. Lehnt der Server eine Mail ab (etwa unbekannter Empfänger), steht der
 Grund dabei; nach drei Fehlversuchen wird sie nur noch per Hand erneut versucht.
 
+**Regeln:** Einstellungen › Regeln (oder Rechtsklick aufs Konto). Je Regel:
+Absender, Empfänger, Betreff enthält … und/oder „mit Anhang“, dann verschieben,
+als gelesen markieren, kennzeichnen. Regeln laufen beim Abgleich auf neue Mails
+im Posteingang, auch bei geschlossenem Fenster, und liegen verschlüsselt in der
+Kontodatei. „Jetzt auf Posteingang anwenden“ sortiert auch vorhandene Mails.
+
 ## Outlook-Datendateien (.pst) importieren
 
 Hauptmenü › „PST-Datei importieren …“ (oder Rechtsklick auf ein IMAP-Konto).

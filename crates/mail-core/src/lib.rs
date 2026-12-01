@@ -8,6 +8,7 @@ pub mod html;
 pub mod parse;
 pub mod ical;
 pub mod query;
+pub mod rules;
 pub use ical::CalEvent;
 
 pub type AccountId = String;

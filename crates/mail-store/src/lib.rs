@@ -96,7 +96,8 @@ CREATE INDEX IF NOT EXISTS events_by_start ON events(start);";
 const OUTBOX: &str = "CREATE TABLE IF NOT EXISTS outbox (
     id INTEGER PRIMARY KEY, created INTEGER NOT NULL, sender TEXT NOT NULL,
     recipients TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '', raw BLOB NOT NULL,
-    attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '');";
+    attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);";
 
 /// Eintrag im Postausgang (ohne Inhalt).
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -710,6 +711,17 @@ impl Store {
         Ok(())
     }
 
+    // ---- Einstellungen des Kontos (etwa Regeln), verschlüsselt wie der Rest ----
+
+    pub fn get_value(&self, key: &str) -> Result<Option<String>> {
+        Ok(self.conn.query_row("SELECT value FROM kv WHERE key=?1", [key], |r| r.get(0)).optional()?)
+    }
+
+    pub fn set_value(&mut self, key: &str, value: &str) -> Result<()> {
+        self.conn.execute("INSERT INTO kv (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![key, value])?;
+        Ok(())
+    }
+
     // ---- Postausgang ----
 
     pub fn outbox_add(&mut self, sender: &str, recipients: &[String], subject: &str, raw: &[u8]) -> Result<i64> {
@@ -953,6 +965,15 @@ mod tests {
         assert!(matches!(Store::open(&path, &[1u8; KEY_LEN]), Err(StoreError::WrongKey)));
         let s = Store::open(&path, &key).unwrap();
         assert_eq!(s.body("a", "INBOX", "1").unwrap().unwrap(), b"GEHEIMER-INHALT-0815");
+    }
+
+    #[test]
+    fn key_values() {
+        let mut s = Store::in_memory().unwrap();
+        assert_eq!(s.get_value("rules").unwrap(), None);
+        s.set_value("rules", "[1]").unwrap();
+        s.set_value("rules", "[2]").unwrap();
+        assert_eq!(s.get_value("rules").unwrap().as_deref(), Some("[2]"));
     }
 
     #[test]
