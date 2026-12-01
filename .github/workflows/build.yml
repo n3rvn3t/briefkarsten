@@ -76,8 +76,11 @@ jobs:
           npm --prefix ui run check
           npm --prefix ui test
 
+      # Der AppImage-Bundler lädt Hilfsdateien von GitHub; die Downloads scheitern
+      # gelegentlich mit „hash mismatch“. Dann einmal neu versuchen (Kompilat bleibt im Cache).
       - name: App bauen
-        run: npx tauri build
+        shell: bash
+        run: npx tauri build || { echo "::warning::Bündeln fehlgeschlagen, zweiter Versuch"; sleep 20; npx tauri build; }
 
       - name: Rust-Tests
         if: runner.os == 'Linux'
