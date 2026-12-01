@@ -50,16 +50,22 @@ export const setSeen = (accountId: string, folder: string, id: string, seen: boo
   call<void>("set_seen", { accountId, folder, id, seen });
 export const setFlagged = (accountId: string, folder: string, id: string, flagged: boolean) =>
   call<void>("set_flagged", { accountId, folder, id, flagged });
+/** Angaben, um ein Verschieben rückgängig zu machen. */
+export interface UndoMove { account_id: string; folder: string; target: string; message_id: string }
+/** Ergebnis von Verschieben, Archivieren, Junk und Löschen; `target` ist null beim endgültigen Löschen. */
+export interface Moved { target: string | null; undo: UndoMove | null }
+
 export const deleteMessage = (accountId: string, folder: string, id: string) =>
-  call<void>("delete_message", { accountId, folder, id });
+  call<Moved>("delete_message", { accountId, folder, id });
 export const moveMessage = (accountId: string, folder: string, id: string, target: string) =>
-  call<void>("move_message", { accountId, folder, id, target });
+  call<Moved>("move_message", { accountId, folder, id, target });
+export const undoMove = (undo: UndoMove) => call<void>("undo_move", { undo });
 export const copyMessage = (accountId: string, folder: string, id: string, target: string) =>
   call<void>("copy_message", { accountId, folder, id, target });
 export const archiveMessage = (accountId: string, folder: string, id: string) =>
-  call<string>("archive_message", { accountId, folder, id });
+  call<Moved>("archive_message", { accountId, folder, id });
 export const junkMessage = (accountId: string, folder: string, id: string) =>
-  call<void>("junk_message", { accountId, folder, id });
+  call<Moved>("junk_message", { accountId, folder, id });
 export const createFolder = (accountId: string, parent: string | null, name: string) =>
   call<string>("create_folder", { accountId, parent, name });
 export const renameFolder = (accountId: string, path: string, parent: string | null, name: string) =>

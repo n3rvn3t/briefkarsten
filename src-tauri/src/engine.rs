@@ -10,7 +10,7 @@ use mail_core::{Account, AccountId, Address, AuthMethod, OAuthProvider, Security
 use mail_smtp::SmtpSender;
 use mail_imap::ImapBackend;
 use mail_store::Store;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex, RwLock};
 use tokio::sync::Mutex;
@@ -28,6 +28,24 @@ pub struct Engine {
     connections: StdMutex<HashMap<AccountId, Shared<Box<dyn MailBackend>>>>,
     /// OAuth-Zugriffstokens, nur im Speicher.
     tokens: Mutex<HashMap<AccountId, TokenSet>>,
+}
+
+/// Genug Angaben, um ein Verschieben rückgängig zu machen: Die Nachricht wird im
+/// Zielordner über ihre `Message-ID` wiedergefunden, weil sie dort eine neue UID hat.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UndoMove {
+    pub account_id: String,
+    pub folder: String,
+    pub target: String,
+    pub message_id: String,
+}
+
+/// Ergebnis von Verschieben, Archivieren, Junk und Löschen.
+#[derive(Debug, Clone, Serialize)]
+pub struct Moved {
+    /// Zielordner; `None` beim endgültigen Löschen.
+    pub target: Option<String>,
+    pub undo: Option<UndoMove>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -381,10 +399,16 @@ impl Engine {
 
     /// Verschiebt in „Gelöschte Elemente“; dort oder ohne Papierkorb endgültig.
     /// Lokal sofort weg; scheitert der Server, holt der nächste Abgleich sie zurück.
-    pub async fn delete(&self, account_id: &str, folder: &str, id: &str) -> R<()> {
+    pub async fn delete(&self, account_id: &str, folder: &str, id: &str) -> R<Moved> {
         let trash = {
             let store = self.store.lock().unwrap();
             store.folders(account_id).map_err(err)?.into_iter().find(|f| f.role == FolderRole::Trash).map(|f| f.path)
+        };
+        // Aus dem Papierkorb (oder ohne Papierkorb) wird endgültig gelöscht: dann kein Rückgängig.
+        let target = trash.clone().filter(|t| t != folder);
+        let undo = match &target {
+            Some(t) => self.undo_info(account_id, folder, id, t).await,
+            None => None,
         };
         self.store.lock().unwrap().delete_message(account_id, folder, id).map_err(err)?;
         let (f, i) = (folder.to_string(), id.to_string());
@@ -392,7 +416,41 @@ impl Engine {
             let (f, i, t) = (f.clone(), i.clone(), trash.clone());
             Box::pin(async move { b.delete(&f, &i, t.as_deref()).await })
         })
-        .await
+        .await?;
+        Ok(Moved { target, undo })
+    }
+
+    /// Angaben zum Rückgängigmachen; `None`, wenn die Nachricht keine `Message-ID` hat.
+    /// Erst aus dem lokalen Speicher, sonst nur den Kopf vom Server.
+    async fn undo_info(&self, account_id: &str, folder: &str, id: &str, target: &str) -> Option<UndoMove> {
+        let cached = self.store.lock().unwrap().body(account_id, folder, id).ok().flatten();
+        let mid = match cached.as_deref().and_then(mail_core::parse::message_id) {
+            Some(m) => Some(m),
+            None => {
+                let (f, i) = (folder.to_string(), id.to_string());
+                self.with_backend(account_id, |b| {
+                    let (f, i) = (f.clone(), i.clone());
+                    Box::pin(async move { b.message_id(&f, &i).await })
+                })
+                .await
+                .ok()
+                .flatten()
+            }
+        }?;
+        Some(UndoMove { account_id: account_id.into(), folder: folder.into(), target: target.into(), message_id: mid })
+    }
+
+    /// Holt eine verschobene Nachricht zurück in ihren alten Ordner.
+    pub async fn undo_move(&self, u: &UndoMove) -> R<()> {
+        let (t, mid) = (u.target.clone(), u.message_id.clone());
+        let ids = self
+            .with_backend(&u.account_id, |b| {
+                let (t, mid) = (t.clone(), mid.clone());
+                Box::pin(async move { b.find_by_header(&t, "Message-ID", &mid).await })
+            })
+            .await?;
+        let id = ids.last().ok_or("Die Nachricht wurde im Zielordner nicht mehr gefunden")?;
+        self.move_message(&u.account_id, &u.target, id, &u.folder).await
     }
 
     /// Pfad des Ordners mit der Rolle `role`, falls vorhanden.
@@ -425,20 +483,27 @@ impl Engine {
     }
 
     /// In den Junk-Ordner; liegt sie schon dort, zurück in den Posteingang („Kein Junk“).
-    pub async fn junk(&self, account_id: &str, folder: &str, id: &str) -> R<()> {
+    pub async fn junk(&self, account_id: &str, folder: &str, id: &str) -> R<Moved> {
         let junk = self.role_path(account_id, FolderRole::Junk)?.ok_or("Dieses Konto hat keinen Junk-Ordner")?;
         let target = if folder == junk {
             self.role_path(account_id, FolderRole::Inbox)?.ok_or("Kein Posteingang gefunden")?
         } else {
             junk
         };
-        self.move_message(account_id, folder, id, &target).await
+        self.move_with_undo(account_id, folder, id, &target).await
+    }
+
+    /// Verschieben und dabei die Angaben fürs Rückgängigmachen merken.
+    pub async fn move_with_undo(&self, account_id: &str, folder: &str, id: &str, target: &str) -> R<Moved> {
+        let undo = if folder == target { None } else { self.undo_info(account_id, folder, id, target).await };
+        self.move_message(account_id, folder, id, target).await?;
+        Ok(Moved { target: Some(target.to_string()), undo })
     }
 
     /// Archivieren: in den Archiv-Ordner (bei Gmail „Alle Nachrichten“).
     /// Gibt es keinen, wird „Archiv“ auf der obersten Ebene angelegt.
     /// Gibt den Pfad des Archivs zurück.
-    pub async fn archive(&self, account_id: &str, folder: &str, id: &str) -> R<String> {
+    pub async fn archive(&self, account_id: &str, folder: &str, id: &str) -> R<Moved> {
         let target = match self.role_path(account_id, FolderRole::Archive)? {
             Some(p) => p,
             None => {
@@ -452,8 +517,7 @@ impl Engine {
         if target == folder {
             return Err("Die Nachricht liegt schon im Archiv".into());
         }
-        self.move_message(account_id, folder, id, &target).await?;
-        Ok(target)
+        self.move_with_undo(account_id, folder, id, &target).await
     }
 
     /// Ordnerliste neu vom Server holen (nach Anlegen, Umbenennen, Löschen).
