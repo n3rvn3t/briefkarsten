@@ -86,6 +86,10 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       const target = String(args.target ?? (cmd === "archive_message" ? "Archive" : cmd === "junk_message" ? "Junk" : "Trash"));
       return { target, undo: { account_id: args.accountId, folder: args.folder, target, message_id: `${args.id}@demo` } };
     }
+    case "load_older":
+      return [];
+    case "set_offline_months":
+      return null;
     case "undo_move":
       return null;
     case "get_message": {

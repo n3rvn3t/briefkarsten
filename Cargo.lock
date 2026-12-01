@@ -2626,6 +2626,7 @@ name = "mail-pop3"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "chrono",
  "mail-core",
 ]
 

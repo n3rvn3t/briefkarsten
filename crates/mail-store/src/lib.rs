@@ -406,6 +406,40 @@ impl Store {
         Ok(())
     }
 
+    /// Datum der ältesten lokal gespeicherten Nachricht und alle lokalen IDs eines Ordners
+    /// (für „ältere Nachrichten laden“).
+    pub fn oldest_and_ids(&self, account_id: &str, folder: &str) -> Result<(Option<DateTime<Utc>>, std::collections::HashSet<String>)> {
+        let mut stmt = self.conn.prepare("SELECT id, date FROM messages WHERE account_id=?1 AND folder=?2")?;
+        let mut ids = std::collections::HashSet::new();
+        let mut oldest: Option<i64> = None;
+        for row in stmt.query_map(params![account_id, folder], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))? {
+            let (id, date) = row?;
+            oldest = Some(oldest.map_or(date, |o| o.min(date)));
+            ids.insert(id);
+        }
+        Ok((oldest.and_then(|t| DateTime::<Utc>::from_timestamp(t, 0)), ids))
+    }
+
+    /// Entfernt lokal gespeicherte Nachrichten eines Kontos, die älter als `before` sind
+    /// (Zeitraum für die Offline-Ablage). Auf dem Server bleiben sie liegen.
+    pub fn prune_before(&mut self, account_id: &str, before: i64) -> Result<usize> {
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "DELETE FROM bodies WHERE rowid IN (SELECT b.rowid FROM bodies b JOIN messages m
+               ON m.account_id=b.account_id AND m.folder=b.folder AND m.id=b.id WHERE m.account_id=?1 AND m.date < ?2)",
+            params![account_id, before],
+        )?;
+        let n = tx.execute("DELETE FROM messages WHERE account_id=?1 AND date < ?2", params![account_id, before])?;
+        tx.commit()?;
+        Ok(n)
+    }
+
+    /// Alle Ordner eines Kontos beim nächsten Abgleich neu laden (z. B. nach Änderung des Offline-Zeitraums).
+    pub fn reset_sync(&mut self, account_id: &str) -> Result<()> {
+        self.conn.execute("UPDATE folders SET uid_validity=NULL, last_uid=NULL WHERE account_id=?1", params![account_id])?;
+        Ok(())
+    }
+
     /// IDs der neuesten Nachrichten ohne geladenen Inhalt (für die Vorschau).
     pub fn missing_bodies(&self, account_id: &str, folder: &str, limit: u32) -> Result<Vec<String>> {
         let mut stmt = self.conn.prepare(
@@ -492,6 +526,20 @@ mod tests {
     }
 
     #[test]
+    fn prune_and_oldest_uid() {
+        let mut s = Store::in_memory().unwrap();
+        s.upsert(&[msg("5", 100, false), msg("9", 200, false), msg("12", 300, false)]).unwrap();
+        s.put_body("a", "INBOX", "5", b"alt", "", false).unwrap();
+        assert_eq!(s.oldest_and_ids("a", "INBOX").unwrap().0.unwrap().timestamp(), 100);
+        assert_eq!(s.prune_before("a", 150).unwrap(), 1);
+        assert!(s.body("a", "INBOX", "5").unwrap().is_none());
+        let (oldest, ids) = s.oldest_and_ids("a", "INBOX").unwrap();
+        assert_eq!(oldest.unwrap().timestamp(), 200);
+        assert_eq!(ids.len(), 2);
+        assert!(s.oldest_and_ids("a", "Leer").unwrap().0.is_none());
+    }
+
+    #[test]
     fn recipients_round_trip() {
         let mut s = Store::in_memory().unwrap();
         s.upsert(&[msg("1", 100, false)]).unwrap();
@@ -558,7 +606,7 @@ mod tests {
         s.apply_sync("a", "INBOX", &FolderSync {
             state: Some(st), reset: true,
             new_messages: vec![msg("1", 1, false), msg("2", 2, false), msg("3", 3, false)],
-            flag_updates: vec![], present_ids: vec![],
+            flag_updates: vec![], present_ids: vec![], fill_ids: vec![],
         }).unwrap();
         s.put_body("a", "INBOX", "2", b"raw", "Vorschau", true).unwrap();
         assert_eq!(s.sync_state("a", "INBOX").unwrap(), Some(st));
@@ -570,6 +618,7 @@ mod tests {
             new_messages: vec![msg("4", 4, false)],
             flag_updates: vec![FlagUpdate { id: "1".into(), seen: true, flagged: true }, FlagUpdate { id: "3".into(), seen: false, flagged: false }],
             present_ids: vec!["1".into(), "3".into(), "4".into()],
+            fill_ids: vec![],
         }).unwrap();
         let ids: Vec<String> = s.list("a", "INBOX", 10, 0).unwrap().into_iter().map(|m| m.id).collect();
         assert_eq!(ids, ["4", "3", "1"]);

@@ -33,8 +33,14 @@ export const testNotification = () => call<void>("test_notification");
 export const syncNow = () => call<void>("sync_now");
 export const syncFolder = (accountId: string, folder: string) => call<void>("sync_folder", { accountId, folder });
 export const listFolders = (accountId: string) => call<Folder[]>("list_folders", { accountId });
-export const listMessages = (accountId: string, folder: string, offset = 0) =>
-  call<MessageSummary[]>("list_messages", { accountId, folder, offset });
+export const listMessages = (accountId: string, folder: string, offset = 0, limit = 200) =>
+  call<MessageSummary[]>("list_messages", { accountId, folder, offset, limit });
+/** Ältere Nachrichten als die lokal gespeicherten vom Server holen (max. 100). */
+export const loadOlder = (accountId: string, folder: string) =>
+  call<MessageSummary[]>("load_older", { accountId, folder });
+/** Offline-Zeitraum in Monaten, 0 = alles. */
+export const setOfflineMonths = (accountId: string, months: number) =>
+  call<void>("set_offline_months", { accountId, months });
 /** Mit Konto und Ordner: Volltextsuche auf dem Server. Ohne: lokal in allen Ordnern aller Konten. */
 export const searchMessages = (query: string, accountId?: string, folder?: string) =>
   call<MessageSummary[]>("search_messages", { query, accountId, folder });

@@ -69,8 +69,14 @@ fn err(e: impl std::fmt::Display) -> String {
 }
 
 impl Engine {
-    pub fn new(store: Store, account_file: AccountFile, secrets: Arc<dyn SecretStore>) -> R<Self> {
+    pub fn new(mut store: Store, account_file: AccountFile, secrets: Arc<dyn SecretStore>) -> R<Self> {
         let accounts = account_file.load()?;
+        // Mails außerhalb des Offline-Zeitraums (z. B. nachgeladene ältere) beim Start wieder freigeben.
+        for a in &accounts {
+            if let Some(cutoff) = offline_cutoff(a) {
+                store.prune_before(&a.id, cutoff).map_err(err)?;
+            }
+        }
         Ok(Self {
             store: StdMutex::new(store),
             accounts: RwLock::new(accounts),
@@ -240,6 +246,52 @@ impl Engine {
     }
 
     /// Reihenfolge der Konten in der Ordnerleiste.
+    /// Offline-Zeitraum eines Kontos ändern (Monate, 0 = alles). Der lokale Zwischenspeicher
+    /// des Kontos wird beim nächsten Abgleich im neuen Zeitraum neu aufgebaut.
+    pub fn set_offline_months(&self, account_id: &str, months: u32) -> R<()> {
+        if ![0, 1, 3, 6, 12].contains(&months) {
+            return Err("Ungültiger Zeitraum".into());
+        }
+        let account = {
+            let mut list = self.accounts.write().unwrap();
+            let before = list.clone();
+            let slot = list.iter_mut().find(|a| a.id == account_id).ok_or("Konto unbekannt")?;
+            if slot.offline_months == months {
+                return Ok(());
+            }
+            slot.offline_months = months;
+            let account = slot.clone();
+            if let Err(e) = self.account_file.save(&list) {
+                *list = before;
+                return Err(e);
+            }
+            account
+        };
+        // Alte Verbindung verwerfen, damit der Abgleich den neuen Zeitraum kennt.
+        self.connections.lock().unwrap().remove(account_id);
+        let mut store = self.store.lock().unwrap();
+        if let Some(cutoff) = offline_cutoff(&account) {
+            store.prune_before(account_id, cutoff).map_err(err)?;
+        }
+        store.reset_sync(account_id).map_err(err)
+    }
+
+    /// Ältere Nachrichten als die lokal ältesten vom Server holen und ablegen.
+    pub async fn load_older(&self, account_id: &str, folder: &str, limit: usize) -> R<Vec<MessageSummary>> {
+        let (oldest, known) = self.store.lock().unwrap().oldest_and_ids(account_id, folder).map_err(err)?;
+        let until = oldest.unwrap_or_else(chrono::Utc::now);
+        let f = folder.to_string();
+        let known = Arc::new(known);
+        let older = self
+            .with_backend(account_id, |b| {
+                let (f, known) = (f.clone(), known.clone());
+                Box::pin(async move { b.fetch_older(&f, until, &known, limit).await })
+            })
+            .await?;
+        self.store.lock().unwrap().upsert(&older).map_err(err)?;
+        Ok(older)
+    }
+
     pub fn reorder_accounts(&self, ids: &[String]) -> R<()> {
         let mut list = self.accounts.write().unwrap();
         let mut sorted = list.clone();
@@ -747,8 +799,11 @@ impl Engine {
                 Box::pin(async move { b.sync_folder(&p, known).await })
             })
             .await?;
-        let changed = sync.reset || !sync.new_messages.is_empty() || !sync.flag_updates.is_empty();
+        let mut changed = sync.reset || !sync.new_messages.is_empty() || !sync.flag_updates.is_empty();
         self.store.lock().unwrap().apply_sync(account_id, &path, &sync).map_err(err)?;
+        if !sync.fill_ids.is_empty() && self.fill_gaps(account_id, &path, &sync.fill_ids).await? {
+            changed = true;
+        }
         if changed {
             notify.changed(Changed { account_id: account_id.into(), folder: Some(path.clone()) });
         }
@@ -759,6 +814,29 @@ impl Engine {
             }
         }
         Ok(())
+    }
+
+    /// Holt Kopfdaten zu Nachrichten aus `ids`, die lokal fehlen (neueste zuerst,
+    /// höchstens `FILL_LIMIT` je Abgleich). `true`, wenn etwas dazukam.
+    async fn fill_gaps(&self, account_id: &str, path: &str, ids: &[String]) -> R<bool> {
+        const FILL_LIMIT: usize = 300;
+        let (_, local) = self.store.lock().unwrap().oldest_and_ids(account_id, path).map_err(err)?;
+        let mut missing: Vec<u32> = ids.iter().filter(|i| !local.contains(*i)).filter_map(|i| i.parse().ok()).collect();
+        if missing.is_empty() {
+            return Ok(false);
+        }
+        missing.sort_unstable_by(|a, b| b.cmp(a));
+        missing.truncate(FILL_LIMIT);
+        let missing: Vec<String> = missing.iter().map(u32::to_string).collect();
+        let p = path.to_string();
+        let found = self
+            .with_backend(account_id, |b| {
+                let (p, missing) = (p.clone(), missing.clone());
+                Box::pin(async move { b.fetch_summaries(&p, &missing).await })
+            })
+            .await?;
+        self.store.lock().unwrap().upsert(&found).map_err(err)?;
+        Ok(!found.is_empty())
     }
 
     /// Einen einzelnen Ordner abgleichen, etwa den gerade angezeigten.
@@ -820,6 +898,11 @@ impl Engine {
     }
 }
 
+/// Zeitstempel, vor dem lokal nichts aufbewahrt wird; `None` = alles behalten.
+fn offline_cutoff(a: &Account) -> Option<i64> {
+    a.offline_since(chrono::Utc::now()).and_then(|d| d.and_hms_opt(0, 0, 0)).map(|t| t.and_utc().timestamp())
+}
+
 /// Feste Serverdaten der OAuth-Anbieter.
 fn oauth_account(provider: OAuthProvider, email: &str, name: Option<&str>) -> Account {
     let server = |host: &str, port, security| ServerConfig { host: host.into(), port, security };
@@ -837,6 +920,7 @@ fn oauth_account(provider: OAuthProvider, email: &str, name: Option<&str>) -> Ac
         incoming: IncomingConfig::Imap(imap),
         outgoing: smtp,
         auth: AuthMethod::OAuth2 { provider, username: email.to_string() },
+        offline_months: mail_core::DEFAULT_OFFLINE_MONTHS,
     }
 }
 

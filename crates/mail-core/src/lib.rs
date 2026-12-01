@@ -65,6 +65,24 @@ pub struct Account {
     pub incoming: IncomingConfig,
     pub outgoing: ServerConfig,
     pub auth: AuthMethod,
+    /// So viele Monate werden offline vorgehalten; 0 = alles. Ältere Mails lädt die Liste bei Bedarf nach.
+    #[serde(default = "default_offline_months")]
+    pub offline_months: u32,
+}
+
+/// 0 = alles: Beim Update verschwindet nichts aus dem Cache, kürzere Zeiträume wählt man selbst.
+pub const DEFAULT_OFFLINE_MONTHS: u32 = 0;
+fn default_offline_months() -> u32 {
+    DEFAULT_OFFLINE_MONTHS
+}
+
+impl Account {
+    /// Ältestes Datum, das offline vorgehalten wird; `None` = alles.
+    pub fn offline_since(&self, now: DateTime<Utc>) -> Option<chrono::NaiveDate> {
+        (self.offline_months > 0)
+            .then(|| now.date_naive().checked_sub_months(chrono::Months::new(self.offline_months)))
+            .flatten()
+    }
 }
 
 /// Bekannte Sonderordner, damit die UI passende Symbole und Namen zeigt.
@@ -240,6 +258,10 @@ pub struct FolderSync {
     /// Alle IDs, die im abgeglichenen Bereich noch auf dem Server liegen.
     /// Lokale Nachrichten dieses Bereichs, die fehlen, wurden gelöscht.
     pub present_ids: Vec<String>,
+    /// IDs auf dem Server, die lokal vorhanden sein sollten, aber auch fehlen
+    /// können (etwa im Gmail-Archiv, wenn eine Mail anderswo archiviert wurde).
+    /// Fehlende holt die Engine mit `fetch_summaries` nach.
+    pub fill_ids: Vec<String>,
 }
 
 /// Gemeinsame Schnittstelle für Empfangsprotokolle (IMAP, POP3).
@@ -270,6 +292,19 @@ pub trait MailBackend: Send {
     async fn delete_folder(&mut self, path: &str) -> Result<()>;
     /// `Message-ID` einer Nachricht ohne spitze Klammern (nur der Kopf wird geladen).
     async fn message_id(&mut self, folder: &str, id: &str) -> Result<Option<String>>;
+    /// Bis zu `limit` Nachrichten, die nicht neuer als `until` sind und nicht in `known` stehen,
+    /// die neuesten zuerst (für „ältere Nachrichten laden“).
+    async fn fetch_older(
+        &mut self,
+        folder: &str,
+        until: DateTime<Utc>,
+        known: &std::collections::HashSet<String>,
+        limit: usize,
+    ) -> Result<Vec<MessageSummary>>;
+    /// Kopfdaten zu den Nachrichten `ids` (für `FolderSync::fill_ids`).
+    async fn fetch_summaries(&mut self, _folder: &str, _ids: &[String]) -> Result<Vec<MessageSummary>> {
+        Ok(Vec::new())
+    }
     /// IDs der Nachrichten in `folder`, deren Kopfzeile `header` den Wert `value` hat.
     async fn find_by_header(&mut self, folder: &str, header: &str, value: &str) -> Result<Vec<String>>;
     /// Legt einen Entwurf ab (Markierung \Draft) und entfernt danach die Nachrichten `replace` endgültig.

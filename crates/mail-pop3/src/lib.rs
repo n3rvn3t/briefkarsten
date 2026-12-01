@@ -59,6 +59,15 @@ impl MailBackend for Pop3Backend {
     async fn delete_folder(&mut self, _path: &str) -> Result<()> {
         Err(MailError::NotImplemented("POP3 Ordner"))
     }
+    async fn fetch_older(
+        &mut self,
+        _folder: &str,
+        _until: chrono::DateTime<chrono::Utc>,
+        _known: &std::collections::HashSet<String>,
+        _limit: usize,
+    ) -> Result<Vec<MessageSummary>> {
+        Ok(Vec::new())
+    }
     async fn message_id(&mut self, _folder: &str, _id: &str) -> Result<Option<String>> {
         Ok(None)
     }

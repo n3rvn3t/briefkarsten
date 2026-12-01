@@ -259,6 +259,7 @@ async fn add_account(app: AppHandle, state: State<'_, AppState>, input: NewAccou
         incoming: IncomingConfig::Imap(ServerConfig { host: input.imap_host.trim().into(), port: input.imap_port, security: input.imap_security }),
         outgoing: ServerConfig { host: input.smtp_host.trim().into(), port: input.smtp_port, security: input.smtp_security },
         auth: AuthMethod::Password { username: input.username.trim().into() },
+        offline_months: mail_core::DEFAULT_OFFLINE_MONTHS,
     };
     let account = engine.add_account(account, password).await?;
     let id = account.id.clone();
@@ -289,10 +290,27 @@ async fn update_account(state: State<'_, AppState>, account_id: String, input: N
                 incoming: IncomingConfig::Imap(ServerConfig { host: input.imap_host.trim().into(), port: input.imap_port, security: input.imap_security }),
                 outgoing: ServerConfig { host: input.smtp_host.trim().into(), port: input.smtp_port, security: input.smtp_security },
                 auth: AuthMethod::Password { username: input.username.trim().into() },
+                offline_months: old.offline_months,
             }
         }
     };
     engine.update_account(account, input.password).await
+}
+
+#[tauri::command]
+fn set_offline_months(app: AppHandle, state: State<'_, AppState>, account_id: String, months: u32) -> Result<(), String> {
+    let engine = state.engine()?;
+    engine.set_offline_months(&account_id, months)?;
+    let id = account_id.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = engine.sync_account(&id, &Events(app)).await;
+    });
+    Ok(())
+}
+
+#[tauri::command]
+async fn load_older(state: State<'_, AppState>, account_id: String, folder: String) -> Result<Vec<SummaryWithAvatar>, String> {
+    Ok(state.engine()?.load_older(&account_id, &folder, 100).await?.into_iter().map(Into::into).collect())
 }
 
 #[tauri::command]
@@ -435,8 +453,15 @@ fn list_folders(state: State<'_, AppState>, account_id: String) -> Result<Vec<Fo
 }
 
 #[tauri::command]
-fn list_messages(state: State<'_, AppState>, account_id: String, folder: String, offset: Option<u32>) -> Result<Vec<SummaryWithAvatar>, String> {
-    Ok(state.engine()?.messages(&account_id, &folder, offset.unwrap_or(0), 200)?.into_iter().map(Into::into).collect())
+fn list_messages(
+    state: State<'_, AppState>,
+    account_id: String,
+    folder: String,
+    offset: Option<u32>,
+    limit: Option<u32>,
+) -> Result<Vec<SummaryWithAvatar>, String> {
+    let limit = limit.unwrap_or(200).clamp(1, 20_000);
+    Ok(state.engine()?.messages(&account_id, &folder, offset.unwrap_or(0), limit)?.into_iter().map(Into::into).collect())
 }
 
 #[tauri::command]
@@ -841,6 +866,8 @@ pub fn run() {
             delete_folder,
             list_folders,
             list_messages,
+            load_older,
+            set_offline_months,
             get_message,
             search_messages,
             set_seen,
