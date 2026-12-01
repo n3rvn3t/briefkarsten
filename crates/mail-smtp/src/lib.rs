@@ -219,7 +219,8 @@ mod tests {
         assert!(raw.contains("In-Reply-To: <abc@firma.de>"));
         assert!(raw.contains("References: <r1@x> <abc@firma.de>"));
         assert!(raw.contains("multipart/alternative"));
-        assert!(!raw.to_lowercase().contains("bcc"), "Bcc darf nicht in der Nachricht stehen");
+        // Nur Kopfzeilen prüfen: zufällige MIME-Grenzen oder Message-IDs können „bcc“ enthalten.
+        assert!(!raw.lines().any(|l| l.to_ascii_lowercase().starts_with("bcc:")), "Bcc darf nicht in der Nachricht stehen");
         assert!(!raw.contains("geheim@example.org"));
         assert_eq!(m.recipients.len(), 3);
         assert!(m.recipients.contains(&"geheim@example.org".to_string()));
