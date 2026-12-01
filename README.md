@@ -22,6 +22,11 @@ das Symbol oder Symbol und Text erscheinen.
 
 ![Rechtsklick-Menü](docs/context-menu.png)
 
+**Unterhaltungen:** Das Sprechblasen-Symbol über der Liste (oder Einstellungen ›
+Allgemein) fasst Mails mit gleichem Betreff (ohne „AW:“, „WG:“ usw.) im selben
+Ordner zu einer Zeile zusammen. Der Zähler vor dem Betreff klappt die übrigen
+Mails darunter auf. Gilt bei Sortierung nach Datum.
+
 ## Outlook-Datendateien (.pst) importieren
 
 Hauptmenü › „PST-Datei importieren …“ (oder Rechtsklick auf ein IMAP-Konto).

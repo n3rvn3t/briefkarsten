@@ -60,6 +60,8 @@ export interface Settings {
   notifications: boolean;
   /** Links in Mails lokal einschätzen und vor auffälligen warnen. */
   linkCheck: boolean;
+  /** Mails mit gleichem Betreff als Unterhaltung zusammenfassen (bei Sortierung nach Datum). */
+  conversations: boolean;
   /** Eingeklappte Konten in der Ordnerleiste. */
   collapsed: string[];
   /** Signatur je Konto-ID als Klartext. */
@@ -110,6 +112,7 @@ export const DEFAULTS: Settings = {
   ribbonText: DEFAULT_RIBBON_TEXT,
   notifications: true,
   linkCheck: true,
+  conversations: false,
   trustedImages: [],
   collapsed: [],
   signatures: {},

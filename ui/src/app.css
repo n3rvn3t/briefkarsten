@@ -349,7 +349,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px 4px 14px;
   border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted);
 }
-.sortbar label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.sortbar label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; }
+.sortbar label span { overflow: hidden; text-overflow: ellipsis; }
+.sortbar button { flex: none; }
 .sortbar select {
   padding: 2px 4px; border: 1px solid transparent; border-radius: 4px; background: transparent;
   color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
@@ -360,6 +362,17 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   color: var(--muted); font-size: 12px; white-space: nowrap;
 }
 .sortbar button:hover { background: var(--hover); color: var(--text); }
+.sortbar .convtoggle { margin-left: auto; }
+.sortbar .convtoggle[aria-pressed="true"] { color: var(--accent); background: color-mix(in srgb, var(--accent-base) 10%, transparent); }
+/* Unterhaltungen: Zähler vor dem Betreff, Antworten eingerückt. */
+.threadtoggle {
+  display: inline-flex; align-items: center; gap: 1px; margin-right: 6px; padding: 0 5px 0 2px; border-radius: 9px;
+  font-size: 11px; font-weight: 600; line-height: 16px; vertical-align: 1px;
+  color: var(--accent); background: color-mix(in srgb, var(--accent-base) 12%, transparent); cursor: pointer;
+}
+.threadtoggle:hover { background: color-mix(in srgb, var(--accent-base) 22%, transparent); }
+.rowwrap.threadchild .row { padding-left: 34px; }
+.rowwrap.threadchild .row .pickwrap { transform: scale(0.8); }
 .where { color: var(--muted); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 /* ---------- Stil „Modern“ ----------

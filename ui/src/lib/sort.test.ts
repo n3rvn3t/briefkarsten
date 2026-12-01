@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baseSubject, groupMessages, sortMessages } from "./sort";
+import { baseSubject, groupMessages, sortMessages, threadKey, threadMessages } from "./sort";
 import type { MessageSummary } from "./types";
 
 const m = (id: string, date: string, from: string, subject: string, extra: Partial<MessageSummary> = {}): MessageSummary => ({
@@ -37,5 +37,44 @@ describe("Sortierung", () => {
     expect(g.map((x) => x.items.length)).toEqual([2, 1, 1]);
     const s = groupMessages(sortMessages(list, "subject", true), "subject", () => "");
     expect(s.map((x) => x.label)).toEqual(["A", "R", "Z"]);
+  });
+});
+
+describe("Unterhaltungen", () => {
+  const mk = (id: string, subject: string, date: string, seen = true, folder = "INBOX") =>
+    ({ id, account_id: "a", folder, subject, date, seen, from: { name: null, email: "x@y.de" }, preview: "", flagged: false, has_attachments: false }) as unknown as MessageSummary;
+  const k = (m: MessageSummary) => m.id;
+  const list = [
+    mk("5", "AW: Angebot", "2024-03-05"),
+    mk("4", "Urlaub", "2024-03-04", false),
+    mk("3", "Re: angebot", "2024-03-03", false),
+    mk("2", "", "2024-03-02"),
+    mk("1", "Angebot", "2024-03-01", true, "Sent"),
+    mk("0", "", "2024-03-00"),
+  ];
+
+  it("fasst gleiche Betreffe im selben Ordner zusammen", () => {
+    const { list: shown, info } = threadMessages(list, new Set(), k);
+    expect(shown.map((m) => m.id)).toEqual(["5", "4", "2", "1", "0"]);
+    expect(info.get("5")).toMatchObject({ count: 2, unread: 1, child: false });
+    expect(info.get("3")).toMatchObject({ child: true });
+    expect(info.get("1")!.count).toBe(1);
+  });
+
+  it("zeigt aufgeklappte Unterhaltungen unter dem Kopf", () => {
+    const t = threadKey(list[0]);
+    const { list: shown } = threadMessages(list, new Set([t]), k);
+    expect(shown.map((m) => m.id)).toEqual(["5", "3", "4", "2", "1", "0"]);
+  });
+});
+
+describe("Gruppen mit Unterhaltungen", () => {
+  it("ordnet Antworten unter dem Kopf ein, auch wenn sie älter sind", () => {
+    const mk = (id: string, subject: string, date: string) =>
+      ({ id, account_id: "a", folder: "INBOX", subject, date, seen: true, from: { name: null, email: "x@y.de" }, preview: "", flagged: false, has_attachments: false }) as unknown as MessageSummary;
+    const list = [mk("3", "AW: A", "2024-03-05T10:00:00Z"), mk("2", "B", "2024-03-04T10:00:00Z"), mk("1", "A", "2024-03-01T10:00:00Z")];
+    const { list: shown, info } = threadMessages(list, new Set([threadKey(list[0])]), (m) => m.id);
+    const groups = groupMessages(shown, "date", (d) => d.toISOString().slice(0, 10), (m) => info.get(m.id)!.head);
+    expect(groups.map((g) => [g.label, g.items.map((m) => m.id)])).toEqual([["2024-03-05", ["3", "1"]], ["2024-03-04", ["2"]]]);
   });
 });

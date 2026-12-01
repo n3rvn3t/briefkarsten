@@ -226,6 +226,11 @@
         <p class="hint">Bei „Aus“ öffnet ein Klick die Nachricht in der Vollansicht. Ein Doppelklick öffnet sie immer in der Vollansicht.</p>
       </section>
       <section>
+        <label class="toggle"><span><strong>Unterhaltungen</strong>
+          <small>Mails mit gleichem Betreff (ohne „AW:“, „WG:“ usw.) im selben Ordner werden zu einer Zeile zusammengefasst und lassen sich aufklappen. Gilt bei Sortierung nach Datum.</small></span>
+          <input type="checkbox" class="switch" bind:checked={settings.conversations} onchange={save} /></label>
+      </section>
+      <section>
         <label class="toggle"><span><strong>Links prüfen</strong>
           <small>Beim Überfahren eines Links zeigt Briefkarsten das echte Ziel mit einer Einschätzung (grün, gelb, rot) und fragt bei auffälligen Links vor dem Öffnen nach. Alles lokal, ohne Online-Abfrage. Ausgeschaltet wird nur das Ziel angezeigt.</small></span>
           <input type="checkbox" class="switch" bind:checked={settings.linkCheck} onchange={save} /></label>
