@@ -2,14 +2,16 @@
   import type { Avatar } from "./types";
   import { settings } from "./settings.svelte";
 
-  let { avatar, size = 36 }: { avatar: Avatar; size?: number } = $props();
+  // `offline`: nie aus dem Internet laden (z. B. bei Junk-Mails, damit kein Abruf
+  // beim Absender verrät, dass die Mail angesehen wurde).
+  let { avatar, size = 36, offline = false }: { avatar: Avatar; size?: number; offline?: boolean } = $props();
 
   // Favicon-Kandidaten der Reihe nach probieren, danach Initialen zeigen.
   let index = $state(0);
   let failed = $state(false);
 
   const initials = $derived(avatar.kind === "favicon" ? avatar.fallback : avatar);
-  const src = $derived(avatar.kind === "favicon" && !failed && settings.avatars !== "initials" ? avatar.candidates[index] : null);
+  const src = $derived(avatar.kind === "favicon" && !failed && !offline && settings.avatars !== "initials" ? avatar.candidates[index] : null);
 
   function next() {
     if (avatar.kind === "favicon" && index + 1 < avatar.candidates.length) index += 1;

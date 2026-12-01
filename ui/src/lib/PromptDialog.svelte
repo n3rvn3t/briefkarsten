@@ -70,7 +70,7 @@
     box-shadow: 0 12px 40px rgb(0 0 0 / 0.3); display: flex; flex-direction: column; gap: 10px;
   }
   h2 { margin: 0; font-size: 17px; font-weight: 600; }
-  .text { margin: 0; font-size: 13px; line-height: 1.45; }
+  .text { white-space: pre-line; overflow-wrap: anywhere; margin: 0; font-size: 13px; line-height: 1.45; }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
   input {
     font: inherit; color: var(--text); background: var(--bg); padding: 6px 8px;

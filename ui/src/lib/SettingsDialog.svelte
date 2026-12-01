@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Rows2 from "@lucide/svelte/icons/rows-2";
+  import Rows4 from "@lucide/svelte/icons/rows-4";
   import LayoutDashboard from "@lucide/svelte/icons/layout-dashboard";
   import Rows3 from "@lucide/svelte/icons/rows-3";
   import Monitor from "@lucide/svelte/icons/monitor";
@@ -64,6 +66,11 @@
   const styles: { id: Style; label: string; icon: typeof Sun }[] = [
     { id: "modern", label: "Modern", icon: LayoutDashboard },
     { id: "classic", label: "Klassisch", icon: Rows3 },
+  ];
+  const densities: { id: "compact" | "normal" | "wide"; label: string; icon: typeof Sun }[] = [
+    { id: "compact", label: "Kompakt", icon: Rows4 },
+    { id: "normal", label: "Normal", icon: Rows3 },
+    { id: "wide", label: "Weit", icon: Rows2 },
   ];
   const panes: { id: ReadingPane; label: string; icon: typeof Sun }[] = [
     { id: "right", label: "Rechts", icon: PanelRight },
@@ -198,6 +205,17 @@
         <label class="check"><input type="checkbox" bind:checked={settings.accountAccent} onchange={update} />
           Akzentfarbe je Konto: wechselt mit dem angezeigten Konto</label>
         <p class="hint">Die Farbe je Konto legst du unter „Konten“ fest. Konten ohne eigene Farbe nutzen die Akzentfarbe oben.</p>
+      </section>
+      <section>
+        <h3>Layoutgröße</h3>
+        <div class="choices">
+          {#each densities as d (d.id)}
+            <button class="choice" aria-pressed={(settings.density ?? "normal") === d.id} onclick={() => { settings.density = d.id; update(); }}>
+              <d.icon size={20} strokeWidth={1.75} /><span>{d.label}</span>
+            </button>
+          {/each}
+        </div>
+        <p class="hint">Abstände zwischen Ordnern und Mails. „Kompakt“ blendet in der Mailliste die Vorschauzeile aus.</p>
       </section>
       <section>
         <h3>Lesebereich</h3>

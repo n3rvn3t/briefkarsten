@@ -18,6 +18,12 @@ const work: Account = {
   outgoing: { host: "smtp.firma.test", port: 587, security: "start_tls" },
   auth: { kind: "password", username: "tobi@firma.test" },
 };
+// Beispiel-HTML mit sicheren, unklaren und auffälligen Links (für die Linkprüfung).
+const mockLinkHtml = `<html><body style="font-family:sans-serif;padding:16px">
+<p>Ihre Sendung kommt heute. <a href="https://www.dhl.de/de/privatkunden.html">Sendung verfolgen</a></p>
+<p>Kurzlink: <a href="https://bit.ly/3xYz">bit.ly/3xYz</a></p>
+<p>Zahlung bestätigen: <a href="https://dhl-zustellung.secure-login.xyz/pay">https://www.dhl.de/zahlung</a></p>
+</body></html>`;
 
 const account: Account = {
   id: "demo", display_name: "Demo", email: "demo@briefkarsten.test",
@@ -137,6 +143,7 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "sync_folder":
     case "test_notification":
     case "set_seen":
+    case "set_flagged":
     case "remove_account":
       return null;
     case "mark_folder_seen":
@@ -169,7 +176,7 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return null;
     case "get_message": {
       const summary = messages.find((m) => m.id === args.id)!;
-      return { summary, to: [{ name: "Tobi", email: "tobi@example.org" }], cc: [], reply_to: [], text_body: summary.preview, html: null, blocked_remote: false, attachments: [],
+      return { summary, to: [{ name: "Tobi", email: "tobi@example.org" }], cc: [], reply_to: [], text_body: summary.preview, html: summary.from.name?.startsWith("DHL") ? mockLinkHtml : null, blocked_remote: false, attachments: [],
         message_id: `${summary.id}@mock`, references: [],
         invites: summary.subject.startsWith("Treffen") ? [{ ...mockInvite, id: mockEvents.find((e) => e.uid === mockInvite.uid)?.id ?? 0 }] : [] } satisfies Message;
     }
