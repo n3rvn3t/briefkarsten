@@ -47,6 +47,12 @@
   import { imagesTrusted, trustImages } from "./lib/settings.svelte";
   import FolderInput from "@lucide/svelte/icons/folder-input";
   import Copy from "@lucide/svelte/icons/copy";
+  import ContactsIcon from "@lucide/svelte/icons/contact-round";
+  import ContactsView from "./lib/ContactsView.svelte";
+  import CalendarView from "./lib/CalendarView.svelte";
+  import CalendarIcon from "@lucide/svelte/icons/calendar-days";
+  import CalendarCheck from "@lucide/svelte/icons/calendar-check";
+  import { describe as describeEvent } from "./lib/calendar";
   import SquareCheck from "@lucide/svelte/icons/square-check";
   import Square from "@lucide/svelte/icons/square";
   import Layers from "@lucide/svelte/icons/layers";
@@ -57,7 +63,7 @@
   import FolderTree from "@lucide/svelte/icons/folder-tree";
   import FolderX from "@lucide/svelte/icons/folder-x";
   import RotateCw from "@lucide/svelte/icons/rotate-cw";
-  import type { Account, Folder, FolderRole, Message, MessageSummary, Status } from "./lib/types";
+  import type { Account, CalEvent, Folder, FolderRole, Message, MessageSummary, Status } from "./lib/types";
 
   let status = $state<Status | null>(null);
   let accounts = $state<Account[]>([]);
@@ -124,7 +130,28 @@
   applyAppearance();
   const paneOff = $derived(settings.readingPane === "off");
 
+  // Bereich: Mail oder Kontakte (unten in der Ordnerleiste umschaltbar).
+  let view = $state<"mail" | "contacts" | "calendar">("mail");
+
+  /** Termin aus einer Einladung in den Kalender übernehmen. */
+  async function takeInvite(ev: CalEvent) {
+    try {
+      ev.id = await api.saveEvent({ ...$state.snapshot(ev), id: 0 });
+      notice = `„${ev.title}“ steht jetzt im Kalender.`;
+    } catch (e) {
+      show(e);
+    }
+  }
+
+  /** Neue Mail an `to` (aus den Kontakten). */
+  function writeTo(to: string) {
+    view = "mail";
+    startCompose("new");
+    if (compose) compose = { ...compose, to };
+  }
+
   function startCompose(mode: ComposeMode) {
+    view = "mail";
     const accountId = (mode === "new" ? current?.account : open?.summary.account_id) ?? accounts[0]?.id;
     if (!accountId) return;
     const signature = mode === "new" || settings.signatureOnReply ? settings.signatures[accountId] ?? null : null;
@@ -350,6 +377,7 @@
   }
 
   async function selectUnified() {
+    view = "mail";
     clearChecked();
     results = null;
     listLimit = 200;
@@ -374,6 +402,7 @@
   );
 
   async function selectFolder(account: string, folder: string) {
+    view = "mail";
     clearChecked();
     results = null;
     listLimit = 200;
@@ -916,6 +945,8 @@
       cmds.push({ id: `do:${item.id}`, label: item.label, group: "Befehle", shortcut: shortcuts[item.id],
         disabled: ribbonDisabled(item.id), run: () => ribbonAction(item.id) });
     }
+    cmds.push({ id: "go:calendar", label: "Kalender", group: "Gehe zu", keywords: "termine", run: () => (view = "calendar") });
+    cmds.push({ id: "go:contacts", label: "Kontakte", group: "Gehe zu", keywords: "adressbuch personen", run: () => (view = "contacts") });
     cmds.push({ id: "do:search", label: "Suchen", group: "Befehle", keywords: "finden filter", run: () => searchField?.focus() });
     if (selected) {
       const m = selected;
@@ -970,7 +1001,7 @@
     }
     if (palette) return;
     if (!(e.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) secret(e);
-    const busy = compose || settingsTab || showDialog || editAccount || ctx || picker || prompt;
+    const busy = compose || settingsTab || showDialog || editAccount || ctx || picker || prompt || view !== "mail";
     const inField = (e.target as HTMLElement).closest("input, textarea, select, [contenteditable]");
     if (!busy && !inField && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && visible.length && !fullView) {
       e.preventDefault();
@@ -987,7 +1018,7 @@
       else bulkArchive(checkedMsgs);
       return;
     }
-    if ((e.key !== "Delete" && e.key !== "Backspace") || !selected || compose || settingsTab || showDialog || editAccount || ctx || picker || prompt) return;
+    if ((e.key !== "Delete" && e.key !== "Backspace") || !selected || compose || settingsTab || showDialog || editAccount || ctx || picker || prompt || view !== "mail") return;
     const t = e.target as HTMLElement;
     if (t.closest("input, textarea, select, [contenteditable]")) return;
     e.preventDefault();
@@ -1122,6 +1153,20 @@
         </div>
         <div class="when">{new Date(open.summary.date).toLocaleString("de-DE")}</div>
       </div>
+      {#each open.invites ?? [] as ev (ev.uid || ev.start)}
+        <div class="invite" class:cancelled={ev.cancelled}>
+          <CalendarIcon size={20} />
+          <div class="what">
+            <strong>{ev.cancelled ? "Abgesagt: " : ""}{ev.title}</strong>
+            <span>{describeEvent(ev)}{ev.location ? ` · ${ev.location}` : ""}{ev.recurring ? " · Serie (nur erster Termin)" : ""}</span>
+          </div>
+          {#if ev.id}
+            <button onclick={() => (view = "calendar")}><CalendarCheck size={15} /> Im Kalender</button>
+          {:else if !ev.cancelled}
+            <button class="take" onclick={() => takeInvite(ev)}>In Kalender übernehmen</button>
+          {/if}
+        </div>
+      {/each}
       {#if open.attachments.length}
         <div class="attachments" aria-label="Anhänge">
           {#each open.attachments as a (a.part)}
@@ -1223,7 +1268,8 @@
     </div>
   {:else}
     <div class="workspace">
-      <nav class="folders" aria-label="Ordner" style:width="{settings.folderWidth}px">
+      <div class="sidebar" style:width="{settings.folderWidth}px">
+      <nav class="folders" aria-label="Ordner">
         {#if accounts.length > 1}
           <button class="folder" class:active={unified} onclick={selectUnified} title="Posteingänge aller Konten">
             <span class="icon"><Layers size={16} strokeWidth={1.75} /></span>
@@ -1254,10 +1300,20 @@
           <div class="empty">Noch kein Konto eingerichtet.</div>
         {/each}
       </nav>
+      <div class="modules" role="tablist" aria-label="Bereich">
+        <button role="tab" aria-selected={view === "mail"} onclick={() => (view = "mail")} title="E-Mail"><Mail size={18} /><span>E-Mail</span></button>
+        <button role="tab" aria-selected={view === "calendar"} onclick={() => (view = "calendar")} title="Kalender"><CalendarIcon size={18} /><span>Kalender</span></button>
+        <button role="tab" aria-selected={view === "contacts"} onclick={() => (view = "contacts")} title="Kontakte"><ContactsIcon size={18} /><span>Kontakte</span></button>
+      </div>
+      </div>
       <Splitter label="Breite der Ordnerleiste" size={settings.folderWidth} min={150} max={420}
         onchange={(v) => (settings.folderWidth = v)} ondone={save} />
 
-      {#if fullView}
+      {#if view === "contacts"}
+        <ContactsView onwrite={writeTo} />
+      {:else if view === "calendar"}
+        <CalendarView />
+      {:else if fullView}
         <div class="full">
           <button class="back" onclick={closeFull}><ArrowLeft size={16} /> Zurück zur Liste</button>
           {#if notice}
@@ -1306,7 +1362,7 @@
                     onkeydown={(e) => e.key === "Enter" && selectMessage(m, true)}>
                     <span class="pickwrap">
                       <Avatar avatar={rcpt ? (m.to_avatar ?? m.avatar) : m.avatar} />
-                      <span class="pick" role="checkbox" aria-checked={isChecked} aria-label="Auswählen" tabindex="-1"
+                      <span class="rowpick" role="checkbox" aria-checked={isChecked} aria-label="Auswählen" tabindex="-1"
                         onclick={(e) => { e.stopPropagation(); toggleChecked(m); }}
                         onkeydown={(e) => { if (e.key === " ") { e.preventDefault(); e.stopPropagation(); toggleChecked(m); } }}
                         ondblclick={(e) => e.stopPropagation()}>

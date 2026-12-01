@@ -13,6 +13,7 @@
   import X from "@lucide/svelte/icons/x";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import { buildDraft, swapSignature, type ComposeInit } from "./compose";
+  import ContactPicker from "./ContactPicker.svelte";
   import { settings } from "./settings.svelte";
   import type { Account, OutgoingAttachment } from "./types";
 
@@ -33,6 +34,18 @@
   let cc = $state(start.cc);
   let bcc = $state(start.bcc ?? "");
   let showBcc = $state(!!start.bcc);
+  // Kontaktauswahl, geöffnet über die Beschriftung An/Cc/Bcc.
+  let picking = $state<"to" | "cc" | "bcc" | null>(null);
+  const join = (current: string, added: string[]) =>
+    added.length ? [current.trim().replace(/[;,]\s*$/, ""), ...added].filter(Boolean).join("; ") : current;
+  function picked(a: Record<"to" | "cc" | "bcc", string[]>) {
+    to = join(to, a.to);
+    cc = join(cc, a.cc);
+    if (a.bcc.length) showBcc = true;
+    bcc = join(bcc, a.bcc);
+    if (a.to.length || a.cc.length || a.bcc.length) dirty = true;
+    picking = null;
+  }
   // Entwurf: eigene ID (Kopfzeile auf dem Server), Stand und automatisches Speichern.
   const draftId = start.draftId ?? crypto.randomUUID();
   let replaceId = start.replaceId ?? null;
@@ -266,16 +279,16 @@
         {#each accounts as a (a.id)}<option value={a.id}>{a.display_name} &lt;{a.email}&gt;</option>{/each}
       </select>
     {/if}
-    <label for="compose-to">An</label>
+    <button class="who" onclick={() => (picking = "to")} title="Kontakte auswählen">An</button>
     <div class="with-toggle">
-      <input id="compose-to" bind:value={to} autocomplete="off" placeholder="name@beispiel.de; weitere@beispiel.de" />
+      <input id="compose-to" bind:value={to} autocomplete="off" placeholder="name@beispiel.de; weitere@beispiel.de" aria-label="An" />
       {#if !showBcc}<button class="link" onclick={() => (showBcc = true)}>Bcc</button>{/if}
     </div>
-    <label for="compose-cc">Cc</label>
-    <input id="compose-cc" bind:value={cc} autocomplete="off" />
+    <button class="who" onclick={() => (picking = "cc")} title="Kontakte auswählen">Cc</button>
+    <input id="compose-cc" bind:value={cc} autocomplete="off" aria-label="Cc" />
     {#if showBcc}
-      <label for="compose-bcc">Bcc</label>
-      <input id="compose-bcc" bind:value={bcc} autocomplete="off" />
+      <button class="who" onclick={() => (picking = "bcc")} title="Kontakte auswählen">Bcc</button>
+      <input id="compose-bcc" bind:value={bcc} autocomplete="off" aria-label="Bcc" />
     {/if}
     <label for="compose-subject">Betreff</label>
     <input id="compose-subject" bind:value={subject} />
@@ -295,6 +308,10 @@
     aria-label="Nachrichtentext" tabindex="0" onpaste={paste}></div>
 </section>
 
+{#if picking}
+  <ContactPicker field={picking} current={{ to, cc, bcc }} onpick={picked} onclose={() => (picking = null)} />
+{/if}
+
 <style>
   .files { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--border); }
   .file { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
@@ -313,6 +330,11 @@
   button:disabled { opacity: 0.6; cursor: default; }
   .fields { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 6px 10px; padding: 12px 20px; border-bottom: 1px solid var(--border); }
   .fields label { color: var(--muted); font-size: 13px; }
+  .fields .who {
+    justify-self: start; padding: 3px 10px; font-size: 13px; color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px; background: var(--pane);
+  }
+  .fields .who:hover { border-color: var(--accent); color: var(--accent); }
   .fields input, .fields select {
     font: inherit; color: var(--text); background: transparent; padding: 5px 2px;
     border: 0; border-bottom: 1px solid var(--border); min-width: 0; width: 100%;

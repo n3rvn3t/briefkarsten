@@ -1,4 +1,4 @@
-import type { Account, Draft, Folder, Message, MessageSummary, NewAccount, Status } from "./types";
+import type { Account, CalEvent, Draft, Folder, Message, MessageSummary, NewAccount, Status } from "./types";
 
 // Im Tauri-Fenster gehen Aufrufe ans Rust-Backend. Im normalen Browser
 // (`npm run dev` ohne Tauri) liefert ein kleiner Mock Daten für UI-Arbeit.
@@ -87,6 +87,15 @@ export const oauthProviders = () => call<("google" | "microsoft")[]>("oauth_prov
 export const addOauthAccount = (provider: "google" | "microsoft", loginHint: string | null) =>
   call<Account>("add_oauth_account", { provider, loginHint });
 export const cancelOauth = () => call<void>("cancel_oauth");
+export const listEvents = (from: number, to: number) => call<CalEvent[]>("list_events", { from, to });
+export const saveEvent = (event: CalEvent) => call<number>("save_event", { event });
+export const deleteEvent = (id: number) => call<void>("delete_event", { id });
+export interface Contact { id: number; name: string; email: string; phone: string; note: string }
+export interface FrequentAddress { name: string | null; email: string; count: number }
+export const listContacts = () => call<Contact[]>("list_contacts");
+export const saveContact = (contact: Contact) => call<number>("save_contact", { contact });
+export const deleteContact = (id: number) => call<void>("delete_contact", { id });
+export const frequentAddresses = (limit = 50) => call<FrequentAddress[]>("frequent_addresses", { limit });
 export type MicrosoftApp = { client_id: string; tenant: string };
 export const getMicrosoftApp = () => call<MicrosoftApp>("get_microsoft_app");
 export const setMicrosoftApp = (app: MicrosoftApp) => call<void>("set_microsoft_app", { app });

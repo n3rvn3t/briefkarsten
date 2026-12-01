@@ -117,6 +117,8 @@ struct MessageView {
     html: Option<String>,
     blocked_remote: bool,
     attachments: Vec<mail_core::Attachment>,
+    /// Termine aus Einladungen; `id` > 0, wenn schon im Kalender.
+    invites: Vec<mail_core::CalEvent>,
     message_id: Option<String>,
     references: Vec<String>,
     /// Nur bei Nachrichten im Entwürfe-Ordner: zum Weiterbearbeiten.
@@ -311,6 +313,41 @@ fn set_offline_months(app: AppHandle, state: State<'_, AppState>, account_id: St
 #[tauri::command]
 async fn load_older(state: State<'_, AppState>, account_id: String, folder: String) -> Result<Vec<SummaryWithAvatar>, String> {
     Ok(state.engine()?.load_older(&account_id, &folder, 100).await?.into_iter().map(Into::into).collect())
+}
+
+#[tauri::command]
+fn list_events(state: State<'_, AppState>, from: i64, to: i64) -> Result<Vec<mail_core::CalEvent>, String> {
+    state.engine()?.events(from, to)
+}
+
+#[tauri::command]
+fn save_event(state: State<'_, AppState>, event: mail_core::CalEvent) -> Result<i64, String> {
+    state.engine()?.save_event(&event)
+}
+
+#[tauri::command]
+fn delete_event(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    state.engine()?.delete_event(id)
+}
+
+#[tauri::command]
+fn list_contacts(state: State<'_, AppState>) -> Result<Vec<mail_core::Contact>, String> {
+    state.engine()?.contacts()
+}
+
+#[tauri::command]
+fn save_contact(state: State<'_, AppState>, contact: mail_core::Contact) -> Result<i64, String> {
+    state.engine()?.save_contact(&contact)
+}
+
+#[tauri::command]
+fn delete_contact(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    state.engine()?.delete_contact(id)
+}
+
+#[tauri::command]
+fn frequent_addresses(state: State<'_, AppState>, limit: Option<usize>) -> Result<Vec<mail_core::FrequentAddress>, String> {
+    state.engine()?.frequent_addresses(limit.unwrap_or(50).clamp(1, 500))
 }
 
 #[tauri::command]
@@ -520,6 +557,7 @@ async fn get_message(
         blocked_remote: safe.as_ref().is_some_and(|s| s.blocked_remote && !allow),
         html: safe.map(|s| mail_core::html::wrap_document(&s.html, allow, false)),
         attachments: m.attachments.into_iter().filter(|a| !a.inline).collect(),
+        invites: m.invites,
         message_id: m.message_id,
         references: m.references,
         draft,
@@ -848,6 +886,13 @@ pub fn run() {
             add_account,
             oauth_providers,
             get_microsoft_app,
+            list_contacts,
+            list_events,
+            save_event,
+            delete_event,
+            save_contact,
+            delete_contact,
+            frequent_addresses,
             set_microsoft_app,
             add_oauth_account,
             cancel_oauth,

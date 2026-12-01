@@ -34,12 +34,14 @@ Legende: ✅ vorhanden · 🔧 in Arbeit · 🟡 teilweise · ⬜ geplant
 - ✅ Archivieren mit einem Klick (Knopf, Rechtsklick, Rücktaste; bei Gmail nach „Alle Nachrichten“)
 - ✅ Mehrere Konten: mit zwei Konten getestet, „Alle Posteingänge“, Konten einklappen,
   bearbeiten (Name, Server, Passwort) und sortieren, Absenderkonto beim Antworten automatisch
-- 🔧 Microsoft-Anmeldung (Outlook.com, Microsoft 365): Code fertig, wartet auf die App-Registrierung
+- 🔧 Microsoft-Anmeldung (Outlook.com, Microsoft 365): App registriert, Test mit echtem Konto steht aus
 - 🔧 Mehrfachauswahl (Strg/Umschalt+Klick, Strg+A, Kästchen am Avatar) mit Massenaktionen: gelesen/ungelesen, kennzeichnen, archivieren, verschieben, kopieren, Junk, löschen, alles mit Rückgängig
 - 🔧 Offline-Zeitraum je Konto (1, 3, 6, 12 Monate oder alles), ältere Mails in der Liste vom Server nachladen
 
 ## Extras
 
+- 🔧 Adressbuch (verschlüsselt lokal) mit „Häufig verwendet“; Klick auf An/Cc/Bcc öffnet die Kontaktauswahl
+- 🔧 Kalender (lokal, verschlüsselt): Monatsansicht, Termine anlegen, Einladungen (.ics) aus Mails übernehmen
 - 🔧 Avatare wählbar: Logos der Absender (Favicons) oder nur Initialen
 - 🔧 Dezente Animationen (Mail öffnen, Schreiben, Ordnerwechsel), abschaltbar, respektiert „Bewegung reduzieren“
 - ✅ Stil „Modern“ (Standard) mit getöntem Hintergrund und abgerundeten Karten, „Klassisch“ wählbar

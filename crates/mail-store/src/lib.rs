@@ -5,7 +5,7 @@
 //! auch nicht Volltextindex, Journal oder Mailinhalte.
 
 use chrono::{DateTime, Utc};
-use mail_core::{Address, Folder, FolderRole, FolderSync, FolderSyncState, MessageSummary};
+use mail_core::{Address, CalEvent, Contact, Folder, FolderRole, FolderSync, FolderSyncState, FrequentAddress, MessageSummary};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::Path;
 
@@ -22,7 +22,7 @@ pub type Result<T> = std::result::Result<T, StoreError>;
 /// Länge des Rohschlüssels in Bytes (256 Bit).
 pub const KEY_LEN: usize = 32;
 
-const SCHEMA_VERSION: i32 = 2;
+const SCHEMA_VERSION: i32 = 3;
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS folders (
@@ -60,7 +60,36 @@ CREATE TABLE IF NOT EXISTS bodies (
     raw          BLOB NOT NULL,
     PRIMARY KEY (account_id, folder, id)
 );
+CREATE TABLE IF NOT EXISTS contacts (
+    id           INTEGER PRIMARY KEY,
+    name         TEXT NOT NULL DEFAULT '',
+    email        TEXT NOT NULL,
+    phone        TEXT NOT NULL DEFAULT '',
+    note         TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS events (
+    id           INTEGER PRIMARY KEY,
+    uid          TEXT NOT NULL DEFAULT '',
+    title        TEXT NOT NULL,
+    start        INTEGER NOT NULL,
+    end_at       INTEGER NOT NULL,
+    all_day      INTEGER NOT NULL DEFAULT 0,
+    location     TEXT NOT NULL DEFAULT '',
+    description  TEXT NOT NULL DEFAULT '',
+    organizer    TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS events_by_start ON events(start);
 "#;
+
+/// Ab Version 3: Adressbuch und Kalender. Nur neue Tabellen, bestehende Daten bleiben unberührt.
+const V3: &str = "CREATE TABLE IF NOT EXISTS contacts (
+    id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '', email TEXT NOT NULL,
+    phone TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY, uid TEXT NOT NULL DEFAULT '', title TEXT NOT NULL,
+    start INTEGER NOT NULL, end_at INTEGER NOT NULL, all_day INTEGER NOT NULL DEFAULT 0,
+    location TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', organizer TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS events_by_start ON events(start);";
 
 pub struct Store {
     conn: Connection,
@@ -182,6 +211,9 @@ impl Store {
                  COMMIT;",
             )?;
         }
+        // Neue Tabellen sind rein additiv; bei jedem Start sicherstellen (idempotent),
+        // so fehlt auch nach einem Zwischenstand keine.
+        conn.execute_batch(V3)?;
         if version < SCHEMA_VERSION {
             conn.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
         }
@@ -307,6 +339,127 @@ impl Store {
             }
         }
         tx.commit()?;
+        Ok(())
+    }
+
+    // ---------- Adressbuch ----------
+
+    pub fn contacts(&self) -> Result<Vec<Contact>> {
+        let mut st = self.conn.prepare("SELECT id, name, email, phone, note FROM contacts ORDER BY lower(CASE name WHEN '' THEN email ELSE name END)")?;
+        let rows = st.query_map([], |r| {
+            Ok(Contact { id: r.get(0)?, name: r.get(1)?, email: r.get(2)?, phone: r.get(3)?, note: r.get(4)? })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Legt an (id 0) oder ändert; gibt die ID zurück.
+    pub fn save_contact(&mut self, c: &Contact) -> Result<i64> {
+        if c.id == 0 {
+            self.conn.execute(
+                "INSERT INTO contacts (name, email, phone, note) VALUES (?1, ?2, ?3, ?4)",
+                params![c.name, c.email, c.phone, c.note],
+            )?;
+            Ok(self.conn.last_insert_rowid())
+        } else {
+            self.conn.execute(
+                "UPDATE contacts SET name=?2, email=?3, phone=?4, note=?5 WHERE id=?1",
+                params![c.id, c.name, c.email, c.phone, c.note],
+            )?;
+            Ok(c.id)
+        }
+    }
+
+    pub fn delete_contact(&mut self, id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM contacts WHERE id=?1", [id])?;
+        Ok(())
+    }
+
+    /// Häufigste Adressen: Absender aller Mails und Empfänger aus Gesendet,
+    /// ohne die eigenen Adressen in `own`.
+    pub fn frequent_addresses(&self, own: &[String], limit: usize) -> Result<Vec<FrequentAddress>> {
+        let mut counts: std::collections::HashMap<String, (Option<String>, u32)> = Default::default();
+        let mut add = |name: Option<String>, email: &str| {
+            let key = email.trim().to_lowercase();
+            if key.is_empty() || !key.contains('@') || own.iter().any(|o| o.eq_ignore_ascii_case(&key)) {
+                return;
+            }
+            let e = counts.entry(key).or_insert((None, 0));
+            e.1 += 1;
+            if e.0.is_none() {
+                e.0 = name.filter(|n| !n.trim().is_empty());
+            }
+        };
+        let mut st = self.conn.prepare("SELECT from_name, from_email FROM messages")?;
+        for row in st.query_map([], |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, String>(1)?)))? {
+            let (n, e) = row?;
+            add(n, &e);
+        }
+        let mut st = self.conn.prepare(
+            "SELECT m.recipients FROM messages m JOIN folders f ON f.account_id = m.account_id AND f.path = m.folder
+             WHERE f.role = 'sent'",
+        )?;
+        for row in st.query_map([], |r| r.get::<_, String>(0))? {
+            for a in decode_addrs(&row?) {
+                // Empfänger zählen mehr: an sie hat man selbst geschrieben.
+                for _ in 0..3 {
+                    add(a.name.clone(), &a.email);
+                }
+            }
+        }
+        let mut out: Vec<FrequentAddress> =
+            counts.into_iter().map(|(email, (name, count))| FrequentAddress { name, email, count }).collect();
+        out.sort_by(|a, b| b.count.cmp(&a.count).then(a.email.cmp(&b.email)));
+        out.truncate(limit);
+        Ok(out)
+    }
+
+    // ---------- Kalender ----------
+
+    /// Termine, die den Zeitraum [from, to) berühren, nach Beginn sortiert.
+    pub fn events(&self, from: i64, to: i64) -> Result<Vec<CalEvent>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, uid, title, start, end_at, all_day, location, description, organizer FROM events
+             WHERE start < ?2 AND end_at > ?1 ORDER BY start, id",
+        )?;
+        let rows = st.query_map(params![from, to], |r| {
+            Ok(CalEvent {
+                id: r.get(0)?, uid: r.get(1)?, title: r.get(2)?, start: r.get(3)?, end: r.get(4)?,
+                all_day: r.get(5)?, location: r.get(6)?, description: r.get(7)?, organizer: r.get(8)?,
+                recurring: false, cancelled: false,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// ID eines Termins mit dieser UID (aus einer Einladung), falls schon übernommen.
+    pub fn event_by_uid(&self, uid: &str) -> Result<Option<i64>> {
+        if uid.is_empty() {
+            return Ok(None);
+        }
+        Ok(self.conn.query_row("SELECT id FROM events WHERE uid=?1", [uid], |r| r.get(0)).optional()?)
+    }
+
+    /// Legt an (id 0, bei bekannter UID wird der vorhandene Termin aktualisiert) oder ändert.
+    pub fn save_event(&mut self, e: &CalEvent) -> Result<i64> {
+        let id = if e.id == 0 { self.event_by_uid(&e.uid)?.unwrap_or(0) } else { e.id };
+        if id == 0 {
+            self.conn.execute(
+                "INSERT INTO events (uid, title, start, end_at, all_day, location, description, organizer)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![e.uid, e.title, e.start, e.end, e.all_day, e.location, e.description, e.organizer],
+            )?;
+            Ok(self.conn.last_insert_rowid())
+        } else {
+            self.conn.execute(
+                "UPDATE events SET uid=?2, title=?3, start=?4, end_at=?5, all_day=?6, location=?7, description=?8, organizer=?9 WHERE id=?1",
+                params![id, e.uid, e.title, e.start, e.end, e.all_day, e.location, e.description, e.organizer],
+            )?;
+            Ok(id)
+        }
+    }
+
+    pub fn delete_event(&mut self, id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM events WHERE id=?1", [id])?;
         Ok(())
     }
 
@@ -540,6 +693,40 @@ mod tests {
     }
 
     #[test]
+    fn contacts_and_frequent_addresses() {
+        let mut s = Store::in_memory().unwrap();
+        let id = s.save_contact(&Contact { name: "Zora".into(), email: "z@x.de".into(), ..Default::default() }).unwrap();
+        s.save_contact(&Contact { name: "".into(), email: "anna@x.de".into(), ..Default::default() }).unwrap();
+        let mut c = s.contacts().unwrap();
+        assert_eq!(c.iter().map(|c| c.email.as_str()).collect::<Vec<_>>(), ["anna@x.de", "z@x.de"]);
+        c[1].phone = "0123".into();
+        assert_eq!(s.save_contact(&c[1]).unwrap(), id);
+        assert_eq!(s.contacts().unwrap()[1].phone, "0123");
+        s.delete_contact(id).unwrap();
+        assert_eq!(s.contacts().unwrap().len(), 1);
+
+        s.upsert(&[msg("1", 100, false), msg("2", 200, false)]).unwrap();
+        let f = s.frequent_addresses(&["ich@example.org".into()], 10).unwrap();
+        assert!(!f.is_empty());
+        assert!(f.iter().all(|a| a.email != "ich@example.org"));
+    }
+
+    #[test]
+    fn events_by_range_and_uid() {
+        let mut s = Store::in_memory().unwrap();
+        let ev = CalEvent { uid: "u1".into(), title: "A".into(), start: 1000, end: 2000, ..Default::default() };
+        let id = s.save_event(&ev).unwrap();
+        // Gleiche UID erneut übernommen: kein zweiter Termin.
+        assert_eq!(s.save_event(&CalEvent { title: "A2".into(), ..ev.clone() }).unwrap(), id);
+        s.save_event(&CalEvent { title: "B".into(), start: 5000, end: 6000, ..Default::default() }).unwrap();
+        assert_eq!(s.events(0, 3000).unwrap().iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), ["A2"]);
+        assert_eq!(s.events(1500, 5500).unwrap().len(), 2);
+        assert_eq!(s.events(2000, 5000).unwrap().len(), 0);
+        s.delete_event(id).unwrap();
+        assert_eq!(s.event_by_uid("u1").unwrap(), None);
+    }
+
+    #[test]
     fn recipients_round_trip() {
         let mut s = Store::in_memory().unwrap();
         s.upsert(&[msg("1", 100, false)]).unwrap();
@@ -572,6 +759,7 @@ mod tests {
         let s = Store::open(&path, &key).unwrap();
         let old = s.summary("a", "Sent", "1").unwrap().unwrap();
         assert!(old.to.is_empty());
+        assert!(s.contacts().unwrap().is_empty());
         assert!(s.sync_state("a", "Sent").unwrap().is_none(), "Gesendet wird neu geladen");
         assert!(s.sync_state("a", "INBOX").unwrap().is_some(), "Posteingang bleibt");
         drop(s);
