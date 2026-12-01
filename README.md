@@ -100,6 +100,14 @@ funktioniert danach für alle privaten Konten.
 Private Konten verbinden sich mit `outlook.office365.com` (IMAP) und
 `smtp-mail.outlook.com` (SMTP), Firmenkonten mit `smtp.office365.com`.
 
+## Releases
+
+Ein neuer Release entsteht über ein Tag: Version in `src-tauri/tauri.conf.json`
+und `Cargo.toml` anheben, dann z. B. `git tag v0.2.0 && git push origin v0.2.0`.
+Die CI baut alle Pakete und legt unter „Releases“ einen Eintrag mit portablem ZIP,
+MSI, Setup-EXE, AppImage, deb, Arch-Paket und `SHA256SUMS.txt` an. Passt das Tag
+nicht zur Version, bricht der Release ab.
+
 ## Arch Linux / CachyOS
 
 Der CI-Build erzeugt zusätzlich ein natives Paket `briefkarsten-<version>-1-x86_64.pkg.tar.zst`
