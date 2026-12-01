@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Avatar } from "./types";
+  import { settings } from "./settings.svelte";
 
   let { avatar, size = 36 }: { avatar: Avatar; size?: number } = $props();
 
@@ -8,7 +9,7 @@
   let failed = $state(false);
 
   const initials = $derived(avatar.kind === "favicon" ? avatar.fallback : avatar);
-  const src = $derived(avatar.kind === "favicon" && !failed ? avatar.candidates[index] : null);
+  const src = $derived(avatar.kind === "favicon" && !failed && settings.avatars !== "initials" ? avatar.candidates[index] : null);
 
   function next() {
     if (avatar.kind === "favicon" && index + 1 < avatar.candidates.length) index += 1;

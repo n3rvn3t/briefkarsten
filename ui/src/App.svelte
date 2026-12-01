@@ -208,6 +208,8 @@
 
   const rootOf = (id: string) => settings.rootFolder[id] ?? autoRoot(folders[id] ?? []);
 
+  // Wechselt mit dem Ordner; lässt die Liste dezent einblenden.
+  const listKey = $derived(results ? `search:${results.query}` : unified ? "unified" : `${current?.account}\u0000${current?.folder}`);
   const visible = $derived(
     results ? messages : messages.filter((m) =>
       `${m.subject} ${m.from.name ?? ""} ${m.from.email} ${m.preview}`.toLowerCase().includes(filter.toLowerCase()),
@@ -1107,6 +1109,8 @@
         <p class="hint">Strg+Klick wählt einzelne Nachrichten, Umschalt+Klick einen Bereich, Strg+A alle.</p>
       </div>
     {:else if open}
+      {#key keyOf(open.summary)}
+      <div class="enter">
       <h1>{open.summary.subject || "(kein Betreff)"}</h1>
       <div class="sender">
         <Avatar avatar={open.summary.avatar} size={44} />
@@ -1156,6 +1160,8 @@
       {:else}
         <pre class="body">{open.text_body ?? ""}</pre>
       {/if}
+      </div>
+      {/key}
     {:else if loadingMessage}
       <div class="placeholder">Nachricht wird geladen …</div>
     {:else}
@@ -1285,6 +1291,7 @@
                 <button disabled={searching} onclick={() => search(false)}>In allen Ordnern suchen</button>
               </div>
             {/if}
+            {#key listKey}
             {#each groups as g (g.label)}
               <div class="group">{g.label}</div>
               {#each g.items as m (keyOf(m))}
@@ -1337,6 +1344,7 @@
             {:else}
               <div class="empty">{results ? "Keine Treffer." : current || unified ? "Keine Elemente in diesem Ordner." : ""}</div>
             {/each}
+            {/key}
             {#if canLoadMore && messages.length}
               <button class="more" onclick={loadMore} disabled={loadingMore}>
                 {loadingMore ? "Wird geladen …" : `Ältere Nachrichten laden (${(currentFolderInfo?.total ?? 0) - messages.length} weitere auf dem Server)`}

@@ -62,6 +62,10 @@ export interface Settings {
   signatureOnReply: boolean;
   /** Absender (Adresse) oder Domains („@firma.de“), deren externe Bilder immer geladen werden. */
   trustedImages: string[];
+  /** Avatare: Logo (Favicon) der Absender-Domain oder immer Initialen. */
+  avatars: "logos" | "initials";
+  /** Dezente Übergänge beim Öffnen von Mails, beim Schreiben und beim Ordnerwechsel. */
+  animations: boolean;
 }
 
 export const DEFAULTS: Settings = {
@@ -81,6 +85,8 @@ export const DEFAULTS: Settings = {
   collapsed: [],
   signatures: {},
   signatureOnReply: true,
+  avatars: "logos",
+  animations: true,
 };
 
 const KEY = "briefkarsten.settings";
@@ -127,6 +133,7 @@ export function applyAppearance(s: Settings = settings) {
   if (s.theme === "system") delete root.dataset.theme;
   else root.dataset.theme = s.theme;
   root.dataset.style = s.style === "classic" ? "classic" : "modern";
+  root.dataset.motion = s.animations === false ? "off" : "on";
   const accent = ACCENTS.find((a) => a.id === s.accent) ?? ACCENTS[0];
   root.style.setProperty("--accent-base", accent.color);
 }
