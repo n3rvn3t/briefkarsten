@@ -258,6 +258,10 @@ pub struct FolderSync {
     /// Alle IDs, die im abgeglichenen Bereich noch auf dem Server liegen.
     /// Lokale Nachrichten dieses Bereichs, die fehlen, wurden gelöscht.
     pub present_ids: Vec<String>,
+    /// IDs auf dem Server, die lokal vorhanden sein sollten, aber auch fehlen
+    /// können (etwa im Gmail-Archiv, wenn eine Mail anderswo archiviert wurde).
+    /// Fehlende holt die Engine mit `fetch_summaries` nach.
+    pub fill_ids: Vec<String>,
 }
 
 /// Gemeinsame Schnittstelle für Empfangsprotokolle (IMAP, POP3).
@@ -297,6 +301,10 @@ pub trait MailBackend: Send {
         known: &std::collections::HashSet<String>,
         limit: usize,
     ) -> Result<Vec<MessageSummary>>;
+    /// Kopfdaten zu den Nachrichten `ids` (für `FolderSync::fill_ids`).
+    async fn fetch_summaries(&mut self, _folder: &str, _ids: &[String]) -> Result<Vec<MessageSummary>> {
+        Ok(Vec::new())
+    }
     /// IDs der Nachrichten in `folder`, deren Kopfzeile `header` den Wert `value` hat.
     async fn find_by_header(&mut self, folder: &str, header: &str, value: &str) -> Result<Vec<String>>;
     /// Legt einen Entwurf ab (Markierung \Draft) und entfernt danach die Nachrichten `replace` endgültig.
