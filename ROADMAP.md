@@ -39,6 +39,8 @@ Legende: ✅ vorhanden · 🔧 in Arbeit · 🟡 teilweise · ⬜ geplant
 
 ## Extras
 
+- 🔧 Adressbuch (verschlüsselt lokal) mit „Häufig verwendet“; Klick auf An/Cc/Bcc öffnet die Kontaktauswahl
+- ⬜ Kalender
 - 🔧 Avatare wählbar: Logos der Absender (Favicons) oder nur Initialen
 - 🔧 Dezente Animationen (Mail öffnen, Schreiben, Ordnerwechsel), abschaltbar, respektiert „Bewegung reduzieren“
 - ✅ Stil „Modern“ (Standard) mit getöntem Hintergrund und abgerundeten Karten, „Klassisch“ wählbar

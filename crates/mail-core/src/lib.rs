@@ -111,6 +111,29 @@ pub struct Folder {
     pub delimiter: Option<String>,
 }
 
+/// Eintrag im Adressbuch (lokal, verschlüsselt im Cache-Speicher).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Contact {
+    /// 0 = neu, noch nicht gespeichert.
+    #[serde(default)]
+    pub id: i64,
+    #[serde(default)]
+    pub name: String,
+    pub email: String,
+    #[serde(default)]
+    pub phone: String,
+    #[serde(default)]
+    pub note: String,
+}
+
+/// Häufig verwendete Adresse (aus Absendern und Empfängern im Cache).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FrequentAddress {
+    pub name: Option<String>,
+    pub email: String,
+    pub count: u32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Address {
     pub name: Option<String>,

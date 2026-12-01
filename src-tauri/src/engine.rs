@@ -292,6 +292,33 @@ impl Engine {
         Ok(older)
     }
 
+    // ----- Adressbuch -----
+
+    pub fn contacts(&self) -> R<Vec<mail_core::Contact>> {
+        self.store.lock().unwrap().contacts().map_err(err)
+    }
+
+    pub fn save_contact(&self, c: &mail_core::Contact) -> R<i64> {
+        let mut c = c.clone();
+        c.name = c.name.trim().to_string();
+        c.email = c.email.trim().to_string();
+        c.phone = c.phone.trim().to_string();
+        if !c.email.contains('@') || c.email.contains(char::is_whitespace) {
+            return Err("Bitte eine gültige E-Mail-Adresse eingeben".into());
+        }
+        self.store.lock().unwrap().save_contact(&c).map_err(err)
+    }
+
+    pub fn delete_contact(&self, id: i64) -> R<()> {
+        self.store.lock().unwrap().delete_contact(id).map_err(err)
+    }
+
+    /// Häufig verwendete Adressen ohne die eigenen Konten.
+    pub fn frequent_addresses(&self, limit: usize) -> R<Vec<mail_core::FrequentAddress>> {
+        let own: Vec<String> = self.accounts().iter().map(|a| a.email.to_lowercase()).collect();
+        self.store.lock().unwrap().frequent_addresses(&own, limit).map_err(err)
+    }
+
     pub fn reorder_accounts(&self, ids: &[String]) -> R<()> {
         let mut list = self.accounts.write().unwrap();
         let mut sorted = list.clone();

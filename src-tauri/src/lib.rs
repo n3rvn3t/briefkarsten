@@ -314,6 +314,26 @@ async fn load_older(state: State<'_, AppState>, account_id: String, folder: Stri
 }
 
 #[tauri::command]
+fn list_contacts(state: State<'_, AppState>) -> Result<Vec<mail_core::Contact>, String> {
+    state.engine()?.contacts()
+}
+
+#[tauri::command]
+fn save_contact(state: State<'_, AppState>, contact: mail_core::Contact) -> Result<i64, String> {
+    state.engine()?.save_contact(&contact)
+}
+
+#[tauri::command]
+fn delete_contact(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    state.engine()?.delete_contact(id)
+}
+
+#[tauri::command]
+fn frequent_addresses(state: State<'_, AppState>, limit: Option<usize>) -> Result<Vec<mail_core::FrequentAddress>, String> {
+    state.engine()?.frequent_addresses(limit.unwrap_or(50).clamp(1, 500))
+}
+
+#[tauri::command]
 fn reorder_accounts(state: State<'_, AppState>, ids: Vec<String>) -> Result<(), String> {
     state.engine()?.reorder_accounts(&ids)
 }
@@ -848,6 +868,10 @@ pub fn run() {
             add_account,
             oauth_providers,
             get_microsoft_app,
+            list_contacts,
+            save_contact,
+            delete_contact,
+            frequent_addresses,
             set_microsoft_app,
             add_oauth_account,
             cancel_oauth,

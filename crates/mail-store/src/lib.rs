@@ -5,7 +5,7 @@
 //! auch nicht Volltextindex, Journal oder Mailinhalte.
 
 use chrono::{DateTime, Utc};
-use mail_core::{Address, Folder, FolderRole, FolderSync, FolderSyncState, MessageSummary};
+use mail_core::{Address, Contact, Folder, FolderRole, FolderSync, FolderSyncState, FrequentAddress, MessageSummary};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::Path;
 
@@ -22,7 +22,7 @@ pub type Result<T> = std::result::Result<T, StoreError>;
 /// Länge des Rohschlüssels in Bytes (256 Bit).
 pub const KEY_LEN: usize = 32;
 
-const SCHEMA_VERSION: i32 = 2;
+const SCHEMA_VERSION: i32 = 3;
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS folders (
@@ -60,7 +60,19 @@ CREATE TABLE IF NOT EXISTS bodies (
     raw          BLOB NOT NULL,
     PRIMARY KEY (account_id, folder, id)
 );
+CREATE TABLE IF NOT EXISTS contacts (
+    id           INTEGER PRIMARY KEY,
+    name         TEXT NOT NULL DEFAULT '',
+    email        TEXT NOT NULL,
+    phone        TEXT NOT NULL DEFAULT '',
+    note         TEXT NOT NULL DEFAULT ''
+);
 "#;
+
+/// Ab Version 3: Adressbuch. Nur eine neue Tabelle, bestehende Daten bleiben unberührt.
+const CONTACTS: &str = "CREATE TABLE IF NOT EXISTS contacts (
+    id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '', email TEXT NOT NULL,
+    phone TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '');";
 
 pub struct Store {
     conn: Connection,
@@ -181,6 +193,9 @@ impl Store {
                  UPDATE folders SET uid_validity = NULL, last_uid = NULL WHERE role IN ('sent', 'drafts');
                  COMMIT;",
             )?;
+        }
+        if version > 0 && version < 3 {
+            conn.execute_batch(CONTACTS)?;
         }
         if version < SCHEMA_VERSION {
             conn.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
@@ -308,6 +323,77 @@ impl Store {
         }
         tx.commit()?;
         Ok(())
+    }
+
+    // ---------- Adressbuch ----------
+
+    pub fn contacts(&self) -> Result<Vec<Contact>> {
+        let mut st = self.conn.prepare("SELECT id, name, email, phone, note FROM contacts ORDER BY lower(CASE name WHEN '' THEN email ELSE name END)")?;
+        let rows = st.query_map([], |r| {
+            Ok(Contact { id: r.get(0)?, name: r.get(1)?, email: r.get(2)?, phone: r.get(3)?, note: r.get(4)? })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Legt an (id 0) oder ändert; gibt die ID zurück.
+    pub fn save_contact(&mut self, c: &Contact) -> Result<i64> {
+        if c.id == 0 {
+            self.conn.execute(
+                "INSERT INTO contacts (name, email, phone, note) VALUES (?1, ?2, ?3, ?4)",
+                params![c.name, c.email, c.phone, c.note],
+            )?;
+            Ok(self.conn.last_insert_rowid())
+        } else {
+            self.conn.execute(
+                "UPDATE contacts SET name=?2, email=?3, phone=?4, note=?5 WHERE id=?1",
+                params![c.id, c.name, c.email, c.phone, c.note],
+            )?;
+            Ok(c.id)
+        }
+    }
+
+    pub fn delete_contact(&mut self, id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM contacts WHERE id=?1", [id])?;
+        Ok(())
+    }
+
+    /// Häufigste Adressen: Absender aller Mails und Empfänger aus Gesendet,
+    /// ohne die eigenen Adressen in `own`.
+    pub fn frequent_addresses(&self, own: &[String], limit: usize) -> Result<Vec<FrequentAddress>> {
+        let mut counts: std::collections::HashMap<String, (Option<String>, u32)> = Default::default();
+        let mut add = |name: Option<String>, email: &str| {
+            let key = email.trim().to_lowercase();
+            if key.is_empty() || !key.contains('@') || own.iter().any(|o| o.eq_ignore_ascii_case(&key)) {
+                return;
+            }
+            let e = counts.entry(key).or_insert((None, 0));
+            e.1 += 1;
+            if e.0.is_none() {
+                e.0 = name.filter(|n| !n.trim().is_empty());
+            }
+        };
+        let mut st = self.conn.prepare("SELECT from_name, from_email FROM messages")?;
+        for row in st.query_map([], |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, String>(1)?)))? {
+            let (n, e) = row?;
+            add(n, &e);
+        }
+        let mut st = self.conn.prepare(
+            "SELECT m.recipients FROM messages m JOIN folders f ON f.account_id = m.account_id AND f.path = m.folder
+             WHERE f.role = 'sent'",
+        )?;
+        for row in st.query_map([], |r| r.get::<_, String>(0))? {
+            for a in decode_addrs(&row?) {
+                // Empfänger zählen mehr: an sie hat man selbst geschrieben.
+                for _ in 0..3 {
+                    add(a.name.clone(), &a.email);
+                }
+            }
+        }
+        let mut out: Vec<FrequentAddress> =
+            counts.into_iter().map(|(email, (name, count))| FrequentAddress { name, email, count }).collect();
+        out.sort_by(|a, b| b.count.cmp(&a.count).then(a.email.cmp(&b.email)));
+        out.truncate(limit);
+        Ok(out)
     }
 
     // ---------- Nachrichten ----------
@@ -540,6 +626,25 @@ mod tests {
     }
 
     #[test]
+    fn contacts_and_frequent_addresses() {
+        let mut s = Store::in_memory().unwrap();
+        let id = s.save_contact(&Contact { name: "Zora".into(), email: "z@x.de".into(), ..Default::default() }).unwrap();
+        s.save_contact(&Contact { name: "".into(), email: "anna@x.de".into(), ..Default::default() }).unwrap();
+        let mut c = s.contacts().unwrap();
+        assert_eq!(c.iter().map(|c| c.email.as_str()).collect::<Vec<_>>(), ["anna@x.de", "z@x.de"]);
+        c[1].phone = "0123".into();
+        assert_eq!(s.save_contact(&c[1]).unwrap(), id);
+        assert_eq!(s.contacts().unwrap()[1].phone, "0123");
+        s.delete_contact(id).unwrap();
+        assert_eq!(s.contacts().unwrap().len(), 1);
+
+        s.upsert(&[msg("1", 100, false), msg("2", 200, false)]).unwrap();
+        let f = s.frequent_addresses(&["ich@example.org".into()], 10).unwrap();
+        assert!(!f.is_empty());
+        assert!(f.iter().all(|a| a.email != "ich@example.org"));
+    }
+
+    #[test]
     fn recipients_round_trip() {
         let mut s = Store::in_memory().unwrap();
         s.upsert(&[msg("1", 100, false)]).unwrap();
@@ -572,6 +677,7 @@ mod tests {
         let s = Store::open(&path, &key).unwrap();
         let old = s.summary("a", "Sent", "1").unwrap().unwrap();
         assert!(old.to.is_empty());
+        assert!(s.contacts().unwrap().is_empty());
         assert!(s.sync_state("a", "Sent").unwrap().is_none(), "Gesendet wird neu geladen");
         assert!(s.sync_state("a", "INBOX").unwrap().is_some(), "Posteingang bleibt");
         drop(s);

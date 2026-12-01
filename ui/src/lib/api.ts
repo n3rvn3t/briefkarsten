@@ -87,6 +87,12 @@ export const oauthProviders = () => call<("google" | "microsoft")[]>("oauth_prov
 export const addOauthAccount = (provider: "google" | "microsoft", loginHint: string | null) =>
   call<Account>("add_oauth_account", { provider, loginHint });
 export const cancelOauth = () => call<void>("cancel_oauth");
+export interface Contact { id: number; name: string; email: string; phone: string; note: string }
+export interface FrequentAddress { name: string | null; email: string; count: number }
+export const listContacts = () => call<Contact[]>("list_contacts");
+export const saveContact = (contact: Contact) => call<number>("save_contact", { contact });
+export const deleteContact = (id: number) => call<void>("delete_contact", { id });
+export const frequentAddresses = (limit = 50) => call<FrequentAddress[]>("frequent_addresses", { limit });
 export type MicrosoftApp = { client_id: string; tenant: string };
 export const getMicrosoftApp = () => call<MicrosoftApp>("get_microsoft_app");
 export const setMicrosoftApp = (app: MicrosoftApp) => call<void>("set_microsoft_app", { app });

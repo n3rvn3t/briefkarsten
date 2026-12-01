@@ -37,6 +37,11 @@ const messages: MessageSummary[] = [
     avatar: { kind: "initials", ...ini("MM", "#498205") } },
 ];
 
+const mockContacts = [
+  { id: 1, name: "Anna Müller", email: "anna.mueller@example.net", phone: "0170 1234567", note: "Projekt Sommerfest" },
+  { id: 2, name: "Bernd Becker", email: "bernd@example.org", phone: "", note: "" },
+];
+
 export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
   switch (cmd) {
     case "app_status":
@@ -57,6 +62,26 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       throw "Im Browser-Modus ist keine Anmeldung möglich.";
     case "cancel_oauth":
       return null;
+    case "list_contacts":
+      return mockContacts.map((c) => ({ ...c }));
+    case "save_contact": {
+      const c = { ...(args as { contact: { id: number } }).contact } as (typeof mockContacts)[number];
+      if (!c.id) c.id = Math.max(0, ...mockContacts.map((x) => x.id)) + 1;
+      const i = mockContacts.findIndex((x) => x.id === c.id);
+      if (i >= 0) mockContacts[i] = c; else mockContacts.push(c);
+      return c.id;
+    }
+    case "delete_contact": {
+      const id = (args as { id: number }).id;
+      mockContacts.splice(mockContacts.findIndex((x) => x.id === id), 1);
+      return null;
+    }
+    case "frequent_addresses":
+      return [
+        { name: "Anna Müller", email: "anna.mueller@example.net", count: 12 },
+        { name: "Max Mustermann", email: "max.mustermann@web.de", count: 7 },
+        { name: "Rechnungsstelle", email: "rechnung@stadtwerke.example", count: 3 },
+      ];
     case "get_microsoft_app":
       return { client_id: "", tenant: "" };
     case "set_microsoft_app":
