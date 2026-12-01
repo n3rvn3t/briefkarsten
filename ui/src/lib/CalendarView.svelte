@@ -7,7 +7,7 @@
   import MapPin from "@lucide/svelte/icons/map-pin";
   import { deleteEvent, listEvents, saveEvent } from "./api";
   import {
-    CAL_MODES, WEEKDAYS, byDay, fromForm, isoDate, layoutDay, newEvent, newEventAt, shiftAnchor, timeOf, toForm,
+    CAL_MODES, WEEKDAYS, byDay, fromForm, isoDate, layoutDay, newEvent, newEventAt, newEventRange, shiftAnchor, snapMinutes, timeOf, toForm,
     viewDays, viewTitle, type CalMode, type EventForm,
   } from "./calendar";
   import { save, settings } from "./settings.svelte";
@@ -112,12 +112,34 @@
     }
   }
 
-  // Klick in eine leere Stelle des Zeitrasters: neuer Termin zur vollen Stunde.
-  function slotClick(e: MouseEvent, day: string) {
-    if (e.target !== e.currentTarget) return;
-    const y = e.offsetY;
-    open(newEventAt(day, Math.min(23, Math.max(0, Math.floor(y / HOUR)))));
+  // Leere Stelle im Zeitraster: Klick legt einen Termin zur vollen Stunde an,
+  // Ziehen mit gedrückter Maustaste genau für den markierten Zeitraum (15-Minuten-Raster).
+  let drag = $state<{ day: string; a: number; b: number; y0: number; moved: boolean } | null>(null);
+
+  function slotDown(e: PointerEvent, day: string) {
+    if (e.button !== 0 || e.target !== e.currentTarget) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const m = snapMinutes(e.offsetY, HOUR);
+    drag = { day, a: Math.min(m, 1425), b: m, y0: e.offsetY, moved: false };
   }
+
+  function slotMove(e: PointerEvent) {
+    if (!drag) return;
+    const y = e.clientY - (e.currentTarget as HTMLElement).getBoundingClientRect().top;
+    if (Math.abs(y - drag.y0) > 4) drag.moved = true;
+    drag.b = snapMinutes(y, HOUR);
+  }
+
+  function slotUp() {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    if (!d.moved) open(newEventAt(d.day, Math.min(23, Math.floor(d.y0 / HOUR))));
+    else open(newEventRange(d.day, d.a, d.b));
+  }
+
+  const fmtMin = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
   const weekdayShort = (d: Date) => WEEKDAYS[(d.getDay() + 6) % 7];
 </script>
@@ -183,8 +205,9 @@
           </div>
           {#each days as d (d.getTime())}
             {@const key = isoDate(d)}
-            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div class="col" class:today={key === today} style:height="{24 * HOUR}px" onclick={(e) => slotClick(e, key)}>
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div class="col" class:today={key === today} style:height="{24 * HOUR}px"
+              onpointerdown={(e) => slotDown(e, key)} onpointermove={slotMove} onpointerup={slotUp} onpointercancel={() => (drag = null)}>
               {#each layoutDay(events, key) as p (p.ev.id)}
                 <button class="tev" class:sel={form?.id === p.ev.id} onclick={() => open(p.ev)} title="{timeOf(p.ev.start)}–{timeOf(p.ev.end)} {p.ev.title}"
                   style:top="{(p.top / 60) * HOUR}px" style:height="{Math.max(18, (p.height / 60) * HOUR - 2)}px"
@@ -194,6 +217,13 @@
                   {#if p.height >= 75 && p.ev.location}<span class="t">{p.ev.location}</span>{/if}
                 </button>
               {/each}
+              {#if drag?.moved && drag.day === key}
+                {@const from = Math.min(drag.a, drag.b)}
+                {@const to = Math.max(Math.max(drag.a, drag.b), from + 15)}
+                <div class="dragsel" style:top="{(from / 60) * HOUR}px" style:height="{((to - from) / 60) * HOUR}px" aria-hidden="true">
+                  {fmtMin(from)}–{fmtMin(to)}
+                </div>
+              {/if}
               {#if key === today}<div class="nowline" style:top="{(nowMinutes / 60) * HOUR}px" aria-hidden="true"></div>{/if}
             </div>
           {/each}
@@ -301,6 +331,11 @@
   .tev.sel { outline: 2px solid var(--accent); outline-offset: -1px; z-index: 1; }
   .tev .tt { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .tev .t { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .dragsel {
+    position: absolute; left: 2px; right: 2px; border-radius: 6px; pointer-events: none;
+    background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid var(--accent);
+    color: var(--accent); font-size: 12px; font-weight: 600; padding: 2px 6px; user-select: none;
+  }
   .nowline { position: absolute; left: 0; right: 0; height: 2px; background: #d13438; pointer-events: none; }
   .nowline::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: #d13438; }
   .detail { width: 340px; flex: none; overflow-y: auto; padding: 16px 20px; border-left: 1px solid var(--border); }

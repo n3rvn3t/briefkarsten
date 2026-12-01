@@ -204,6 +204,23 @@ export function layoutDay(events: CalEvent[], day: string): Placed[] {
 }
 
 /** Neuer Termin an einem Tag zur vollen Stunde `hour`. */
+/** Pixel im Zeitraster auf Minuten seit Mitternacht, auf `step` Minuten gerundet (0–1440). */
+export function snapMinutes(y: number, hourPx: number, step = 15): number {
+  return Math.min(1440, Math.max(0, Math.round(((y / hourPx) * 60) / step) * step));
+}
+
+/** Neuer Termin für einen gezogenen Zeitraum (Reihenfolge egal), mindestens `step` Minuten. */
+export function newEventRange(day: string, a: number, b: number, step = 15): CalEvent {
+  const ev = newEvent(day);
+  let from = Math.min(a, b), to = Math.max(a, b);
+  if (to - from < step) to = from + step;
+  if (to > 1440) { to = 1440; from = Math.min(from, to - step); }
+  const midnight = Math.floor(new Date(`${day}T00:00:00`).getTime() / 1000);
+  ev.start = midnight + from * 60;
+  ev.end = midnight + to * 60;
+  return ev;
+}
+
 export function newEventAt(day: string, hour: number): CalEvent {
   const ev = newEvent(day);
   ev.start = Math.floor(new Date(`${day}T${String(hour).padStart(2, "0")}:00:00`).getTime() / 1000);
