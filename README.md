@@ -40,6 +40,12 @@ als gelesen markieren, kennzeichnen. Regeln laufen beim Abgleich auf neue Mails
 im Posteingang, auch bei geschlossenem Fenster, und liegen verschlüsselt in der
 Kontodatei. „Jetzt auf Posteingang anwenden“ sortiert auch vorhandene Mails.
 
+**Wiedervorlage:** Rechtsklick auf eine Mail › Wiedervorlage › Später heute,
+Morgen, Am Wochenende, Nächste Woche oder In einem Monat. Die Mail wandert in
+den Ordner „Wiedervorlage“ und kommt zum Zeitpunkt (beim nächsten Abgleich, also
+spätestens nach fünf Minuten) zurück in ihren Ordner. Wird sie vorher von Hand
+verschoben, bleibt sie dort.
+
 ## Outlook-Datendateien (.pst) importieren
 
 Hauptmenü › „PST-Datei importieren …“ (oder Rechtsklick auf ein IMAP-Konto).

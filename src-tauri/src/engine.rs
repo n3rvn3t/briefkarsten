@@ -21,6 +21,7 @@ const PREFETCH_BODIES: u32 = 30;
 
 pub mod pst_import;
 mod rules;
+pub mod snooze;
 
 pub type Shared<T> = Arc<Mutex<T>>;
 
@@ -968,6 +969,9 @@ impl Engine {
     /// Vorher wird der Postausgang gesendet, falls dort etwas wartet.
     pub async fn sync_account(&self, account_id: &str, notify: &dyn Notify) -> R<()> {
         if let Err(e) = self.flush_outbox(account_id, notify, false).await {
+            notify.error(account_id, &e);
+        }
+        if let Err(e) = self.wake_snoozed(account_id, notify).await {
             notify.error(account_id, &e);
         }
         let folders = self

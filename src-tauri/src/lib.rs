@@ -259,6 +259,17 @@ async fn run_rules(app: AppHandle, state: State<'_, AppState>, account_id: Strin
     Ok(n)
 }
 
+/// Wiedervorlage bis `until` (Unix-Sekunden); gibt den Ordner „Wiedervorlage“ zurück.
+#[tauri::command]
+async fn snooze_message(state: State<'_, AppState>, account_id: String, folder: String, id: String, until: i64) -> Result<String, String> {
+    state.engine()?.snooze(&account_id, &folder, &id, until).await
+}
+
+#[tauri::command]
+fn list_snoozed(state: State<'_, AppState>, account_id: String) -> Result<Vec<engine::snooze::Snoozed>, String> {
+    state.engine()?.snoozed(&account_id)
+}
+
 /// Zuletzt gewählte PST-Datei. Die Oberfläche bekommt nur den Namen; Vorschau und
 /// Import lesen immer diese Datei, nie einen Pfad aus der WebView.
 static PST_FILE: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
@@ -1103,6 +1114,8 @@ pub fn run() {
             set_data_dir,
             choose_pst_file,
             list_outbox,
+            snooze_message,
+            list_snoozed,
             get_rules,
             set_rules,
             run_rules,

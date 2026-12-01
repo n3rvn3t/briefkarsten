@@ -61,6 +61,8 @@
   import OutboxDialog from "./lib/OutboxDialog.svelte";
   import SendIcon from "@lucide/svelte/icons/send";
   import ListFilterIcon from "@lucide/svelte/icons/list-filter";
+  import AlarmClock from "@lucide/svelte/icons/alarm-clock";
+  import { snoozeOptions } from "./lib/snooze";
   import { addOperator, matches, OPERATORS, parseQuery } from "./lib/search";
   import { imagesTrusted, trustImages } from "./lib/settings.svelte";
   import FolderInput from "@lucide/svelte/icons/folder-input";
@@ -856,6 +858,21 @@
     }
   }
 
+  async function snooze(m: MessageSummary, at: Date) {
+    takeOut(m);
+    try {
+      await api.snoozeMessage(m.account_id, m.folder, m.id, Math.floor(at.getTime() / 1000));
+      await loadFolders(m.account_id);
+      const when = at.toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+      notice = `Bis ${when} in der Wiedervorlage. Danach liegt sie wieder in „${folderName(m.account_id, m.folder)}“.`;
+    } catch (e) {
+      show(e);
+      await loadMessages();
+    }
+  }
+
+  const isImap = (accountId: string) => accounts.find((a) => a.id === accountId)?.incoming.protocol === "imap";
+
   async function junk(m: MessageSummary) {
     const back = m.folder === junkPath(m.account_id);
     takeOut(m);
@@ -913,6 +930,8 @@
         "sep",
         { label: m.seen ? "Als ungelesen markieren" : "Als gelesen markieren", icon: m.seen ? Mail : MailOpen, action: () => toggleSeen(m) },
         { label: m.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen", icon: Flag, action: () => toggleFlag(m) },
+        { label: "Wiedervorlage", icon: AlarmClock, disabled: !isImap(m.account_id) || folderName(m.account_id, m.folder) === "Wiedervorlage",
+          submenu: snoozeOptions().map((o) => ({ label: o.label, hint: o.hint, action: () => snooze(m, o.at) })) },
         "sep",
         { label: "Archivieren", icon: Archive, action: () => archive(m), hint: "Rücktaste",
           disabled: m.folder === archivePath(m.account_id) },
