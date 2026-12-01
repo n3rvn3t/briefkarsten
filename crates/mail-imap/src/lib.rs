@@ -25,7 +25,6 @@ type ImapSession = Session<TlsStream<TcpStream>>;
 
 /// Beim ersten Abgleich eines Ordners werden höchstens so viele (neueste)
 /// Nachrichten geladen. Ältere folgen später beim Scrollen.
-pub const INITIAL_WINDOW: u32 = 500;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const SUMMARY_ITEMS: &str = "(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE CONTENT-TYPE)])";
@@ -283,6 +282,23 @@ fn decode_b64(s: &str) -> Vec<u8> {
     out
 }
 
+/// UID-Menge in kurzer Form: 1,2,3,7,8 wird zu 1:3,7:8. Erwartet aufsteigend sortierte UIDs.
+fn uid_set(uids: &[u32]) -> String {
+    let mut parts = Vec::new();
+    let mut i = 0;
+    while i < uids.len() {
+        let start = uids[i];
+        let mut end = start;
+        while i + 1 < uids.len() && uids[i + 1] == end + 1 {
+            i += 1;
+            end = uids[i];
+        }
+        parts.push(if start == end { start.to_string() } else { format!("{start}:{end}") });
+        i += 1;
+    }
+    parts.join(",")
+}
+
 /// IMAP-Zeichenkette in Anführungszeichen; Steuerzeichen fliegen raus.
 fn quote(s: &str) -> String {
     let clean: String = s.chars().filter(|c| !c.is_control()).collect();
@@ -371,6 +387,7 @@ impl MailBackend for ImapBackend {
         let mut out = FolderSync::default();
         let known = known.filter(|k| k.uid_validity == uid_validity);
         out.reset = known.is_none();
+        let since = self.account.offline_since(chrono::Utc::now());
         let session = self.session()?;
 
         let mut fetched: Vec<Fetch> = Vec::new();
@@ -397,11 +414,27 @@ impl MailBackend for ImapBackend {
                         }
                     }
                 }
-                None => {
-                    let first = mailbox.exists.saturating_sub(INITIAL_WINDOW - 1).max(1);
-                    let stream = session.fetch(format!("{first}:*"), SUMMARY_ITEMS).await.map_err(proto)?;
-                    fetched = stream.try_collect().await.map_err(proto)?;
-                }
+                None => match since {
+                    // Nur den Offline-Zeitraum laden, ältere Mails holt `fetch_older` bei Bedarf.
+                    Some(since) => {
+                        // Alles bis jetzt gilt als abgeglichen, auch ältere Mails mit hoher UID;
+                        // die holt bei Bedarf `fetch_older`.
+                        if let Some(next) = mailbox.uid_next {
+                            max_uid = max_uid.max(next.saturating_sub(1));
+                        }
+                        let query = format!("SINCE {}", since.format("%-d-%b-%Y"));
+                        let mut uids: Vec<u32> = session.uid_search(query).await.map_err(proto)?.into_iter().collect();
+                        uids.sort_unstable();
+                        if !uids.is_empty() {
+                            let stream = session.uid_fetch(uid_set(&uids), SUMMARY_ITEMS).await.map_err(proto)?;
+                            fetched = stream.try_collect().await.map_err(proto)?;
+                        }
+                    }
+                    None => {
+                        let stream = session.fetch("1:*", SUMMARY_ITEMS).await.map_err(proto)?;
+                        fetched = stream.try_collect().await.map_err(proto)?;
+                    }
+                },
             }
         }
 
@@ -529,6 +562,49 @@ impl MailBackend for ImapBackend {
         self.session()?.delete(path).await.map_err(proto)
     }
 
+    async fn fetch_older(
+        &mut self,
+        folder: &str,
+        until: chrono::DateTime<chrono::Utc>,
+        known: &std::collections::HashSet<String>,
+        limit: usize,
+    ) -> Result<Vec<MessageSummary>> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        self.ensure_selected(folder).await?;
+        let account_id = self.account.id.clone();
+        let session = self.session()?;
+        // BEFORE zählt nur ganze Tage; ein Tag Zugabe, Bekanntes wird ohnehin ausgelassen.
+        let day = (until + chrono::Duration::days(1)).date_naive();
+        let mut uids: Vec<u32> = session
+            .uid_search(format!("BEFORE {}", day.format("%-d-%b-%Y")))
+            .await
+            .map_err(proto)?
+            .into_iter()
+            .filter(|u| !known.contains(&u.to_string()))
+            .collect();
+        if uids.is_empty() {
+            return Ok(Vec::new());
+        }
+        uids.sort_unstable();
+        // Erst nur die Eingangsdaten, damit wirklich die jüngsten der älteren Mails kommen
+        // (UIDs sind nicht zwingend nach Datum sortiert).
+        let dates: Vec<Fetch> = session.uid_fetch(uid_set(&uids), "(UID INTERNALDATE)").await.map_err(proto)?.try_collect().await.map_err(proto)?;
+        let mut dated: Vec<(chrono::DateTime<chrono::FixedOffset>, u32)> =
+            dates.iter().filter_map(|f| Some((f.internal_date()?, f.uid?))).collect();
+        dated.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+        let mut take: Vec<u32> = dated.into_iter().take(limit).map(|(_, u)| u).collect();
+        if take.is_empty() {
+            return Ok(Vec::new());
+        }
+        take.sort_unstable();
+        let fetched: Vec<Fetch> = session.uid_fetch(uid_set(&take), SUMMARY_ITEMS).await.map_err(proto)?.try_collect().await.map_err(proto)?;
+        let mut out: Vec<MessageSummary> = fetched.iter().filter_map(|f| summary_from_fetch(&account_id, folder, f)).collect();
+        out.sort_by(|a, b| b.date.cmp(&a.date));
+        Ok(out)
+    }
+
     async fn message_id(&mut self, folder: &str, id: &str) -> Result<Option<String>> {
         let uid: u32 = id.parse().map_err(|_| MailError::Protocol("Ungültige Nachrichten-ID".into()))?;
         self.ensure_selected(folder).await?;
@@ -588,6 +664,13 @@ impl MailBackend for ImapBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn uid_sets_are_compressed() {
+        assert_eq!(uid_set(&[1, 2, 3, 7, 8, 10]), "1:3,7:8,10");
+        assert_eq!(uid_set(&[5]), "5");
+        assert_eq!(uid_set(&[]), "");
+    }
 
     #[test]
     fn quoting_search_terms() {

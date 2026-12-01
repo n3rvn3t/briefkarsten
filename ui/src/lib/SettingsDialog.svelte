@@ -16,7 +16,7 @@
     type ReadingPane, type RibbonId, type Style, type Theme,
   } from "./settings.svelte";
   import { autoRoot, rootCandidates } from "./folders";
-  import { removeAccount, reorderAccounts, setNotifications, testNotification } from "./api";
+  import { removeAccount, reorderAccounts, setOfflineMonths, setNotifications, testNotification } from "./api";
   import type { Account, Folder } from "./types";
 
   let {
@@ -64,6 +64,19 @@
     { id: "bottom", label: "Unten", icon: PanelBottom },
     { id: "off", label: "Aus", icon: Square },
   ];
+
+  const OFFLINE = [
+    { v: 1, label: "1 Monat" }, { v: 3, label: "3 Monate" }, { v: 6, label: "6 Monate" },
+    { v: 12, label: "12 Monate" }, { v: 0, label: "Alles" },
+  ];
+  async function setOffline(a: Account, months: number) {
+    try {
+      await setOfflineMonths(a.id, months);
+      onchanged();
+    } catch (e) {
+      error = String(e);
+    }
+  }
 
   function update() {
     applyAppearance();
@@ -241,6 +254,14 @@
             </select>
           </label>
           <p class="hint">Unterordner des Stammordners erscheinen direkt in der obersten Ebene, der Stammordner selbst wird ausgeblendet.</p>
+          {#if a.incoming.protocol === "imap"}
+            <label class="sig">Offline speichern
+              <select value={a.offline_months ?? 12} onchange={(e) => setOffline(a, Number(e.currentTarget.value))}>
+                {#each OFFLINE as o (o.v)}<option value={o.v}>{o.label}</option>{/each}
+              </select>
+            </label>
+            <p class="hint">Mails aus diesem Zeitraum liegen verschlüsselt auf dem Rechner. Ältere bleiben auf dem Server und lassen sich am Ende der Liste nachladen.</p>
+          {/if}
           <label class="sig">Signatur
             <textarea rows="4" placeholder="Viele Grüße&#10;{a.display_name}" value={settings.signatures[a.id] ?? ""}
               oninput={(e) => { settings.signatures[a.id] = e.currentTarget.value; save(); }}></textarea>

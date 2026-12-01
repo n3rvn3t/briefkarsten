@@ -27,6 +27,8 @@ export interface Account {
   incoming: ({ protocol: "imap" } & ServerConfig) | { protocol: "pop3"; server: ServerConfig; leave_on_server: boolean };
   outgoing: ServerConfig;
   auth: { kind: "password"; username: string } | { kind: "o_auth2"; provider: "google" | "microsoft"; username: string };
+  /** Offline vorgehaltene Monate, 0 = alles. */
+  offline_months?: number;
 }
 
 export interface NewAccount {
