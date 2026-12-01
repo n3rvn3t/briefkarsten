@@ -68,6 +68,8 @@ export interface Settings {
   animMail: boolean;
   /** Animationen beim Ordnerwechsel (Liste und rutschende Markierung in der Ordnerleiste). */
   animFolders: boolean;
+  /** Zuletzt gewählte Kalenderansicht. */
+  calView: "day" | "workweek" | "week" | "month";
 }
 
 export const DEFAULTS: Settings = {
@@ -90,6 +92,7 @@ export const DEFAULTS: Settings = {
   avatars: "logos",
   animMail: true,
   animFolders: true,
+  calView: "month",
 };
 
 const KEY = "briefkarsten.settings";

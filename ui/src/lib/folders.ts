@@ -29,9 +29,21 @@ export function rootCandidates(folders: Folder[]): string[] {
     .map((f) => f.path);
 }
 
+/** INBOX ist auf dem Server unabhängig von der Schreibweise derselbe Ordner
+ *  (RFC 3501). Outlook meldet ihn als „INBOX“, Unterordner aber als „Inbox/…“. */
+function canonical(path: string, d: string | null | undefined): string {
+  const first = d ? path.split(d)[0] : path;
+  return first.toUpperCase() === "INBOX" ? "INBOX" + path.slice(first.length) : path;
+}
+
 export function arrange(folders: Folder[], root: string): FolderView[] {
   const views: FolderView[] = [];
-  const paths = new Set(folders.filter((f) => f.path !== root).map((f) => f.path));
+  const byPath = new Map(folders.filter((f) => f.path !== root).map((f) => [canonical(f.path, f.delimiter), f]));
+  const rankOf = (role: FolderRole) => {
+    const i = ROLE_ORDER.indexOf(role);
+    return i < 0 ? ROLE_ORDER.length : i;
+  };
+  const ranks = new Map<Folder, number>();
   for (const f of folders) {
     if (root && f.path === root) continue;
     let rel = f.path;
@@ -42,13 +54,18 @@ export function arrange(folders: Folder[], root: string): FolderView[] {
     // auswählbar), steht sein Name vor dem Ordnernamen.
     const prefix = f.path.slice(0, f.path.length - rel.length);
     let depth = 0;
+    let rank = rankOf(f.role);
     const missing: string[] = [];
     for (let i = 1; i < parts.length; i++) {
-      if (paths.has(prefix + parts.slice(0, i).join(d!))) {
+      const parent = byPath.get(canonical(prefix + parts.slice(0, i).join(d!), d));
+      if (parent) {
         depth += 1;
         missing.length = 0;
+        // Unterordner eines Sonderordners stehen direkt unter ihm, z. B. unter dem Posteingang.
+        if (f.role === "other" && rank === ROLE_ORDER.length) rank = rankOf(parent.role);
       } else missing.push(parts[i - 1]);
     }
+    ranks.set(f, rank);
     const special = f.role !== "other";
     // Der Pfad ist auf dem Server kodiert (modified UTF-7), der Name schon lesbar.
     const name = ROLE_NAMES[f.role] ?? f.name;
@@ -58,18 +75,17 @@ export function arrange(folders: Folder[], root: string): FolderView[] {
       depth: special ? 0 : depth,
     });
   }
-  const rank = (v: FolderView) => {
-    const i = ROLE_ORDER.indexOf(v.folder.role);
-    return i < 0 ? ROLE_ORDER.length : i;
-  };
   const key = (v: FolderView) => {
     const d = v.folder.delimiter;
-    const rel = root && d && v.folder.path.startsWith(root + d) ? v.folder.path.slice(root.length + d.length) : v.folder.path;
+    const path = canonical(v.folder.path, d);
+    const rel = root && d && path.startsWith(root + d) ? path.slice(root.length + d.length) : path;
     const parts = (d ? rel.split(d) : [rel]).map(decodeUtf7);
+    // Sonderordner zuerst innerhalb ihrer Gruppe, danach ihre Unterordner.
+    if (parts.length === 1 && v.folder.role !== "other") return "";
     parts[parts.length - 1] = v.folder.name;
     return parts.join("\u0000");
   };
-  return views.sort((a, b) => rank(a) - rank(b) || key(a).localeCompare(key(b), "de", { sensitivity: "base" }));
+  return views.sort((a, b) => ranks.get(a.folder)! - ranks.get(b.folder)! || key(a).localeCompare(key(b), "de", { sensitivity: "base" }));
 }
 
 /** Modified UTF-7 (RFC 3501) für fehlende Elternordner, deren Namen der Server nicht liefert. */

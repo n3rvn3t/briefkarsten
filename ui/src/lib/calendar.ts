@@ -108,3 +108,105 @@ export function newEvent(day: string): CalEvent {
   const start = Math.floor(new Date(`${day}T09:00:00`).getTime() / 1000);
   return { id: 0, uid: "", title: "", start, end: start + 3600, all_day: false, location: "", description: "", organizer: "" };
 }
+
+/** Kalenderansichten. */
+export type CalMode = "day" | "workweek" | "week" | "month";
+
+export const CAL_MODES: { id: CalMode; label: string }[] = [
+  { id: "day", label: "Tag" },
+  { id: "workweek", label: "Arbeitswoche" },
+  { id: "week", label: "Woche" },
+  { id: "month", label: "Monat" },
+];
+
+/** Montag der Woche von `d` (lokal, 0 Uhr). */
+export function startOfWeek(d: Date): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+}
+
+/** Angezeigte Tage einer Ansicht rund um `anchor`. */
+export function viewDays(mode: CalMode, anchor: Date): Date[] {
+  if (mode === "month") return monthGrid(anchor);
+  if (mode === "day") return [new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate())];
+  const mon = startOfWeek(anchor);
+  return Array.from({ length: mode === "week" ? 7 : 5 }, (_, i) => new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i));
+}
+
+/** Eine Ansicht vor (n = 1) oder zurück (n = -1) blättern. */
+export function shiftAnchor(mode: CalMode, anchor: Date, n: number): Date {
+  if (mode === "month") return new Date(anchor.getFullYear(), anchor.getMonth() + n, 1);
+  const step = mode === "day" ? 1 : 7;
+  return new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + n * step);
+}
+
+/** ISO-Kalenderwoche. */
+export function weekNumber(d: Date): number {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  t.setUTCDate(t.getUTCDate() + 3 - ((t.getUTCDay() + 6) % 7));
+  const jan4 = new Date(Date.UTC(t.getUTCFullYear(), 0, 4));
+  return 1 + Math.round(((t.getTime() - jan4.getTime()) / 86400000 - 3 + ((jan4.getUTCDay() + 6) % 7)) / 7);
+}
+
+/** Überschrift: „Dezember 2026“, „Dienstag, 1. Dezember 2026“, „30. Nov. – 6. Dez. 2026 (KW 49)“. */
+export function viewTitle(mode: CalMode, anchor: Date): string {
+  if (mode === "month") return anchor.toLocaleDateString("de-DE", { month: "long", year: "numeric" });
+  if (mode === "day") return anchor.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const days = viewDays(mode, anchor);
+  const a = days[0];
+  const b = days[days.length - 1];
+  const end = b.toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" });
+  const start = a.getMonth() === b.getMonth() ? `${a.getDate()}.` : a.toLocaleDateString("de-DE", { day: "numeric", month: "short", ...(a.getFullYear() !== b.getFullYear() ? { year: "numeric" } : {}) });
+  return `${start} – ${end} (KW ${weekNumber(a)})`;
+}
+
+/** Ein Termin im Zeitraster eines Tages: Minuten ab 0 Uhr, Spalte bei Überschneidungen. */
+export interface Placed {
+  ev: CalEvent;
+  top: number;
+  height: number;
+  col: number;
+  cols: number;
+}
+
+/** Termine mit Uhrzeit für den Tag `day` (ISO) anordnen; sich überschneidende stehen nebeneinander. */
+export function layoutDay(events: CalEvent[], day: string): Placed[] {
+  const [y, m, d] = day.split("-").map(Number);
+  const dayStart = new Date(y, m - 1, d).getTime() / 1000;
+  const dayEnd = new Date(y, m - 1, d + 1).getTime() / 1000;
+  const items = events
+    .filter((ev) => !ev.all_day && ev.start < dayEnd && Math.max(ev.end, ev.start + 1) > dayStart)
+    .map((ev) => {
+      const s = Math.max(ev.start, dayStart);
+      const e = Math.min(Math.max(ev.end, ev.start + 15 * 60), dayEnd);
+      return { ev, top: (s - dayStart) / 60, height: Math.max(15, (e - s) / 60), col: 0, cols: 1 };
+    })
+    .sort((a, b) => a.top - b.top || b.height - a.height);
+  // Gruppen sich überschneidender Termine; innerhalb jeder Gruppe die erste freie Spalte.
+  let group: Placed[] = [];
+  let groupEnd = -1;
+  const colEnds: number[] = [];
+  const close = () => {
+    for (const p of group) p.cols = colEnds.length;
+    group = [];
+    colEnds.length = 0;
+  };
+  for (const p of items) {
+    if (p.top >= groupEnd) close();
+    let c = colEnds.findIndex((end) => end <= p.top);
+    if (c < 0) { c = colEnds.length; colEnds.push(0); }
+    colEnds[c] = p.top + p.height;
+    p.col = c;
+    group.push(p);
+    groupEnd = Math.max(groupEnd, p.top + p.height);
+  }
+  close();
+  return items;
+}
+
+/** Neuer Termin an einem Tag zur vollen Stunde `hour`. */
+export function newEventAt(day: string, hour: number): CalEvent {
+  const ev = newEvent(day);
+  ev.start = Math.floor(new Date(`${day}T${String(hour).padStart(2, "0")}:00:00`).getTime() / 1000);
+  ev.end = ev.start + 3600;
+  return ev;
+}
