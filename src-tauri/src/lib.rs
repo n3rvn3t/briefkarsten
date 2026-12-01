@@ -83,6 +83,9 @@ impl Notify for Events {
     fn changed(&self, c: Changed) {
         let _ = self.0.emit("mail://changed", c);
     }
+    fn progress(&self, p: engine::Progress) {
+        let _ = self.0.emit("mail://progress", p);
+    }
     fn error(&self, account_id: &str, message: &str) {
         let _ = self.0.emit("mail://error", serde_json::json!({ "account_id": account_id, "message": message }));
     }

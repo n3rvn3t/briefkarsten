@@ -24,6 +24,9 @@ use tokio_rustls::TlsConnector;
 type ImapSession = Session<TlsStream<TcpStream>>;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
+/// So viele der neuesten Mails lädt der erste Abgleich eines Ordners sofort.
+const FIRST_BATCH: usize = 200;
+
 const SUMMARY_ITEMS: &str = "(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE CONTENT-TYPE)])";
 
 pub struct ImapBackend {
@@ -538,29 +541,37 @@ impl MailBackend for ImapBackend {
                             out.present_ids.push(uid.to_string());
                             out.flag_updates.push(FlagUpdate { id: uid.to_string(), seen: fl.contains(&Flag::Seen), flagged: fl.contains(&Flag::Flagged) });
                         }
+                        // Alles offline: was ein unterbrochener erster Abgleich nicht mehr
+                        // geschafft hat, holt die Engine über `fill_ids` nach.
+                        if since.is_none() {
+                            out.fill_ids = out.present_ids.clone();
+                        }
                     }
                 }
-                None => match since {
-                    // Nur den Offline-Zeitraum laden, ältere Mails holt `fetch_older` bei Bedarf.
-                    Some(since) => {
-                        // Alles bis jetzt gilt als abgeglichen, auch ältere Mails mit hoher UID;
-                        // die holt bei Bedarf `fetch_older`.
-                        if let Some(next) = mailbox.uid_next {
-                            max_uid = max_uid.max(next.saturating_sub(1));
-                        }
-                        let query = format!("SINCE {}", since.format("%-d-%b-%Y"));
-                        let mut uids: Vec<u32> = session.uid_search(query).await.map_err(proto)?.into_iter().collect();
-                        uids.sort_unstable();
-                        if !uids.is_empty() {
-                            let stream = session.uid_fetch(uid_set(&uids), SUMMARY_ITEMS).await.map_err(proto)?;
-                            fetched = stream.try_collect().await.map_err(proto)?;
-                        }
+                None => {
+                    // Erster Abgleich: nur die neuesten Mails sofort laden, damit die Liste
+                    // schnell gefüllt ist. Den Rest holt die Engine in Paketen über `fill_ids`
+                    // nach (mit Fortschrittsanzeige). Ältere Mails außerhalb des
+                    // Offline-Zeitraums holt bei Bedarf `fetch_older`.
+                    let query = match since {
+                        Some(since) => format!("SINCE {}", since.format("%-d-%b-%Y")),
+                        None => "ALL".to_string(),
+                    };
+                    let mut uids: Vec<u32> = session.uid_search(query).await.map_err(proto)?.into_iter().collect();
+                    uids.sort_unstable();
+                    // Alles bis jetzt gilt als abgeglichen, auch ältere Mails mit hoher UID.
+                    if let Some(next) = mailbox.uid_next {
+                        max_uid = max_uid.max(next.saturating_sub(1));
                     }
-                    None => {
-                        let stream = session.fetch("1:*", SUMMARY_ITEMS).await.map_err(proto)?;
+                    max_uid = max_uid.max(uids.last().copied().unwrap_or(0));
+                    let first = uids.len().saturating_sub(FIRST_BATCH);
+                    if !uids.is_empty() {
+                        let stream = session.uid_fetch(uid_set(&uids[first..]), SUMMARY_ITEMS).await.map_err(proto)?;
                         fetched = stream.try_collect().await.map_err(proto)?;
                     }
-                },
+                    out.fill_ids = uids[..first].iter().map(u32::to_string).collect();
+                    out.present_ids.extend(out.fill_ids.iter().cloned());
+                }
             }
         }
 

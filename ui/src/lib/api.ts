@@ -13,8 +13,20 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
   return mock(cmd, args) as T;
 }
 
+// Im Browser-Mock lassen sich Ereignisse zum Ausprobieren auslösen: `window.bkEmit("mail://progress", {...})`.
+const mockListeners = new Map<string, Set<(payload: unknown) => void>>();
+if (!inTauri && typeof window !== "undefined") {
+  (window as unknown as { bkEmit: (e: string, p: unknown) => void }).bkEmit = (e, p) => mockListeners.get(e)?.forEach((h) => h(p));
+}
+
 export async function on<T>(event: string, handler: (payload: T) => void): Promise<() => void> {
-  if (!inTauri) return () => {};
+  if (!inTauri) {
+    const set = mockListeners.get(event) ?? new Set();
+    const h = handler as (payload: unknown) => void;
+    set.add(h);
+    mockListeners.set(event, set);
+    return () => set.delete(h);
+  }
   const { listen } = await import("@tauri-apps/api/event");
   return listen<T>(event, (e) => handler(e.payload));
 }

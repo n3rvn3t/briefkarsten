@@ -81,6 +81,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 .shell { display: flex; flex-direction: column; height: 100%; }
 .workspace { flex: 1; display: flex; min-height: 0; }
+/* Statusleiste mit dem Ladestand beim ersten Abgleich */
+.statusbar { display: flex; align-items: center; gap: 10px; padding: 4px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); background: var(--bg); }
+.statusbar progress { width: 160px; height: 6px; accent-color: var(--accent); }
+.statusbar .num { font-variant-numeric: tabular-nums; }
+.statusbar .more { margin-left: auto; }
+@keyframes bk-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: no-preference) { .statusbar .spin { animation: bk-spin 1.2s linear infinite; } }
 .main { flex: 1; display: flex; min-width: 0; min-height: 0; }
 .main.bottom { flex-direction: column; }
 .main > .list { flex: none; }

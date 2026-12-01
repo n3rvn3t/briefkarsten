@@ -1088,6 +1088,10 @@
     if (accounts.length === 0) showDialog = true;
   }
 
+  // Statusleiste: Ordner, deren Mails gerade in Paketen nachgeladen werden.
+  interface LoadProgress { account_id: string; folder: string; done: number; total: number }
+  let loading = $state<LoadProgress[]>([]);
+
   // Ereignisse sofort abonnieren; vor dem Entsperren kommen einfach keine.
   $effect(() => {
     const offs = [
@@ -1098,6 +1102,12 @@
         else if (unified) await loadMessages();
       }),
       api.on<{ account_id: string; message: string }>("mail://error", (e) => show(e.message)),
+      api.on<LoadProgress>("mail://progress", (p) => {
+        const i = loading.findIndex((x) => x.account_id === p.account_id && x.folder === p.folder);
+        if (p.done >= p.total) loading = loading.filter((_, j) => j !== i);
+        else if (i < 0) loading = [...loading, p];
+        else loading[i] = p;
+      }),
     ];
     init().catch(show);
     return () => offs.forEach((p) => p.then((off) => off()));
@@ -1419,6 +1429,17 @@
         </div>
       {/if}
     </div>
+    {#if loading.length}
+      {@const p = loading[0]}
+      {@const acct = accounts.find((a) => a.id === p.account_id)}
+      <div class="statusbar" role="status" aria-live="polite">
+        <RotateCw size={13} class="spin" />
+        <span>Lade Mails: „{folderName(p.account_id, p.folder)}“{accounts.length > 1 && acct ? ` (${acct.display_name})` : ""}</span>
+        <progress max={p.total} value={p.done}></progress>
+        <span class="num">{p.done.toLocaleString("de-DE")} von {p.total.toLocaleString("de-DE")}</span>
+        {#if loading.length > 1}<span class="more">und {loading.length - 1} weitere Ordner</span>{/if}
+      </div>
+    {/if}
   {/if}
 </div>
 
