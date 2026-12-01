@@ -100,6 +100,8 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return null;
     case "run_rules":
       return 3;
+    case "snooze_message":
+      return "Wiedervorlage";
     case "list_outbox":
       return [
         { account_id: "demo", id: 1, created: Math.floor(Date.now() / 1000) - 600, subject: "Angebot für Projekt Nord", recipients: ["anna.mueller@gmail.com"], attempts: 0, last_error: "" },

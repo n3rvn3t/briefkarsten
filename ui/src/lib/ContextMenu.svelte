@@ -3,6 +3,7 @@
   export type MenuItem =
     | { label: string; icon?: Component<{ size?: number }>; action: () => void; disabled?: boolean; danger?: boolean; hint?: string }
     | { colors: { id: string; color: string; name: string }[]; value: string | null; label: string; pick: (id: string | null) => void }
+    | { label: string; icon?: Component<{ size?: number }>; submenu: { label: string; hint?: string; action: () => void }[]; disabled?: boolean }
     | "sep";
 </script>
 
@@ -113,6 +114,24 @@
           </div>
         {/if}
       </div>
+    {:else if "submenu" in item}
+      <div class="subwrap" role="none" onmouseenter={() => !item.disabled && openSub(i)} onmouseleave={leaveSub}>
+        <button role="menuitem" aria-haspopup="menu" aria-expanded={sub === i} data-sub={i} class:open={sub === i} disabled={item.disabled}
+          onclick={() => openSub(i, true)} onkeydown={(e) => e.key === "ArrowRight" && (e.preventDefault(), openSub(i, true))}>
+          <span class="ic">{#if item.icon}<item.icon size={15} />{/if}</span>
+          <span class="lbl">{item.label}</span>
+          <ChevronRight size={14} />
+        </button>
+        {#if sub === i}
+          <div class="flyout" class:flip role="menu" aria-label={item.label} bind:this={flyout} style:translate="0 {shift}px">
+            {#each item.submenu as s, j (j)}
+              <button role="menuitem" onclick={() => { onclose(); s.action(); }}>
+                <span class="lbl">{s.label}</span>{#if s.hint}<span class="hint">{s.hint}</span>{/if}
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
     {:else}
       <button role="menuitem" class:danger={item.danger} disabled={item.disabled} onclick={() => run(item)}>
         <span class="ic">{#if item.icon}<item.icon size={15} />{/if}</span>
@@ -143,7 +162,7 @@
   .subwrap > button :global(svg:last-child) { color: var(--muted); }
   .swatch { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
   .flyout {
-    position: absolute; left: calc(100% + 2px); top: -5px; min-width: 170px; padding: 4px;
+    position: absolute; left: calc(100% + 2px); top: -5px; min-width: 170px; padding: 4px; white-space: nowrap;
     background: var(--pane); border: 1px solid var(--border); border-radius: 6px;
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.2); display: flex; flex-direction: column;
   }
@@ -152,6 +171,7 @@
   .flyout::before { content: ""; position: absolute; top: 0; bottom: 0; left: -8px; width: 8px; }
   .flyout.flip::before { left: auto; right: -8px; }
   .flyout button[aria-checked="true"] .lbl { font-weight: 600; }
+  .flyout .hint { margin-left: 16px; }
   .dot {
     width: 14px; height: 14px; border-radius: 50%; background: var(--c); flex: none;
     box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
