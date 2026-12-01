@@ -66,6 +66,8 @@ export interface Settings {
   avatars: "logos" | "initials";
   /** Dezente Übergänge beim Öffnen von Mails, beim Schreiben und beim Ordnerwechsel. */
   animations: boolean;
+  /** Zuletzt gewählte Kalenderansicht. */
+  calView: "day" | "workweek" | "week" | "month";
 }
 
 export const DEFAULTS: Settings = {
@@ -87,6 +89,7 @@ export const DEFAULTS: Settings = {
   signatureOnReply: true,
   avatars: "logos",
   animations: true,
+  calView: "month",
 };
 
 const KEY = "briefkarsten.settings";
