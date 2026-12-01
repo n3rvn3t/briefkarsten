@@ -91,6 +91,17 @@ jobs:
         if: runner.os == 'Windows'
         uses: ilammy/setup-nasm@v1
 
+      # Das Perl aus Git for Windows hat nicht alle Module, die OpenSSLs Configure
+      # braucht (Params::Check, IPC::Cmd). Darum Strawberry Perl verwenden.
+      - name: Perl für OpenSSL (SQLCipher)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $perl = "C:\Strawberry\perl\bin\perl.exe"
+          if (-not (Test-Path $perl)) { choco install strawberryperl -y --no-progress | Out-Null }
+          & $perl -MIPC::Cmd -MParams::Check -e "print qq(Perl ok\n)"
+          "OPENSSL_SRC_PERL=$perl" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       # Die OAuth-Clients liegen nie im Repo. Ist das Secret gesetzt, wird die
       # Datei nur für diesen Build geschrieben; sonst bleibt der Google-Login aus.
       - name: OAuth-Konfiguration
