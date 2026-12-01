@@ -46,6 +46,13 @@ den Ordner „Wiedervorlage“ und kommt zum Zeitpunkt (beim nächsten Abgleich,
 spätestens nach fünf Minuten) zurück in ihren Ordner. Wird sie vorher von Hand
 verschoben, bleibt sie dort.
 
+**Kategorien:** Rechtsklick auf eine Mail › Kategorie. Kategorien sind farbige
+Markierungen und liegen als IMAP-Schlüsselwörter auf dem Server, sind also auf
+allen Geräten gleich. Die fünf Standardkategorien entsprechen den Schlagwörtern
+von Thunderbird ($label1 bis $label5). Name und Farbe stellst du unter
+Einstellungen › Kategorien ein, Regeln können Kategorien automatisch setzen.
+Server, die keine eigenen Schlüsselwörter speichern, melden das beim Setzen.
+
 **Drucken und PDF:** Strg+P, das Druckersymbol über der Mail oder Rechtsklick ›
 „Drucken / als PDF …“. Gedruckt wird die Mail mit Kopf (Betreff, Von, An, Cc,
 Datum, Anhänge). Als PDF speichern geht über den Druckdialog des Systems

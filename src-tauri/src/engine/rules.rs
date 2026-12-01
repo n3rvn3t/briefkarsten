@@ -22,6 +22,10 @@ impl Engine {
             if !r.move_to.is_empty() && !folders.iter().any(|f| f.path == r.move_to) {
                 return Err(format!("Regel „{}“: Der Zielordner existiert nicht mehr", r.name));
             }
+            r.category = r.category.trim().to_string();
+            if !r.category.is_empty() && !mail_core::valid_keyword(&r.category) {
+                return Err(format!("Regel „{}“: Ungültige Kategorie", r.name));
+            }
         }
         let json = serde_json::to_string(&rules).map_err(err)?;
         self.db(account_id)?.lock().unwrap().set_value(KEY, &json).map_err(err)
@@ -50,6 +54,9 @@ impl Engine {
             }
             if o.flag && !m.flagged {
                 let _ = self.set_flagged(account_id, folder, &m.id, true).await;
+            }
+            for k in o.categories.iter().filter(|k| !m.keywords.iter().any(|x| x.eq_ignore_ascii_case(k))) {
+                let _ = self.set_keyword(account_id, folder, &m.id, k, true).await;
             }
             let moved = match o.move_to.as_deref() {
                 Some(t) if t != folder => self.move_message(account_id, folder, &m.id, t).await.is_ok(),

@@ -72,6 +72,9 @@ export const emptyFolder = (accountId: string, folder: string) =>
   call<void>("empty_folder", { accountId, folder });
 export const setSeen = (accountId: string, folder: string, id: string, seen: boolean) =>
   call<void>("set_seen", { accountId, folder, id, seen });
+/** Kategorie (IMAP-Schlüsselwort) setzen oder entfernen. */
+export const setKeyword = (accountId: string, folder: string, id: string, keyword: string, on: boolean) =>
+  call<void>("set_keyword", { accountId, folder, id, keyword, on });
 export const setFlagged = (accountId: string, folder: string, id: string, flagged: boolean) =>
   call<void>("set_flagged", { accountId, folder, id, flagged });
 /** Angaben, um ein Verschieben rückgängig zu machen. */
@@ -138,6 +141,8 @@ export type Rule = {
   id: string; name: string; enabled: boolean;
   from: string; to: string; subject: string; has_attachment: boolean;
   move_to: string; mark_read: boolean; flag: boolean; stop: boolean;
+  /** Kategorie (IMAP-Schlüsselwort), leer = keine. */
+  category: string;
 };
 export const getRules = (accountId: string) => call<Rule[]>("get_rules", { accountId });
 export const setRules = (accountId: string, rules: Rule[]) => call<void>("set_rules", { accountId, rules });

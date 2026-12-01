@@ -42,7 +42,7 @@ const messages: MessageSummary[] = [
     avatar: { kind: "favicon", domain: "github.com", candidates: ["https://github.com/favicon.ico"], fallback: ini("G", "#0f6cbd") } },
   { ...base, id: "2", from: { name: "Anna Müller", email: "anna.mueller@gmail.com" }, subject: "Treffen am Donnerstag",
     preview: "Hallo Tobi,", date: ago(95), seen: false, avatar: { kind: "initials", ...ini("AM", "#c239b3") } },
-  { ...base, id: "3", from: { name: "DHL Paket", email: "noreply@dhl.de" }, subject: "Ihr Paket kommt heute", flagged: true,
+  { ...base, id: "3", from: { name: "DHL Paket", email: "noreply@dhl.de" }, subject: "Ihr Paket kommt heute", flagged: true, keywords: ["$label3"],
     preview: "Ihre Sendung wird heute zwischen 10 und 14 Uhr zugestellt.", date: ago(240), seen: false,
     avatar: { kind: "favicon", domain: "dhl.de", candidates: ["https://dhl.de/favicon.ico"], fallback: ini("DP", "#ca5010") } },
   { ...base, id: "5", from: { name: "Rechnungsstelle", email: "rechnung@hetzner.com" }, subject: "Ihre Rechnung November 2026",
@@ -191,6 +191,15 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "set_flagged":
     case "remove_account":
       return null;
+    case "set_keyword": {
+      const m = messages.find((x) => x.id === args.id);
+      if (m) {
+        const k = String(args.keyword);
+        const rest = (m.keywords ?? []).filter((x) => x.toLowerCase() !== k.toLowerCase());
+        m.keywords = args.on ? [...rest, k] : rest;
+      }
+      return null;
+    }
     case "mark_folder_seen":
       if (args.folder === "INBOX") for (const m of messages) m.seen = true;
       for (const f of folders) if (f.path === args.folder) f.unread = 0;

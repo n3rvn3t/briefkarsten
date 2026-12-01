@@ -553,6 +553,21 @@ impl Engine {
         .await
     }
 
+    /// Kategorie (IMAP-Schlüsselwort) setzen oder entfernen: erst auf dem Server,
+    /// damit eine Ablehnung (Server ohne Schlüsselwörter) nicht nur lokal gilt.
+    pub async fn set_keyword(&self, account_id: &str, folder: &str, id: &str, keyword: &str, on: bool) -> R<()> {
+        if !mail_core::valid_keyword(keyword) {
+            return Err(format!("Ungültige Kategorie: {keyword}"));
+        }
+        let (f, i, k) = (folder.to_string(), id.to_string(), keyword.to_string());
+        self.with_backend(account_id, |b| {
+            let (f, i, k) = (f.clone(), i.clone(), k.clone());
+            Box::pin(async move { b.set_keyword(&f, &i, &k, on).await })
+        })
+        .await?;
+        self.db(account_id)?.lock().unwrap().set_keyword(account_id, folder, id, keyword, on).map_err(err)
+    }
+
     /// Alle Nachrichten eines Ordners als gelesen markieren, lokal sofort und auf dem Server.
     pub async fn mark_folder_seen(&self, account_id: &str, folder: &str) -> R<()> {
         self.db(account_id)?.lock().unwrap().set_folder_seen(account_id, folder).map_err(err)?;
