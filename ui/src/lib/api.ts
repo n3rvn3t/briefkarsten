@@ -118,3 +118,8 @@ export type MicrosoftApp = { client_id: string; tenant: string };
 export const getMicrosoftApp = () => call<MicrosoftApp>("get_microsoft_app");
 export const setMicrosoftApp = (app: MicrosoftApp) => call<void>("set_microsoft_app", { app });
 export const setNotifications = (enabled: boolean) => call<void>("set_notifications", { enabled });
+export type DataLocation = { path: string; custom: boolean; movable: boolean; error: string | null };
+export const dataLocation = () => call<DataLocation>("data_location");
+export const chooseDataDir = () => call<string | null>("choose_data_dir");
+/** Merkt den Umzug vor und startet die App neu (`null`: zurück zum Standard). */
+export const setDataDir = (path: string | null) => call<void>("set_data_dir", { path });

@@ -7,10 +7,30 @@
 </script>
 
 <script lang="ts">
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import Palette from "@lucide/svelte/icons/palette";
   // Kontextmenü an der Mausposition. Schließt bei Klick daneben, Esc, Scrollen.
   let { x, y, items, onclose }: { x: number; y: number; items: MenuItem[]; onclose: () => void } = $props();
   let el = $state<HTMLDivElement>();
   let pos = $state({ left: 0, top: 0 });
+  // Offenes Farb-Untermenü (Index des Eintrags) und ob es nach links aufklappt.
+  let sub = $state<number | null>(null);
+  let flip = $state(false);
+  let flyout = $state<HTMLDivElement>();
+
+  // Verzögert schließen, damit man schräg ins Untermenü fahren kann.
+  let closeTimer: ReturnType<typeof setTimeout> | undefined;
+  function leaveSub() {
+    clearTimeout(closeTimer);
+    closeTimer = setTimeout(() => (sub = null), 350);
+  }
+
+  function openSub(i: number, focus = false) {
+    clearTimeout(closeTimer);
+    sub = i;
+    flip = pos.left + (el?.offsetWidth ?? 0) + 200 > window.innerWidth;
+    if (focus) queueMicrotask(() => flyout?.querySelector<HTMLButtonElement>("button")?.focus());
+  }
 
   $effect(() => {
     if (!el) return;
@@ -22,14 +42,31 @@
     el.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
   });
 
+  // Untermenü nach oben schieben, wenn es unten aus dem Fenster ragt.
+  let shift = $state(0);
+  $effect(() => {
+    if (!flyout) return;
+    shift = 0;
+    const r = flyout.getBoundingClientRect();
+    shift = Math.min(0, window.innerHeight - 4 - r.bottom);
+  });
+
   function keys(e: KeyboardEvent) {
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
       onclose();
+    } else if (e.key === "ArrowLeft" && sub !== null && flyout?.contains(document.activeElement)) {
+      e.preventDefault();
+      const i = sub;
+      sub = null;
+      el!.querySelector<HTMLButtonElement>(`[data-sub="${i}"]`)?.focus();
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      const all = [...el!.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+      const inSub = !!flyout?.contains(document.activeElement);
+      const all = inSub
+        ? [...flyout!.querySelectorAll<HTMLButtonElement>("button")]
+        : [...el!.querySelectorAll<HTMLButtonElement>(":scope > button:not(:disabled), :scope > .subwrap > button")];
       const i = all.indexOf(document.activeElement as HTMLButtonElement);
       all[(i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]?.focus();
     }
@@ -54,15 +91,27 @@
     {#if item === "sep"}
       <div class="sep" role="separator"></div>
     {:else if "colors" in item}
-      <div class="colors" role="group" aria-label={item.label}>
-        <span class="clbl">{item.label}</span>
-        <div class="dots">
-          <button class="dot none" class:on={!item.value} title="Keine Farbe" aria-label="Keine Farbe" onclick={() => pickColor(item, null)}></button>
-          {#each item.colors as c (c.id)}
-            <button class="dot" class:on={item.value === c.id} style:--c={c.color} title={c.name} aria-label={c.name}
-              onclick={() => pickColor(item, c.id)}></button>
-          {/each}
-        </div>
+      {@const current = item.colors.find((c) => c.id === item.value)}
+      <div class="subwrap" role="none" onmouseenter={() => openSub(i)} onmouseleave={leaveSub}>
+        <button role="menuitem" aria-haspopup="menu" aria-expanded={sub === i} data-sub={i} class:open={sub === i}
+          onclick={() => openSub(i, true)} onkeydown={(e) => e.key === "ArrowRight" && (e.preventDefault(), openSub(i, true))}>
+          <span class="ic"><Palette size={15} /></span>
+          <span class="lbl">{item.label}</span>
+          {#if current}<span class="swatch" style:--c={current.color}></span>{/if}
+          <ChevronRight size={14} />
+        </button>
+        {#if sub === i}
+          <div class="flyout" class:flip role="menu" aria-label={item.label} bind:this={flyout} style:translate="0 {shift}px">
+            <button role="menuitemradio" aria-checked={!item.value} onclick={() => pickColor(item, null)}>
+              <span class="dot none"></span><span class="lbl">Keine Farbe</span>
+            </button>
+            {#each item.colors as c (c.id)}
+              <button role="menuitemradio" aria-checked={item.value === c.id} onclick={() => pickColor(item, c.id)}>
+                <span class="dot" class:on={item.value === c.id} style:--c={c.color}></span><span class="lbl">{c.name}</span>
+              </button>
+            {/each}
+          </div>
+        {/if}
       </div>
     {:else}
       <button role="menuitem" class:danger={item.danger} disabled={item.disabled} onclick={() => run(item)}>
@@ -89,16 +138,26 @@
   .lbl { flex: 1; }
   .hint { color: var(--muted); font-size: 12px; }
   .danger .lbl, .danger .ic { color: #c50f1f; }
-  .colors { padding: 6px 10px 4px; }
-  .clbl { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
-  .dots { display: flex; flex-wrap: wrap; gap: 6px; }
+  .subwrap { position: relative; display: flex; flex-direction: column; }
+  .subwrap > button.open { background: var(--hover); }
+  .subwrap > button :global(svg:last-child) { color: var(--muted); }
+  .swatch { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+  .flyout {
+    position: absolute; left: calc(100% + 2px); top: -5px; min-width: 170px; padding: 4px;
+    background: var(--pane); border: 1px solid var(--border); border-radius: 6px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.2); display: flex; flex-direction: column;
+  }
+  .flyout.flip { left: auto; right: calc(100% + 2px); }
+  /* Brücke über den Spalt, damit das Untermenü beim Hinüberfahren offen bleibt. */
+  .flyout::before { content: ""; position: absolute; top: 0; bottom: 0; left: -8px; width: 8px; }
+  .flyout.flip::before { left: auto; right: -8px; }
+  .flyout button[aria-checked="true"] .lbl { font-weight: 600; }
   .dot {
-    width: 18px; height: 18px; padding: 0; border-radius: 50%; background: var(--c);
+    width: 14px; height: 14px; border-radius: 50%; background: var(--c); flex: none;
     box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
   }
   .dot.none { background: var(--pane); box-shadow: inset 0 0 0 1px var(--border); position: relative; }
-  .dot.none::after { content: ""; position: absolute; left: 3px; right: 3px; top: 8px; height: 1.5px; background: var(--muted); transform: rotate(-45deg); }
-  .dot.on { box-shadow: 0 0 0 2px var(--pane), 0 0 0 3.5px var(--c, var(--muted)); }
-  .dot:hover:not(.on), .dot:focus-visible { box-shadow: 0 0 0 2px var(--pane), 0 0 0 3.5px var(--border); background-color: var(--c, var(--pane)); }
+  .dot.none::after { content: ""; position: absolute; left: 2px; right: 2px; top: 6px; height: 1.5px; background: var(--muted); transform: rotate(-45deg); }
+  .dot.on { box-shadow: 0 0 0 2px var(--pane), 0 0 0 3px var(--c); }
   .sep { height: 1px; margin: 4px 6px; background: var(--border); }
 </style>

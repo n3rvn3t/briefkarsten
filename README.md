@@ -104,8 +104,9 @@ Private Konten verbinden sich mit `outlook.office365.com` (IMAP) und
 
 Der GitHub-Actions-Build (`.github/workflows/build.yml`) erzeugt
 `Briefkarsten-portable-windows-x64.zip`: entpacken, `Briefkarsten.exe` starten.
-Die Datei `portable.txt` daneben schaltet den portablen Modus ein, alle Daten
-liegen dann in `data\`. Beim ersten Start wählt man zwischen Master-Passwort
+Die EXE ist immer portabel: Alle Daten liegen in `data\` daneben, eine
+`portable.txt` ist nicht nötig. Unter Einstellungen › Datenschutz lässt sich ein
+anderer Datenordner wählen; Briefkarsten kopiert die Daten beim Neustart dorthin. Beim ersten Start wählt man zwischen Master-Passwort
 (funktioniert auf jedem Rechner) und dem Windows-Schlüsselbund. Voraussetzung ist
 die WebView2-Laufzeit, die bei Windows 10 und 11 dabei ist.
 
