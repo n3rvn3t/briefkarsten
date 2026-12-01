@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import CommandPalette from "./lib/CommandPalette.svelte";
   import type { Command } from "./lib/palette";
   import Minigame from "./lib/Minigame.svelte";
@@ -1145,6 +1146,10 @@
       checkAll();
       return;
     }
+    if (!busy && !inField && arrowNav(e)) {
+      e.preventDefault();
+      return;
+    }
     if (e.key === "Escape" && checked.length && !busy) {
       clearChecked();
       return;
@@ -1161,6 +1166,39 @@
     e.preventDefault();
     if (e.key === "Delete") remove(selected);
     else archive(selected);
+  }
+
+  /** Pfeil hoch/runter: in der Ordnerleiste den Ordner wechseln, sonst die Mail in der Liste.
+   *  Im Lesebereich bleibt es beim Scrollen. */
+  function arrowNav(e: KeyboardEvent): boolean {
+    if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;
+    const t = e.target as HTMLElement;
+    if (t.closest(".reader, .menu, .palette, [role=dialog]")) return false;
+    const dir = e.key === "ArrowDown" ? 1 : -1;
+    if (t.closest(".folders")) {
+      const items = [...(folderNav?.querySelectorAll<HTMLButtonElement>(".folder") ?? [])];
+      let i = items.indexOf(t.closest(".folder") as HTMLButtonElement);
+      if (i < 0) i = items.findIndex((b) => b.classList.contains("active"));
+      const next = items[i + dir];
+      if (next) {
+        next.click();
+        next.focus();
+      }
+      return true;
+    }
+    if (fullView || !sorted.length) return false;
+    const i = sorted.findIndex((m) => keyOf(m) === selectedId);
+    const next = i < 0 ? sorted[0] : sorted[i + dir];
+    if (!next) return true;
+    if (checked.length) clearChecked();
+    if (paneOff) selectedId = keyOf(next);
+    else selectMessage(next);
+    tick().then(() => {
+      const row = document.querySelector<HTMLElement>(`.list .row[data-key="${CSS.escape(keyOf(next))}"]`);
+      row?.scrollIntoView({ block: "nearest" });
+      row?.focus({ preventScroll: true });
+    });
+    return true;
   }
 
   const ribbonDisabled = (id: RibbonId) =>
@@ -1546,7 +1584,7 @@
                 {@const rcpt = showsRecipients(m)}
                 {@const isChecked = checkedSet.has(keyOf(m))}
                 <div class="rowwrap">
-                  <button class="row" class:unread={!m.seen} class:selected={multi ? isChecked : keyOf(m) === selectedId}
+                  <button class="row" data-key={keyOf(m)} class:unread={!m.seen} class:selected={multi ? isChecked : keyOf(m) === selectedId}
                     class:picking={checked.length > 0}
                     draggable="true" ondragstart={(e) => dragStart(e, m)} ondragend={() => { dragged = null; draggedMany = []; dropTarget = null; }}
                     oncontextmenu={(e) => mailMenu(e, m)}
