@@ -60,6 +60,7 @@
   import PstImportDialog from "./lib/PstImportDialog.svelte";
   import OutboxDialog from "./lib/OutboxDialog.svelte";
   import SendIcon from "@lucide/svelte/icons/send";
+  import ListFilterIcon from "@lucide/svelte/icons/list-filter";
   import { addOperator, matches, OPERATORS, parseQuery } from "./lib/search";
   import { imagesTrusted, trustImages } from "./lib/settings.svelte";
   import FolderInput from "@lucide/svelte/icons/folder-input";
@@ -168,7 +169,7 @@
   let game = $state(false);
   const secret = secretWatcher(() => (game = true));
   let composeKey = $state(0);
-  let settingsTab = $state<"general" | "appearance" | "ribbon" | "privacy" | "accounts" | null>(null);
+  let settingsTab = $state<"general" | "appearance" | "ribbon" | "privacy" | "accounts" | "rules" | null>(null);
   // Vollansicht: Nachricht oder Editor über Liste und Lesebereich.
   let fullView = $state(false);
 
@@ -1086,6 +1087,7 @@
       items: [
         { label: "Neuer Ordner …", icon: FolderPlus, action: () => newFolder(a.id, null) },
         { label: "Alle Ordner abgleichen", icon: RotateCw, action: () => sync() },
+        ...(a.incoming.protocol === "imap" ? [{ label: "Regeln …", icon: ListFilterIcon, action: () => (settingsTab = "rules") }] : []),
         ...(a.incoming.protocol === "imap" ? [{ label: "PST-Datei importieren …", icon: FileUp, action: () => (pstDialog = { account: a.id }) }] : []),
       ],
     };
@@ -1178,6 +1180,7 @@
       { id: "set:ribbon", label: "Menüleiste anpassen", group: "Einstellungen", run: () => (settingsTab = "ribbon") },
       { id: "set:privacy", label: "Datenschutz", group: "Einstellungen", keywords: "bilder", run: () => (settingsTab = "privacy") },
       { id: "set:accounts", label: "Konten verwalten", group: "Einstellungen", run: () => (settingsTab = "accounts") },
+      { id: "set:rules", label: "Regeln verwalten", group: "Einstellungen", keywords: "filter sortieren automatisch verschieben", run: () => (settingsTab = "rules") },
       { id: "set:add", label: "Konto hinzufügen", group: "Einstellungen", disabled: !status?.ready, run: () => (showDialog = true) },
       { id: "do:pst", label: "PST-Datei importieren …", group: "Befehle", keywords: "outlook import datendatei archiv", disabled: !status?.ready, run: () => (pstDialog = {}) },
     );

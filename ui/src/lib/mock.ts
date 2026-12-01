@@ -91,6 +91,15 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return "E:\\Mails\\Briefkarsten";
     case "set_data_dir":
       return null;
+    case "get_rules":
+      return args.accountId === "demo" ? [
+        { id: "r1", name: "Rechnungen", enabled: true, from: "", to: "", subject: "Rechnung", has_attachment: true, move_to: "INBOX/Rechnungen", mark_read: false, flag: true, stop: false },
+        { id: "r2", name: "GitHub", enabled: true, from: "github.com", to: "", subject: "", has_attachment: false, move_to: "INBOX/Projekte", mark_read: true, flag: false, stop: true },
+      ] : [];
+    case "set_rules":
+      return null;
+    case "run_rules":
+      return 3;
     case "list_outbox":
       return [
         { account_id: "demo", id: 1, created: Math.floor(Date.now() / 1000) - 600, subject: "Angebot für Projekt Nord", recipients: ["anna.mueller@gmail.com"], attempts: 0, last_error: "" },

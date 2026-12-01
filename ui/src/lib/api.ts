@@ -134,3 +134,12 @@ export const listOutbox = () => call<OutboxEntry[]>("list_outbox");
 export const removeOutbox = (accountId: string, id: number) => call<void>("remove_outbox", { accountId, id });
 /** Sendet alles im Postausgang, soweit möglich; Anzahl gesendeter Mails. */
 export const sendOutbox = () => call<number>("send_outbox");
+export type Rule = {
+  id: string; name: string; enabled: boolean;
+  from: string; to: string; subject: string; has_attachment: boolean;
+  move_to: string; mark_read: boolean; flag: boolean; stop: boolean;
+};
+export const getRules = (accountId: string) => call<Rule[]>("get_rules", { accountId });
+export const setRules = (accountId: string, rules: Rule[]) => call<void>("set_rules", { accountId, rules });
+/** Wendet die Regeln auf den ganzen Posteingang an; Anzahl betroffener Mails. */
+export const runRules = (accountId: string) => call<number>("run_rules", { accountId });

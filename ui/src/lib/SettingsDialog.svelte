@@ -22,6 +22,8 @@
   import Users from "@lucide/svelte/icons/users";
   import Shield from "@lucide/svelte/icons/shield";
   import Cog from "@lucide/svelte/icons/settings";
+  import ListFilter from "@lucide/svelte/icons/list-filter";
+  import RulesPane from "./RulesPane.svelte";
   import {
     ACCENTS, DEFAULT_RIBBON, accountTint, DEFAULT_RIBBON_TEXT, RIBBON_ITEMS, applyAppearance, save, settings, trustImages,
     type ReadingPane, type RibbonId, type Style, type Theme,
@@ -41,7 +43,7 @@
     onchanged,
     onadd,
   }: {
-    tab?: "general" | "appearance" | "ribbon" | "privacy" | "accounts";
+    tab?: "general" | "appearance" | "ribbon" | "privacy" | "accounts" | "rules";
     accounts: Account[];
     folders: Record<string, Folder[]>;
     onclose: () => void;
@@ -139,6 +141,7 @@
     { id: "appearance", label: "Darstellung", icon: Palette },
     { id: "ribbon", label: "Menüleiste", icon: PanelTop },
     { id: "accounts", label: "Konten", icon: Users },
+    { id: "rules", label: "Regeln", icon: ListFilter },
     { id: "privacy", label: "Datenschutz", icon: Shield },
   ] as const;
   let newTrusted = $state("");
@@ -328,6 +331,8 @@
         {/each}
       </ul>
       <button class="link" onclick={() => { settings.ribbon = [...DEFAULT_RIBBON]; settings.ribbonText = [...DEFAULT_RIBBON_TEXT]; save(); }}>Standard wiederherstellen</button>
+    {:else if tab === "rules"}
+      <RulesPane {accounts} {folders} />
     {:else if tab === "privacy"}
       <section>
         <h4>Externe Bilder</h4>

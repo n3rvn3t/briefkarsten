@@ -20,6 +20,7 @@ use tokio::sync::Mutex;
 const PREFETCH_BODIES: u32 = 30;
 
 pub mod pst_import;
+mod rules;
 
 pub type Shared<T> = Arc<Mutex<T>>;
 
@@ -1019,7 +1020,12 @@ impl Engine {
             notify.changed(Changed { account_id: account_id.into(), folder: Some(path.clone()) });
         }
         if folder.role == FolderRole::Inbox && had_state && !sync.reset {
-            let fresh: Vec<MessageSummary> = sync.new_messages.iter().filter(|m| !m.seen).cloned().collect();
+            // Regeln nur auf wirklich neue Mails, nicht beim ersten Abgleich.
+            let (left, hits) = self.apply_rules(account_id, &path, sync.new_messages.clone()).await;
+            if hits > 0 {
+                notify.changed(Changed { account_id: account_id.into(), folder: None });
+            }
+            let fresh: Vec<MessageSummary> = left.into_iter().filter(|m| !m.seen).collect();
             if !fresh.is_empty() {
                 notify.new_mail(account_id, &fresh);
             }
