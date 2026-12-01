@@ -65,6 +65,15 @@ pub trait Notify: Send + Sync {
     fn new_mail(&self, _account_id: &str, _messages: &[MessageSummary]) {}
     /// Fortschritt beim Nachladen vieler Mails (erster Abgleich); `done == total` heißt fertig.
     fn progress(&self, _p: Progress) {}
+    /// Der Postausgang eines Kontos hat sich geändert.
+    fn outbox(&self, _account_id: &str) {}
+}
+
+/// Ausgang eines Versandversuchs.
+enum Delivery {
+    /// Server nicht erreichbar: später erneut versuchen.
+    Offline(String),
+    Failed(String),
 }
 
 /// Ladestand eines Ordners für die Statusleiste.
@@ -851,6 +860,8 @@ impl Engine {
 
     /// Sendet eine Nachricht und legt sie in „Gesendete Elemente“ ab.
     /// Gibt eine Warnung zurück, wenn der Versand klappte, das Ablegen aber nicht.
+    /// Ist der Postausgangsserver nicht erreichbar, kommt die Mail in den Postausgang
+    /// und wird beim nächsten Abgleich gesendet.
     pub async fn send(&self, account_id: &str, draft: Draft) -> R<Option<String>> {
         let account = self.account(account_id)?;
         if account.outgoing.host.trim().is_empty() {
@@ -858,19 +869,51 @@ impl Engine {
         }
         let from = Address { name: Some(account.display_name.clone()).filter(|n| n != &account.email), email: account.email.clone() };
         let built = mail_smtp::build_message(&from, &draft).map_err(err)?;
-        let sender = SmtpSender { server: account.outgoing.clone(), credentials: self.credentials(&account).await? };
-        sender.send(&built.from, &built.recipients, &built.raw).await.map_err(err)?;
+        match self.deliver(account_id, &built.from, &built.recipients, &built.raw).await {
+            Ok(warning) => Ok(warning),
+            Err(Delivery::Offline(e)) => {
+                self.db(account_id)?
+                    .lock()
+                    .unwrap()
+                    .outbox_add(&built.from, &built.recipients, &draft.subject, &built.raw)
+                    .map_err(err)?;
+                Ok(Some(format!(
+                    "Keine Verbindung zum Postausgangsserver ({e}). Die Nachricht liegt im Postausgang und wird automatisch gesendet, sobald die Verbindung wieder steht."
+                )))
+            }
+            Err(Delivery::Failed(e)) => Err(e),
+        }
+    }
+
+    /// SMTP-Versand und Ablage in „Gesendete Elemente“.
+    async fn deliver(&self, account_id: &str, from: &str, recipients: &[String], raw: &[u8]) -> std::result::Result<Option<String>, Delivery> {
+        let account = self.account(account_id).map_err(Delivery::Failed)?;
+        let credentials = self.credentials(&account).await.map_err(Delivery::Failed)?;
+        let sender = SmtpSender { server: account.outgoing.clone(), credentials };
+        match sender.send(from, recipients, raw).await {
+            Ok(()) => {}
+            Err(MailError::Connection(e)) => return Err(Delivery::Offline(e)),
+            Err(e) => return Err(Delivery::Failed(err(e))),
+        }
 
         // Gmail legt gesendete Mails selbst ab; sonst per IMAP APPEND.
         let server_saves = matches!(&account.incoming, IncomingConfig::Imap(s) if s.host.eq_ignore_ascii_case("imap.gmail.com"));
         if server_saves || !matches!(account.incoming, IncomingConfig::Imap(_)) {
             return Ok(None);
         }
-        let sent = self.db(account_id)?.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.role == FolderRole::Sent);
+        let sent = self
+            .db(account_id)
+            .map_err(Delivery::Failed)?
+            .lock()
+            .unwrap()
+            .folders(account_id)
+            .map_err(|e| Delivery::Failed(err(e)))?
+            .into_iter()
+            .find(|f| f.role == FolderRole::Sent);
         let Some(sent) = sent else {
             return Ok(Some("Gesendet, aber auf dem Server gibt es keinen Ordner „Gesendete Elemente“.".into()));
         };
-        let raw = built.raw;
+        let raw = raw.to_vec();
         let result = self
             .with_backend(account_id, |b| {
                 let (p, r) = (sent.path.clone(), raw.clone());
@@ -880,8 +923,52 @@ impl Engine {
         Ok(result.err().map(|e| format!("Gesendet, aber nicht in „Gesendete Elemente“ abgelegt: {e}")))
     }
 
+    /// Wartende Mails eines Kontos.
+    pub fn outbox(&self, account_id: &str) -> R<Vec<mail_store::OutboxItem>> {
+        self.db(account_id)?.lock().unwrap().outbox().map_err(err)
+    }
+
+    pub fn outbox_remove(&self, account_id: &str, id: i64) -> R<()> {
+        self.db(account_id)?.lock().unwrap().outbox_remove(id).map_err(err)
+    }
+
+    /// Versucht, den Postausgang zu leeren. Ohne Verbindung bleibt alles liegen;
+    /// andere Fehler (etwa abgelehnte Empfänger) werden am Eintrag vermerkt.
+    /// Gibt die Zahl der gesendeten Mails zurück. Automatisch (`manual == false`)
+    /// werden Einträge nach drei abgelehnten Versuchen nicht mehr angefasst, damit
+    /// nicht jeder Abgleich dieselbe Fehlermeldung bringt.
+    pub async fn flush_outbox(&self, account_id: &str, notify: &dyn Notify, manual: bool) -> R<usize> {
+        let items = self.outbox(account_id)?;
+        let mut sent = 0;
+        for item in items.into_iter().filter(|i| manual || i.attempts < 3) {
+            let Some((from, recipients, raw)) = self.db(account_id)?.lock().unwrap().outbox_message(item.id).map_err(err)? else { continue };
+            match self.deliver(account_id, &from, &recipients, &raw).await {
+                Ok(warning) => {
+                    self.db(account_id)?.lock().unwrap().outbox_remove(item.id).map_err(err)?;
+                    sent += 1;
+                    if let Some(w) = warning {
+                        notify.error(account_id, &w);
+                    }
+                }
+                Err(Delivery::Offline(_)) => break,
+                Err(Delivery::Failed(e)) => {
+                    self.db(account_id)?.lock().unwrap().outbox_failed(item.id, &e).map_err(err)?;
+                    notify.error(account_id, &format!("Postausgang: „{}“ ließ sich nicht senden: {e}", item.subject));
+                }
+            }
+        }
+        if sent > 0 || !self.outbox(account_id)?.is_empty() {
+            notify.outbox(account_id);
+        }
+        Ok(sent)
+    }
+
     /// Gleicht ein Konto komplett ab: Ordnerliste, dann jeden Ordner, Posteingang zuerst.
+    /// Vorher wird der Postausgang gesendet, falls dort etwas wartet.
     pub async fn sync_account(&self, account_id: &str, notify: &dyn Notify) -> R<()> {
+        if let Err(e) = self.flush_outbox(account_id, notify, false).await {
+            notify.error(account_id, &e);
+        }
         let folders = self
             .with_backend(account_id, |b| Box::pin(async move { b.list_folders().await }))
             .await?;

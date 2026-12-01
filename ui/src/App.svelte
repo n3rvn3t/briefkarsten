@@ -58,6 +58,8 @@
   import FolderPicker from "./lib/FolderPicker.svelte";
   import PromptDialog from "./lib/PromptDialog.svelte";
   import PstImportDialog from "./lib/PstImportDialog.svelte";
+  import OutboxDialog from "./lib/OutboxDialog.svelte";
+  import SendIcon from "@lucide/svelte/icons/send";
   import { addOperator, matches, OPERATORS, parseQuery } from "./lib/search";
   import { imagesTrusted, trustImages } from "./lib/settings.svelte";
   import FolderInput from "@lucide/svelte/icons/folder-input";
@@ -1294,6 +1296,14 @@
   async function reloadAll() {
     accounts = await api.listAccounts();
     for (const a of accounts) await loadFolders(a.id);
+    await loadOutbox();
+  }
+
+  // Postausgang: Mails, die ohne Verbindung noch nicht gesendet wurden.
+  let outbox = $state<api.OutboxEntry[]>([]);
+  let showOutbox = $state(false);
+  async function loadOutbox() {
+    outbox = await api.listOutbox().catch(() => outbox);
   }
 
   async function sync() {
@@ -1336,6 +1346,7 @@
         else if (unified) await loadMessages();
       }),
       api.on<{ account_id: string; message: string }>("mail://error", (e) => show(e.message)),
+      api.on<{ account_id: string }>("mail://outbox", () => { if (status?.ready) loadOutbox(); }),
       api.on<LoadProgress>("mail://progress", (p) => {
         const i = loading.findIndex((x) => x.account_id === p.account_id && x.folder === p.folder);
         if (p.done >= p.total) loading = loading.filter((_, j) => j !== i);
@@ -1548,6 +1559,13 @@
             <span class="icon"><Layers size={16} strokeWidth={1.75} /></span>
             <span class="name">Alle Posteingänge</span>
             {#if unifiedUnread > 0}<span class="count">{unifiedUnread}</span>{/if}
+          </button>
+        {/if}
+        {#if outbox.length}
+          <button class="folder outboxlink" onclick={() => (showOutbox = true)} title="Wartende Nachrichten ansehen oder jetzt senden">
+            <span class="icon"><SendIcon size={16} strokeWidth={1.75} /></span>
+            <span class="name">Postausgang</span>
+            <span class="count">{outbox.length}</span>
           </button>
         {/if}
         {#each accounts as a, ai (a.id)}
@@ -1796,6 +1814,10 @@
 {#if prompt}
   <PromptDialog title={prompt.title} text={prompt.text} value={prompt.value} action={prompt.action} danger={prompt.danger}
     alt={prompt.alt} onsubmit={prompt.onsubmit} onclose={() => (prompt = null)} />
+{/if}
+
+{#if showOutbox}
+  <OutboxDialog items={outbox} {accounts} onclose={() => (showOutbox = false)} onchanged={loadOutbox} />
 {/if}
 
 {#if pstDialog}

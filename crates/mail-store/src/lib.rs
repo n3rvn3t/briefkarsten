@@ -91,6 +91,24 @@ CREATE TABLE IF NOT EXISTS events (
     location TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', organizer TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS events_by_start ON events(start);";
 
+/// Postausgang: fertig gebaute Mails, die mangels Verbindung noch nicht gesendet
+/// wurden. Liegt wie alles hier in der verschlüsselten Datei. Rein additiv.
+const OUTBOX: &str = "CREATE TABLE IF NOT EXISTS outbox (
+    id INTEGER PRIMARY KEY, created INTEGER NOT NULL, sender TEXT NOT NULL,
+    recipients TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '', raw BLOB NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '');";
+
+/// Eintrag im Postausgang (ohne Inhalt).
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct OutboxItem {
+    pub id: i64,
+    pub created: i64,
+    pub subject: String,
+    pub recipients: Vec<String>,
+    pub attempts: u32,
+    pub last_error: String,
+}
+
 pub struct Store {
     conn: Connection,
 }
@@ -214,6 +232,7 @@ impl Store {
         // Neue Tabellen sind rein additiv; bei jedem Start sicherstellen (idempotent),
         // so fehlt auch nach einem Zwischenstand keine.
         conn.execute_batch(V3)?;
+        conn.execute_batch(OUTBOX)?;
         if version < SCHEMA_VERSION {
             conn.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
         }
@@ -690,6 +709,53 @@ impl Store {
         self.conn.execute_batch("VACUUM;")?;
         Ok(())
     }
+
+    // ---- Postausgang ----
+
+    pub fn outbox_add(&mut self, sender: &str, recipients: &[String], subject: &str, raw: &[u8]) -> Result<i64> {
+        self.conn.execute(
+            "INSERT INTO outbox (created, sender, recipients, subject, raw) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![Utc::now().timestamp(), sender, recipients.join("\n"), subject, raw],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    pub fn outbox(&self) -> Result<Vec<OutboxItem>> {
+        let mut stmt = self.conn.prepare("SELECT id, created, subject, recipients, attempts, last_error FROM outbox ORDER BY id")?;
+        let rows = stmt.query_map([], |r| {
+            let rcpt: String = r.get(3)?;
+            Ok(OutboxItem {
+                id: r.get(0)?,
+                created: r.get(1)?,
+                subject: r.get(2)?,
+                recipients: rcpt.split('\n').filter(|s| !s.is_empty()).map(String::from).collect(),
+                attempts: r.get(4)?,
+                last_error: r.get(5)?,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Absender, Empfänger und Rohmail eines Eintrags.
+    pub fn outbox_message(&self, id: i64) -> Result<Option<(String, Vec<String>, Vec<u8>)>> {
+        Ok(self
+            .conn
+            .query_row("SELECT sender, recipients, raw FROM outbox WHERE id=?1", [id], |r| {
+                let rcpt: String = r.get(1)?;
+                Ok((r.get(0)?, rcpt.split('\n').filter(|s| !s.is_empty()).map(String::from).collect(), r.get(2)?))
+            })
+            .optional()?)
+    }
+
+    pub fn outbox_failed(&mut self, id: i64, error: &str) -> Result<()> {
+        self.conn.execute("UPDATE outbox SET attempts = attempts + 1, last_error = ?2 WHERE id=?1", params![id, error])?;
+        Ok(())
+    }
+
+    pub fn outbox_remove(&mut self, id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM outbox WHERE id=?1", [id])?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -887,6 +953,20 @@ mod tests {
         assert!(matches!(Store::open(&path, &[1u8; KEY_LEN]), Err(StoreError::WrongKey)));
         let s = Store::open(&path, &key).unwrap();
         assert_eq!(s.body("a", "INBOX", "1").unwrap().unwrap(), b"GEHEIMER-INHALT-0815");
+    }
+
+    #[test]
+    fn outbox_roundtrip() {
+        let mut s = Store::in_memory().unwrap();
+        let id = s.outbox_add("ich@x.de", &["a@b.de".into(), "c@d.de".into()], "Hallo", b"raw").unwrap();
+        let list = s.outbox().unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!((list[0].subject.as_str(), list[0].recipients.len(), list[0].attempts), ("Hallo", 2, 0));
+        s.outbox_failed(id, "kaputt").unwrap();
+        assert_eq!(s.outbox().unwrap()[0].last_error, "kaputt");
+        assert_eq!(s.outbox_message(id).unwrap().unwrap(), ("ich@x.de".into(), vec!["a@b.de".into(), "c@d.de".into()], b"raw".to_vec()));
+        s.outbox_remove(id).unwrap();
+        assert!(s.outbox().unwrap().is_empty());
     }
 
     #[test]
