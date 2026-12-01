@@ -3,10 +3,18 @@
   // Skriptrechte. „allow-same-origin“ ist nötig, damit die App die Höhe messen
   // und Link-Klicks abfangen kann; ohne „allow-scripts“ kann der Inhalt selbst
   // nichts ausführen. Zusätzlich gilt die CSP aus dem Dokument.
-  let { html, onlink }: { html: string; onlink: (href: string) => void } = $props();
+  // Beim Überfahren eines Links zeigt eine Einblendung das echte Ziel und eine
+  // lokale Einschätzung (siehe linkcheck.ts).
+  import ShieldCheck from "@lucide/svelte/icons/shield-check";
+  import ShieldQuestion from "@lucide/svelte/icons/shield-question-mark";
+  import ShieldAlert from "@lucide/svelte/icons/shield-x";
+  import { checkLink, type LinkCheck } from "./linkcheck";
+
+  let { html, onlink }: { html: string; onlink: (href: string, text: string) => void } = $props();
 
   let frame = $state<HTMLIFrameElement | null>(null);
   let height = $state(200);
+  let tip = $state<{ check: LinkCheck; x: number; y: number; above: boolean } | null>(null);
 
   function setup() {
     const doc = frame?.contentDocument;
@@ -20,22 +28,71 @@
       if (!a) return;
       e.preventDefault();
       const href = a.getAttribute("href");
-      if (href) onlink(href);
+      if (href) onlink(href, a.textContent ?? "");
     });
+    doc.addEventListener("mouseover", (e) => {
+      const a = (e.target as Element | null)?.closest?.("a");
+      const href = a?.getAttribute("href");
+      if (!a || !href || href.startsWith("#")) return;
+      const r = a.getBoundingClientRect();
+      // Unten am Rahmen: Einblendung über dem Link.
+      const above = r.bottom + 90 > height;
+      tip = { check: checkLink(href, a.textContent ?? ""), x: Math.max(0, r.left), y: above ? r.top - 6 : r.bottom + 6, above };
+    });
+    doc.addEventListener("mouseout", (e) => {
+      const to = (e as MouseEvent).relatedTarget as Element | null;
+      if (!to?.closest?.("a")) tip = null;
+    });
+    doc.addEventListener("scroll", () => (tip = null));
   }
+
+  const LABEL = { ok: "Unauffällig", unclear: "Unklar", danger: "Vorsicht" } as const;
 </script>
 
-<iframe
-  bind:this={frame}
-  class="mail-html"
-  title="Nachrichteninhalt"
-  sandbox="allow-same-origin"
-  referrerpolicy="no-referrer"
-  srcdoc={html}
-  style:height="{height}px"
-  onload={setup}
-></iframe>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="wrap" onmouseleave={() => (tip = null)}>
+  <iframe
+    bind:this={frame}
+    class="mail-html"
+    title="Nachrichteninhalt"
+    sandbox="allow-same-origin"
+    referrerpolicy="no-referrer"
+    srcdoc={html}
+    style:height="{height}px"
+    onload={setup}
+  ></iframe>
+  {#if tip}
+    {@const c = tip.check}
+    <div class="linktip {c.level}" class:above={tip.above} style:left="{tip.x}px" style:top="{tip.y}px" role="tooltip">
+      <div class="head">
+        {#if c.level === "ok"}<ShieldCheck size={16} />{:else if c.level === "unclear"}<ShieldQuestion size={16} />{:else}<ShieldAlert size={16} />{/if}
+        <strong>{LABEL[c.level]}</strong>
+        {#if c.domain}<span class="dom">{c.domain}</span>{/if}
+      </div>
+      <div class="url">{c.url}</div>
+      {#if c.level !== "ok"}
+        <ul>{#each c.reasons as r (r)}<li>{r}</li>{/each}</ul>
+      {/if}
+    </div>
+  {/if}
+</div>
 
 <style>
-  .mail-html { display: block; width: 100%; border: 0; background: #fff; color-scheme: light; border-radius: 6px; margin-top: 16px; }
+  .wrap { position: relative; margin-top: 16px; }
+  .mail-html { display: block; width: 100%; border: 0; background: #fff; color-scheme: light; border-radius: 6px; }
+  .linktip {
+    position: absolute; z-index: 5; max-width: min(480px, 90%); padding: 8px 10px; border-radius: 8px; pointer-events: none;
+    background: var(--pane); color: var(--text); font-size: 12px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); border: 1px solid var(--border);
+    border-left: 4px solid var(--lt);
+  }
+  .linktip.above { transform: translateY(-100%); }
+  .linktip.ok { --lt: #107c41; }
+  .linktip.unclear { --lt: #c19c00; }
+  .linktip.danger { --lt: #c50f1f; }
+  .head { display: flex; align-items: center; gap: 6px; color: var(--lt); }
+  .head strong { font-size: 12px; }
+  .dom { margin-left: auto; color: var(--text); font-weight: 600; }
+  .url { margin-top: 4px; word-break: break-all; color: var(--muted); font-family: ui-monospace, monospace; font-size: 11px; max-height: 4.5em; overflow: hidden; }
+  ul { margin: 6px 0 0; padding-left: 16px; }
+  li { margin: 1px 0; }
 </style>

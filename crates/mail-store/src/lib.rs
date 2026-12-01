@@ -389,7 +389,12 @@ impl Store {
                 e.0 = name.filter(|n| !n.trim().is_empty());
             }
         };
-        let mut st = self.conn.prepare("SELECT from_name, from_email FROM messages")?;
+        // Absender aus Junk zählen nicht: Spam soll nicht in Vorschlägen und Kontakten landen.
+        let mut st = self.conn.prepare(
+            "SELECT m.from_name, m.from_email FROM messages m
+             LEFT JOIN folders f ON f.account_id = m.account_id AND f.path = m.folder
+             WHERE f.role IS NULL OR f.role <> 'junk'",
+        )?;
         for row in st.query_map([], |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, String>(1)?)))? {
             let (n, e) = row?;
             add(n, &e);
@@ -867,4 +872,18 @@ mod tests {
         assert!(s.body("a", "INBOX", "1").unwrap().is_none());
     }
 
+
+    #[test]
+    fn junk_absender_nicht_in_vorschlaegen() {
+        let mut s = Store::in_memory().unwrap();
+        let junk = Folder { path: "Junk".into(), name: "Junk".into(), role: FolderRole::Junk, ..inbox() };
+        s.replace_folders("a", &[inbox(), junk]).unwrap();
+        let mut spam = msg("9", 100, false);
+        spam.folder = "Junk".into();
+        spam.from.email = "spam@evil.test".into();
+        s.upsert(&[msg("1", 100, false), spam]).unwrap();
+        let f = s.frequent_addresses(&[], 10).unwrap();
+        assert!(f.iter().any(|a| a.email == "x@y.de"));
+        assert!(!f.iter().any(|a| a.email == "spam@evil.test"));
+    }
 }
