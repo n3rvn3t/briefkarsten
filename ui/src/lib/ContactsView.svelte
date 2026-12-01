@@ -37,7 +37,7 @@
   // Gleiche Farben wie die Avatare der Mailliste (Initialen, nichts aus dem Netz).
   const COLORS = ["#0f6cbd", "#038387", "#107c10", "#8764b8", "#c239b3", "#c50f1f", "#ca5010", "#4f6bed"];
   function avatar(name: string | null, email: string): AvatarT {
-    const src = (name || email).replace(/[^\p{L}\p{N} ]/gu, " ").trim().split(/\s+/);
+    const src = (name || email.split("@")[0]).replace(/[^\p{L}\p{N} ]/gu, " ").trim().split(/\s+/);
     const text = ((src[0]?.[0] ?? "?") + (src.length > 1 ? src[src.length - 1][0] : "")).toUpperCase();
     let h = 0;
     for (const ch of email.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
