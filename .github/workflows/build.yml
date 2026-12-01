@@ -182,3 +182,41 @@ jobs:
         if: always()
         shell: bash
         run: rm -f oauth/google.json oauth/microsoft.json
+
+  # Bei einem Tag „v…“ (z. B. v0.1.0) wird aus den Builds ein GitHub-Release.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, arch]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Version prüfen
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          conf=$(jq -r .version src-tauri/tauri.conf.json)
+          if [ "$tag" != "$conf" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME passt nicht zur Version $conf in tauri.conf.json"
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir release
+          find dist -type f \( -name '*.zip' -o -name '*.msi' -o -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.pkg.tar.zst' \) -exec cp {} release/ \;
+          cd release
+          ls -la
+          sha256sum * > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" * \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Briefkarsten $GITHUB_REF_NAME" \
+            --generate-notes
