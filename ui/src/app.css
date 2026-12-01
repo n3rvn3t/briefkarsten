@@ -141,7 +141,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; text-align: left;
 }
 .acct:hover { background: var(--hover); color: var(--text); }
-.folder { display: flex; width: 100%; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 6px; }
+.folder { display: flex; width: 100%; align-items: center; gap: 10px; padding: var(--folder-py) 10px; border-radius: 6px; }
+
+/* Layoutgröße (Einstellungen › Darstellung): Abstände in Ordner- und Mailliste. */
+:root { --row-py: 8px; --folder-py: 6px; }
+[data-density="compact"] { --row-py: 3px; --folder-py: 3px; }
+[data-density="wide"] { --row-py: 13px; --folder-py: 9px; }
+[data-density="compact"] .row .preview { display: none; }
 .folder .icon { display: flex; color: var(--muted); }
 .folder.active .icon { color: var(--accent); }
 .folder .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -153,7 +159,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .list { overflow-y: auto; background: var(--pane); border-right: 1px solid var(--border); }
 .group { padding: 10px 14px 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .row {
-  display: flex; gap: 10px; width: 100%; padding: 8px 14px;
+  display: flex; gap: 10px; width: 100%; padding: var(--row-py) 14px;
   border-left: 3px solid transparent; border-bottom: 1px solid var(--border);
 }
 .row:hover { background: var(--hover); }
@@ -192,6 +198,22 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .error { padding: 10px 14px; background: #fde7e9; color: #a4262c; }
 
 .reader { overflow-y: auto; padding: 20px 28px; background: var(--pane); }
+/* Schnellaktionen direkt über der geöffneten Mail. */
+.reader .quick {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: -4px 0 12px; padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.reader .quick button {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 5px;
+  font-size: 13px; color: var(--text);
+}
+.reader .quick button:hover { background: var(--hover); }
+.reader .quick button.danger:hover { color: #c50f1f; }
+.reader .quick button.on { color: #c50f1f; }
+.reader .quick .sep { width: 1px; height: 18px; margin: 0 4px; background: var(--border); }
+.reader .quick .sep ~ button span { display: none; }
+.reader { container-type: inline-size; }
+@container (max-width: 520px) { .reader .quick button span { display: none; } }
 .reader h1 { font-size: 20px; font-weight: 600; margin: 0 0 16px; }
 .sender { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
 .sender .from { font-weight: 600; }
@@ -274,6 +296,22 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 .searchbar button:hover:not(:disabled) { background: var(--hover); }
 .searchbar button:disabled { opacity: 0.5; cursor: default; }
+/* Sortierung direkt über der Liste. */
+.sortbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px 4px 14px;
+  border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted);
+}
+.sortbar label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.sortbar select {
+  padding: 2px 4px; border: 1px solid transparent; border-radius: 4px; background: transparent;
+  color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
+}
+.sortbar select:hover, .sortbar select:focus-visible { border-color: var(--border); background: var(--hover); }
+.sortbar button {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 4px;
+  color: var(--muted); font-size: 12px; white-space: nowrap;
+}
+.sortbar button:hover { background: var(--hover); color: var(--text); }
 .where { color: var(--muted); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 /* ---------- Stil „Modern“ ----------
@@ -331,7 +369,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 [data-style="modern"] .list { padding: 4px 0; }
 [data-style="modern"] .group { padding: 12px 18px 4px; text-transform: uppercase; letter-spacing: 0.04em; font-size: 11px; }
 [data-style="modern"] .row {
-  margin: 1px 6px; width: calc(100% - 12px); border-bottom: 0; border-radius: 8px; padding: 9px 12px;
+  margin: 1px 6px; width: calc(100% - 12px); border-bottom: 0; border-radius: 8px; padding: calc(var(--row-py) + 1px) 12px;
   transition: background-color 0.12s;
 }
 [data-style="modern"] .row.selected { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent); }

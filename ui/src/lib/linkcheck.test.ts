@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { checkLink, domainInText, registrableDomain } from "./linkcheck";
+
+describe("Linkprüfung", () => {
+  it("registrierbare Domain", () => {
+    expect(registrableDomain("www.sparkasse.de")).toBe("sparkasse.de");
+    expect(registrableDomain("login.bank.co.uk")).toBe("bank.co.uk");
+    expect(domainInText("www.paypal.de")).toBe("paypal.de");
+    expect(domainInText("Hier klicken")).toBeNull();
+  });
+
+  it("normale https-Links sind unauffällig", () => {
+    const c = checkLink("https://www.github.com/n3rvn3t", "GitHub");
+    expect(c.level).toBe("ok");
+    expect(c.domain).toBe("github.com");
+  });
+
+  it("Linktext mit anderer Domain ist auffällig", () => {
+    const c = checkLink("https://paypal.secure-login.xyz/de", "https://www.paypal.de");
+    expect(c.level).toBe("danger");
+    expect(c.reasons.join()).toContain("paypal.de");
+  });
+
+  it("Tricks mit Benutzername, IP, Punycode und Skripten", () => {
+    expect(checkLink("https://www.bank.de@evil.example/").level).toBe("danger");
+    expect(checkLink("http://192.168.10.5/login").level).toBe("danger");
+    expect(checkLink("https://xn--pypal-4ve.com/").level).toBe("danger");
+    expect(checkLink("javascript:alert(1)").level).toBe("danger");
+  });
+
+  it("http, Kurzlinks und seltene Endungen sind unklar", () => {
+    expect(checkLink("http://example.org").level).toBe("unclear");
+    expect(checkLink("https://bit.ly/abc").level).toBe("unclear");
+    expect(checkLink("https://angebot.zip/").level).toBe("unclear");
+  });
+
+  it("gleiche Domain im Linktext ist in Ordnung", () => {
+    expect(checkLink("https://www.dhl.de/de/privatkunden.html", "dhl.de").level).toBe("ok");
+  });
+});

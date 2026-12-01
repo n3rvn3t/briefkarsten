@@ -23,6 +23,9 @@
   import Forward from "@lucide/svelte/icons/forward";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Search from "@lucide/svelte/icons/search";
+  import ArrowDownWideNarrow from "@lucide/svelte/icons/arrow-down-wide-narrow";
+  import ArrowUpNarrowWide from "@lucide/svelte/icons/arrow-up-narrow-wide";
+  import { SORT_OPTIONS, defaultAsc, directionLabels, groupMessages, sortMessages, type SortBy } from "./lib/sort";
   import Inbox from "@lucide/svelte/icons/inbox";
   import FilePen from "@lucide/svelte/icons/file-pen";
   import Send from "@lucide/svelte/icons/send";
@@ -42,6 +45,7 @@
   import HtmlView from "./lib/HtmlView.svelte";
   import MailOpen from "@lucide/svelte/icons/mail-open";
   import MailCheck from "@lucide/svelte/icons/mail-check";
+  import { checkLink } from "./lib/linkcheck";
   import BrushCleaning from "@lucide/svelte/icons/brush-cleaning";
   import ContextMenu, { type MenuItem } from "./lib/ContextMenu.svelte";
   import FolderPicker from "./lib/FolderPicker.svelte";
@@ -227,11 +231,28 @@
     }
   }
 
-  function followLink(href: string) {
+  // Junk-Mails: keine Logos aus dem Internet laden.
+  const isJunk = (m: MessageSummary) => folders[m.account_id]?.find((f) => f.path === m.folder)?.role === "junk";
+
+  function followLink(href: string, text = "") {
     if (href.toLowerCase().startsWith("mailto:")) {
       const to = decodeURIComponent(href.slice(7).split("?")[0]);
       startCompose("new");
       if (compose) compose.to = to;
+      return;
+    }
+    const c = checkLink(href, text);
+    if (c.level === "danger") {
+      // Auffällige Links nur nach Rückfrage öffnen.
+      prompt = {
+        title: "Dieser Link sieht auffällig aus",
+        text: `${c.reasons.join(". ")}.\n\nZiel: ${c.url}\n\nNur öffnen, wenn du dem Absender vertraust und das Ziel erwartest.`,
+        action: "Trotzdem öffnen",
+        danger: true,
+        onsubmit: async () => {
+          await api.openLink(href);
+        },
+      };
       return;
     }
     api.openLink(href).catch(show);
@@ -304,15 +325,17 @@
     return "Älter";
   }
 
-  const groups = $derived.by(() => {
-    const out: { label: string; items: MessageSummary[] }[] = [];
-    for (const m of visible) {
-      const label = group(new Date(m.date));
-      if (out.at(-1)?.label !== label) out.push({ label, items: [] });
-      out.at(-1)!.items.push(m);
-    }
-    return out;
-  });
+  const sorted = $derived(sortMessages(visible, settings.sortBy, settings.sortAsc));
+  const groups = $derived(groupMessages(sorted, settings.sortBy, group));
+
+  /** Listeneintrag der geöffneten Mail (aktueller Gelesen-/Kennzeichnungsstand). */
+  const openCur = $derived(open ? messages.find((x) => keyOf(x) === keyOf(open!.summary)) ?? open.summary : null);
+
+  function setSort(by: SortBy) {
+    if (by === settings.sortBy) return;
+    settings.sortBy = by;
+    settings.sortAsc = defaultAsc(by);
+  }
 
   function shortDate(iso: string): string {
     const d = new Date(iso);
@@ -532,7 +555,7 @@
   }
 
   function rangeTo(m: MessageSummary) {
-    const keys = visible.map(keyOf);
+    const keys = sorted.map(keyOf);
     const from = keys.indexOf(anchor ?? selectedId ?? keyOf(m));
     const to = keys.indexOf(keyOf(m));
     if (from < 0 || to < 0) return toggleChecked(m);
@@ -716,7 +739,7 @@
 
   /** Nimmt eine Nachricht aus der Liste und wählt die nächste. */
   function takeOut(m: MessageSummary) {
-    const list = visible;
+    const list = sorted;
     const i = list.findIndex((x) => x === m);
     const next = list[i + 1] ?? list[i - 1] ?? null;
     messages = messages.filter((x) => x !== m);
@@ -1239,9 +1262,25 @@
     {:else if open}
       {#key keyOf(open.summary)}
       <div class="enter">
+      <div class="quick" role="toolbar" aria-label="Schnellaktionen">
+        {#if openCur}{@const cur = openCur}
+        <button onclick={() => startCompose("reply")} title="Antworten"><Reply size={15} /><span>Antworten</span></button>
+        <button onclick={() => startCompose("reply_all")} title="Allen antworten"><ReplyAll size={15} /><span>Allen antworten</span></button>
+        <button onclick={() => startCompose("forward")} title="Weiterleiten"><Forward size={15} /><span>Weiterleiten</span></button>
+        <span class="sep"></span>
+        {#if cur.folder !== archivePath(cur.account_id)}
+          <button onclick={() => archive(cur)} title="Archivieren" aria-label="Archivieren"><Archive size={15} /><span>Archivieren</span></button>
+        {/if}
+        <button class="danger" onclick={() => remove(cur)} title="Löschen" aria-label="Löschen"><Trash2 size={15} /><span>Löschen</span></button>
+        <button class:on={cur.flagged} onclick={() => toggleFlag(cur)} title={cur.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen"}
+          aria-pressed={cur.flagged}><Flag size={15} /><span>{cur.flagged ? "Gekennzeichnet" : "Kennzeichnen"}</span></button>
+        <button onclick={() => toggleSeen(cur)} title={cur.seen ? "Als ungelesen markieren" : "Als gelesen markieren"}>
+          {#if cur.seen}<Mail size={15} /><span>Ungelesen</span>{:else}<MailOpen size={15} /><span>Gelesen</span>{/if}</button>
+        {/if}
+      </div>
       <h1>{open.summary.subject || "(kein Betreff)"}</h1>
       <div class="sender">
-        <Avatar avatar={open.summary.avatar} size={44} />
+        <Avatar avatar={open.summary.avatar} size={44} offline={isJunk(open.summary)} />
         <div>
           <div class="from">{open.summary.from.name ?? open.summary.from.email}
             <span class="addr">&lt;{open.summary.from.email}&gt;</span></div>
@@ -1445,8 +1484,24 @@
                 <button disabled={searching} onclick={() => search(false)}>In allen Ordnern suchen</button>
               </div>
             {/if}
+            {#if messages.length}
+              {@const dl = directionLabels(settings.sortBy)}
+              <div class="sortbar">
+                <label>
+                  <span>Sortieren nach</span>
+                  <select value={settings.sortBy} onchange={(e) => setSort(e.currentTarget.value as SortBy)}>
+                    {#each SORT_OPTIONS as o (o.id)}<option value={o.id}>{o.label}</option>{/each}
+                  </select>
+                </label>
+                <button onclick={() => (settings.sortAsc = !settings.sortAsc)} title="Reihenfolge umkehren"
+                  aria-label={`Reihenfolge: ${settings.sortAsc ? dl[1] : dl[0]}, umkehren`}>
+                  {#if settings.sortAsc}<ArrowUpNarrowWide size={14} />{:else}<ArrowDownWideNarrow size={14} />{/if}
+                  {settings.sortAsc ? dl[1] : dl[0]}
+                </button>
+              </div>
+            {/if}
             {#key listKey}
-            {#each groups as g (g.label)}
+            {#each groups as g (g.key)}
               <div class="group">{g.label}</div>
               {#each g.items as m (keyOf(m))}
                 {@const rcpt = showsRecipients(m)}
@@ -1459,7 +1514,7 @@
                     onclick={(e) => rowClick(e, m)} ondblclick={(e) => !e.ctrlKey && !e.shiftKey && !e.metaKey && selectMessage(m, true)}
                     onkeydown={(e) => e.key === "Enter" && selectMessage(m, true)}>
                     <span class="pickwrap">
-                      <Avatar avatar={rcpt ? (m.to_avatar ?? m.avatar) : m.avatar} />
+                      <Avatar avatar={rcpt ? (m.to_avatar ?? m.avatar) : m.avatar} offline={isJunk(m)} />
                       <span class="rowpick" role="checkbox" aria-checked={isChecked} aria-label="Auswählen" tabindex="-1"
                         onclick={(e) => { e.stopPropagation(); toggleChecked(m); }}
                         onkeydown={(e) => { if (e.key === " ") { e.preventDefault(); e.stopPropagation(); toggleChecked(m); } }}

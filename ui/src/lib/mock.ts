@@ -12,6 +12,13 @@ const folders: Folder[] = [
   ["Trash", "Gelöschte Elemente", "trash", 0, 9],
 ].map(([path, name, role, unread, total]) => ({ account_id: "demo", path, name, role, unread, total, delimiter: "/" }) as Folder);
 
+// Beispiel-HTML mit sicheren, unklaren und auffälligen Links (für die Linkprüfung).
+const mockLinkHtml = `<html><body style="font-family:sans-serif;padding:16px">
+<p>Ihre Sendung kommt heute. <a href="https://www.dhl.de/de/privatkunden.html">Sendung verfolgen</a></p>
+<p>Kurzlink: <a href="https://bit.ly/3xYz">bit.ly/3xYz</a></p>
+<p>Zahlung bestätigen: <a href="https://dhl-zustellung.secure-login.xyz/pay">https://www.dhl.de/zahlung</a></p>
+</body></html>`;
+
 const account: Account = {
   id: "demo", display_name: "Demo", email: "demo@briefkarsten.test",
   incoming: { protocol: "imap", host: "imap.briefkarsten.test", port: 993, security: "tls" },
@@ -130,6 +137,7 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "sync_folder":
     case "test_notification":
     case "set_seen":
+    case "set_flagged":
     case "remove_account":
       return null;
     case "mark_folder_seen":
@@ -166,7 +174,7 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return null;
     case "get_message": {
       const summary = messages.find((m) => m.id === args.id)!;
-      return { summary, to: [{ name: "Tobi", email: "tobi@example.org" }], cc: [], reply_to: [], text_body: summary.preview, html: null, blocked_remote: false,
+      return { summary, to: [{ name: "Tobi", email: "tobi@example.org" }], cc: [], reply_to: [], text_body: summary.preview, html: summary.from.name?.startsWith("DHL") ? mockLinkHtml : null, blocked_remote: false,
         attachments: summary.has_attachments ? [
           { part: 1, name: "Rechnung-November.pdf", mime: "application/pdf", size: 84_211, inline: false },
           { part: 2, name: "Zahlungsprogramm.exe", mime: "application/octet-stream", size: 1_402_112, inline: false },
