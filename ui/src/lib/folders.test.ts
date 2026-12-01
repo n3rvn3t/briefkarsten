@@ -38,4 +38,12 @@ describe("Ordneransicht", () => {
     expect(v.find((x) => x.folder.path === "[Gmail]/Wichtig")?.depth).toBe(1);
     expect(v.some((x) => x.folder.path === "[Gmail]")).toBe(true);
   });
+
+  it("Outlook: Unterordner von „Inbox“ hängen unter dem Posteingang", () => {
+    const v = arrange([f("INBOX", "inbox"), f("Inbox/Rechnungen"), f("Inbox/Rechnungen/2026"), f("Archive", "archive"),
+      f("Sent", "sent"), f("Aaa")], "");
+    expect(v.map((x) => [x.label, x.depth])).toEqual([
+      ["Posteingang", 0], ["Rechnungen", 1], ["2026", 2], ["Gesendete Elemente", 0], ["Archiv", 0], ["Aaa", 0],
+    ]);
+  });
 });

@@ -277,6 +277,35 @@ fn folder_role(path: &str, attrs: &[NameAttribute<'_>]) -> FolderRole {
     }
 }
 
+fn has_special_use(attrs: &[NameAttribute<'_>]) -> bool {
+    attrs.iter().any(|a| {
+        matches!(a, NameAttribute::Sent | NameAttribute::Drafts | NameAttribute::Trash | NameAttribute::Junk | NameAttribute::Archive | NameAttribute::All)
+    })
+}
+
+/// Doppelte Sonderrollen auflösen. `flagged[i]`: Rolle von Ordner i kommt vom Server (SPECIAL-USE).
+fn unique_roles(folders: &mut [Folder], flagged: &[bool]) {
+    let mut winner: Vec<(FolderRole, usize)> = Vec::new();
+    for (i, f) in folders.iter().enumerate() {
+        if f.role == FolderRole::Other {
+            continue;
+        }
+        match winner.iter_mut().find(|(r, _)| *r == f.role) {
+            Some(w) => {
+                if !flagged.get(w.1).copied().unwrap_or(false) && flagged.get(i).copied().unwrap_or(false) {
+                    w.1 = i;
+                }
+            }
+            None => winner.push((f.role, i)),
+        }
+    }
+    for (i, f) in folders.iter_mut().enumerate() {
+        if f.role != FolderRole::Other && !winner.iter().any(|(r, w)| *r == f.role && *w == i) {
+            f.role = FolderRole::Other;
+        }
+    }
+}
+
 /// IMAP verwendet modifiziertes UTF-7 für Ordnernamen (RFC 3501, 5.1.3).
 pub fn decode_utf7_imap(s: &str) -> String {
     let mut out = String::new();
@@ -445,6 +474,14 @@ impl MailBackend for ImapBackend {
             let role = if path.eq_ignore_ascii_case("INBOX") { FolderRole::Inbox } else { folder_role(&display, n.attributes()) };
             folders.push(Folder { account_id: account_id.clone(), path, name: display, role, unread: 0, total: 0, delimiter: n.delimiter().map(str::to_string) });
         }
+        // Jede Sonderrolle nur einmal: per SPECIAL-USE markierte Ordner gehen vor,
+        // ein nur am Namen erkannter zweiter („Archiv“ neben „Archive“) bleibt ein normaler Ordner.
+        let flagged: Vec<bool> = names
+            .iter()
+            .filter(|n| !n.attributes().iter().any(|a| matches!(a, NameAttribute::NoSelect)))
+            .map(|n| n.name().eq_ignore_ascii_case("INBOX") || has_special_use(n.attributes()))
+            .collect();
+        unique_roles(&mut folders, &flagged);
         for f in &mut folders {
             if let Ok(st) = session.status(&f.path, "(MESSAGES UNSEEN)").await {
                 f.total = st.exists;
@@ -781,6 +818,15 @@ mod tests {
         assert_eq!(quote("Rechnung"), "\"Rechnung\"");
         assert_eq!(quote(r#"a"b\c"#), r#""a\"b\\c""#);
         assert_eq!(quote("x\r\nA1 LOGOUT"), "\"xA1 LOGOUT\"");
+    }
+
+    #[test]
+    fn eine_sonderrolle_pro_konto() {
+        let f = |path: &str, role| Folder { account_id: "a".into(), path: path.into(), name: path.into(), role, unread: 0, total: 0, delimiter: Some("/".into()) };
+        let mut v = vec![f("Archiv", FolderRole::Archive), f("Archive", FolderRole::Archive), f("Sent", FolderRole::Sent), f("Gesendet", FolderRole::Sent)];
+        unique_roles(&mut v, &[false, true, false, false]);
+        let roles: Vec<_> = v.iter().map(|x| x.role).collect();
+        assert_eq!(roles, [FolderRole::Other, FolderRole::Archive, FolderRole::Sent, FolderRole::Other]);
     }
 
     #[test]
