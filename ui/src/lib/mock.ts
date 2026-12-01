@@ -57,6 +57,10 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       throw "Im Browser-Modus ist keine Anmeldung möglich.";
     case "cancel_oauth":
       return null;
+    case "get_microsoft_app":
+      return { client_id: "", tenant: "" };
+    case "set_microsoft_app":
+      return null;
     case "send_message":
     case "save_draft":
     case "discard_draft":
