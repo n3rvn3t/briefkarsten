@@ -237,6 +237,32 @@
 
   const rootOf = (id: string) => settings.rootFolder[id] ?? autoRoot(folders[id] ?? []);
 
+  // Markierung des aktiven Ordners: eigenes Element, das beim Ordnerwechsel hinrutscht.
+  let folderNav = $state<HTMLElement | null>(null);
+  let marker = $state<{ top: number; height: number } | null>(null);
+  let markerReady = $state(false);
+  function placeMarker() {
+    const el = folderNav?.querySelector<HTMLElement>(".folder.active");
+    if (!el) { marker = null; markerReady = false; return; }
+    const next = { top: el.offsetTop, height: el.offsetHeight };
+    if (marker && marker.top === next.top && marker.height === next.height) return;
+    const wasHidden = !marker;
+    marker = next;
+    // Nach dem ersten Platzieren (oder wenn sie verborgen war) nicht von irgendwo her rutschen.
+    if (wasHidden) { markerReady = false; requestAnimationFrame(() => requestAnimationFrame(() => (markerReady = true))); }
+  }
+  $effect(() => {
+    // Abhängigkeiten: alles, was die Position des aktiven Ordners ändern kann.
+    void [current?.account, current?.folder, unified, accounts.length, settings.collapsed.length, settings.folderWidth, ...Object.values(folders).map((l) => l?.length)];
+    placeMarker();
+  });
+  $effect(() => {
+    if (!folderNav) return;
+    const ro = new ResizeObserver(() => placeMarker());
+    ro.observe(folderNav);
+    return () => ro.disconnect();
+  });
+
   // Wechselt mit dem Ordner; lässt die Liste dezent einblenden.
   const listKey = $derived(results ? `search:${results.query}` : unified ? "unified" : `${current?.account}\u0000${current?.folder}`);
   const visible = $derived(
@@ -1317,7 +1343,8 @@
   {:else}
     <div class="workspace">
       <div class="sidebar" style:width="{settings.folderWidth}px">
-      <nav class="folders" aria-label="Ordner">
+      <nav class="folders" class:marked={marker !== null} aria-label="Ordner" bind:this={folderNav}>
+        {#if marker}<div class="marker" class:ready={markerReady} style:top="{marker.top}px" style:height="{marker.height}px" aria-hidden="true"></div>{/if}
         {#if accounts.length > 1}
           <button class="folder" class:active={unified} onclick={selectUnified} title="Posteingänge aller Konten">
             <span class="icon"><Layers size={16} strokeWidth={1.75} /></span>

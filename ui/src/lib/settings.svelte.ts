@@ -64,8 +64,10 @@ export interface Settings {
   trustedImages: string[];
   /** Avatare: Logo (Favicon) der Absender-Domain oder immer Initialen. */
   avatars: "logos" | "initials";
-  /** Dezente Übergänge beim Öffnen von Mails, beim Schreiben und beim Ordnerwechsel. */
-  animations: boolean;
+  /** Animationen beim Öffnen und Schreiben von Mails. */
+  animMail: boolean;
+  /** Animationen beim Ordnerwechsel (Liste und rutschende Markierung in der Ordnerleiste). */
+  animFolders: boolean;
   /** Zuletzt gewählte Kalenderansicht. */
   calView: "day" | "workweek" | "week" | "month";
 }
@@ -88,7 +90,8 @@ export const DEFAULTS: Settings = {
   signatures: {},
   signatureOnReply: true,
   avatars: "logos",
-  animations: true,
+  animMail: true,
+  animFolders: true,
   calView: "month",
 };
 
@@ -109,6 +112,16 @@ export function addNewItems(ribbon: RibbonId[], seen: string[]): RibbonId[] {
   return ribbon;
 }
 
+/** Früher ein gemeinsamer Schalter „animations“: war er aus, bleiben beide neuen aus. */
+export function migrateAnimations(raw: Record<string, unknown>) {
+  if (raw.animations === false) {
+    raw.animMail ??= false;
+    raw.animFolders ??= false;
+  }
+  delete raw.animations;
+  return raw;
+}
+
 function load(): Settings {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}");
@@ -118,6 +131,7 @@ function load(): Settings {
     raw.ribbonSeen = [...DEFAULT_RIBBON];
     const trustedImages = Array.isArray(raw.trustedImages) ? raw.trustedImages.filter((x: unknown) => typeof x === "string") : [];
     const ribbonText = Array.isArray(raw.ribbonText) ? raw.ribbonText.filter((x: string) => known.has(x)) : [...DEFAULT_RIBBON_TEXT];
+    migrateAnimations(raw);
     return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) }, ribbon, ribbonText, trustedImages };
   } catch {
     return { ...DEFAULTS, rootFolder: {}, signatures: {}, ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [] };
@@ -136,7 +150,8 @@ export function applyAppearance(s: Settings = settings) {
   if (s.theme === "system") delete root.dataset.theme;
   else root.dataset.theme = s.theme;
   root.dataset.style = s.style === "classic" ? "classic" : "modern";
-  root.dataset.motion = s.animations === false ? "off" : "on";
+  root.dataset.motionMail = s.animMail === false ? "off" : "on";
+  root.dataset.motionFolders = s.animFolders === false ? "off" : "on";
   const accent = ACCENTS.find((a) => a.id === s.accent) ?? ACCENTS[0];
   root.style.setProperty("--accent-base", accent.color);
 }

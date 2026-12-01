@@ -230,9 +230,11 @@
         <p class="hint">Logos sind die Favicons der Absender-Domain (nicht bei Freemail wie GMX oder Gmail). Dafür fragt Briefkarsten die Website der Domain an. „Initialen“ lädt nichts aus dem Internet.</p>
       </section>
       <section>
-        <h3>Bewegung</h3>
-        <label class="check"><input type="checkbox" bind:checked={settings.animations} onchange={update} />
-          Dezente Animationen beim Öffnen von Mails, beim Schreiben und beim Ordnerwechsel</label>
+        <h3>Animationen</h3>
+        <label class="check"><input type="checkbox" bind:checked={settings.animMail} onchange={update} />
+          Animationen beim Öffnen und Schreiben von Mails</label>
+        <label class="check"><input type="checkbox" bind:checked={settings.animFolders} onchange={update} />
+          Animationen beim Ordnerwechsel (die Markierung in der Ordnerleiste rutscht mit)</label>
         <p class="hint">Ist im System „Bewegung reduzieren“ eingeschaltet, bleiben sie immer aus.</p>
       </section>
     {:else if tab === "ribbon"}
