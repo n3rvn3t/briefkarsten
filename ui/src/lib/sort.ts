@@ -67,10 +67,12 @@ export function sortMessages(list: MessageSummary[], by: SortBy, asc: boolean): 
 export interface Group { key: string; label: string; items: MessageSummary[] }
 
 /** Fasst aufeinanderfolgende Mails mit gleicher Überschrift zusammen. */
-export function groupMessages(list: MessageSummary[], by: SortBy, dateLabel: (d: Date) => string): Group[] {
+export function groupMessages(list: MessageSummary[], by: SortBy, dateLabel: (d: Date) => string,
+  /** Mail, nach der eingeordnet wird (Unterhaltungen: der Kopf). */
+  anchor: (m: MessageSummary) => MessageSummary = (m) => m): Group[] {
   const out: Group[] = [];
   for (const m of list) {
-    const [key, label] = groupOf(m, by, dateLabel);
+    const [key, label] = groupOf(anchor(m), by, dateLabel);
     if (out.at(-1)?.key !== key) out.push({ key, label, items: [] });
     out.at(-1)!.items.push(m);
   }
@@ -90,4 +92,46 @@ function groupOf(m: MessageSummary, by: SortBy, dateLabel: (d: Date) => string):
     case "flagged": return m.flagged ? ["1", "Gekennzeichnet"] : ["0", "Nicht gekennzeichnet"];
     case "attachments": return m.has_attachments ? ["1", "Mit Anhang"] : ["0", "Ohne Anhang"];
   }
+}
+
+/** Stellung einer Mail in der Unterhaltungsansicht. */
+export interface ThreadInfo {
+  /** Schlüssel der Unterhaltung. */
+  thread: string;
+  /** Anzahl Mails der Unterhaltung (nur am Kopf gesetzt, sonst 0). */
+  count: number;
+  /** Ungelesene der ganzen Unterhaltung (nur am Kopf). */
+  unread: number;
+  /** Mail unterhalb des Kopfes. */
+  child: boolean;
+  /** Erste Mail der Unterhaltung. */
+  head: MessageSummary;
+}
+
+/** Wie Outlook: Mails mit gleichem Betreff (ohne Re:/AW:/WG:) im selben Ordner
+ *  bilden eine Unterhaltung. Ohne Betreff bleibt jede Mail für sich. */
+export function threadKey(m: MessageSummary): string {
+  const s = baseSubject(m.subject).toLocaleLowerCase("de").replace(/\s+/g, " ");
+  return s ? `${m.account_id}\u0000${m.folder}\u0000${s}` : `\u0001${m.account_id}\u0000${m.folder}\u0000${m.id}`;
+}
+
+/** Ordnet eine sortierte Liste zu Unterhaltungen: Kopf ist die erste Mail
+ *  (in Sortierreihenfolge), die übrigen folgen direkt darunter, sofern aufgeklappt. */
+export function threadMessages(sorted: MessageSummary[], expanded: Set<string>, key: (m: MessageSummary) => string) {
+  const byThread = new Map<string, MessageSummary[]>();
+  for (const m of sorted) {
+    const t = threadKey(m);
+    const list = byThread.get(t);
+    if (list) list.push(m); else byThread.set(t, [m]);
+  }
+  const list: MessageSummary[] = [];
+  const info = new Map<string, ThreadInfo>();
+  for (const [t, items] of byThread) {
+    const [head, ...rest] = items;
+    list.push(head);
+    info.set(key(head), { thread: t, count: items.length, unread: items.filter((m) => !m.seen).length, child: false, head });
+    for (const m of rest) info.set(key(m), { thread: t, count: 0, unread: 0, child: true, head });
+    if (expanded.has(t)) list.push(...rest);
+  }
+  return { list, info };
 }

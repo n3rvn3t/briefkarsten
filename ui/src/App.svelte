@@ -29,7 +29,8 @@
   import Search from "@lucide/svelte/icons/search";
   import ArrowDownWideNarrow from "@lucide/svelte/icons/arrow-down-wide-narrow";
   import ArrowUpNarrowWide from "@lucide/svelte/icons/arrow-up-narrow-wide";
-  import { SORT_OPTIONS, defaultAsc, directionLabels, groupMessages, sortMessages, type SortBy } from "./lib/sort";
+  import { SORT_OPTIONS, defaultAsc, directionLabels, groupMessages, sortMessages, threadMessages, type SortBy } from "./lib/sort";
+  import MessagesSquare from "@lucide/svelte/icons/messages-square";
   import Inbox from "@lucide/svelte/icons/inbox";
   import FilePen from "@lucide/svelte/icons/file-pen";
   import Send from "@lucide/svelte/icons/send";
@@ -360,7 +361,17 @@
   }
 
   const sorted = $derived(sortMessages(visible, settings.sortBy, settings.sortAsc));
-  const groups = $derived(groupMessages(sorted, settings.sortBy, group));
+  // Unterhaltungen: gleiche Betreffe zusammen, nur bei Sortierung nach Datum.
+  let expandedThreads = $state(new Set<string>());
+  const threaded = $derived(settings.conversations && settings.sortBy === "date" ? threadMessages(sorted, expandedThreads, keyOf) : null);
+  /** Was die Liste in dieser Reihenfolge zeigt (für Tastatur, Bereichsauswahl usw.). */
+  const shown = $derived(threaded ? threaded.list : sorted);
+  const groups = $derived(groupMessages(shown, settings.sortBy, group, (m) => threaded?.info.get(keyOf(m))?.head ?? m));
+  function toggleThread(t: string) {
+    const next = new Set(expandedThreads);
+    if (next.has(t)) next.delete(t); else next.add(t);
+    expandedThreads = next;
+  }
 
   /** Listeneintrag der geöffneten Mail (aktueller Gelesen-/Kennzeichnungsstand). */
   const openCur = $derived(open ? messages.find((x) => keyOf(x) === keyOf(open!.summary)) ?? open.summary : null);
@@ -603,7 +614,7 @@
   }
 
   function rangeTo(m: MessageSummary) {
-    const keys = sorted.map(keyOf);
+    const keys = shown.map(keyOf);
     const from = keys.indexOf(anchor ?? selectedId ?? keyOf(m));
     const to = keys.indexOf(keyOf(m));
     if (from < 0 || to < 0) return toggleChecked(m);
@@ -787,7 +798,7 @@
 
   /** Nimmt eine Nachricht aus der Liste und wählt die nächste. */
   function takeOut(m: MessageSummary) {
-    const list = sorted;
+    const list = shown;
     const i = list.findIndex((x) => x === m);
     const next = list[i + 1] ?? list[i - 1] ?? null;
     messages = messages.filter((x) => x !== m);
@@ -1234,9 +1245,9 @@
       }
       return true;
     }
-    if (fullView || !sorted.length) return false;
-    const i = sorted.findIndex((m) => keyOf(m) === selectedId);
-    const next = i < 0 ? sorted[0] : sorted[i + dir];
+    if (fullView || !shown.length) return false;
+    const i = shown.findIndex((m) => keyOf(m) === selectedId);
+    const next = i < 0 ? shown[0] : shown[i + dir];
     if (!next) return true;
     if (checked.length) clearChecked();
     if (paneOff) selectedId = keyOf(next);
@@ -1647,6 +1658,11 @@
                     {#each SORT_OPTIONS as o (o.id)}<option value={o.id}>{o.label}</option>{/each}
                   </select>
                 </label>
+                {#if settings.sortBy === "date"}
+                  <button class="convtoggle" aria-pressed={settings.conversations} onclick={() => { settings.conversations = !settings.conversations; save(); }}
+                    title={settings.conversations ? "Unterhaltungen: an (Mails mit gleichem Betreff zusammengefasst)" : "Unterhaltungen: aus"}
+                    aria-label="Als Unterhaltungen anzeigen"><MessagesSquare size={15} /></button>
+                {/if}
                 <button onclick={() => (settings.sortAsc = !settings.sortAsc)} title="Reihenfolge umkehren"
                   aria-label={`Reihenfolge: ${settings.sortAsc ? dl[1] : dl[0]}, umkehren`}>
                   {#if settings.sortAsc}<ArrowUpNarrowWide size={14} />{:else}<ArrowDownWideNarrow size={14} />{/if}
@@ -1661,8 +1677,10 @@
                 {@const rcpt = showsRecipients(m)}
                 {@const isChecked = checkedSet.has(keyOf(m))}
                 {@const ai = unified && !results ? accounts.findIndex((x) => x.id === m.account_id) : -1}
-                <div class="rowwrap">
-                  <button class="row" data-key={keyOf(m)} class:unread={!m.seen} class:selected={multi ? isChecked : keyOf(m) === selectedId}
+                {@const ti = threaded?.info.get(keyOf(m))}
+                {@const open_ = ti ? expandedThreads.has(ti.thread) : false}
+                <div class="rowwrap" class:threadchild={ti?.child}>
+                  <button class="row" data-key={keyOf(m)} class:unread={!m.seen || (!!ti && !open_ && ti.unread > 0)} class:selected={multi ? isChecked : keyOf(m) === selectedId}
                     class:picking={checked.length > 0}
                     draggable="true" ondragstart={(e) => dragStart(e, m)} ondragend={() => { dragged = null; draggedMany = []; dropTarget = null; }}
                     oncontextmenu={(e) => mailMenu(e, m)}
@@ -1687,7 +1705,15 @@
                           {shortDate(m.date)}
                         </span>
                       </span>
-                      <span class="subject">{m.subject || "(kein Betreff)"}</span>
+                      <span class="subject">
+                        {#if ti && ti.count > 1}
+                          <span class="threadtoggle" role="button" tabindex="-1" aria-expanded={open_}
+                            aria-label={open_ ? "Unterhaltung zuklappen" : `Unterhaltung mit ${ti.count} Mails aufklappen`}
+                            onclick={(e) => { e.stopPropagation(); toggleThread(ti.thread); }}
+                            onkeydown={(e) => { if (e.key === " ") { e.preventDefault(); e.stopPropagation(); toggleThread(ti.thread); } }}
+                            ondblclick={(e) => e.stopPropagation()}>
+                            {#if open_}<ChevronDown size={13} />{:else}<ChevronRight size={13} />{/if}{ti.count}</span>
+                        {/if}{m.subject || "(kein Betreff)"}</span>
                       {#if results}<span class="where">{accounts.length > 1 ? `${accounts.find((a) => a.id === m.account_id)?.display_name ?? ""} · ` : ""}{folderName(m.account_id, m.folder)}</span>{/if}
                       <span class="preview">{m.preview}</span>
                     </span>
