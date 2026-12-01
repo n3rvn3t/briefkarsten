@@ -171,13 +171,21 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     }
     case "load_older":
       return [];
+    case "save_attachment":
+      return { path: "/home/demo/Downloads/Datei", risky: false };
+    case "open_attachment":
+      return null;
     case "set_offline_months":
       return null;
     case "undo_move":
       return null;
     case "get_message": {
       const summary = messages.find((m) => m.id === args.id)!;
-      return { summary, to: [{ name: "Tobi", email: "tobi@example.org" }], cc: [], reply_to: [], text_body: summary.preview, html: summary.from.name?.startsWith("DHL") ? mockLinkHtml : null, blocked_remote: false, attachments: [],
+      return { summary, to: [{ name: "Tobi", email: "tobi@example.org" }], cc: [], reply_to: [], text_body: summary.preview, html: summary.from.name?.startsWith("DHL") ? mockLinkHtml : null, blocked_remote: false,
+        attachments: summary.has_attachments ? [
+          { part: 1, name: "Rechnung-November.pdf", mime: "application/pdf", size: 84_211, inline: false },
+          { part: 2, name: "Zahlungsprogramm.exe", mime: "application/octet-stream", size: 1_402_112, inline: false },
+        ] : [],
         message_id: `${summary.id}@mock`, references: [],
         invites: summary.subject.startsWith("Treffen") ? [{ ...mockInvite, id: mockEvents.find((e) => e.uid === mockInvite.uid)?.id ?? 0 }] : [] } satisfies Message;
     }

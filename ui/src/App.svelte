@@ -193,22 +193,44 @@
     }
   }
 
-  async function saveAtt(part: number) {
+  async function saveAtt(part: number, rethrow = false) {
     if (!open) return;
     const s = open.summary;
     try {
       saved = await api.saveAttachment(s.account_id, s.folder, s.id, part);
     } catch (e) {
+      if (rethrow) throw e;
       show(e);
     }
   }
 
-  async function openAtt(part: number) {
+  // Dateiendungen, die Programme oder Skripte sein können (wie RISKY im Backend).
+  const RISKY_EXT = /\.(exe|msi|msp|desktop|bat|cmd|com|scr|pif|cpl|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|lnk|reg|jar|dll|sh|run|app|dmg|pkg|deb|rpm|appimage|iso|img|vhd|vhdx|docm|xlsm|pptm|one)$/i;
+
+  // Klick auf einen Anhang: erst fragen, ob öffnen oder speichern.
+  function askAtt(a: { part: number; name: string; size: number }) {
+    if (!open) return;
+    const risky = RISKY_EXT.test(a.name);
+    const from = open.summary.from.name ? `${open.summary.from.name} <${open.summary.from.email}>` : open.summary.from.email;
+    prompt = {
+      title: `Anhang „${a.name}“`,
+      text: `${formatSize(a.size)} von ${from}\n\n` + (risky
+        ? "Vorsicht: Diese Datei kann ein Programm sein. Sie lässt sich nur speichern; prüfe sie vor dem Öffnen."
+        : "Öffnen startet das zugehörige Programm. Öffne nur Anhänge, die du erwartest."),
+      action: "Speichern",
+      danger: risky,
+      alt: risky ? undefined : { label: "Öffnen", onclick: () => openAtt(a.part, true) },
+      onsubmit: () => saveAtt(a.part, true),
+    };
+  }
+
+  async function openAtt(part: number, rethrow = false) {
     if (!open) return;
     const s = open.summary;
     try {
       await api.openAttachment(s.account_id, s.folder, s.id, part);
     } catch (e) {
+      if (rethrow) throw e;
       show(e);
     }
   }
@@ -801,6 +823,7 @@
   } | null>(null);
   let prompt = $state<{
     title: string; text?: string; value?: string; action: string; danger?: boolean; onsubmit: (v: string) => Promise<void>;
+    alt?: { label: string; onclick: () => Promise<void> };
   } | null>(null);
 
   function pickFolder(m: MessageSummary, copy: boolean) {
@@ -1311,7 +1334,7 @@
         <div class="attachments" aria-label="Anhänge">
           {#each open.attachments as a (a.part)}
             <span class="att">
-              <button class="att-open" onclick={() => openAtt(a.part)} title="Öffnen">
+              <button class="att-open" onclick={() => askAtt(a)} title="Öffnen oder speichern …">
                 <Paperclip size={14} /><span class="att-name">{a.name}</span><span class="att-size">{formatSize(a.size)}</span>
               </button>
               <button class="att-save" onclick={() => saveAtt(a.part)} title="In Downloads speichern" aria-label="{a.name} speichern"><Download size={14} /></button>
@@ -1630,7 +1653,7 @@
 
 {#if prompt}
   <PromptDialog title={prompt.title} text={prompt.text} value={prompt.value} action={prompt.action} danger={prompt.danger}
-    onsubmit={prompt.onsubmit} onclose={() => (prompt = null)} />
+    alt={prompt.alt} onsubmit={prompt.onsubmit} onclose={() => (prompt = null)} />
 {/if}
 
 {#if palette}

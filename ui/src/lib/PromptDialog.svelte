@@ -1,8 +1,10 @@
 <script lang="ts">
   // Kleiner Dialog: Name eingeben (mit `value`) oder nur bestätigen (ohne).
   let {
-    title, text = "", label = "Name", value, action, danger = false, onsubmit, onclose,
+    title, text = "", label = "Name", value, action, danger = false, onsubmit, onclose, alt,
   }: {
+    /** Zweite Aktion neben der Hauptaktion (z. B. „Öffnen“ neben „Speichern“). */
+    alt?: { label: string; onclick: () => Promise<void> };
     title: string;
     text?: string;
     label?: string;
@@ -20,6 +22,20 @@
   let error = $state<string | null>(null);
   // svelte-ignore state_referenced_locally
   const withInput = value !== undefined;
+
+  async function runAlt() {
+    if (!alt) return;
+    busy = true;
+    error = null;
+    try {
+      await alt.onclick();
+      onclose();
+    } catch (err) {
+      error = String(err);
+    } finally {
+      busy = false;
+    }
+  }
 
   async function submit(e: Event) {
     e.preventDefault();
@@ -53,6 +69,7 @@
       <!-- Bei gefährlichen Aktionen steht der Fokus auf „Abbrechen“, damit Enter nichts löscht. -->
       <!-- svelte-ignore a11y_autofocus -->
       <button type="button" class="secondary" onclick={onclose} disabled={busy} autofocus={!withInput && danger}>Abbrechen</button>
+      {#if alt}<button type="button" class="secondary" onclick={runAlt} disabled={busy}>{alt.label}</button>{/if}
       <!-- svelte-ignore a11y_autofocus -->
       <button type="submit" class="primary" class:danger disabled={busy || (withInput && !input.trim())} autofocus={!withInput && !danger}>
         {busy ? "Bitte warten …" : action}</button>
