@@ -12,6 +12,13 @@ const folders: Folder[] = [
   ["Trash", "Gelöschte Elemente", "trash", 0, 9],
 ].map(([path, name, role, unread, total]) => ({ account_id: "demo", path, name, role, unread, total, delimiter: "/" }) as Folder);
 
+const work: Account = {
+  id: "work", display_name: "Arbeit", email: "tobi@firma.test",
+  incoming: { protocol: "imap", host: "imap.firma.test", port: 993, security: "tls" },
+  outgoing: { host: "smtp.firma.test", port: 587, security: "start_tls" },
+  auth: { kind: "password", username: "tobi@firma.test" },
+};
+
 const account: Account = {
   id: "demo", display_name: "Demo", email: "demo@briefkarsten.test",
   incoming: { protocol: "imap", host: "imap.briefkarsten.test", port: 993, security: "tls" },
@@ -66,7 +73,7 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "app_status":
       return { ready: true, error: null, portable: false, secrets: "keyring", pending: null };
     case "list_accounts":
-      return [account];
+      return [account, work];
     case "suggest_servers": {
       const email = String(args.email);
       const d = email.split("@")[1] ?? "";
@@ -140,9 +147,9 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       for (const f of folders) if (f.path === args.folder) { f.total = 0; f.unread = 0; }
       return null;
     case "list_folders":
-      return folders;
+      return args.accountId === "work" ? folders.map((f) => ({ ...f, account_id: "work", unread: 0 })) : folders;
     case "list_messages":
-      return args.folder === "INBOX" ? messages : [];
+      return args.folder === "INBOX" && args.accountId !== "work" ? messages : [];
     case "search_messages": {
       const q = String(args.query).toLowerCase();
       return messages.filter((m) => `${m.subject} ${m.from.name ?? ""} ${m.from.email} ${m.preview}`.toLowerCase().includes(q));

@@ -137,10 +137,15 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .modules button:hover { background: var(--hover); color: var(--text); }
 .modules button[aria-selected="true"] { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 .acct {
-  display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 6px; padding: 6px 6px; border-radius: 6px;
+  display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 14px; padding: 6px 6px; border-radius: 6px;
   font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; text-align: left;
 }
 .acct:hover { background: var(--hover); color: var(--text); }
+.folders > .acct:first-child, .folders > .marker:first-child + .acct { margin-top: 2px; }
+/* Kontofarbe: Punkt vor dem Namen */
+.acct.colored::after { content: ""; order: -1; width: 8px; height: 8px; border-radius: 50%; background: var(--acct); margin: 0 2px 0 0; flex: none; }
+.more-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 10px; border-radius: 6px; font-size: 12px; color: var(--muted); text-align: left; }
+.more-toggle:hover { background: var(--hover); color: var(--text); }
 .folder { display: flex; width: 100%; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 6px; }
 .folder .icon { display: flex; color: var(--muted); }
 .folder.active .icon { color: var(--accent); }
