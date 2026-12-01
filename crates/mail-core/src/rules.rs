@@ -22,6 +22,8 @@ pub struct Rule {
     pub move_to: String,
     pub mark_read: bool,
     pub flag: bool,
+    /// Kategorie (IMAP-Schlüsselwort), leer = keine.
+    pub category: String,
     /// Danach keine weiteren Regeln prüfen.
     pub stop: bool,
 }
@@ -32,13 +34,14 @@ pub struct Outcome {
     pub move_to: Option<String>,
     pub mark_read: bool,
     pub flag: bool,
+    pub categories: Vec<String>,
     /// Namen der Regeln, die gegriffen haben.
     pub rules: Vec<String>,
 }
 
 impl Outcome {
     pub fn is_empty(&self) -> bool {
-        self.move_to.is_none() && !self.mark_read && !self.flag
+        self.move_to.is_none() && !self.mark_read && !self.flag && self.categories.is_empty()
     }
 }
 
@@ -75,6 +78,10 @@ pub fn evaluate(rules: &[Rule], m: &MessageSummary) -> Outcome {
         }
         out.mark_read |= r.mark_read;
         out.flag |= r.flag;
+        let c = r.category.trim();
+        if !c.is_empty() && !out.categories.iter().any(|x| x == c) {
+            out.categories.push(c.to_string());
+        }
         if r.stop {
             break;
         }
@@ -101,6 +108,7 @@ mod tests {
             flagged: false,
             has_attachments: att,
             to: vec![],
+            keywords: vec![],
         }
     }
 
@@ -140,4 +148,15 @@ mod tests {
         let r: Rule = serde_json::from_str(r#"{"id":"1","from":"a","enabled":true}"#).unwrap();
         assert_eq!((r.from.as_str(), r.enabled, r.move_to.as_str()), ("a", true, ""));
     }
+
+    #[test]
+    fn collects_categories() {
+        let a = Rule { enabled: true, from: "firma".into(), category: "$label2".into(), ..Default::default() };
+        let b = Rule { enabled: true, subject: "rechnung".into(), category: "rechnung".into(), ..Default::default() };
+        let o = evaluate(&[a.clone(), b, a], &mail("x@firma.de", "Rechnung", false));
+        assert_eq!(o.categories, ["$label2", "rechnung"]);
+        assert!(!o.is_empty());
+        assert!(o.move_to.is_none());
+    }
+
 }

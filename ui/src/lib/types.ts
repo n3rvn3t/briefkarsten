@@ -81,6 +81,8 @@ export interface MessageSummary {
   /** Erste Empfänger aus „An“ (höchstens fünf). */
   to?: Address[];
   to_avatar?: Avatar | null;
+  /** IMAP-Schlüsselwörter (Kategorien). */
+  keywords?: string[];
 }
 
 export interface Message {

@@ -86,6 +86,8 @@
   import RotateCw from "@lucide/svelte/icons/rotate-cw";
   import Printer from "@lucide/svelte/icons/printer";
   import { printMessage } from "./lib/print";
+  import { categoriesOf, hasCategory, type Category } from "./lib/categories";
+  import Tag from "@lucide/svelte/icons/tag";
   import type { Account, CalEvent, Folder, FolderRole, Message, MessageSummary, Status } from "./lib/types";
 
   let status = $state<Status | null>(null);
@@ -173,7 +175,7 @@
   let game = $state(false);
   const secret = secretWatcher(() => (game = true));
   let composeKey = $state(0);
-  let settingsTab = $state<"general" | "appearance" | "ribbon" | "privacy" | "accounts" | "rules" | null>(null);
+  let settingsTab = $state<"general" | "appearance" | "ribbon" | "privacy" | "accounts" | "rules" | "categories" | null>(null);
   // Vollansicht: Nachricht oder Editor über Liste und Lesebereich.
   let fullView = $state(false);
 
@@ -795,6 +797,30 @@
     }
   }
 
+  // Kategorie umschalten: sofort anzeigen, bei Fehler (z. B. Server ohne
+  // Schlüsselwörter) zurücknehmen.
+  async function toggleCategory(m: MessageSummary, c: Category) {
+    const on = !hasCategory(m.keywords, c);
+    const before = m.keywords ?? [];
+    const next = [...before.filter((k) => k.toLowerCase() !== c.keyword.toLowerCase()), ...(on ? [c.keyword] : [])];
+    const apply = (list: string[]) => {
+      m.keywords = list;
+      if (open && keyOf(open.summary) === keyOf(m)) open.summary.keywords = list;
+    };
+    apply(next);
+    try {
+      await api.setKeyword(m.account_id, m.folder, m.id, c.keyword, on);
+    } catch (e) {
+      apply(before);
+      show(e);
+    }
+  }
+
+  const categoryMenu = (m: MessageSummary) => [
+    ...settings.categories.map((c) => ({ label: c.name, hint: hasCategory(m.keywords, c) ? "✓" : "", action: () => toggleCategory(m, c) })),
+    { label: "Kategorien verwalten …", action: () => (settingsTab = "categories") },
+  ];
+
   const domainOf = (email: string) => email.slice(email.lastIndexOf("@")).toLowerCase();
 
   function trustSender(entry: string) {
@@ -940,6 +966,7 @@
         { label: m.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen", icon: Flag, action: () => toggleFlag(m) },
         { label: "Wiedervorlage", icon: AlarmClock, disabled: !isImap(m.account_id) || folderName(m.account_id, m.folder) === "Wiedervorlage",
           submenu: snoozeOptions().map((o) => ({ label: o.label, hint: o.hint, action: () => snooze(m, o.at) })) },
+        { label: "Kategorie", icon: Tag, disabled: !isImap(m.account_id), submenu: categoryMenu(m) },
         "sep",
         { label: "Archivieren", icon: Archive, action: () => archive(m), hint: "Rücktaste",
           disabled: m.folder === archivePath(m.account_id) },
@@ -1180,6 +1207,12 @@
       cmds.push({ id: "do:junk", label: "Als Junk markieren", group: "Befehle", keywords: "spam", run: () => junk(m) });
       cmds.push({ id: "do:move", label: "Verschieben …", group: "Befehle", run: () => pickFolder(m, false) });
       cmds.push({ id: "do:copy", label: "Kopieren …", group: "Befehle", run: () => pickFolder(m, true) });
+      if (isImap(m.account_id)) {
+        for (const c of settings.categories) {
+          cmds.push({ id: `cat:${c.keyword}`, label: `${hasCategory(m.keywords, c) ? "Kategorie entfernen" : "Kategorie"}: ${c.name}`,
+            group: "Kategorien", keywords: "markierung farbe label schlagwort", run: () => toggleCategory(m, c) });
+        }
+      }
       cmds.push({ id: "do:print", label: "Drucken / als PDF speichern …", group: "Befehle", shortcut: "Strg+P",
         keywords: "pdf exportieren ausdrucken", run: () => printMail(m) });
     }
@@ -1210,6 +1243,7 @@
       { id: "set:ribbon", label: "Menüleiste anpassen", group: "Einstellungen", run: () => (settingsTab = "ribbon") },
       { id: "set:privacy", label: "Datenschutz", group: "Einstellungen", keywords: "bilder", run: () => (settingsTab = "privacy") },
       { id: "set:accounts", label: "Konten verwalten", group: "Einstellungen", run: () => (settingsTab = "accounts") },
+      { id: "set:categories", label: "Kategorien verwalten", group: "Einstellungen", keywords: "farbe markierung label schlagwort", run: () => (settingsTab = "categories") },
       { id: "set:rules", label: "Regeln verwalten", group: "Einstellungen", keywords: "filter sortieren automatisch verschieben", run: () => (settingsTab = "rules") },
       { id: "set:add", label: "Konto hinzufügen", group: "Einstellungen", disabled: !status?.ready, run: () => (showDialog = true) },
       { id: "do:pst", label: "PST-Datei importieren …", group: "Befehle", keywords: "outlook import datendatei archiv", disabled: !status?.ready, run: () => (pstDialog = {}) },
@@ -1454,6 +1488,16 @@
         {/if}
       </div>
       <h1>{open.summary.subject || "(kein Betreff)"}</h1>
+      {#if openCur}{@const cats = categoriesOf(open.summary.keywords, settings.categories)}
+        {#if cats.length}
+          <div class="catchips" aria-label="Kategorien">
+            {#each cats as c (c.keyword)}
+              <button class="catchip" style:--cat={c.color} title="Kategorie „{c.name}“ entfernen" onclick={() => openCur && toggleCategory(openCur, c)}>
+                <span class="dot"></span>{c.name}<X size={12} /></button>
+            {/each}
+          </div>
+        {/if}
+      {/if}
       <div class="sender">
         <Avatar avatar={open.summary.avatar} size={44} offline={isJunk(open.summary)} />
         <div>
@@ -1760,6 +1804,10 @@
                         <span class="meta">
                           {#if m.has_attachments}<Paperclip size={13} aria-label="Anhang" />{/if}
                           {#if m.flagged}<span class="flag"><Flag size={13} aria-label="Gekennzeichnet" /></span>{/if}
+                          {#if m.keywords?.length}{@const cats = categoriesOf(m.keywords, settings.categories)}
+                            {#if cats.length}<span class="catdots" title={cats.map((c) => c.name).join(", ")} aria-label="Kategorien: {cats.map((c) => c.name).join(', ')}">
+                              {#each cats as c (c.keyword)}<span style:background={c.color}></span>{/each}</span>{/if}
+                          {/if}
                           {shortDate(m.date)}
                         </span>
                       </span>

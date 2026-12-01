@@ -102,7 +102,7 @@ impl ImapBackend {
                         let Some(uid) = f.uid.filter(|u| *u <= k.last_uid) else { continue };
                         let fl: Vec<Flag<'_>> = f.flags().collect();
                         out.present_ids.push(uid.to_string());
-                        out.flag_updates.push(FlagUpdate { id: uid.to_string(), seen: fl.contains(&Flag::Seen), flagged: fl.contains(&Flag::Flagged) });
+                        out.flag_updates.push(FlagUpdate { id: uid.to_string(), seen: fl.contains(&Flag::Seen), flagged: fl.contains(&Flag::Flagged), keywords: keywords(&fl) });
                     }
                 }
                 out.fill_ids = recent.iter().filter(|u| **u <= k.last_uid).map(u32::to_string).collect();
@@ -436,7 +436,22 @@ fn summary_from_fetch(account: &str, folder: &str, f: &Fetch) -> Option<MessageS
         flagged: flags.contains(&Flag::Flagged),
         has_attachments,
         to,
+        keywords: keywords(&flags),
     })
+}
+
+/// Schlüsselwörter aus den Flags; Systemflags („\\…“) fallen weg.
+fn keywords(flags: &[Flag<'_>]) -> Vec<String> {
+    let mut out: Vec<String> = flags
+        .iter()
+        .filter_map(|f| match f {
+            Flag::Custom(k) if mail_core::valid_keyword(k) => Some(k.to_string()),
+            _ => None,
+        })
+        .collect();
+    out.sort();
+    out.dedup();
+    out
 }
 
 #[async_trait]
@@ -539,7 +554,7 @@ impl MailBackend for ImapBackend {
                             let Some(uid) = f.uid.filter(|u| *u <= k.last_uid) else { continue };
                             let fl: Vec<Flag<'_>> = f.flags().collect();
                             out.present_ids.push(uid.to_string());
-                            out.flag_updates.push(FlagUpdate { id: uid.to_string(), seen: fl.contains(&Flag::Seen), flagged: fl.contains(&Flag::Flagged) });
+                            out.flag_updates.push(FlagUpdate { id: uid.to_string(), seen: fl.contains(&Flag::Seen), flagged: fl.contains(&Flag::Flagged), keywords: keywords(&fl) });
                         }
                         // Alles offline: was ein unterbrochener erster Abgleich nicht mehr
                         // geschafft hat, holt die Engine über `fill_ids` nach.
@@ -631,6 +646,22 @@ impl MailBackend for ImapBackend {
     async fn set_flagged(&mut self, folder: &str, id: &str, flagged: bool) -> Result<()> {
         self.ensure_selected(folder).await?;
         let op = if flagged { "+FLAGS.SILENT (\\Flagged)" } else { "-FLAGS.SILENT (\\Flagged)" };
+        let session = self.session()?;
+        let _: Vec<Fetch> = session.uid_store(id, op).await.map_err(proto)?.try_collect().await.map_err(proto)?;
+        Ok(())
+    }
+
+    async fn set_keyword(&mut self, folder: &str, id: &str, keyword: &str, on: bool) -> Result<()> {
+        if !mail_core::valid_keyword(keyword) {
+            return Err(MailError::Protocol(format!("Ungültige Kategorie: {keyword}")));
+        }
+        let mailbox = self.select(folder).await?;
+        let known = mailbox.permanent_flags.iter().any(|f| matches!(f, Flag::Custom(k) if k.eq_ignore_ascii_case(keyword)));
+        // Ohne „\\*“ in PERMANENTFLAGS kann der Server keine neuen Schlüsselwörter speichern.
+        if on && !mailbox.permanent_flags.is_empty() && !known && !mailbox.permanent_flags.contains(&Flag::MayCreate) {
+            return Err(MailError::Protocol("Dieser Server speichert keine Kategorien (IMAP-Schlüsselwörter).".into()));
+        }
+        let op = format!("{}FLAGS.SILENT ({keyword})", if on { "+" } else { "-" });
         let session = self.session()?;
         let _: Vec<Fetch> = session.uid_store(id, op).await.map_err(proto)?.try_collect().await.map_err(proto)?;
         Ok(())
@@ -844,6 +875,13 @@ impl MailBackend for ImapBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keywords_skip_system_flags() {
+        use std::borrow::Cow;
+        let fl = [Flag::Seen, Flag::Custom(Cow::Borrowed("projekt")), Flag::Custom(Cow::Borrowed("\\Unknown")), Flag::Custom(Cow::Borrowed("$label1")), Flag::Custom(Cow::Borrowed("projekt"))];
+        assert_eq!(keywords(&fl), ["$label1", "projekt"]);
+    }
 
     #[test]
     fn uid_sets_are_compressed() {

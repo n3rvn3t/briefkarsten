@@ -899,6 +899,11 @@ async fn set_flagged(state: State<'_, AppState>, account_id: String, folder: Str
 }
 
 #[tauri::command]
+async fn set_keyword(state: State<'_, AppState>, account_id: String, folder: String, id: String, keyword: String, on: bool) -> Result<(), String> {
+    state.engine()?.set_keyword(&account_id, &folder, &id, &keyword, on).await
+}
+
+#[tauri::command]
 async fn delete_message(state: State<'_, AppState>, account_id: String, folder: String, id: String) -> Result<engine::Moved, String> {
     state.engine()?.delete(&account_id, &folder, &id).await
 }
@@ -1163,6 +1168,7 @@ pub fn run() {
             mark_folder_seen,
             empty_folder,
             set_flagged,
+            set_keyword,
             save_attachment,
             open_attachment,
             reveal_file,

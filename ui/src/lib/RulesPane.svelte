@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { settings } from "./settings.svelte";
   // Regeln je Konto: Bedingungen (Absender, Empfänger, Betreff, Anhang) und Aktionen.
   // Sie laufen beim Abgleich im Rust-Teil auf neue Mails im Posteingang.
   import Plus from "@lucide/svelte/icons/plus";
@@ -34,9 +35,9 @@
     return { path: f.path, label: parts.join(" › ") };
   }));
 
-  const blank = (): Rule => ({ id: "", name: "", enabled: true, from: "", to: "", subject: "", has_attachment: false, move_to: "", mark_read: false, flag: false, stop: false });
+  const blank = (): Rule => ({ id: "", name: "", enabled: true, from: "", to: "", subject: "", has_attachment: false, move_to: "", mark_read: false, flag: false, stop: false, category: "" });
   const hasCondition = (r: Rule) => !!(r.from.trim() || r.to.trim() || r.subject.trim() || r.has_attachment);
-  const hasAction = (r: Rule) => !!(r.move_to || r.mark_read || r.flag);
+  const hasAction = (r: Rule) => !!(r.move_to || r.mark_read || r.flag || r.category);
   const changed = () => { dirty = true; note = null; };
 
   function add() {
@@ -121,6 +122,12 @@
             <select bind:value={r.move_to} onchange={changed}>
               <option value="">Nicht verschieben</option>
               {#each targets as t (t.path)}<option value={t.path}>{t.label}</option>{/each}
+            </select></label>
+          <label>Kategorie
+            <select bind:value={r.category} onchange={changed}>
+              <option value="">Keine</option>
+              {#each settings.categories as c (c.keyword)}<option value={c.keyword}>{c.name}</option>{/each}
+              {#if r.category && !settings.categories.some((c) => c.keyword === r.category)}<option value={r.category}>{r.category}</option>{/if}
             </select></label>
           <label class="rl-check"><input type="checkbox" bind:checked={r.mark_read} onchange={changed} /> als gelesen markieren</label>
           <label class="rl-check"><input type="checkbox" bind:checked={r.flag} onchange={changed} /> kennzeichnen</label>

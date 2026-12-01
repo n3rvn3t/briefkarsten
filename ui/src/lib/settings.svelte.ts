@@ -2,6 +2,7 @@
 // portablen Modus also ebenfalls in data\webview neben der EXE.
 
 import type { SortBy } from "./sort";
+import { cleanCategories, DEFAULT_CATEGORIES, type Category } from "./categories";
 
 export type Theme = "system" | "light" | "dark";
 export type ReadingPane = "right" | "bottom" | "off";
@@ -95,6 +96,8 @@ export interface Settings {
   /** Sortierung der Mailliste. */
   sortBy: SortBy;
   sortAsc: boolean;
+  /** Kategorien (Name und Farbe je IMAP-Schlüsselwort). */
+  categories: Category[];
 }
 
 export const DEFAULTS: Settings = {
@@ -130,6 +133,7 @@ export const DEFAULTS: Settings = {
   accountAccent: false,
   sortBy: "date",
   sortAsc: false,
+  categories: DEFAULT_CATEGORIES,
 };
 
 const SORT_IDS = ["date", "from", "subject", "unread", "flagged", "attachments"];
@@ -173,9 +177,9 @@ function load(): Settings {
     migrateAnimations(raw);
     if (!SORT_IDS.includes(raw.sortBy)) { delete raw.sortBy; delete raw.sortAsc; }
     return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) },
-      hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, folderColors: { ...(raw.folderColors ?? {}) }, moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], ribbon, ribbonText, trustedImages };
+      hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, folderColors: { ...(raw.folderColors ?? {}) }, moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], ribbon, ribbonText, trustedImages, categories: cleanCategories(raw.categories) };
   } catch {
-    return { ...DEFAULTS, rootFolder: {}, signatures: {}, hiddenFolders: {}, closedFolders: {}, accountColors: {}, folderColors: {}, moreOpen: [], ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [] };
+    return { ...DEFAULTS, rootFolder: {}, signatures: {}, hiddenFolders: {}, closedFolders: {}, accountColors: {}, folderColors: {}, moreOpen: [], ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [], categories: cleanCategories(undefined) };
   }
 }
 

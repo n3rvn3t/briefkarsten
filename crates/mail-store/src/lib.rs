@@ -22,7 +22,7 @@ pub type Result<T> = std::result::Result<T, StoreError>;
 /// Länge des Rohschlüssels in Bytes (256 Bit).
 pub const KEY_LEN: usize = 32;
 
-const SCHEMA_VERSION: i32 = 3;
+const SCHEMA_VERSION: i32 = 4;
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS folders (
@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS messages (
     flagged      INTEGER NOT NULL DEFAULT 0,
     attachments  INTEGER NOT NULL DEFAULT 0,
     recipients   TEXT NOT NULL DEFAULT '',
+    keywords     TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (account_id, folder, id)
 );
 CREATE INDEX IF NOT EXISTS messages_by_date ON messages(account_id, folder, date DESC);
@@ -156,7 +157,7 @@ fn hex(key: &[u8; KEY_LEN]) -> String {
 }
 
 const SUMMARY_COLS: &str =
-    "account_id, folder, id, from_name, from_email, subject, preview, date, seen, flagged, attachments, recipients";
+    "account_id, folder, id, from_name, from_email, subject, preview, date, seen, flagged, attachments, recipients, keywords";
 
 /// Empfänger als Text: Einträge durch U+001E getrennt, Name und Adresse durch U+001F.
 fn encode_addrs(list: &[Address]) -> String {
@@ -189,6 +190,7 @@ fn summary_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<MessageSummary> {
         flagged: r.get(9)?,
         has_attachments: r.get(10)?,
         to: decode_addrs(&r.get::<_, String>(11)?),
+        keywords: r.get::<_, String>(12)?.split(' ').filter(|k| !k.is_empty()).map(String::from).collect(),
     })
 }
 
@@ -229,6 +231,11 @@ impl Store {
                  UPDATE folders SET uid_validity = NULL, last_uid = NULL WHERE role IN ('sent', 'drafts');
                  COMMIT;",
             )?;
+        }
+        if (1..4).contains(&version) {
+            // Version 4: Kategorien (IMAP-Schlüsselwörter). Rein additiv; der nächste
+            // Abgleich liest die Flags ohnehin neu und füllt die Spalte.
+            conn.execute_batch("ALTER TABLE messages ADD COLUMN keywords TEXT NOT NULL DEFAULT '';")?;
         }
         // Neue Tabellen sind rein additiv; bei jedem Start sicherstellen (idempotent),
         // so fehlt auch nach einem Zwischenstand keine.
@@ -336,19 +343,19 @@ impl Store {
                     "DELETE FROM messages WHERE account_id=?1 AND folder=?2 AND id NOT IN (SELECT id FROM present)",
                     params![account_id, folder],
                 )?;
-                let mut upd = tx.prepare("UPDATE messages SET seen=?4, flagged=?5 WHERE account_id=?1 AND folder=?2 AND id=?3")?;
+                let mut upd = tx.prepare("UPDATE messages SET seen=?4, flagged=?5, keywords=?6 WHERE account_id=?1 AND folder=?2 AND id=?3")?;
                 for u in &sync.flag_updates {
-                    upd.execute(params![account_id, folder, u.id, u.seen, u.flagged])?;
+                    upd.execute(params![account_id, folder, u.id, u.seen, u.flagged, u.keywords.join(" ")])?;
                 }
             }
             let mut ins = tx.prepare(
-                "INSERT INTO messages VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)
-                 ON CONFLICT(account_id, folder, id) DO UPDATE SET seen=excluded.seen, flagged=excluded.flagged",
+                &format!("INSERT INTO messages ({SUMMARY_COLS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+                 ON CONFLICT(account_id, folder, id) DO UPDATE SET seen=excluded.seen, flagged=excluded.flagged, keywords=excluded.keywords"),
             )?;
             for m in &sync.new_messages {
                 ins.execute(params![
                     account_id, folder, m.id, m.from.name, m.from.email, m.subject, m.preview,
-                    m.date.timestamp(), m.seen, m.flagged, m.has_attachments, encode_addrs(&m.to)
+                    m.date.timestamp(), m.seen, m.flagged, m.has_attachments, encode_addrs(&m.to), m.keywords.join(" ")
                 ])?;
             }
             if let Some(st) = sync.state {
@@ -494,13 +501,13 @@ impl Store {
         let tx = self.conn.transaction()?;
         {
             let mut stmt = tx.prepare(
-                "INSERT INTO messages VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)
-                 ON CONFLICT(account_id, folder, id) DO UPDATE SET seen=excluded.seen, flagged=excluded.flagged",
+                &format!("INSERT INTO messages ({SUMMARY_COLS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+                 ON CONFLICT(account_id, folder, id) DO UPDATE SET seen=excluded.seen, flagged=excluded.flagged, keywords=excluded.keywords"),
             )?;
             for m in items {
                 stmt.execute(params![
                     m.account_id, m.folder, m.id, m.from.name, m.from.email, m.subject, m.preview,
-                    m.date.timestamp(), m.seen, m.flagged, m.has_attachments, encode_addrs(&m.to)
+                    m.date.timestamp(), m.seen, m.flagged, m.has_attachments, encode_addrs(&m.to), m.keywords.join(" ")
                 ])?;
             }
         }
@@ -566,6 +573,24 @@ impl Store {
             "UPDATE messages SET flagged=?4 WHERE account_id=?1 AND folder=?2 AND id=?3",
             params![account_id, folder, id, flagged],
         )?;
+        Ok(())
+    }
+
+    /// Setzt oder entfernt ein Schlüsselwort (Kategorie) im Zwischenspeicher.
+    pub fn set_keyword(&mut self, account_id: &str, folder: &str, id: &str, keyword: &str, on: bool) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        let cur: Option<String> = tx
+            .query_row("SELECT keywords FROM messages WHERE account_id=?1 AND folder=?2 AND id=?3", params![account_id, folder, id], |r| r.get(0))
+            .optional()?;
+        if let Some(cur) = cur {
+            let mut list: Vec<&str> = cur.split(' ').filter(|k| !k.is_empty() && !k.eq_ignore_ascii_case(keyword)).collect();
+            if on {
+                list.push(keyword);
+            }
+            list.sort_unstable();
+            tx.execute("UPDATE messages SET keywords=?4 WHERE account_id=?1 AND folder=?2 AND id=?3", params![account_id, folder, id, list.join(" ")])?;
+        }
+        tx.commit()?;
         Ok(())
     }
 
@@ -788,6 +813,7 @@ mod tests {
             flagged: false,
             has_attachments: false,
             to: vec![Address { name: Some("Anna".into()), email: "anna@example.net".into() }, Address { name: None, email: "b@c.de".into() }],
+            keywords: vec![],
         }
     }
 
@@ -872,7 +898,9 @@ mod tests {
             // Zwischenspeicher im Format von Version 1 anlegen.
             let conn = Connection::open(&path).unwrap();
             conn.execute_batch(&format!("PRAGMA key = \"x'{}'\";", hex(&key))).unwrap();
-            let v1 = SCHEMA.replace("    recipients   TEXT NOT NULL DEFAULT '',\n", "");
+            let v1 = SCHEMA
+                .replace("    recipients   TEXT NOT NULL DEFAULT '',\n", "")
+                .replace("    keywords     TEXT NOT NULL DEFAULT '',\n", "");
             assert_ne!(v1, SCHEMA);
             conn.execute_batch(&v1).unwrap();
             conn.execute_batch(
@@ -883,9 +911,14 @@ mod tests {
             )
             .unwrap();
         }
-        let s = Store::open(&path, &key).unwrap();
+        let mut s = Store::open(&path, &key).unwrap();
         let old = s.summary("a", "Sent", "1").unwrap().unwrap();
         assert!(old.to.is_empty());
+        assert!(old.keywords.is_empty());
+        s.set_keyword("a", "Sent", "1", "$label1", true).unwrap();
+        s.set_keyword("a", "Sent", "1", "projekt", true).unwrap();
+        s.set_keyword("a", "Sent", "1", "$Label1", false).unwrap();
+        assert_eq!(s.summary("a", "Sent", "1").unwrap().unwrap().keywords, ["projekt"]);
         assert!(s.contacts().unwrap().is_empty());
         assert!(s.sync_state("a", "Sent").unwrap().is_none(), "Gesendet wird neu geladen");
         assert!(s.sync_state("a", "INBOX").unwrap().is_some(), "Posteingang bleibt");
@@ -931,13 +964,14 @@ mod tests {
         s.apply_sync("a", "INBOX", &FolderSync {
             state: Some(FolderSyncState { uid_validity: 9, last_uid: 4 }), reset: false,
             new_messages: vec![msg("4", 4, false)],
-            flag_updates: vec![FlagUpdate { id: "1".into(), seen: true, flagged: true }, FlagUpdate { id: "3".into(), seen: false, flagged: false }],
+            flag_updates: vec![FlagUpdate { id: "1".into(), seen: true, flagged: true, keywords: vec!["$label1".into(), "projekt".into()] }, FlagUpdate { id: "3".into(), seen: false, flagged: false, keywords: vec![] }],
             present_ids: vec!["1".into(), "3".into(), "4".into()],
             fill_ids: vec![],
         }).unwrap();
         let ids: Vec<String> = s.list("a", "INBOX", 10, 0).unwrap().into_iter().map(|m| m.id).collect();
         assert_eq!(ids, ["4", "3", "1"]);
         assert!(s.summary("a", "INBOX", "1").unwrap().unwrap().flagged);
+        assert_eq!(s.summary("a", "INBOX", "1").unwrap().unwrap().keywords, ["$label1", "projekt"]);
         assert!(s.body("a", "INBOX", "2").unwrap().is_none());
         assert_eq!(s.folders("a").unwrap()[0].unread, 2);
         assert_eq!(s.missing_bodies("a", "INBOX", 10).unwrap(), ["4", "3", "1"]);

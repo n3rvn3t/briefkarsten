@@ -172,6 +172,17 @@ pub struct MessageSummary {
     /// Die ersten Empfänger aus „An“ (höchstens fünf), für Gesendet und Entwürfe.
     #[serde(default)]
     pub to: Vec<Address>,
+    /// IMAP-Schlüsselwörter (Kategorien), ohne Systemflags.
+    #[serde(default)]
+    pub keywords: Vec<String>,
+}
+
+/// Prüft ein IMAP-Schlüsselwort (RFC 3501 „atom“, nicht mit „\“ beginnend).
+pub fn valid_keyword(k: &str) -> bool {
+    !k.is_empty()
+        && k.len() <= 100
+        && !k.starts_with('\\')
+        && k.bytes().all(|b| b.is_ascii_graphic() && !b"(){%*\"\\]".contains(&b))
 }
 
 /// Komplette Nachricht für den Lesebereich.
@@ -275,6 +286,8 @@ pub struct FlagUpdate {
     pub id: String,
     pub seen: bool,
     pub flagged: bool,
+    #[serde(default)]
+    pub keywords: Vec<String>,
 }
 
 /// Ergebnis eines Abgleichs für einen Ordner.
@@ -306,6 +319,10 @@ pub trait MailBackend: Send {
     async fn fetch_raw(&mut self, folder: &str, id: &str) -> Result<Vec<u8>>;
     async fn set_seen(&mut self, folder: &str, id: &str, seen: bool) -> Result<()>;
     async fn set_flagged(&mut self, folder: &str, id: &str, flagged: bool) -> Result<()>;
+    /// Setzt oder entfernt ein Schlüsselwort (Kategorie).
+    async fn set_keyword(&mut self, _folder: &str, _id: &str, _keyword: &str, _on: bool) -> Result<()> {
+        Err(MailError::NotImplemented("Kategorien"))
+    }
     /// Volltextsuche auf dem Server, neueste `limit` Treffer.
     async fn search(&mut self, folder: &str, query: &str, limit: usize) -> Result<Vec<MessageSummary>>;
     /// Verschiebt in den Papierkorb; ohne Papierkorb oder darin: endgültig löschen.
