@@ -6,6 +6,11 @@ on:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Release aus der Version in tauri.conf.json erstellen"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -185,7 +190,8 @@ jobs:
 
   # Bei einem Tag „v…“ (z. B. v0.1.0) wird aus den Builds ein GitHub-Release.
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Per Tag-Push (v*) oder per Hand: Actions › Build › Run workflow › „Release“ ankreuzen.
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main')
     needs: [build, arch]
     runs-on: ubuntu-latest
     permissions:
@@ -194,13 +200,16 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Version prüfen
+        id: version
         run: |
-          tag="${GITHUB_REF_NAME#v}"
           conf=$(jq -r .version src-tauri/tauri.conf.json)
-          if [ "$tag" != "$conf" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME passt nicht zur Version $conf in tauri.conf.json"
-            exit 1
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            if [ "${GITHUB_REF_NAME#v}" != "$conf" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME passt nicht zur Version $conf in tauri.conf.json"
+              exit 1
+            fi
           fi
+          echo "tag=v$conf" >> "$GITHUB_OUTPUT"
 
       - uses: actions/download-artifact@v5
         with:
@@ -210,13 +219,20 @@ jobs:
       - name: Release anlegen
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
           mkdir release
           find dist -type f \( -name '*.zip' -o -name '*.msi' -o -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.pkg.tar.zst' \) -exec cp {} release/ \;
           cd release
           ls -la
           sha256sum * > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" * \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Briefkarsten $GITHUB_REF_NAME" \
-            --generate-notes
+          # Gibt es das Release schon (etwa auf github.com angelegt), nur die Dateien anhängen.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" * --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" * \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Briefkarsten $TAG" \
+              --generate-notes
+          fi

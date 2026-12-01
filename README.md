@@ -108,6 +108,11 @@ Die CI baut alle Pakete und legt unter „Releases“ einen Eintrag mit portable
 MSI, Setup-EXE, AppImage, deb, Arch-Paket und `SHA256SUMS.txt` an. Passt das Tag
 nicht zur Version, bricht der Release ab.
 
+Ohne Kommandozeile geht es auch per Hand: auf GitHub unter „Actions › Build ›
+Run workflow“ den Zweig `main` wählen und „Release“ ankreuzen. Das Tag entsteht
+dann aus der Version in `tauri.conf.json`. Ein auf github.com schon angelegtes
+Release bekommt die Dateien nachträglich angehängt.
+
 ## Arch Linux / CachyOS
 
 Der CI-Build erzeugt zusätzlich ein natives Paket `briefkarsten-<version>-1-x86_64.pkg.tar.zst`
