@@ -1,5 +1,5 @@
 import { describe as suite, expect, it } from "vitest";
-import { byDay, eventDays, fromForm, monthGrid, newEvent, toForm, isoDate, viewDays, shiftAnchor, weekNumber, viewTitle, layoutDay } from "./calendar";
+import { byDay, eventDays, fromForm, monthGrid, newEvent, newEventRange, snapMinutes, toForm, isoDate, viewDays, shiftAnchor, weekNumber, viewTitle, layoutDay } from "./calendar";
 import type { CalEvent } from "./types";
 
 const ev = (p: Partial<CalEvent>): CalEvent => ({
@@ -84,5 +84,29 @@ suite("Kalenderansichten", () => {
     const e = ev({ start: s, end: s + 2 * 3600 });
     expect(layoutDay([e], "2026-12-01")[0]).toMatchObject({ top: 1380, height: 60 });
     expect(layoutDay([e], "2026-12-02")[0]).toMatchObject({ top: 0, height: 60 });
+  });
+});
+
+suite("Termin durch Ziehen", () => {
+  it("rundet auf 15 Minuten und begrenzt auf den Tag", () => {
+    expect(snapMinutes(0, 48)).toBe(0);
+    expect(snapMinutes(48 * 9 + 10, 48)).toBe(9 * 60 + 15);
+    expect(snapMinutes(-20, 48)).toBe(0);
+    expect(snapMinutes(48 * 30, 48)).toBe(1440);
+  });
+  it("legt den gezogenen Zeitraum an, auch rückwärts gezogen", () => {
+    const ev = newEventRange("2026-12-03", 11 * 60, 9 * 60 + 30);
+    const d = (t: number) => new Date(t * 1000);
+    expect(d(ev.start).getHours()).toBe(9);
+    expect(d(ev.start).getMinutes()).toBe(30);
+    expect(d(ev.end).getHours()).toBe(11);
+    expect(ev.all_day).toBe(false);
+  });
+  it("mindestens 15 Minuten, nicht über Mitternacht", () => {
+    const short = newEventRange("2026-12-03", 600, 600);
+    expect(short.end - short.start).toBe(15 * 60);
+    const late = newEventRange("2026-12-03", 1440, 1440);
+    expect(late.end - late.start).toBe(15 * 60);
+    expect(new Date(late.end * 1000).getHours()).toBe(0);
   });
 });
