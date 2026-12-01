@@ -138,6 +138,20 @@ jobs:
         if: runner.os == 'Linux'
         run: cargo test --workspace --release
 
+      # Bekannte Sicherheitslücken in Abhängigkeiten lassen den Build scheitern
+      # (RustSec-Datenbank bzw. npm-Advisories). „Unmaintained“ ist nur ein Hinweis.
+      - uses: taiki-e/install-action@v2
+        if: runner.os == 'Linux'
+        with:
+          tool: cargo-audit
+
+      - name: Sicherheitsprüfung der Abhängigkeiten
+        if: runner.os == 'Linux'
+        run: |
+          cargo audit
+          npm audit --audit-level=moderate
+          npm --prefix ui audit --audit-level=moderate
+
       - name: Portable ZIP
         if: runner.os == 'Windows'
         shell: pwsh
