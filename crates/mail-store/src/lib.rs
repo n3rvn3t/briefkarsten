@@ -498,9 +498,11 @@ impl Store {
 
     /// Sucht in allen zwischengespeicherten Nachrichten eines Kontos (Betreff, Absender, Vorschau).
     /// Jedes Wort muss vorkommen; Groß- und Kleinschreibung zählen nicht (auch bei Umlauten).
+    /// Suche in allen zwischengespeicherten Ordnern; versteht Operatoren wie
+    /// `from:`, `subject:`, `has:attachment`, `is:unread` (siehe `mail_core::query`).
     pub fn search(&self, account_id: &str, query: &str, limit: u32) -> Result<Vec<MessageSummary>> {
-        let words: Vec<String> = query.split_whitespace().map(|w| w.to_lowercase()).collect();
-        if words.is_empty() {
+        let q = mail_core::query::Query::parse(query);
+        if q.is_empty() {
             return Ok(Vec::new());
         }
         let mut stmt = self.conn.prepare(&format!(
@@ -510,15 +512,7 @@ impl Store {
         let mut out = Vec::new();
         for row in rows {
             let m = row?;
-            let hay = format!(
-                "{} {} {} {}",
-                m.subject,
-                m.from.name.as_deref().unwrap_or(""),
-                m.from.email,
-                m.preview
-            )
-            .to_lowercase();
-            if words.iter().all(|w| hay.contains(w.as_str())) {
+            if q.matches(&m) {
                 out.push(m);
                 if out.len() as u32 >= limit {
                     break;

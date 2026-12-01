@@ -41,6 +41,21 @@ im aktuellen Ordner auf dem Server (Volltext, bei Gmail mit der Gmail-Suche),
 **Umschalt+Eingabe** sucht in allen zwischengespeicherten Ordnern aller Konten.
 Treffer zeigen ihren Ordner; **Esc** oder „Suche beenden“ führt zurück.
 
+Operatoren grenzen ein, im Sofortfilter, in der Serversuche und in allen Ordnern
+(beim Klick ins Suchfeld erscheint eine Übersicht zum Anklicken):
+
+| Operator | Bedeutung |
+|---|---|
+| `from:anna` / `von:` | Absender enthält „anna“ |
+| `to:tobi` / `an:` | Empfänger enthält „tobi“ |
+| `subject:"Rechnung März"` / `betreff:` | Betreff enthält den Text |
+| `has:attachment` / `hat:anhang` | nur Mails mit Anhang |
+| `is:unread`, `is:read`, `is:flagged` | ungelesen, gelesen, gekennzeichnet |
+| `after:2024-01-01`, `before:31.03.2024` | ab bzw. vor einem Tag |
+| `-wort` | Wort darf nicht vorkommen |
+
+Bei Gmail wird die Anfrage in Gmails eigene Suchsprache übersetzt.
+
 ![Suche in allen Ordnern](docs/search.png)
 
 Gelesen und Kennzeichnung aus anderen Programmen kommen für den Posteingang
