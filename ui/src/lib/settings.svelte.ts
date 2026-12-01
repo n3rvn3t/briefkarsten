@@ -70,6 +70,8 @@ export interface Settings {
   animFolders: boolean;
   /** Zuletzt gewählte Kalenderansicht. */
   calView: "day" | "workweek" | "week" | "month";
+  /** Schrift der Oberfläche: Inter (mitgeliefert) oder die Systemschrift. */
+  font: "inter" | "system";
 }
 
 export const DEFAULTS: Settings = {
@@ -93,6 +95,7 @@ export const DEFAULTS: Settings = {
   animMail: true,
   animFolders: true,
   calView: "month",
+  font: "inter",
 };
 
 const KEY = "briefkarsten.settings";
@@ -150,6 +153,7 @@ export function applyAppearance(s: Settings = settings) {
   if (s.theme === "system") delete root.dataset.theme;
   else root.dataset.theme = s.theme;
   root.dataset.style = s.style === "classic" ? "classic" : "modern";
+  root.dataset.font = s.font === "system" ? "system" : "inter";
   root.dataset.motionMail = s.animMail === false ? "off" : "on";
   root.dataset.motionFolders = s.animFolders === false ? "off" : "on";
   const accent = ACCENTS.find((a) => a.id === s.accent) ?? ACCENTS[0];

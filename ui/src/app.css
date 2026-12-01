@@ -1,10 +1,11 @@
-/* Inter (OFL), nur Latin und Latin-Erweitert, lokal eingebunden. */
+/* Inter (OFL) mit optischer Größe (opsz): kleine Schrift etwas offener, Überschriften straffer.
+   Nur Latin und Latin-Erweitert, lokal eingebunden. */
 @font-face {
   font-family: "Inter Variable";
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("../node_modules/@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2") format("woff2-variations");
+  src: url("../node_modules/@fontsource-variable/inter/files/inter-latin-ext-opsz-normal.woff2") format("woff2-variations");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
@@ -12,8 +13,14 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2-variations");
+  src: url("../node_modules/@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2") format("woff2-variations");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Systemschrift (Windows: Segoe UI Variable, wie Outlook). */
+:root[data-font="system"] {
+  --font-ui: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif;
+  font-feature-settings: normal;
 }
 
 /* Farben: hell als Standard, dunkel per Einstellung oder System. Die
@@ -27,14 +34,20 @@
   --border: #e0e0e0;
   --text: #242424;
   --muted: #616161;
+  /* Für Nebensächliches wie die Vorschau in der Liste. */
+  --faint: #8a8a8a;
   --hover: #f0f0f0;
   --accent: var(--accent-base);
   --accent-soft: color-mix(in srgb, var(--accent-base) 12%, var(--pane));
   --on-accent: #ffffff;
   --scroll: #c4c4c4;
-  font-family: "Inter Variable", "Segoe UI Variable", "Segoe UI", "Noto Sans", system-ui, sans-serif;
+  --font-ui: "Inter Variable", "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Noto Sans", system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 14px;
+  line-height: 1.4;
+  font-optical-sizing: auto;
   font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
   color: var(--text);
   background: var(--bg);
 }
@@ -46,6 +59,7 @@
   --border: #3a3a3a;
   --text: #f0f0f0;
   --muted: #a8a8a8;
+  --faint: #858585;
   --hover: #303030;
   --accent: color-mix(in srgb, var(--accent-base) 65%, #ffffff);
   --accent-soft: color-mix(in srgb, var(--accent-base) 30%, var(--pane));
@@ -60,6 +74,8 @@
     --border: #3a3a3a;
     --text: #f0f0f0;
     --muted: #a8a8a8;
+    --faint: #858585;
+  --faint: #858585;
     --hover: #303030;
     --accent: color-mix(in srgb, var(--accent-base) 65%, #ffffff);
     --accent-soft: color-mix(in srgb, var(--accent-base) 30%, var(--pane));
@@ -141,7 +157,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; text-align: left;
 }
 .acct:hover { background: var(--hover); color: var(--text); }
-.folder { display: flex; width: 100%; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 6px; }
+.folder { display: flex; width: 100%; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 6px; font-size: 13.5px; }
 .folder .icon { display: flex; color: var(--muted); }
 .folder.active .icon { color: var(--accent); }
 .folder .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -180,24 +196,27 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .bulk .link { color: var(--accent); font-size: 13px; }
 .bulk .hint { margin: 0; font-size: 12px; }
 .row.unread { border-left-color: var(--accent); }
-.row.unread .from, .row.unread .subject { font-weight: 600; }
+.row .from { font-weight: 500; }
+.row .subject { font-size: 13px; }
+.row.unread .from { font-weight: 650; }
+.row.unread .subject { font-weight: 600; }
 .row.unread .subject { color: var(--accent); }
 .text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .line { display: flex; justify-content: space-between; gap: 8px; }
 .from, .subject, .preview { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.meta { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.meta { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .flag { color: #c50f1f; }
-.preview { color: var(--muted); font-size: 13px; }
+.preview { color: var(--faint); font-size: 12.5px; }
 .empty, .placeholder { padding: 24px; color: var(--muted); text-align: center; }
 .error { padding: 10px 14px; background: #fde7e9; color: #a4262c; }
 
 .reader { overflow-y: auto; padding: 20px 28px; background: var(--pane); }
-.reader h1 { font-size: 20px; font-weight: 600; margin: 0 0 16px; }
+.reader h1 { font-size: 20px; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 16px; }
 .sender { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
 .sender .from { font-weight: 600; }
 .sender .addr { color: var(--muted); font-size: 13px; font-weight: 400; }
 .sender .when { margin-left: auto; color: var(--muted); font-size: 13px; }
-.body { font-family: inherit; white-space: pre-wrap; line-height: 1.5; margin-top: 16px; }
+.body { font-family: inherit; white-space: pre-wrap; line-height: 1.6; margin-top: 16px; }
 .placeholder { margin-top: 30vh; }
 
 .ribbon button:disabled { opacity: 0.45; cursor: default; }
@@ -337,7 +356,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 [data-style="modern"] .row.selected { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent); }
 [data-style="modern"] .rowwrap .actions { border-radius: 8px; box-shadow: 0 4px 12px rgb(0 0 0 / 0.12); }
 [data-style="modern"] .reader { padding: 24px 32px; }
-[data-style="modern"] .reader h1 { font-size: 22px; letter-spacing: -0.01em; }
+[data-style="modern"] .reader h1 { font-size: 21px; letter-spacing: -0.015em; }
 [data-style="modern"] .sender { border-bottom: 0; padding: 12px 14px; border-radius: 10px; background: var(--bg); }
 [data-style="modern"] .att, [data-style="modern"] .saved, [data-style="modern"] .remote-bar { border-radius: 10px; }
 [data-style="modern"] .menu-list { border-radius: 10px; padding: 6px; }
