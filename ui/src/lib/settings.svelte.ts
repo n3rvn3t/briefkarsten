@@ -58,6 +58,8 @@ export interface Settings {
   ribbonText: RibbonId[];
   /** Desktop-Benachrichtigung bei neuer Mail. */
   notifications: boolean;
+  /** Links in Mails lokal einschätzen und vor auffälligen warnen. */
+  linkCheck: boolean;
   /** Eingeklappte Konten in der Ordnerleiste. */
   collapsed: string[];
   /** Signatur je Konto-ID als Klartext. */
@@ -107,6 +109,7 @@ export const DEFAULTS: Settings = {
   ribbonSeen: DEFAULT_RIBBON,
   ribbonText: DEFAULT_RIBBON_TEXT,
   notifications: true,
+  linkCheck: true,
   trustedImages: [],
   collapsed: [],
   signatures: {},

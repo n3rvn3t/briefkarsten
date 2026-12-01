@@ -8,7 +8,9 @@
   import ShieldCheck from "@lucide/svelte/icons/shield-check";
   import ShieldQuestion from "@lucide/svelte/icons/shield-question-mark";
   import ShieldAlert from "@lucide/svelte/icons/shield-x";
+  import Link2 from "@lucide/svelte/icons/link-2";
   import { checkLink, type LinkCheck } from "./linkcheck";
+  import { settings } from "./settings.svelte";
 
   let { html, onlink }: { html: string; onlink: (href: string, text: string) => void } = $props();
 
@@ -63,6 +65,13 @@
   ></iframe>
   {#if tip}
     {@const c = tip.check}
+    {#if !settings.linkCheck}
+      <!-- Linkprüfung aus: nur das echte Ziel zeigen, ohne Bewertung. -->
+      <div class="linktip plain" class:above={tip.above} style:left="{tip.x}px" style:top="{tip.y}px" role="tooltip">
+        <div class="head"><Link2 size={16} /><strong>Ziel</strong></div>
+        <div class="url">{c.url}</div>
+      </div>
+    {:else}
     <div class="linktip {c.level}" class:above={tip.above} style:left="{tip.x}px" style:top="{tip.y}px" role="tooltip">
       <div class="head">
         {#if c.level === "ok"}<ShieldCheck size={16} />{:else if c.level === "unclear"}<ShieldQuestion size={16} />{:else}<ShieldAlert size={16} />{/if}
@@ -74,6 +83,7 @@
         <ul>{#each c.reasons as r (r)}<li>{r}</li>{/each}</ul>
       {/if}
     </div>
+    {/if}
   {/if}
 </div>
 
@@ -89,6 +99,7 @@
   .linktip.ok { --lt: #107c41; }
   .linktip.unclear { --lt: #c19c00; }
   .linktip.danger { --lt: #c50f1f; }
+  .linktip.plain { --lt: var(--muted); }
   .head { display: flex; align-items: center; gap: 6px; color: var(--lt); }
   .head strong { font-size: 12px; }
   .dom { margin-left: auto; color: var(--text); font-weight: 600; }

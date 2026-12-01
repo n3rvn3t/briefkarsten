@@ -16,8 +16,14 @@
   import X from "@lucide/svelte/icons/x";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import Settings2 from "@lucide/svelte/icons/settings-2";
+  import Palette from "@lucide/svelte/icons/palette";
+  import PanelTop from "@lucide/svelte/icons/panel-top";
+  import Users from "@lucide/svelte/icons/users";
+  import Shield from "@lucide/svelte/icons/shield";
+  import Cog from "@lucide/svelte/icons/settings";
   import {
-    ACCENTS, DEFAULT_RIBBON, DEFAULT_RIBBON_TEXT, RIBBON_ITEMS, applyAppearance, save, settings, trustImages,
+    ACCENTS, DEFAULT_RIBBON, accountTint, DEFAULT_RIBBON_TEXT, RIBBON_ITEMS, applyAppearance, save, settings, trustImages,
     type ReadingPane, type RibbonId, type Style, type Theme,
   } from "./settings.svelte";
   import { autoRoot, rootCandidates } from "./folders";
@@ -26,7 +32,7 @@
   import type { Account, Folder } from "./types";
 
   let {
-    tab = $bindable("appearance"),
+    tab = $bindable("general"),
     accounts,
     folders,
     onclose,
@@ -35,7 +41,7 @@
     onchanged,
     onadd,
   }: {
-    tab?: "appearance" | "ribbon" | "privacy" | "accounts";
+    tab?: "general" | "appearance" | "ribbon" | "privacy" | "accounts";
     accounts: Account[];
     folders: Record<string, Folder[]>;
     onclose: () => void;
@@ -125,6 +131,16 @@
   }
 
   let confirmRemove = $state<string | null>(null);
+  // Aufgeklapptes Konto in der Kontenliste.
+  let openAcc = $state<string | null>(null);
+
+  const TABS = [
+    { id: "general", label: "Allgemein", icon: Settings2 },
+    { id: "appearance", label: "Darstellung", icon: Palette },
+    { id: "ribbon", label: "Menüleiste", icon: PanelTop },
+    { id: "accounts", label: "Konten", icon: Users },
+    { id: "privacy", label: "Datenschutz", icon: Shield },
+  ] as const;
   let newTrusted = $state("");
   let testResult = $state<string | null>(null);
 
@@ -183,112 +199,109 @@
 
 <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && onclose()}>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-    <header>
+    <nav class="side">
       <h2 id="settings-title">Einstellungen</h2>
-      <button class="icon" onclick={onclose} aria-label="Schließen"><X size={18} /></button>
-    </header>
-    <div class="tabs" role="tablist">
-      <button role="tab" aria-selected={tab === "appearance"} onclick={() => (tab = "appearance")}>Darstellung</button>
-      <button role="tab" aria-selected={tab === "ribbon"} onclick={() => (tab = "ribbon")}>Menüleiste</button>
-      <button role="tab" aria-selected={tab === "privacy"} onclick={() => (tab = "privacy")}>Datenschutz</button>
-      <button role="tab" aria-selected={tab === "accounts"} onclick={() => (tab = "accounts")}>Konten</button>
-    </div>
-
-    {#if tab === "appearance"}
+      <div role="tablist" aria-orientation="vertical">
+        {#each TABS as t (t.id)}
+          <button role="tab" aria-selected={tab === t.id} onclick={() => (tab = t.id)}><t.icon size={16} /> {t.label}</button>
+        {/each}
+      </div>
+    </nav>
+    <div class="pane">
+      <header>
+        <h3 class="title">{TABS.find((t) => t.id === tab)?.label}</h3>
+        <button class="icon" onclick={onclose} aria-label="Schließen"><X size={18} /></button>
+      </header>
+      <div class="content">
+    {#if tab === "general"}
       <section>
-        <h3>Modus</h3>
-        <div class="choices">
-          {#each themes as t (t.id)}
-            <button class="choice" aria-pressed={settings.theme === t.id} onclick={() => { settings.theme = t.id; update(); }}>
-              <t.icon size={20} strokeWidth={1.75} /><span>{t.label}</span>
-            </button>
-          {/each}
-        </div>
-      </section>
-      <section>
-        <h3>Stil</h3>
-        <div class="choices">
-          {#each styles as t (t.id)}
-            <button class="choice" aria-pressed={settings.style === t.id} onclick={() => { settings.style = t.id; update(); }}>
-              <t.icon size={20} strokeWidth={1.75} /><span>{t.label}</span>
-            </button>
-          {/each}
-        </div>
-      </section>
-      <section>
-        <h3>Schrift</h3>
-        <div class="choices">
-          {#each fonts as f (f.id)}
-            <button class="choice" aria-pressed={settings.font === f.id} onclick={() => { settings.font = f.id; update(); }}>
-              <span class="font-sample" data-font={f.id}>Ag</span><span>{f.label}</span>
-            </button>
-          {/each}
-        </div>
-      </section>
-      <section>
-        <h3>Akzentfarbe</h3>
-        <div class="swatches">
-          {#each ACCENTS as a (a.id)}
-            <button class="swatch" style:--c={a.color} aria-pressed={settings.accent === a.id} title={a.name} aria-label={a.name}
-              onclick={() => { settings.accent = a.id; update(); }}>
-              {#if settings.accent === a.id}<Check size={16} strokeWidth={2.5} />{/if}
-            </button>
-          {/each}
-        </div>
-        <label class="check"><input type="checkbox" bind:checked={settings.accountAccent} onchange={update} />
-          Akzentfarbe je Konto: wechselt mit dem angezeigten Konto</label>
-        <p class="hint">Die Farbe je Konto legst du unter „Konten“ fest. Konten ohne eigene Farbe nutzen die Akzentfarbe oben.</p>
-      </section>
-      <section>
-        <h3>Layoutgröße</h3>
-        <div class="choices">
-          {#each densities as d (d.id)}
-            <button class="choice" aria-pressed={(settings.density ?? "normal") === d.id} onclick={() => { settings.density = d.id; update(); }}>
-              <d.icon size={20} strokeWidth={1.75} /><span>{d.label}</span>
-            </button>
-          {/each}
-        </div>
-        <p class="hint">Abstände zwischen Ordnern und Mails. „Kompakt“ blendet in der Mailliste die Vorschauzeile aus.</p>
-      </section>
-      <section>
-        <h3>Lesebereich</h3>
-        <div class="choices">
+        <h4>Lesebereich</h4>
+        <div class="seg-lg" role="group" aria-label="Lesebereich">
           {#each panes as p (p.id)}
-            <button class="choice" aria-pressed={settings.readingPane === p.id} onclick={() => { settings.readingPane = p.id; save(); }}>
-              <p.icon size={20} strokeWidth={1.75} /><span>{p.label}</span>
+            <button aria-pressed={settings.readingPane === p.id} onclick={() => { settings.readingPane = p.id; save(); }}>
+              <p.icon size={16} strokeWidth={1.75} />{p.label}
             </button>
           {/each}
         </div>
         <p class="hint">Bei „Aus“ öffnet ein Klick die Nachricht in der Vollansicht. Ein Doppelklick öffnet sie immer in der Vollansicht.</p>
       </section>
       <section>
-        <h3>Benachrichtigungen</h3>
-        <label class="check"><input type="checkbox" bind:checked={settings.notifications}
-          onchange={() => { save(); setNotifications(settings.notifications).catch(() => {}); }} />
-          Bei neuer Mail eine Desktop-Benachrichtigung zeigen</label>
-        <p class="hint">Erscheint nur, wenn Briefkarsten nicht im Vordergrund ist. Gezeigt werden Absender und Betreff.</p>
+        <label class="toggle"><span><strong>Links prüfen</strong>
+          <small>Beim Überfahren eines Links zeigt Briefkarsten das echte Ziel mit einer Einschätzung (grün, gelb, rot) und fragt bei auffälligen Links vor dem Öffnen nach. Alles lokal, ohne Online-Abfrage. Ausgeschaltet wird nur das Ziel angezeigt.</small></span>
+          <input type="checkbox" class="switch" bind:checked={settings.linkCheck} onchange={save} /></label>
+      </section>
+      <section>
+        <label class="toggle"><span><strong>Desktop-Benachrichtigungen</strong>
+          <small>Bei neuer Mail, wenn Briefkarsten nicht im Vordergrund ist. Gezeigt werden Absender und Betreff.</small></span>
+          <input type="checkbox" class="switch" bind:checked={settings.notifications}
+            onchange={() => { save(); setNotifications(settings.notifications).catch(() => {}); }} /></label>
         <button class="link" onclick={() => testNotification().then(() => (testResult = "Gesendet. Erscheint nichts, sind Benachrichtigungen für Briefkarsten in den Systemeinstellungen vermutlich aus.")).catch((e) => (testResult = `Fehler: ${e}`))}>
           Probe-Benachrichtigung senden</button>
         {#if testResult}<p class="hint">{testResult}</p>{/if}
       </section>
       <section>
-        <h3>Avatare</h3>
-        <div class="choices two">
-          <button class="choice" aria-pressed={settings.avatars !== "initials"} onclick={() => { settings.avatars = "logos"; save(); }}>
-            <Globe size={20} strokeWidth={1.75} /><span>Logos der Absender</span>
-          </button>
-          <button class="choice" aria-pressed={settings.avatars === "initials"} onclick={() => { settings.avatars = "initials"; save(); }}>
-            <CaseUpper size={20} strokeWidth={1.75} /><span>Initialen</span>
-          </button>
+        <label class="toggle"><span><strong>Signatur beim Antworten</strong>
+          <small>Die Signatur des Kontos auch beim Antworten und Weiterleiten einfügen. Die Signaturen selbst stehen unter „Konten“.</small></span>
+          <input type="checkbox" class="switch" bind:checked={settings.signatureOnReply} onchange={save} /></label>
+      </section>
+    {:else if tab === "appearance"}
+      <section class="grid">
+        <span class="rowlbl">Modus</span>
+        <div class="seg-lg" role="group" aria-label="Modus">
+          {#each themes as t (t.id)}
+            <button aria-pressed={settings.theme === t.id} onclick={() => { settings.theme = t.id; update(); }}><t.icon size={16} strokeWidth={1.75} />{t.label}</button>
+          {/each}
         </div>
-        <p class="hint">Logos sind die Favicons der Absender-Domain (nicht bei Freemail wie GMX oder Gmail). Dafür fragt Briefkarsten die Website der Domain an. „Initialen“ lädt nichts aus dem Internet.</p>
+        <span class="rowlbl">Stil</span>
+        <div class="seg-lg" role="group" aria-label="Stil">
+          {#each styles as t (t.id)}
+            <button aria-pressed={settings.style === t.id} onclick={() => { settings.style = t.id; update(); }}><t.icon size={16} strokeWidth={1.75} />{t.label}</button>
+          {/each}
+        </div>
+        <span class="rowlbl">Schrift</span>
+        <div class="seg-lg" role="group" aria-label="Schrift">
+          {#each fonts as f (f.id)}
+            <button aria-pressed={settings.font === f.id} onclick={() => { settings.font = f.id; update(); }}><span class="font-sample" data-font={f.id}>Ag</span>{f.label}</button>
+          {/each}
+        </div>
+        <span class="rowlbl">Layoutgröße</span>
+        <div>
+          <div class="seg-lg" role="group" aria-label="Layoutgröße">
+            {#each densities as d (d.id)}
+              <button aria-pressed={(settings.density ?? "normal") === d.id} onclick={() => { settings.density = d.id; update(); }}><d.icon size={16} strokeWidth={1.75} />{d.label}</button>
+            {/each}
+          </div>
+          <p class="hint">„Kompakt“ blendet in der Mailliste die Vorschauzeile aus.</p>
+        </div>
       </section>
       <section>
-        <h3>Animationen</h3>
-        <label class="check"><input type="checkbox" bind:checked={settings.animMail} onchange={update} />
-          Animationen beim Öffnen und Schreiben von Mails</label>
-        <label class="check"><input type="checkbox" bind:checked={settings.animFolders} onchange={update} />
-          Animationen beim Ordnerwechsel (die Markierung in der Ordnerleiste rutscht mit)</label>
+        <h4>Akzentfarbe</h4>
+        <div class="swatches">
+          {#each ACCENTS as a (a.id)}
+            <button class="swatch" style:--c={a.color} aria-pressed={settings.accent === a.id} title={a.name} aria-label={a.name}
+              onclick={() => { settings.accent = a.id; update(); }}>
+              {#if settings.accent === a.id}<Check size={14} strokeWidth={2.5} />{/if}
+            </button>
+          {/each}
+        </div>
+        <label class="toggle"><span>Akzentfarbe wechselt mit dem angezeigten Konto
+          <small>Die Farbe je Konto legst du unter „Konten“ fest.</small></span>
+          <input type="checkbox" class="switch" bind:checked={settings.accountAccent} onchange={update} /></label>
+      </section>
+      <section>
+        <h4>Avatare</h4>
+        <div class="seg-lg" role="group" aria-label="Avatare">
+          <button aria-pressed={settings.avatars !== "initials"} onclick={() => { settings.avatars = "logos"; save(); }}><Globe size={16} strokeWidth={1.75} />Logos der Absender</button>
+          <button aria-pressed={settings.avatars === "initials"} onclick={() => { settings.avatars = "initials"; save(); }}><CaseUpper size={16} strokeWidth={1.75} />Initialen</button>
+        </div>
+        <p class="hint">Logos sind die Favicons der Absender-Domain (nicht bei Freemail). Dafür wird die Website der Domain angefragt; „Initialen“ lädt nichts aus dem Internet.</p>
+      </section>
+      <section>
+        <h4>Animationen</h4>
+        <label class="toggle"><span>Beim Öffnen und Schreiben von Mails</span>
+          <input type="checkbox" class="switch" bind:checked={settings.animMail} onchange={update} /></label>
+        <label class="toggle"><span>Beim Ordnerwechsel</span>
+          <input type="checkbox" class="switch" bind:checked={settings.animFolders} onchange={update} /></label>
         <p class="hint">Ist im System „Bewegung reduzieren“ eingeschaltet, bleiben sie immer aus.</p>
       </section>
     {:else if tab === "ribbon"}
@@ -312,7 +325,7 @@
       <button class="link" onclick={() => { settings.ribbon = [...DEFAULT_RIBBON]; settings.ribbonText = [...DEFAULT_RIBBON_TEXT]; save(); }}>Standard wiederherstellen</button>
     {:else if tab === "privacy"}
       <section>
-        <h3>Externe Bilder</h3>
+        <h4>Externe Bilder</h4>
         <p class="hint top">Bilder aus dem Internet werden nur geladen, wenn du es erlaubst. Absender verraten damit sonst, wann und wo du ihre Mail geöffnet hast.
           Für diese Absender und Domains werden sie immer geladen:</p>
         {#if settings.trustedImages.length}
@@ -326,13 +339,13 @@
         {:else}
           <p class="hint">Noch keine. Beim Lesen einer Mail mit blockierten Bildern lässt sich „Immer für …“ wählen.</p>
         {/if}
-        <form class="add" onsubmit={(e) => { e.preventDefault(); trustImages(newTrusted); newTrusted = ""; }}>
+        <form class="addform" onsubmit={(e) => { e.preventDefault(); trustImages(newTrusted); newTrusted = ""; }}>
           <input placeholder="name@firma.de oder @firma.de" aria-label="Absender oder Domain" bind:value={newTrusted} />
           <button type="submit" disabled={!/^[^\s@]*@[^\s@]+\.[^\s@]+$/.test(newTrusted.trim())}>Hinzufügen</button>
         </form>
       </section>
       <section>
-        <h3>Datenordner</h3>
+        <h4>Datenordner</h4>
         <p class="hint top">Konten, Einstellungen und der verschlüsselte Mail-Cache liegen hier.
           {#if location?.movable}Standard ist der Ordner <code>data</code> neben der EXE.{/if}</p>
         {#if location}
@@ -358,71 +371,80 @@
         {/if}
       </section>
     {:else}
+      <ul class="accounts">
       {#each accounts as a, i (a.id)}
         {@const list = folders[a.id] ?? []}
         {@const auto = autoRoot(list)}
-        <section class="account">
+        {@const isOpen = openAcc === a.id}
+        <li class="acc" class:open={isOpen}>
           <div class="acc-head">
-            <h3>{a.display_name} <span class="muted">{a.email}</span></h3>
+            <span class="dot" style:--c={accountTint(a.id, i)}></span>
+            <button class="acc-name" onclick={() => (openAcc = isOpen ? null : a.id)} aria-expanded={isOpen}>
+              <strong>{a.display_name}</strong><span class="muted">{a.email}</span>
+            </button>
             <button class="icon" disabled={i === 0} onclick={() => moveAccount(i, -1)} aria-label="{a.display_name} nach oben" title="Nach oben"><ChevronUp size={16} /></button>
             <button class="icon" disabled={i === accounts.length - 1} onclick={() => moveAccount(i, 1)} aria-label="{a.display_name} nach unten" title="Nach unten"><ChevronDown size={16} /></button>
+            <button class="icon gear" class:on={isOpen} onclick={() => (openAcc = isOpen ? null : a.id)} aria-expanded={isOpen}
+              aria-label="{a.display_name} bearbeiten" title="Einstellungen des Kontos"><Cog size={16} /></button>
           </div>
-          <label>Stammordner
-            <select value={rootValue(a.id)} onchange={(e) => setRoot(a.id, e.currentTarget.value)}>
-              <option value={"\u0000auto"}>Automatisch{auto ? ` (${auto})` : " (keiner)"}</option>
-              <option value="">Keiner</option>
-              {#each rootCandidates(list) as c (c)}<option value={c}>{c}</option>{/each}
-            </select>
-          </label>
-          <p class="hint">Unterordner des Stammordners erscheinen direkt in der obersten Ebene, der Stammordner selbst wird ausgeblendet.</p>
-          {#if a.incoming.protocol === "imap"}
-            <label class="sig">Offline speichern
-              <select value={a.offline_months ?? 0} onchange={(e) => setOffline(a, Number(e.currentTarget.value))}>
-                {#each OFFLINE as o (o.v)}<option value={o.v}>{o.label}</option>{/each}
-              </select>
-            </label>
-            <p class="hint">Mails aus diesem Zeitraum liegen verschlüsselt auf dem Rechner. Ältere bleiben auf dem Server und lassen sich am Ende der Liste nachladen.</p>
+          {#if isOpen}
+            <div class="acc-body">
+              <div class="acc-color">
+                <span>Farbe</span>
+                <div class="swatches small" role="radiogroup" aria-label="Farbe für {a.display_name}">
+                  <button class="swatch none" role="radio" aria-checked={!settings.accountColors[a.id]} title="Keine" aria-label="Keine Farbe"
+                    onclick={() => { delete settings.accountColors[a.id]; update(); }}>
+                    {#if !settings.accountColors[a.id]}<Check size={12} strokeWidth={2.5} />{/if}
+                  </button>
+                  {#each ACCENTS as c (c.id)}
+                    <button class="swatch" role="radio" style:--c={c.color} aria-checked={settings.accountColors[a.id] === c.id} title={c.name} aria-label={c.name}
+                      onclick={() => { settings.accountColors[a.id] = c.id; update(); }}>
+                      {#if settings.accountColors[a.id] === c.id}<Check size={12} strokeWidth={2.5} />{/if}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+              <div class="two">
+                <label>Stammordner
+                  <select value={rootValue(a.id)} onchange={(e) => setRoot(a.id, e.currentTarget.value)}>
+                    <option value={"\u0000auto"}>Automatisch{auto ? ` (${auto})` : " (keiner)"}</option>
+                    <option value="">Keiner</option>
+                    {#each rootCandidates(list) as c (c)}<option value={c}>{c}</option>{/each}
+                  </select>
+                </label>
+                {#if a.incoming.protocol === "imap"}
+                  <label>Offline speichern
+                    <select value={a.offline_months ?? 0} onchange={(e) => setOffline(a, Number(e.currentTarget.value))}>
+                      {#each OFFLINE as o (o.v)}<option value={o.v}>{o.label}</option>{/each}
+                    </select>
+                  </label>
+                {/if}
+              </div>
+              <p class="hint">Unterordner des Stammordners stehen direkt oben in der Ordnerliste. Offline gespeicherte Mails liegen verschlüsselt auf dem Rechner, ältere lassen sich nachladen.</p>
+              <label class="sig">Signatur
+                <textarea rows="3" placeholder="Viele Grüße&#10;{a.display_name}" value={settings.signatures[a.id] ?? ""}
+                  oninput={(e) => { settings.signatures[a.id] = e.currentTarget.value; save(); }}></textarea>
+              </label>
+              {#if confirmRemove === a.id}
+                <div class="confirm">
+                  <span>Konto, Zugangsdaten und lokal gespeicherte Mails entfernen? Auf dem Server bleibt alles erhalten.</span>
+                  <button class="danger" onclick={() => remove(a.id)}>Entfernen</button>
+                  <button onclick={() => (confirmRemove = null)}>Abbrechen</button>
+                </div>
+              {:else}
+                <div class="acc-actions">
+                  <button class="link" onclick={() => onedit(a)}>Server und Anmeldung …</button>
+                  <button class="link-danger" onclick={() => (confirmRemove = a.id)}>Konto entfernen …</button>
+                </div>
+              {/if}
+            </div>
           {/if}
-          <div class="acc-color">
-            <span>Farbe</span>
-            <div class="swatches small" role="radiogroup" aria-label="Farbe für {a.display_name}">
-              <button class="swatch none" role="radio" aria-checked={!settings.accountColors[a.id]} title="Keine" aria-label="Keine Farbe"
-                onclick={() => { delete settings.accountColors[a.id]; update(); }}>
-                {#if !settings.accountColors[a.id]}<Check size={14} strokeWidth={2.5} />{/if}
-              </button>
-              {#each ACCENTS as c (c.id)}
-                <button class="swatch" role="radio" style:--c={c.color} aria-checked={settings.accountColors[a.id] === c.id} title={c.name} aria-label={c.name}
-                  onclick={() => { settings.accountColors[a.id] = c.id; update(); }}>
-                  {#if settings.accountColors[a.id] === c.id}<Check size={14} strokeWidth={2.5} />{/if}
-                </button>
-              {/each}
-            </div>
-          </div>
-          <label class="sig">Signatur
-            <textarea rows="4" placeholder="Viele Grüße&#10;{a.display_name}" value={settings.signatures[a.id] ?? ""}
-              oninput={(e) => { settings.signatures[a.id] = e.currentTarget.value; save(); }}></textarea>
-          </label>
-          {#if confirmRemove === a.id}
-            <div class="confirm">
-              <span>Konto, Zugangsdaten und lokal gespeicherte Mails entfernen? Auf dem Server bleibt alles erhalten.</span>
-              <button class="danger" onclick={() => remove(a.id)}>Entfernen</button>
-              <button onclick={() => (confirmRemove = null)}>Abbrechen</button>
-            </div>
-          {:else}
-            <div class="acc-actions">
-              <button class="link" onclick={() => onedit(a)}>Bearbeiten …</button>
-              <button class="link-danger" onclick={() => (confirmRemove = a.id)}>Konto entfernen …</button>
-            </div>
-          {/if}
-        </section>
+        </li>
       {:else}
-        <p class="hint">Noch kein Konto eingerichtet.</p>
+        <li class="hint">Noch kein Konto eingerichtet.</li>
       {/each}
+      </ul>
       <button class="add" onclick={onadd}><Plus size={16} /> Konto hinzufügen …</button>
-      {#if accounts.length}
-        <label class="check"><input type="checkbox" bind:checked={settings.signatureOnReply} onchange={save} />
-          Signatur auch beim Antworten und Weiterleiten einfügen</label>
-      {/if}
       <details class="msapp">
         <summary>Eigene Microsoft-App (Outlook.com, Hotmail, Live)</summary>
         <p class="hint top">Für die Anmeldung mit Microsoft braucht Briefkarsten die Client-ID einer registrierten App.
@@ -436,8 +458,10 @@
           {#if msSaved}<span class="ok"><Check size={14} /> Gespeichert. „Mit Microsoft anmelden“ ist jetzt beim Hinzufügen verfügbar.</span>{/if}
         </div>
       </details>
-      {#if error}<div class="error" role="alert">{error}</div>{/if}
     {/if}
+    {#if error}<div class="error" role="alert">{error}</div>{/if}
+      </div>
+    </div>
   </div>
 </div>
 
@@ -447,63 +471,90 @@
     display: flex; align-items: center; justify-content: center; z-index: 10;
   }
   .dialog {
-    width: 520px; max-height: 88vh; overflow-y: auto; padding: 18px 24px 24px;
-    background: var(--pane); color: var(--text); border-radius: 10px;
+    width: min(780px, 94vw); height: min(640px, 88vh); display: flex; overflow: hidden;
+    background: var(--pane); color: var(--text); border-radius: 12px;
     box-shadow: 0 12px 40px rgb(0 0 0 / 0.3);
   }
-  header { display: flex; align-items: center; justify-content: space-between; }
-  h2 { margin: 0; font-size: 18px; font-weight: 600; }
-  h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
-  .muted { color: var(--muted); font-weight: 400; margin-left: 6px; }
-  .icon { padding: 6px; border-radius: 6px; display: flex; }
-  .icon:hover { background: var(--hover); }
-  .tabs { display: flex; gap: 4px; margin: 12px 0 8px; border-bottom: 1px solid var(--border); }
-  .tabs button { padding: 8px 12px; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); }
-  .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
-  section { padding: 12px 0; }
-  section + section { border-top: 1px solid var(--border); }
-  .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .choices.two { grid-template-columns: repeat(2, 1fr); }
-  .choice {
-    display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 8px;
-    border: 1px solid var(--border); border-radius: 8px; color: var(--muted);
+  .side {
+    width: 190px; flex: none; padding: 18px 10px; display: flex; flex-direction: column; gap: 14px;
+    background: color-mix(in srgb, var(--accent-base) 4%, var(--bg)); border-right: 1px solid var(--border);
   }
-  .choice span { color: var(--text); font-size: 13px; }
-  .choice:hover { background: var(--hover); }
-  .choice .font-sample { font-size: 20px; line-height: 20px; font-weight: 500; }
+  .side h2 { margin: 0 8px; font-size: 16px; font-weight: 600; }
+  .side [role="tablist"] { display: flex; flex-direction: column; gap: 2px; }
+  .side [role="tab"] {
+    display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px;
+    color: var(--muted); font-size: 13px; text-align: left;
+  }
+  .side [role="tab"]:hover { background: var(--hover); color: var(--text); }
+  .side [role="tab"][aria-selected="true"] { background: var(--accent-soft); color: var(--text); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+  .side [role="tab"][aria-selected="true"] :global(svg) { color: var(--accent); }
+  .pane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px 10px 24px; border-bottom: 1px solid var(--border); }
+  .title { margin: 0; font-size: 15px; font-weight: 600; }
+  .content { flex: 1; overflow-y: auto; padding: 4px 24px 24px; }
+  h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+  .muted { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .icon { padding: 6px; border-radius: 6px; display: flex; color: var(--muted); }
+  .icon:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+  .icon:disabled { opacity: 0.3; cursor: default; }
+  section { padding: 14px 0; }
+  section + section { border-top: 1px solid var(--border); }
+  section.grid .seg-lg { justify-self: start; }
+  section.grid { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 12px 12px; }
+  section.grid .rowlbl { font-size: 13px; font-weight: 600; align-self: start; padding-top: 7px; }
+  .seg-lg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg-lg button {
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 13px; color: var(--muted);
+  }
+  .seg-lg button + button { border-left: 1px solid var(--border); }
+  .seg-lg button:hover { background: var(--hover); color: var(--text); }
+  .seg-lg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+  .seg-lg button[aria-pressed="true"] :global(svg) { color: var(--accent); }
+  .font-sample { font-size: 14px; font-weight: 600; }
   .font-sample[data-font="inter"] { font-family: "Inter Variable", sans-serif; }
   .font-sample[data-font="system"] { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
-  .choice[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
-  .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
   .swatch {
-    width: 34px; height: 34px; border-radius: 50%; background: var(--c); color: #fff;
+    width: 26px; height: 26px; border-radius: 50%; background: var(--c); color: #fff;
     display: flex; align-items: center; justify-content: center;
     box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
   }
-  .swatch[aria-pressed="true"] { outline: 2px solid var(--c); outline-offset: 3px; }
+  .swatch[aria-pressed="true"] { outline: 2px solid var(--c); outline-offset: 2px; }
   .swatch[aria-checked="true"] { outline: 2px solid var(--c, var(--muted)); outline-offset: 2px; }
-  .swatches.small { gap: 7px; }
-  .swatches.small .swatch { width: 22px; height: 22px; }
+  .swatches.small { gap: 7px; margin: 0; }
+  .swatches.small .swatch { width: 20px; height: 20px; }
   .swatch.none { background: var(--pane); color: var(--muted); box-shadow: inset 0 0 0 1px var(--border); }
-  .acc-color { display: flex; align-items: center; gap: 12px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .toggle { display: flex; flex-direction: row; align-items: center; gap: 16px; padding: 6px 0; color: var(--text); font-size: 13px; cursor: pointer; }
+  .toggle > span { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+  .toggle small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+  .switch {
+    appearance: none; flex: none; width: 34px; height: 20px; border-radius: 10px; position: relative; cursor: pointer;
+    background: color-mix(in srgb, var(--muted) 45%, transparent); transition: background 0.15s;
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.3); transition: transform 0.15s;
+  }
+  .switch:checked { background: var(--accent); }
+  .switch:checked::after { transform: translateX(14px); }
+  .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
   .sig { margin-top: 10px; }
   .add {
-    display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 14px; padding: 7px 12px;
-    border: 1px dashed var(--border); border-radius: 8px; color: var(--accent);
+    display: inline-flex; align-items: center; gap: 6px; margin: 12px 0 4px; padding: 7px 12px;
+    border: 1px dashed var(--border); border-radius: 8px; color: var(--accent); font-size: 13px;
   }
   .add:hover { background: var(--hover); border-color: var(--accent); }
-  textarea {
-    font: inherit; color: var(--text); background: var(--bg); padding: 6px 8px; resize: vertical;
-    border: 1px solid var(--border); border-radius: 6px;
-  }
-  select {
+  textarea, select {
     font: inherit; color: var(--text); background: var(--bg); padding: 6px 8px;
     border: 1px solid var(--border); border-radius: 6px;
   }
-  .hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
-  .msapp { margin-top: 16px; font-size: 13px; }
-  .msapp summary { cursor: pointer; color: var(--text); }
+  textarea { resize: vertical; }
+  .hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
+  .hint.top { margin: 4px 0 8px; }
+  .msapp { margin-top: 18px; font-size: 13px; }
+  .msapp summary { cursor: pointer; color: var(--muted); }
+  .msapp summary:hover { color: var(--text); }
   .msapp label { margin-top: 8px; }
   .msapp input {
     font: inherit; color: var(--text); background: var(--bg); padding: 6px 8px;
@@ -513,34 +564,42 @@
   .msapp .save { padding: 5px 14px; border: 1px solid var(--border); border-radius: 6px; }
   .msapp .save:hover { background: var(--hover); }
   .msapp .ok { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
-  .hint.top { margin: 4px 0 8px; }
   .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; margin-right: 6px; }
   .seg button { padding: 2px 8px; font-size: 12px; color: var(--muted); }
   .seg button + button { border-left: 1px solid var(--border); }
   .seg button.on { background: var(--accent-soft); color: var(--text); font-weight: 600; }
-  .add { display: flex; gap: 8px; margin-top: 10px; }
-  .add input {
+  .addform { display: flex; gap: 8px; margin-top: 10px; }
+  .addform input {
     flex: 1; font: inherit; color: var(--text); background: var(--bg); padding: 5px 8px;
     border: 1px solid var(--border); border-radius: 4px;
   }
-  .add button { padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; }
-  .add button:disabled { opacity: 0.5; cursor: default; }
+  .addform button { padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; }
+  .addform button:disabled { opacity: 0.5; cursor: default; }
   .items { list-style: none; margin: 0; padding: 0; }
   .items li { display: flex; align-items: center; gap: 4px; padding: 4px 0; border-bottom: 1px solid var(--border); }
   .items li.off { color: var(--muted); }
-  .check { flex: 1; flex-direction: row; align-items: center; gap: 8px; color: inherit; font-size: 14px; }
+  .check { flex: 1; flex-direction: row; align-items: center; gap: 8px; color: inherit; font-size: 13px; }
   .check input { accent-color: var(--accent-base); }
-  .icon:disabled { opacity: 0.3; cursor: default; }
-  .acc-head { display: flex; align-items: center; gap: 4px; }
-  .acc-head h3 { flex: 1; margin-bottom: 0; }
+  .accounts { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .acc { border: 1px solid var(--border); border-radius: 8px; }
+  .acc.open { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+  .acc-head { display: flex; align-items: center; gap: 2px; padding: 6px 6px 6px 12px; }
+  .acc .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; margin-right: 10px; }
+  .acc-name { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: left; font-size: 13px; padding: 2px 0; }
+  .acc-name strong { font-weight: 600; }
+  .acc-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  .gear.on { background: var(--accent-soft); color: var(--accent); }
+  .acc-body { padding: 4px 14px 14px; border-top: 1px solid var(--border); }
+  .acc-color { display: flex; align-items: center; gap: 12px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
   .acc-actions { display: flex; gap: 16px; align-items: center; }
   .link { margin-top: 10px; color: var(--accent); font-size: 13px; }
+  .link-danger { margin-top: 10px; color: #c50f1f; font-size: 13px; }
   .path code { font-size: 12px; word-break: break-all; padding: 3px 6px; border-radius: 4px; background: var(--hover); }
   .row-btns { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
-  .row-btns button:not(.link) { padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; }
+  .row-btns button:not(.link) { padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; font-size: 13px; }
   .row-btns .link { margin-top: 0; }
   .row-btns .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .link-danger { margin-top: 10px; color: #c50f1f; font-size: 13px; }
   .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; }
   .confirm span { flex-basis: 100%; }
   .confirm button { padding: 5px 12px; border: 1px solid var(--border); border-radius: 6px; }
