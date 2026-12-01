@@ -355,6 +355,17 @@ async fn add_oauth_account(
     Ok(account)
 }
 
+/// Eigene Microsoft-App (Client-ID, Mandant) aus Einstellungen › Konten.
+#[tauri::command]
+fn get_microsoft_app() -> mail_auth::oauth::MicrosoftApp {
+    mail_auth::oauth::microsoft_app()
+}
+
+#[tauri::command]
+fn set_microsoft_app(app: mail_auth::oauth::MicrosoftApp) -> Result<(), String> {
+    mail_auth::oauth::save_microsoft_app(&app).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn cancel_oauth(state: State<'_, AppState>) {
     state.oauth_cancel.notify_waiters();
@@ -809,6 +820,7 @@ pub fn run() {
             paths::clear_temp(&handle);
             if let Ok(dir) = paths::data_dir(&handle) {
                 let _ = winnotify::register(&handle.config().identifier, &dir);
+                mail_auth::oauth::set_override_file(dir.join("oauth.json"));
             }
             let (engine, pending) = initial(&handle);
             let state = AppState {
@@ -835,6 +847,8 @@ pub fn run() {
             suggest_servers,
             add_account,
             oauth_providers,
+            get_microsoft_app,
+            set_microsoft_app,
             add_oauth_account,
             cancel_oauth,
             remove_account,

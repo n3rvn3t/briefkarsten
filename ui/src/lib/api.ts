@@ -87,4 +87,7 @@ export const oauthProviders = () => call<("google" | "microsoft")[]>("oauth_prov
 export const addOauthAccount = (provider: "google" | "microsoft", loginHint: string | null) =>
   call<Account>("add_oauth_account", { provider, loginHint });
 export const cancelOauth = () => call<void>("cancel_oauth");
+export type MicrosoftApp = { client_id: string; tenant: string };
+export const getMicrosoftApp = () => call<MicrosoftApp>("get_microsoft_app");
+export const setMicrosoftApp = (app: MicrosoftApp) => call<void>("set_microsoft_app", { app });
 export const setNotifications = (enabled: boolean) => call<void>("set_notifications", { enabled });

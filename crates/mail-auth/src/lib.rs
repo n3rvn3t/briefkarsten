@@ -104,7 +104,9 @@ pub enum AuthError {
     OAuth(String),
     #[error("Schlüsselbund nicht verfügbar: {0}")]
     Keyring(String),
-    #[error("Für die Anmeldung mit {0} ist in diesem Build keine Client-ID hinterlegt")]
+    #[error("{0}")]
+    Invalid(String),
+    #[error("Für die Anmeldung mit {0} ist keine Client-ID hinterlegt (Einstellungen › Konten)")]
     NotConfigured(String),
     #[error("Die Anmeldung ist abgelaufen oder wurde widerrufen, bitte neu anmelden ({0})")]
     Revoked(String),

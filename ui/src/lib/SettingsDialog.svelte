@@ -130,6 +130,21 @@
       error = String(e);
     }
   }
+
+  // Eigene Microsoft-App (nur Client-ID und Mandant, kein Geheimnis).
+  let msApp = $state({ client_id: "", tenant: "" });
+  let msSaved = $state(false);
+  getMicrosoftApp().then((a) => (msApp = a)).catch(() => {});
+  async function saveMsApp() {
+    error = null;
+    msSaved = false;
+    try {
+      await setMicrosoftApp({ client_id: msApp.client_id.trim(), tenant: msApp.tenant.trim() });
+      msSaved = true;
+    } catch (e) {
+      error = String(e);
+    }
+  }
 </script>
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && onclose()} />
@@ -291,6 +306,19 @@
         <label class="check"><input type="checkbox" bind:checked={settings.signatureOnReply} onchange={save} />
           Signatur auch beim Antworten und Weiterleiten einfügen</label>
       {/if}
+      <details class="msapp">
+        <summary>Eigene Microsoft-App (Outlook.com, Hotmail, Live)</summary>
+        <p class="hint top">Für die Anmeldung mit Microsoft braucht Briefkarsten die Client-ID einer registrierten App.
+          Sie ist kein Geheimnis und wird nur in diesem Datenordner gespeichert. Anleitung: README, Abschnitt „Microsoft-App registrieren“.</p>
+        <label>Anwendungs-ID (Client-ID)
+          <input bind:value={msApp.client_id} placeholder="00000000-0000-0000-0000-000000000000" spellcheck="false" oninput={() => (msSaved = false)} /></label>
+        <label>Mandant (optional)
+          <input bind:value={msApp.tenant} placeholder="common" spellcheck="false" oninput={() => (msSaved = false)} /></label>
+        <div class="msrow">
+          <button class="save" onclick={saveMsApp}>Speichern</button>
+          {#if msSaved}<span class="ok"><Check size={14} /> Gespeichert. „Mit Microsoft anmelden“ ist jetzt beim Hinzufügen verfügbar.</span>{/if}
+        </div>
+      </details>
       {#if error}<div class="error" role="alert">{error}</div>{/if}
     {/if}
   </div>
@@ -348,6 +376,17 @@
     border: 1px solid var(--border); border-radius: 6px;
   }
   .hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+  .msapp { margin-top: 16px; font-size: 13px; }
+  .msapp summary { cursor: pointer; color: var(--text); }
+  .msapp label { margin-top: 8px; }
+  .msapp input {
+    font: inherit; color: var(--text); background: var(--bg); padding: 6px 8px;
+    border: 1px solid var(--border); border-radius: 6px; font-family: ui-monospace, monospace;
+  }
+  .msapp .msrow { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .msapp .save { padding: 5px 14px; border: 1px solid var(--border); border-radius: 6px; }
+  .msapp .save:hover { background: var(--hover); }
+  .msapp .ok { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
   .hint.top { margin: 4px 0 8px; }
   .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; margin-right: 6px; }
   .seg button { padding: 2px 8px; font-size: 12px; color: var(--muted); }
