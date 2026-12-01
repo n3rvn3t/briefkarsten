@@ -53,6 +53,8 @@
   import CalendarIcon from "@lucide/svelte/icons/calendar-days";
   import CalendarCheck from "@lucide/svelte/icons/calendar-check";
   import { describe as describeEvent } from "./lib/calendar";
+  import SquareCheck from "@lucide/svelte/icons/square-check";
+  import Square from "@lucide/svelte/icons/square";
   import Layers from "@lucide/svelte/icons/layers";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
@@ -82,30 +84,36 @@
   let filter = $state("");
   let notice = $state<string | null>(null);
   // Kurze Meldung unten nach Verschieben, Archivieren, Junk und Löschen, mit „Rückgängig“.
-  let toast = $state<{ text: string; undo: api.UndoMove | null; id: number } | null>(null);
+  let toast = $state<{ text: string; undo: api.UndoMove[]; id: number } | null>(null);
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
-  function report(text: string, moved: api.Moved | null) {
+  function report(text: string, moved: api.Moved | api.Moved[] | null) {
     clearTimeout(toastTimer);
     const id = Date.now();
-    toast = { text, undo: moved?.undo ?? null, id };
+    const list = moved === null ? [] : Array.isArray(moved) ? moved : [moved];
+    toast = { text, undo: list.flatMap((m) => (m.undo ? [m.undo] : [])), id };
     toastTimer = setTimeout(() => { if (toast?.id === id) toast = null; }, 8000);
   }
   async function undoLast() {
-    const u = toast?.undo;
-    if (!u) return;
+    const list = toast?.undo ?? [];
+    if (!list.length) return;
     clearTimeout(toastTimer);
-    toast = { text: "Wird zurückgeholt …", undo: null, id: Date.now() };
+    toast = { text: "Wird zurückgeholt …", undo: [], id: Date.now() };
     try {
-      await api.undoMove(u);
-      await api.syncFolder(u.account_id, u.folder).catch(() => {});
-      await loadFolders(u.account_id);
-      if (unified || (current?.account === u.account_id && (current.folder === u.folder || current.folder === u.target))) await loadMessages();
-      report(`Zurück in „${folderName(u.account_id, u.folder)}“.`, null);
+      // Rückwärts, damit die Reihenfolge wie vorher wird.
+      for (const u of [...list].reverse()) await api.undoMove(u);
+      const touched = new Map<string, api.UndoMove>();
+      for (const u of list) touched.set(`${u.account_id}\u0000${u.folder}`, u);
+      for (const u of touched.values()) await api.syncFolder(u.account_id, u.folder).catch(() => {});
+      for (const a of new Set(list.map((u) => u.account_id))) await loadFolders(a);
+      await loadMessages();
+      const u = list[0];
+      report(list.length > 1 ? `${list.length} Nachrichten zurückgeholt.` : `Zurück in „${folderName(u.account_id, u.folder)}“.`, null);
     } catch (e) {
       toast = null;
       show(e);
     }
   }
+
   let showDialog = $state(false);
   let palette = $state(false);
   let searchField: HTMLInputElement | undefined = $state();
@@ -355,6 +363,7 @@
   }
 
   async function endSearch() {
+    clearChecked();
     if (!results) return;
     results = null;
     selectedId = null;
@@ -369,6 +378,7 @@
 
   async function selectUnified() {
     view = "mail";
+    clearChecked();
     results = null;
     listLimit = 200;
     olderDone = false;
@@ -393,6 +403,7 @@
 
   async function selectFolder(account: string, folder: string) {
     view = "mail";
+    clearChecked();
     results = null;
     listLimit = 200;
     olderDone = false;
@@ -450,6 +461,177 @@
   }
 
   const selected = $derived(messages.find((m) => keyOf(m) === selectedId) ?? null);
+
+  // ----- Mehrfachauswahl (Strg+Klick, Umschalt+Klick, Strg+A, Kästchen am Avatar) -----
+  let checked = $state<string[]>([]);
+  let anchor: string | null = null;
+  const checkedSet = $derived(new Set(checked));
+  const checkedMsgs = $derived(visible.filter((m) => checkedSet.has(keyOf(m))));
+  const multi = $derived(checkedMsgs.length > 1);
+
+  function clearChecked() {
+    checked = [];
+    anchor = null;
+  }
+
+  function toggleChecked(m: MessageSummary) {
+    const k = keyOf(m);
+    const base = checked.length ? checked : selectedId && selectedId !== k ? [selectedId] : [];
+    checked = base.includes(k) ? base.filter((x) => x !== k) : [...base, k];
+    anchor = k;
+  }
+
+  function rangeTo(m: MessageSummary) {
+    const keys = visible.map(keyOf);
+    const from = keys.indexOf(anchor ?? selectedId ?? keyOf(m));
+    const to = keys.indexOf(keyOf(m));
+    if (from < 0 || to < 0) return toggleChecked(m);
+    checked = keys.slice(Math.min(from, to), Math.max(from, to) + 1);
+  }
+
+  function rowClick(e: MouseEvent, m: MessageSummary) {
+    if (e.ctrlKey || e.metaKey) toggleChecked(m);
+    else if (e.shiftKey) rangeTo(m);
+    else {
+      clearChecked();
+      anchor = keyOf(m);
+      selectMessage(m);
+    }
+  }
+
+  function checkAll() {
+    checked = visible.map(keyOf);
+  }
+
+  /** Nimmt mehrere Nachrichten aus der Liste. */
+  function takeOutMany(ms: MessageSummary[]) {
+    const keys = new Set(ms.map(keyOf));
+    messages = messages.filter((x) => !keys.has(keyOf(x)));
+    if (selectedId && keys.has(selectedId)) {
+      open = null;
+      selectedId = null;
+      if (fullView) closeFull();
+    }
+    clearChecked();
+  }
+
+  const plural = (n: number) => (n === 1 ? "1 Nachricht" : `${n} Nachrichten`);
+
+  /** Führt eine verschiebende Aktion für alle aus; sammelt die Rückgängig-Daten. */
+  async function bulkMove(ms: MessageSummary[], op: (m: MessageSummary) => Promise<api.Moved>, done: (n: number, last: api.Moved | null) => string) {
+    if (!ms.length) return;
+    takeOutMany(ms);
+    const moved: api.Moved[] = [];
+    let failed: unknown = null;
+    for (const m of ms) {
+      try {
+        moved.push(await op(m));
+      } catch (e) {
+        failed = e;
+      }
+    }
+    for (const a of new Set(ms.map((m) => m.account_id))) await loadFolders(a).catch(() => {});
+    if (moved.length) report(done(moved.length, moved[moved.length - 1]), moved);
+    if (failed) {
+      show(failed);
+      await loadMessages();
+    }
+  }
+
+  async function bulkSeen(ms: MessageSummary[], seen: boolean) {
+    const todo = ms.filter((m) => m.seen !== seen);
+    for (const m of todo) m.seen = seen;
+    try {
+      for (const m of todo) await api.setSeen(m.account_id, m.folder, m.id, seen);
+    } catch (e) {
+      show(e);
+      await loadMessages();
+    }
+    for (const a of new Set(todo.map((m) => m.account_id))) await loadFolders(a).catch(() => {});
+  }
+
+  async function bulkFlag(ms: MessageSummary[], flagged: boolean) {
+    const todo = ms.filter((m) => m.flagged !== flagged);
+    for (const m of todo) m.flagged = flagged;
+    try {
+      for (const m of todo) await api.setFlagged(m.account_id, m.folder, m.id, flagged);
+    } catch (e) {
+      show(e);
+      await loadMessages();
+    }
+  }
+
+  const bulkDelete = (ms: MessageSummary[]) =>
+    bulkMove(ms, (m) => api.deleteMessage(m.account_id, m.folder, m.id),
+      (n, last) => last?.target ? `${plural(n)} in „Gelöschte Elemente“ verschoben.` : `${plural(n)} endgültig gelöscht.`);
+
+  const bulkArchive = (ms: MessageSummary[]) =>
+    bulkMove(ms.filter((m) => m.folder !== archivePath(m.account_id)), (m) => api.archiveMessage(m.account_id, m.folder, m.id),
+      (n) => `${plural(n)} archiviert.`);
+
+  const bulkJunk = (ms: MessageSummary[]) => {
+    const back = ms.every((m) => m.folder === junkPath(m.account_id));
+    return bulkMove(ms.filter((m) => junkPath(m.account_id)), (m) => api.junkMessage(m.account_id, m.folder, m.id),
+      (n) => back ? `${plural(n)} als „Kein Junk“ in den Posteingang verschoben.` : `${plural(n)} in „Junk-E-Mail“ verschoben.`);
+  };
+
+  const bulkMoveTo = (ms: MessageSummary[], target: string) =>
+    bulkMove(ms.filter((m) => m.folder !== target), (m) => api.moveMessage(m.account_id, m.folder, m.id, target),
+      (n) => `${plural(n)} nach „${folderName(ms[0].account_id, target)}“ verschoben.`);
+
+  async function bulkCopyTo(ms: MessageSummary[], target: string) {
+    try {
+      for (const m of ms) await api.copyMessage(m.account_id, m.folder, m.id, target);
+      notice = `${plural(ms.length)} nach „${folderName(ms[0].account_id, target)}“ kopiert.`;
+      api.syncFolder(ms[0].account_id, target).catch(() => {});
+    } catch (e) {
+      show(e);
+    }
+  }
+
+  function bulkPick(ms: MessageSummary[], copy: boolean) {
+    const account = ms[0]?.account_id;
+    if (!account) return;
+    if (ms.some((m) => m.account_id !== account)) {
+      notice = "Verschieben und Kopieren gehen nur innerhalb eines Kontos. Bitte nur Nachrichten eines Kontos auswählen.";
+      return;
+    }
+    const sameFolder = ms.every((m) => m.folder === ms[0].folder);
+    picker = {
+      title: `${plural(ms.length)} ${copy ? "kopieren" : "verschieben"} nach`,
+      account,
+      exclude: copy || !sameFolder ? [] : [ms[0].folder],
+      allowTop: false,
+      action: copy ? "Kopieren" : "Verschieben",
+      onpick: (p) => {
+        picker = null;
+        if (p) (copy ? bulkCopyTo : bulkMoveTo)(ms, p);
+      },
+    };
+  }
+
+  function bulkMenu(at: { x: number; y: number }, ms: MessageSummary[]) {
+    const anyUnread = ms.some((m) => !m.seen);
+    const anyUnflagged = ms.some((m) => !m.flagged);
+    const isJunk = ms.every((m) => m.folder === junkPath(m.account_id));
+    ctx = {
+      ...at,
+      items: [
+        { label: anyUnread ? "Als gelesen markieren" : "Als ungelesen markieren", icon: anyUnread ? MailOpen : Mail, action: () => bulkSeen(ms, anyUnread) },
+        { label: anyUnflagged ? "Kennzeichnen" : "Kennzeichnung entfernen", icon: Flag, action: () => bulkFlag(ms, anyUnflagged) },
+        "sep",
+        { label: "Archivieren", icon: Archive, action: () => bulkArchive(ms), hint: "Rücktaste",
+          disabled: ms.every((m) => m.folder === archivePath(m.account_id)) },
+        { label: "Verschieben …", icon: FolderInput, action: () => bulkPick(ms, false) },
+        { label: "Kopieren …", icon: Copy, action: () => bulkPick(ms, true) },
+        { label: isJunk ? "Kein Junk" : "Junk", icon: Ban, action: () => bulkJunk(ms), disabled: ms.every((m) => !junkPath(m.account_id)) },
+        "sep",
+        { label: `${plural(ms.length)} löschen`, icon: Trash2, action: () => bulkDelete(ms), danger: true, hint: "Entf" },
+        "sep",
+        { label: "Auswahl aufheben", icon: X, action: clearChecked, hint: "Esc" },
+      ],
+    };
+  }
 
   async function toggleSeen(m: MessageSummary) {
     const seen = !m.seen;
@@ -578,6 +760,8 @@
   async function mailMenu(e: MouseEvent, m: MessageSummary) {
     e.preventDefault();
     const at = { x: e.clientX, y: e.clientY };
+    if (multi && checkedSet.has(keyOf(m))) return bulkMenu(at, checkedMsgs);
+    clearChecked();
     if (selectedId !== keyOf(m)) selectMessage(m);
     const isJunk = m.folder === junkPath(m.account_id);
     const reply = (mode: ComposeMode) => async () => {
@@ -712,10 +896,13 @@
 
   // ----- Ziehen und Ablegen: Mail auf einen Ordner (Strg = kopieren) -----
   let dragged = $state<MessageSummary | null>(null);
+  // Beim Ziehen einer ausgewählten Nachricht: alle ausgewählten.
+  let draggedMany: MessageSummary[] = [];
   let dropTarget = $state<string | null>(null);
 
   function dragStart(e: DragEvent, m: MessageSummary) {
     dragged = m;
+    draggedMany = multi && checkedSet.has(keyOf(m)) ? checkedMsgs.filter((x) => x.account_id === m.account_id) : [];
     e.dataTransfer?.setData("text/plain", m.subject);
     if (e.dataTransfer) e.dataTransfer.effectAllowed = "copyMove";
   }
@@ -730,9 +917,12 @@
   function drop(e: DragEvent, path: string) {
     e.preventDefault();
     const m = dragged;
+    const many = draggedMany;
     dragged = null;
+    draggedMany = [];
     dropTarget = null;
-    if (m) (e.ctrlKey ? copyTo : moveTo)(m, path);
+    if (many.length > 1) (e.ctrlKey ? bulkCopyTo : bulkMoveTo)(many, path);
+    else if (m) (e.ctrlKey ? copyTo : moveTo)(m, path);
   }
 
   async function remove(m: MessageSummary) {
@@ -797,7 +987,7 @@
 
   // Entf löscht, Rücktaste archiviert die ausgewählte Nachricht, außer beim Tippen.
   function globalKeys(e: KeyboardEvent) {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && toast?.undo && !compose
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && toast?.undo.length && !compose
       && !(e.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) {
       e.preventDefault();
       undoLast();
@@ -811,7 +1001,24 @@
     }
     if (palette) return;
     if (!(e.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) secret(e);
-    if ((e.key !== "Delete" && e.key !== "Backspace") || !selected || compose || settingsTab || showDialog || editAccount || ctx || picker || prompt) return;
+    const busy = compose || settingsTab || showDialog || editAccount || ctx || picker || prompt || view !== "mail";
+    const inField = (e.target as HTMLElement).closest("input, textarea, select, [contenteditable]");
+    if (!busy && !inField && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && visible.length && !fullView) {
+      e.preventDefault();
+      checkAll();
+      return;
+    }
+    if (e.key === "Escape" && checked.length && !busy) {
+      clearChecked();
+      return;
+    }
+    if (multi && !busy && !inField && (e.key === "Delete" || e.key === "Backspace")) {
+      e.preventDefault();
+      if (e.key === "Delete") bulkDelete(checkedMsgs);
+      else bulkArchive(checkedMsgs);
+      return;
+    }
+    if ((e.key !== "Delete" && e.key !== "Backspace") || !selected || compose || settingsTab || showDialog || editAccount || ctx || picker || prompt || view !== "mail") return;
     const t = e.target as HTMLElement;
     if (t.closest("input, textarea, select, [contenteditable]")) return;
     e.preventDefault();
@@ -820,7 +1027,10 @@
   }
 
   const ribbonDisabled = (id: RibbonId) =>
-    id === "new" ? !accounts.length
+    multi && (id === "delete" || id === "flag" || id === "unread") ? false
+    : multi && id === "archive" ? checkedMsgs.every((m) => m.folder === archivePath(m.account_id))
+    : multi && (id === "reply" || id === "replyAll" || id === "forward") ? true
+    : id === "new" ? !accounts.length
     : id === "sync" ? !status?.ready
     : id === "delete" || id === "flag" || id === "unread" ? !selected
     : id === "archive" ? !selected || selected.folder === archivePath(selected.account_id)
@@ -832,6 +1042,13 @@
     else if (id === "replyAll") startCompose("reply_all");
     else if (id === "forward") startCompose("forward");
     else if (id === "sync") sync();
+    else if (multi) {
+      const ms = checkedMsgs;
+      if (id === "delete") bulkDelete(ms);
+      else if (id === "archive") bulkArchive(ms);
+      else if (id === "flag") bulkFlag(ms, ms.some((m) => !m.flagged));
+      else bulkSeen(ms, ms.some((m) => m.seen) ? false : true);
+    }
     else if (selected) {
       if (id === "delete") remove(selected);
       else if (id === "archive") archive(selected);
@@ -902,6 +1119,26 @@
       {#key composeKey}
         <Composer init={compose} {accounts} onclose={closeCompose} onsent={sent} ondiscarded={(n) => (notice = n)} />
       {/key}
+    {:else if multi}
+      {@const ms = checkedMsgs}
+      <div class="bulk" aria-live="polite">
+        <SquareCheck size={40} strokeWidth={1.5} />
+        <h2>{plural(ms.length)} ausgewählt</h2>
+        <div class="bulk-actions">
+          <button onclick={() => bulkSeen(ms, true)} disabled={ms.every((m) => m.seen)}><MailOpen size={16} /> Gelesen</button>
+          <button onclick={() => bulkSeen(ms, false)} disabled={ms.every((m) => !m.seen)}><Mail size={16} /> Ungelesen</button>
+          <button onclick={() => bulkFlag(ms, true)} disabled={ms.every((m) => m.flagged)}><Flag size={16} /> Kennzeichnen</button>
+          <button onclick={() => bulkFlag(ms, false)} disabled={ms.every((m) => !m.flagged)}><Flag size={16} /> Kennzeichnung entfernen</button>
+          <button onclick={() => bulkArchive(ms)} disabled={ms.every((m) => m.folder === archivePath(m.account_id))}><Archive size={16} /> Archivieren</button>
+          <button onclick={() => bulkPick(ms, false)}><FolderInput size={16} /> Verschieben …</button>
+          <button onclick={() => bulkPick(ms, true)}><Copy size={16} /> Kopieren …</button>
+          <button onclick={() => bulkJunk(ms)} disabled={ms.every((m) => !junkPath(m.account_id))}><Ban size={16} />
+            {ms.every((m) => m.folder === junkPath(m.account_id)) ? "Kein Junk" : "Junk"}</button>
+          <button class="danger" onclick={() => bulkDelete(ms)}><Trash2 size={16} /> Löschen</button>
+        </div>
+        <button class="link" onclick={clearChecked}>Auswahl aufheben (Esc)</button>
+        <p class="hint">Strg+Klick wählt einzelne Nachrichten, Umschalt+Klick einen Bereich, Strg+A alle.</p>
+      </div>
     {:else if open}
       {#key keyOf(open.summary)}
       <div class="enter">
@@ -1115,13 +1352,23 @@
               <div class="group">{g.label}</div>
               {#each g.items as m (keyOf(m))}
                 {@const rcpt = showsRecipients(m)}
+                {@const isChecked = checkedSet.has(keyOf(m))}
                 <div class="rowwrap">
-                  <button class="row" class:unread={!m.seen} class:selected={keyOf(m) === selectedId}
-                    draggable="true" ondragstart={(e) => dragStart(e, m)} ondragend={() => { dragged = null; dropTarget = null; }}
+                  <button class="row" class:unread={!m.seen} class:selected={multi ? isChecked : keyOf(m) === selectedId}
+                    class:picking={checked.length > 0}
+                    draggable="true" ondragstart={(e) => dragStart(e, m)} ondragend={() => { dragged = null; draggedMany = []; dropTarget = null; }}
                     oncontextmenu={(e) => mailMenu(e, m)}
-                    onclick={() => selectMessage(m)} ondblclick={() => selectMessage(m, true)}
+                    onclick={(e) => rowClick(e, m)} ondblclick={(e) => !e.ctrlKey && !e.shiftKey && !e.metaKey && selectMessage(m, true)}
                     onkeydown={(e) => e.key === "Enter" && selectMessage(m, true)}>
-                    <Avatar avatar={rcpt ? (m.to_avatar ?? m.avatar) : m.avatar} />
+                    <span class="pickwrap">
+                      <Avatar avatar={rcpt ? (m.to_avatar ?? m.avatar) : m.avatar} />
+                      <span class="rowpick" role="checkbox" aria-checked={isChecked} aria-label="Auswählen" tabindex="-1"
+                        onclick={(e) => { e.stopPropagation(); toggleChecked(m); }}
+                        onkeydown={(e) => { if (e.key === " ") { e.preventDefault(); e.stopPropagation(); toggleChecked(m); } }}
+                        ondblclick={(e) => e.stopPropagation()}>
+                        {#if isChecked}<SquareCheck size={20} />{:else}<Square size={20} />{/if}
+                      </span>
+                    </span>
                     <span class="text">
                       <span class="line">
                         <span class="from">{rcpt ? recipientLine(m) : (m.from.name ?? m.from.email)}</span>
@@ -1217,7 +1464,7 @@
 {#if toast}
   <div class="toast" role="status">
     <span>{toast.text}</span>
-    {#if toast.undo}<button onclick={undoLast} title="Strg+Z">Rückgängig</button>{/if}
+    {#if toast.undo.length}<button onclick={undoLast} title="Strg+Z">Rückgängig</button>{/if}
     <button class="x" onclick={() => (toast = null)} aria-label="Schließen"><X size={14} /></button>
   </div>
 {/if}
