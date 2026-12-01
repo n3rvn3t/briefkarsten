@@ -135,7 +135,7 @@
   let game = $state(false);
   const secret = secretWatcher(() => (game = true));
   let composeKey = $state(0);
-  let settingsTab = $state<"appearance" | "ribbon" | "privacy" | "accounts" | null>(null);
+  let settingsTab = $state<"general" | "appearance" | "ribbon" | "privacy" | "accounts" | null>(null);
   // Vollansicht: Nachricht oder Editor über Liste und Lesebereich.
   let fullView = $state(false);
 
@@ -248,7 +248,7 @@
       return;
     }
     const c = checkLink(href, text);
-    if (c.level === "danger") {
+    if (settings.linkCheck && c.level === "danger") {
       // Auffällige Links nur nach Rückfrage öffnen.
       prompt = {
         title: "Dieser Link sieht auffällig aus",
@@ -1131,7 +1131,8 @@
       { id: "set:light", label: "Heller Modus", group: "Darstellung", keywords: "hell tag theme", run: theme("light") },
       { id: "set:dark", label: "Dunkler Modus", group: "Darstellung", keywords: "dunkel nacht theme", run: theme("dark") },
       { id: "set:system", label: "Modus wie System", group: "Darstellung", keywords: "theme automatisch", run: theme("system") },
-      { id: "set:appearance", label: "Darstellung anpassen", group: "Einstellungen", keywords: "farbe akzent lesebereich", run: () => (settingsTab = "appearance") },
+      { id: "set:general", label: "Allgemeine Einstellungen", group: "Einstellungen", keywords: "benachrichtigungen links prüfen lesebereich signatur", run: () => (settingsTab = "general") },
+      { id: "set:appearance", label: "Darstellung anpassen", group: "Einstellungen", keywords: "farbe akzent schrift avatare", run: () => (settingsTab = "appearance") },
       { id: "set:ribbon", label: "Menüleiste anpassen", group: "Einstellungen", run: () => (settingsTab = "ribbon") },
       { id: "set:privacy", label: "Datenschutz", group: "Einstellungen", keywords: "bilder", run: () => (settingsTab = "privacy") },
       { id: "set:accounts", label: "Konten verwalten", group: "Einstellungen", run: () => (settingsTab = "accounts") },
@@ -1442,7 +1443,7 @@
         <div class="menu-list" role="menu">
           <button role="menuitem" disabled={!status?.ready} onclick={() => { menuOpen = false; showDialog = true; }}>
             <UserPlus size={16} /> Konto hinzufügen</button>
-          <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "accounts"; }}>
+          <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "general"; }}>
             <SettingsIcon size={16} /> Einstellungen</button>
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "appearance"; }}>
             <Palette size={16} /> Darstellung</button>
