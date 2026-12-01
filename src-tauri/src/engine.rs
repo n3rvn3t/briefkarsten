@@ -60,6 +60,17 @@ pub trait Notify: Send + Sync {
     fn error(&self, account_id: &str, message: &str);
     /// Neue, ungelesene Nachrichten im Posteingang (nicht beim ersten Abgleich).
     fn new_mail(&self, _account_id: &str, _messages: &[MessageSummary]) {}
+    /// Fortschritt beim Nachladen vieler Mails (erster Abgleich); `done == total` heißt fertig.
+    fn progress(&self, _p: Progress) {}
+}
+
+/// Ladestand eines Ordners für die Statusleiste.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Progress {
+    pub account_id: String,
+    pub folder: String,
+    pub done: usize,
+    pub total: usize,
 }
 
 type R<T> = std::result::Result<T, String>;
@@ -885,7 +896,7 @@ impl Engine {
             .await?;
         let mut changed = sync.reset || !sync.new_messages.is_empty() || !sync.flag_updates.is_empty();
         self.store.lock().unwrap().apply_sync(account_id, &path, &sync).map_err(err)?;
-        if !sync.fill_ids.is_empty() && self.fill_gaps(account_id, &path, &sync.fill_ids).await? {
+        if !sync.fill_ids.is_empty() && self.fill_gaps(account_id, &path, &sync.fill_ids, notify).await? {
             changed = true;
         }
         if changed {
@@ -900,27 +911,47 @@ impl Engine {
         Ok(())
     }
 
-    /// Holt Kopfdaten zu Nachrichten aus `ids`, die lokal fehlen (neueste zuerst,
-    /// höchstens `FILL_LIMIT` je Abgleich). `true`, wenn etwas dazukam.
-    async fn fill_gaps(&self, account_id: &str, path: &str, ids: &[String]) -> R<bool> {
-        const FILL_LIMIT: usize = 300;
+    /// Holt Kopfdaten zu Nachrichten aus `ids`, die lokal fehlen, neueste zuerst und in
+    /// Paketen. Nach jedem Paket sieht die Oberfläche die neuen Mails und den Fortschritt.
+    /// `true`, wenn etwas dazukam.
+    async fn fill_gaps(&self, account_id: &str, path: &str, ids: &[String], notify: &dyn Notify) -> R<bool> {
+        const BATCH: usize = 300;
         let (_, local) = self.store.lock().unwrap().oldest_and_ids(account_id, path).map_err(err)?;
         let mut missing: Vec<u32> = ids.iter().filter(|i| !local.contains(*i)).filter_map(|i| i.parse().ok()).collect();
         if missing.is_empty() {
             return Ok(false);
         }
         missing.sort_unstable_by(|a, b| b.cmp(a));
-        missing.truncate(FILL_LIMIT);
-        let missing: Vec<String> = missing.iter().map(u32::to_string).collect();
-        let p = path.to_string();
-        let found = self
-            .with_backend(account_id, |b| {
-                let (p, missing) = (p.clone(), missing.clone());
-                Box::pin(async move { b.fetch_summaries(&p, &missing).await })
-            })
-            .await?;
-        self.store.lock().unwrap().upsert(&found).map_err(err)?;
-        Ok(!found.is_empty())
+        let total = missing.len();
+        let mut done = 0;
+        let mut added = false;
+        let progress = |done: usize| notify.progress(Progress { account_id: account_id.into(), folder: path.into(), done, total });
+        progress(0);
+        for chunk in missing.chunks(BATCH) {
+            let batch: Vec<String> = chunk.iter().map(u32::to_string).collect();
+            let p = path.to_string();
+            let found = self
+                .with_backend(account_id, |b| {
+                    let (p, batch) = (p.clone(), batch.clone());
+                    Box::pin(async move { b.fetch_summaries(&p, &batch).await })
+                })
+                .await;
+            let found = match found {
+                Ok(f) => f,
+                Err(e) => {
+                    progress(total);
+                    return Err(e);
+                }
+            };
+            self.store.lock().unwrap().upsert(&found).map_err(err)?;
+            done += chunk.len();
+            if !found.is_empty() {
+                added = true;
+                notify.changed(Changed { account_id: account_id.into(), folder: Some(path.into()) });
+            }
+            progress(done);
+        }
+        Ok(added)
     }
 
     /// Einen einzelnen Ordner abgleichen, etwa den gerade angezeigten.
