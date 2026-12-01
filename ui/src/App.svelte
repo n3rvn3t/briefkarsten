@@ -288,6 +288,9 @@
   const sorted = $derived(sortMessages(visible, settings.sortBy, settings.sortAsc));
   const groups = $derived(groupMessages(sorted, settings.sortBy, group));
 
+  /** Listeneintrag der geöffneten Mail (aktueller Gelesen-/Kennzeichnungsstand). */
+  const openCur = $derived(open ? messages.find((x) => keyOf(x) === keyOf(open!.summary)) ?? open.summary : null);
+
   function setSort(by: SortBy) {
     if (by === settings.sortBy) return;
     settings.sortBy = by;
@@ -1218,6 +1221,22 @@
     {:else if open}
       {#key keyOf(open.summary)}
       <div class="enter">
+      <div class="quick" role="toolbar" aria-label="Schnellaktionen">
+        {#if openCur}{@const cur = openCur}
+        <button onclick={() => startCompose("reply")} title="Antworten"><Reply size={15} /><span>Antworten</span></button>
+        <button onclick={() => startCompose("reply_all")} title="Allen antworten"><ReplyAll size={15} /><span>Allen antworten</span></button>
+        <button onclick={() => startCompose("forward")} title="Weiterleiten"><Forward size={15} /><span>Weiterleiten</span></button>
+        <span class="sep"></span>
+        {#if cur.folder !== archivePath(cur.account_id)}
+          <button onclick={() => archive(cur)} title="Archivieren" aria-label="Archivieren"><Archive size={15} /><span>Archivieren</span></button>
+        {/if}
+        <button class="danger" onclick={() => remove(cur)} title="Löschen" aria-label="Löschen"><Trash2 size={15} /><span>Löschen</span></button>
+        <button class:on={cur.flagged} onclick={() => toggleFlag(cur)} title={cur.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen"}
+          aria-pressed={cur.flagged}><Flag size={15} /><span>{cur.flagged ? "Gekennzeichnet" : "Kennzeichnen"}</span></button>
+        <button onclick={() => toggleSeen(cur)} title={cur.seen ? "Als ungelesen markieren" : "Als gelesen markieren"}>
+          {#if cur.seen}<Mail size={15} /><span>Ungelesen</span>{:else}<MailOpen size={15} /><span>Gelesen</span>{/if}</button>
+        {/if}
+      </div>
       <h1>{open.summary.subject || "(kein Betreff)"}</h1>
       <div class="sender">
         <Avatar avatar={open.summary.avatar} size={44} />
