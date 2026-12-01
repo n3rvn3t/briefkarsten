@@ -28,6 +28,69 @@ pub struct OAuthConfig {
     pub extra_params: Vec<(String, String)>,
 }
 
+/// Eigene Microsoft-App aus den Einstellungen (Datei `oauth.json` im Datenordner).
+/// Die Client-ID einer öffentlichen Desktop-App ist kein Geheimnis; ein Schlüssel
+/// wird hier nie gespeichert.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, Deserialize)]
+pub struct MicrosoftApp {
+    #[serde(default)]
+    pub client_id: String,
+    #[serde(default)]
+    pub tenant: String,
+}
+
+#[derive(Debug, Default, serde::Serialize, Deserialize)]
+struct Overrides {
+    #[serde(default)]
+    microsoft: MicrosoftApp,
+}
+
+static OVERRIDE_FILE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Legt fest, wo die Einstellungen aus der Oberfläche liegen (einmal beim Start).
+pub fn set_override_file(path: std::path::PathBuf) {
+    let _ = OVERRIDE_FILE.set(path);
+}
+
+fn read_overrides() -> Overrides {
+    OVERRIDE_FILE
+        .get()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+/// Die in den Einstellungen eingetragene Microsoft-App (leer, wenn keine).
+pub fn microsoft_app() -> MicrosoftApp {
+    read_overrides().microsoft
+}
+
+/// Prüft und speichert die eigene Microsoft-App. Leere Client-ID entfernt sie.
+pub fn save_microsoft_app(app: &MicrosoftApp) -> Result<(), AuthError> {
+    let client_id = app.client_id.trim();
+    let tenant = app.tenant.trim();
+    if !client_id.is_empty() && !is_guid(client_id) {
+        return Err(AuthError::Invalid("Die Client-ID hat das Format 00000000-0000-0000-0000-000000000000".into()));
+    }
+    if !valid_tenant(tenant) {
+        return Err(AuthError::Invalid("Mandant: nur Buchstaben, Ziffern, Punkt und Bindestrich".into()));
+    }
+    let path = OVERRIDE_FILE.get().ok_or_else(|| AuthError::Invalid("Kein Datenordner".into()))?;
+    let mut all = read_overrides();
+    all.microsoft = MicrosoftApp { client_id: client_id.to_ascii_lowercase(), tenant: tenant.into() };
+    let json = serde_json::to_string_pretty(&all).map_err(|e| AuthError::Invalid(e.to_string()))?;
+    std::fs::write(path, json).map_err(|e| AuthError::Invalid(format!("{}: {e}", path.display())))
+}
+
+fn is_guid(s: &str) -> bool {
+    let parts: Vec<&str> = s.split('-').collect();
+    parts.iter().map(|p| p.len()).eq([8, 4, 4, 4, 12]) && parts.iter().all(|p| p.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+fn valid_tenant(t: &str) -> bool {
+    t.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+}
+
 /// Client-IDs werden beim Bauen über Umgebungsvariablen eingebettet und können
 /// zur Laufzeit mit denselben Variablen überschrieben werden.
 fn setting(name: &str, built_in: Option<&'static str>) -> Option<String> {
@@ -51,10 +114,22 @@ impl OAuthConfig {
     }
 
     pub fn microsoft() -> Result<Self, AuthError> {
-        let client_id = setting("BRIEFKARSTEN_MICROSOFT_CLIENT_ID", option_env!("BRIEFKARSTEN_MICROSOFT_CLIENT_ID"))
+        // Vorrang: Umgebungsvariable, dann Einstellungen, dann eingebaute ID.
+        let own = microsoft_app();
+        let own_id = Some(own.client_id).filter(|s| !s.is_empty());
+        let client_id = std::env::var("BRIEFKARSTEN_MICROSOFT_CLIENT_ID")
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .or(own_id.clone())
+            .or_else(|| setting("BRIEFKARSTEN_MICROSOFT_CLIENT_ID", option_env!("BRIEFKARSTEN_MICROSOFT_CLIENT_ID")))
             .ok_or_else(|| AuthError::NotConfigured("Microsoft".into()))?;
-        let tenant = setting("BRIEFKARSTEN_MICROSOFT_TENANT", option_env!("BRIEFKARSTEN_MICROSOFT_TENANT"))
-            .filter(|t| t.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.'))
+        let own_tenant = own_id.and(Some(own.tenant)).filter(|s| !s.is_empty());
+        let tenant = std::env::var("BRIEFKARSTEN_MICROSOFT_TENANT")
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .or(own_tenant)
+            .or_else(|| setting("BRIEFKARSTEN_MICROSOFT_TENANT", option_env!("BRIEFKARSTEN_MICROSOFT_TENANT")))
+            .filter(|t| valid_tenant(t))
             .unwrap_or_else(|| crate::microsoft::DEFAULT_TENANT.into());
         Ok(Self {
             provider: OAuthProvider::Microsoft,
@@ -292,6 +367,16 @@ fn id_token_claims(token: &str) -> (Option<String>, Option<String>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn guid_and_tenant_checks() {
+        assert!(super::is_guid("0123abcd-0000-4f00-a000-0123456789AB"));
+        assert!(!super::is_guid("0123abcd-0000-4f00-a000-0123456789"));
+        assert!(!super::is_guid("xyz"));
+        assert!(super::valid_tenant("consumers"));
+        assert!(super::valid_tenant(""));
+        assert!(!super::valid_tenant("a/b"));
+    }
+
     use super::*;
 
     #[test]

@@ -73,7 +73,13 @@ Anmelde-Knöpfe ausgegraut, die Passwort-Anmeldung geht weiterhin.
 
 ### Microsoft-App registrieren (kostenlos, für outlook.com, hotmail, live)
 
-1. https://entra.microsoft.com öffnen, mit dem (privaten) Microsoft-Konto anmelden.
+Ein rein privates Microsoft-Konto kann keine Apps registrieren (Fehler AADSTS16000,
+es fehlt ein Verzeichnis). Nötig ist ein Konto in einem Microsoft-Entra-Verzeichnis,
+etwa ein Arbeits-, Schul- oder Vereinskonto mit Microsoft 365, ein Gastzugang mit der
+Rolle „Anwendungsentwickler“ oder ein kostenloses Azure-Konto. Die registrierte App
+funktioniert danach für alle privaten Konten.
+
+1. https://entra.microsoft.com öffnen und mit diesem Konto anmelden.
 2. **Anwendungen › App-Registrierungen › Neue Registrierung**, Name „Briefkarsten“.
 3. **Unterstützte Kontotypen**: „Konten in einem beliebigen Organisationsverzeichnis
    und persönliche Microsoft-Konten“. Wer nur „Persönliche Microsoft-Konten“ wählt,
@@ -83,8 +89,10 @@ Anmelde-Knöpfe ausgegraut, die Passwort-Anmeldung geht weiterhin.
    hinzufügen. Den Port wählt die App beim Anmelden selbst, Microsoft ignoriert ihn.
 5. **API-Berechtigungen › Microsoft Graph › Delegiert**: `IMAP.AccessAsUser.All`,
    `SMTP.Send`, `offline_access`, `openid`, `email`.
-6. Die **Anwendungs-ID (Client)** in `oauth/microsoft.json` eintragen:
-   `{ "client_id": "…" }`. Ein geheimer Clientschlüssel ist nicht nötig (PKCE).
+6. Die **Anwendungs-ID (Client)** in der App unter **Einstellungen › Konten › Eigene
+   Microsoft-App** eintragen (gespeichert in `oauth.json` im Datenordner) oder für
+   den Build in `oauth/microsoft.json`: `{ "client_id": "…" }`. Ein geheimer
+   Clientschlüssel ist nicht nötig (PKCE).
 
 Private Konten verbinden sich mit `outlook.office365.com` (IMAP) und
 `smtp-mail.outlook.com` (SMTP), Firmenkonten mit `smtp.office365.com`.

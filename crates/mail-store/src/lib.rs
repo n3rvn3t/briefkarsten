@@ -606,7 +606,7 @@ mod tests {
         s.apply_sync("a", "INBOX", &FolderSync {
             state: Some(st), reset: true,
             new_messages: vec![msg("1", 1, false), msg("2", 2, false), msg("3", 3, false)],
-            flag_updates: vec![], present_ids: vec![],
+            flag_updates: vec![], present_ids: vec![], fill_ids: vec![],
         }).unwrap();
         s.put_body("a", "INBOX", "2", b"raw", "Vorschau", true).unwrap();
         assert_eq!(s.sync_state("a", "INBOX").unwrap(), Some(st));
@@ -618,6 +618,7 @@ mod tests {
             new_messages: vec![msg("4", 4, false)],
             flag_updates: vec![FlagUpdate { id: "1".into(), seen: true, flagged: true }, FlagUpdate { id: "3".into(), seen: false, flagged: false }],
             present_ids: vec!["1".into(), "3".into(), "4".into()],
+            fill_ids: vec![],
         }).unwrap();
         let ids: Vec<String> = s.list("a", "INBOX", 10, 0).unwrap().into_iter().map(|m| m.id).collect();
         assert_eq!(ids, ["4", "3", "1"]);

@@ -799,8 +799,11 @@ impl Engine {
                 Box::pin(async move { b.sync_folder(&p, known).await })
             })
             .await?;
-        let changed = sync.reset || !sync.new_messages.is_empty() || !sync.flag_updates.is_empty();
+        let mut changed = sync.reset || !sync.new_messages.is_empty() || !sync.flag_updates.is_empty();
         self.store.lock().unwrap().apply_sync(account_id, &path, &sync).map_err(err)?;
+        if !sync.fill_ids.is_empty() && self.fill_gaps(account_id, &path, &sync.fill_ids).await? {
+            changed = true;
+        }
         if changed {
             notify.changed(Changed { account_id: account_id.into(), folder: Some(path.clone()) });
         }
@@ -811,6 +814,29 @@ impl Engine {
             }
         }
         Ok(())
+    }
+
+    /// Holt Kopfdaten zu Nachrichten aus `ids`, die lokal fehlen (neueste zuerst,
+    /// höchstens `FILL_LIMIT` je Abgleich). `true`, wenn etwas dazukam.
+    async fn fill_gaps(&self, account_id: &str, path: &str, ids: &[String]) -> R<bool> {
+        const FILL_LIMIT: usize = 300;
+        let (_, local) = self.store.lock().unwrap().oldest_and_ids(account_id, path).map_err(err)?;
+        let mut missing: Vec<u32> = ids.iter().filter(|i| !local.contains(*i)).filter_map(|i| i.parse().ok()).collect();
+        if missing.is_empty() {
+            return Ok(false);
+        }
+        missing.sort_unstable_by(|a, b| b.cmp(a));
+        missing.truncate(FILL_LIMIT);
+        let missing: Vec<String> = missing.iter().map(u32::to_string).collect();
+        let p = path.to_string();
+        let found = self
+            .with_backend(account_id, |b| {
+                let (p, missing) = (p.clone(), missing.clone());
+                Box::pin(async move { b.fetch_summaries(&p, &missing).await })
+            })
+            .await?;
+        self.store.lock().unwrap().upsert(&found).map_err(err)?;
+        Ok(!found.is_empty())
     }
 
     /// Einen einzelnen Ordner abgleichen, etwa den gerade angezeigten.
