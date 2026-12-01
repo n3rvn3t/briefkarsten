@@ -67,6 +67,10 @@
     { id: "modern", label: "Modern", icon: LayoutDashboard },
     { id: "classic", label: "Klassisch", icon: Rows3 },
   ];
+  const fonts: { id: "inter" | "system"; label: string }[] = [
+    { id: "inter", label: "Inter" },
+    { id: "system", label: "Systemschrift" },
+  ];
   const densities: { id: "compact" | "normal" | "wide"; label: string; icon: typeof Sun }[] = [
     { id: "compact", label: "Kompakt", icon: Rows4 },
     { id: "normal", label: "Normal", icon: Rows3 },
@@ -188,6 +192,16 @@
           {#each styles as t (t.id)}
             <button class="choice" aria-pressed={settings.style === t.id} onclick={() => { settings.style = t.id; update(); }}>
               <t.icon size={20} strokeWidth={1.75} /><span>{t.label}</span>
+            </button>
+          {/each}
+        </div>
+      </section>
+      <section>
+        <h3>Schrift</h3>
+        <div class="choices">
+          {#each fonts as f (f.id)}
+            <button class="choice" aria-pressed={settings.font === f.id} onclick={() => { settings.font = f.id; update(); }}>
+              <span class="font-sample" data-font={f.id}>Ag</span><span>{f.label}</span>
             </button>
           {/each}
         </div>
@@ -411,6 +425,9 @@
   }
   .choice span { color: var(--text); font-size: 13px; }
   .choice:hover { background: var(--hover); }
+  .choice .font-sample { font-size: 20px; line-height: 20px; font-weight: 500; }
+  .font-sample[data-font="inter"] { font-family: "Inter Variable", sans-serif; }
+  .font-sample[data-font="system"] { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
   .choice[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
   .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
   .swatch {

@@ -82,6 +82,8 @@ export interface Settings {
   accountAccent: boolean;
   /** Zuletzt gewählte Kalenderansicht. */
   calView: "day" | "workweek" | "week" | "month";
+  /** Schrift der Oberfläche: Inter (mitgeliefert) oder die Systemschrift. */
+  font: "inter" | "system";
   /** Sortierung der Mailliste. */
   sortBy: SortBy;
   sortAsc: boolean;
@@ -109,6 +111,7 @@ export const DEFAULTS: Settings = {
   animMail: true,
   animFolders: true,
   calView: "month",
+  font: "inter",
   hiddenFolders: {},
   moreOpen: [],
   accountColors: {},
@@ -176,6 +179,7 @@ export function applyAppearance(s: Settings = settings) {
   if (s.theme === "system") delete root.dataset.theme;
   else root.dataset.theme = s.theme;
   root.dataset.style = s.style === "classic" ? "classic" : "modern";
+  root.dataset.font = s.font === "system" ? "system" : "inter";
   root.dataset.density = s.density === "compact" || s.density === "wide" ? s.density : "normal";
   root.dataset.motionMail = s.animMail === false ? "off" : "on";
   root.dataset.motionFolders = s.animFolders === false ? "off" : "on";
