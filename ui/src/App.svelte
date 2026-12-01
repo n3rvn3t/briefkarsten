@@ -57,6 +57,7 @@
   import FolderPicker from "./lib/FolderPicker.svelte";
   import PromptDialog from "./lib/PromptDialog.svelte";
   import PstImportDialog from "./lib/PstImportDialog.svelte";
+  import { addOperator, matches, OPERATORS, parseQuery } from "./lib/search";
   import { imagesTrusted, trustImages } from "./lib/settings.svelte";
   import FolderInput from "@lucide/svelte/icons/folder-input";
   import Copy from "@lucide/svelte/icons/copy";
@@ -96,6 +97,12 @@
   let open = $state<Message | null>(null);
   let loadingMessage = $state(false);
   let filter = $state("");
+  // Hilfe mit Suchoperatoren unter dem Suchfeld, solange es den Fokus hat.
+  let searchHelp = $state<{ top: number; right: number } | null>(null);
+  function openSearchHelp() {
+    const r = searchField?.getBoundingClientRect();
+    if (r) searchHelp = { top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) };
+  }
   let notice = $state<string | null>(null);
   // Kurze Meldung unten nach Verschieben, Archivieren, Junk und Löschen, mit „Rückgängig“.
   let toast = $state<{ text: string; undo: api.UndoMove[]; id: number } | null>(null);
@@ -338,9 +345,7 @@
   // Wechselt mit dem Ordner; lässt die Liste dezent einblenden.
   const listKey = $derived(results ? `search:${results.query}` : unified ? "unified" : `${current?.account}\u0000${current?.folder}`);
   const visible = $derived(
-    results ? messages : messages.filter((m) =>
-      `${m.subject} ${m.from.name ?? ""} ${m.from.email} ${m.preview}`.toLowerCase().includes(filter.toLowerCase()),
-    ),
+    results ? messages : ((q) => messages.filter((m) => matches(q, m)))(parseQuery(filter)),
   );
 
   // Gruppierung wie in Outlook: Heute, Gestern, Diese Woche, Älter.
@@ -1498,9 +1503,19 @@
     <button class="customize" onclick={() => (settingsTab = "ribbon")} title="Menüleiste anpassen" aria-label="Menüleiste anpassen"><SettingsIcon size={15} /></button>
     <label class="searchbox"><Search size={15} />
       <input class="search" type="search" bind:this={searchField} placeholder="Suchen (Strg+K: Befehle)" aria-label="Suchen" bind:value={filter}
-        oninput={searchInput}
-        onkeydown={(e) => { if (e.key === "Enter") search(!e.shiftKey); else if (e.key === "Escape" && results) { filter = ""; endSearch(); } }}
-        title="Eingabe: auf dem Server suchen · Umschalt+Eingabe: in allen Ordnern" /></label>
+        oninput={searchInput} onfocus={openSearchHelp} onblur={() => (searchHelp = null)}
+        onkeydown={(e) => { if (e.key === "Enter") { searchHelp = null; search(!e.shiftKey); } else if (e.key === "Escape") { if (results) { filter = ""; endSearch(); } else searchHelp = null; } }}
+        title="Eingabe: auf dem Server suchen · Umschalt+Eingabe: in allen Ordnern" />
+      {#if searchHelp}
+        <div class="searchhelp" role="group" aria-label="Suchoperatoren" style="top: {searchHelp.top}px; right: {searchHelp.right}px">
+          {#each OPERATORS as o (o.insert)}
+            <button type="button" tabindex="-1" onmousedown={(e) => e.preventDefault()}
+              onclick={() => { filter = addOperator(filter, o.insert); searchInput(); searchField?.focus(); }}>
+              <code>{o.insert}</code><span>{o.label}</span></button>
+          {/each}
+          <p>Eingabe: auf dem Server · Umschalt+Eingabe: alle Ordner · <code>-wort</code> schließt aus · Datum als 31.03.2024</p>
+        </div>
+      {/if}</label>
   </header>
 
   {#if status?.pending}

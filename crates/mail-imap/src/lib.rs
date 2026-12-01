@@ -645,14 +645,15 @@ impl MailBackend for ImapBackend {
         let account_id = self.account.id.clone();
         let session = self.session()?;
         let caps = session.capabilities().await.map_err(proto)?;
-        // Gmail versteht seine eigene Suchsprache (wie im Web), sonst IMAP TEXT.
+        // Operatoren (from:, has:attachment …) auf IMAP SEARCH abbilden; Gmail
+        // bekommt dieselbe Anfrage in seiner eigenen Suchsprache.
+        let parsed = mail_core::query::Query::parse(q);
         let cmd = if caps.has_str("X-GM-EXT-1") {
-            format!("X-GM-RAW {}", quote(q))
-        } else if q.is_ascii() {
-            format!("TEXT {}", quote(q))
+            format!("X-GM-RAW {}", quote(&parsed.to_gmail()))
         } else {
-            format!("CHARSET UTF-8 TEXT {}", quote(q))
+            parsed.to_imap()
         };
+        let gmail = caps.has_str("X-GM-EXT-1");
         let mut uids: Vec<u32> = session.uid_search(cmd).await.map_err(proto)?.into_iter().collect();
         uids.sort_unstable_by(|a, b| b.cmp(a));
         uids.truncate(limit);
@@ -662,6 +663,12 @@ impl MailBackend for ImapBackend {
         let set = uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
         let fetched: Vec<Fetch> = session.uid_fetch(set, SUMMARY_ITEMS).await.map_err(proto)?.try_collect().await.map_err(proto)?;
         let mut out: Vec<MessageSummary> = fetched.iter().filter_map(|f| summary_from_fetch(&account_id, folder, f)).collect();
+        // „has:attachment“ kennt IMAP SEARCH nicht: an den Kopfdaten nachprüfen.
+        if !gmail {
+            if let Some(h) = parsed.has_attachment {
+                out.retain(|m| m.has_attachments == h);
+            }
+        }
         out.sort_by(|a, b| b.date.cmp(&a.date));
         Ok(out)
     }

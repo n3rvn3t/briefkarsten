@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 pub mod html;
 pub mod parse;
 pub mod ical;
+pub mod query;
 pub use ical::CalEvent;
 
 pub type AccountId = String;
