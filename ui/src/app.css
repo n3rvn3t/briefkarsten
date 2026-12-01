@@ -141,7 +141,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; text-align: left;
 }
 .acct:hover { background: var(--hover); color: var(--text); }
-.folder { display: flex; width: 100%; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 6px; }
+.folder { display: flex; width: 100%; align-items: center; gap: 10px; padding: var(--folder-py) 10px; border-radius: 6px; }
+
+/* Layoutgröße (Einstellungen › Darstellung): Abstände in Ordner- und Mailliste. */
+:root { --row-py: 8px; --folder-py: 6px; }
+[data-density="compact"] { --row-py: 3px; --folder-py: 3px; }
+[data-density="wide"] { --row-py: 13px; --folder-py: 9px; }
+[data-density="compact"] .row .preview { display: none; }
 .folder .icon { display: flex; color: var(--muted); }
 .folder.active .icon { color: var(--accent); }
 .folder .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -153,7 +159,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .list { overflow-y: auto; background: var(--pane); border-right: 1px solid var(--border); }
 .group { padding: 10px 14px 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .row {
-  display: flex; gap: 10px; width: 100%; padding: 8px 14px;
+  display: flex; gap: 10px; width: 100%; padding: var(--row-py) 14px;
   border-left: 3px solid transparent; border-bottom: 1px solid var(--border);
 }
 .row:hover { background: var(--hover); }
@@ -331,7 +337,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 [data-style="modern"] .list { padding: 4px 0; }
 [data-style="modern"] .group { padding: 12px 18px 4px; text-transform: uppercase; letter-spacing: 0.04em; font-size: 11px; }
 [data-style="modern"] .row {
-  margin: 1px 6px; width: calc(100% - 12px); border-bottom: 0; border-radius: 8px; padding: 9px 12px;
+  margin: 1px 6px; width: calc(100% - 12px); border-bottom: 0; border-radius: 8px; padding: calc(var(--row-py) + 1px) 12px;
   transition: background-color 0.12s;
 }
 [data-style="modern"] .row.selected { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent); }

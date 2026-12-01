@@ -41,6 +41,8 @@ export interface Settings {
   style: Style;
   accent: Accent;
   readingPane: ReadingPane;
+  /** Abstände in Ordnerliste und Mailliste. */
+  density: "compact" | "normal" | "wide";
   folderWidth: number;
   listWidth: number;
   listHeight: number;
@@ -77,6 +79,7 @@ export const DEFAULTS: Settings = {
   style: "modern",
   accent: "blue",
   readingPane: "right",
+  density: "normal",
   folderWidth: 230,
   listWidth: 380,
   listHeight: 320,
@@ -150,6 +153,7 @@ export function applyAppearance(s: Settings = settings) {
   if (s.theme === "system") delete root.dataset.theme;
   else root.dataset.theme = s.theme;
   root.dataset.style = s.style === "classic" ? "classic" : "modern";
+  root.dataset.density = s.density === "compact" || s.density === "wide" ? s.density : "normal";
   root.dataset.motionMail = s.animMail === false ? "off" : "on";
   root.dataset.motionFolders = s.animFolders === false ? "off" : "on";
   const accent = ACCENTS.find((a) => a.id === s.accent) ?? ACCENTS[0];
