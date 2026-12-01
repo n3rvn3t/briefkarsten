@@ -211,9 +211,9 @@ impl Store {
                  COMMIT;",
             )?;
         }
-        if version > 0 && version < 3 {
-            conn.execute_batch(V3)?;
-        }
+        // Neue Tabellen sind rein additiv; bei jedem Start sicherstellen (idempotent),
+        // so fehlt auch nach einem Zwischenstand keine.
+        conn.execute_batch(V3)?;
         if version < SCHEMA_VERSION {
             conn.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
         }
