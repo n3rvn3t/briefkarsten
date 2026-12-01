@@ -478,6 +478,11 @@
     lastRefresh = Date.now();
     for (const t of current ? [current] : inboxes()) api.syncFolder(t.account, t.folder).catch(() => {});
   }
+  // Den angezeigten Ordner per IDLE beobachten lassen (der Posteingang läuft ohnehin).
+  $effect(() => {
+    const t = !unified && !results && status?.ready ? current : null;
+    api.watchFolder(t?.account ?? null, t?.folder ?? null).catch(() => {});
+  });
   $effect(() => {
     const t = setInterval(() => refreshCurrent(true), 120_000);
     return () => clearInterval(t);

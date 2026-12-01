@@ -34,6 +34,8 @@ struct AppState {
     oauth_cancel: Arc<tokio::sync::Notify>,
     /// Ordner, die gerade per `sync_folder` abgeglichen werden.
     folder_syncs: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
+    /// Gerade angezeigter Ordner (Konto, Pfad); bekommt eine eigene IDLE-Verbindung.
+    watched: tokio::sync::watch::Sender<Option<(String, String)>>,
 }
 
 impl AppState {
@@ -441,6 +443,17 @@ async fn sync_folder(app: AppHandle, state: State<'_, AppState>, account_id: Str
     Ok(())
 }
 
+/// Die Oberfläche meldet den angezeigten Ordner; Änderungen darin kommen dann per IDLE sofort an.
+#[tauri::command]
+fn watch_folder(state: State<'_, AppState>, account_id: Option<String>, folder: Option<String>) {
+    let next = account_id.zip(folder);
+    state.watched.send_if_modified(|cur| {
+        let changed = *cur != next;
+        *cur = next.clone();
+        changed
+    });
+}
+
 #[tauri::command]
 async fn move_message(state: State<'_, AppState>, account_id: String, folder: String, id: String, target: String) -> Result<engine::Moved, String> {
     state.engine()?.move_with_undo(&account_id, &folder, &id, &target).await
@@ -788,8 +801,71 @@ fn start(app: &AppHandle, state: &AppState, engine: Result<Arc<Engine>, String>)
             tokio::time::sleep(SYNC_INTERVAL).await;
         }
     });
-    start_idle(app.clone(), engine);
+    start_idle(app.clone(), engine.clone());
+    tauri::async_runtime::spawn(watch_loop(app.clone(), engine, state.watched.subscribe()));
     Ok(())
+}
+
+/// Zweite IDLE-Verbindung auf den gerade angezeigten Ordner (der Posteingang hat seine eigene).
+/// Wechselt der Ordner, wird die Verbindung beendet und für den neuen aufgebaut.
+async fn watch_loop(app: AppHandle, engine: Arc<Engine>, mut rx: tokio::sync::watch::Receiver<Option<(String, String)>>) {
+    let notify = Events(app);
+    loop {
+        let target = rx.borrow_and_update().clone();
+        let Some((account, folder)) = target else {
+            if rx.changed().await.is_err() {
+                return;
+            }
+            continue;
+        };
+        let mut backend = match engine.idle_backend(&account).await {
+            Ok(Some((b, inbox))) if inbox != folder => b,
+            // Posteingang (läuft schon) oder kein IMAP: auf den nächsten Wechsel warten.
+            Ok(_) => {
+                if rx.changed().await.is_err() {
+                    return;
+                }
+                continue;
+            }
+            Err(_) => {
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_secs(30)) => {}
+                    r = rx.changed() => if r.is_err() { return },
+                }
+                continue;
+            }
+        };
+        // Einige Runden auf derselben Verbindung, dann frisch anmelden (OAuth-Token).
+        for _ in 0..4 {
+            let res = tokio::select! {
+                r = backend.idle(&folder, IDLE_TIMEOUT) => Some(r),
+                _ = rx.changed() => None,
+            };
+            match res {
+                // Ordner gewechselt: Verbindung aufgeben, neu beginnen.
+                None => break,
+                Some(Ok(true)) => {
+                    let _ = engine.sync_folder(&account, &folder, &notify).await;
+                }
+                Some(Ok(false)) => {}
+                Some(Err(MailError::NotImplemented(_))) => {
+                    let _ = backend.disconnect().await;
+                    if rx.changed().await.is_err() {
+                        return;
+                    }
+                    break;
+                }
+                Some(Err(_)) => {
+                    tokio::select! {
+                        _ = tokio::time::sleep(Duration::from_secs(10)) => {}
+                        _ = rx.changed() => {}
+                    }
+                    break;
+                }
+            }
+        }
+        let _ = backend.disconnect().await;
+    }
 }
 
 /// Hält für jedes IMAP-Konto eine IDLE-Verbindung auf den Posteingang offen,
@@ -881,6 +957,7 @@ pub fn run() {
                 portable: paths::portable_dir().is_some(),
                 oauth_cancel: Arc::new(tokio::sync::Notify::new()),
                 folder_syncs: Default::default(),
+                watched: tokio::sync::watch::channel(None).0,
             };
             if pending.is_none() {
                 if let Err(e) = start(&handle, &state, engine) {
@@ -912,6 +989,7 @@ pub fn run() {
             remove_account,
             sync_now,
             sync_folder,
+            watch_folder,
             update_account,
             reorder_accounts,
             move_message,

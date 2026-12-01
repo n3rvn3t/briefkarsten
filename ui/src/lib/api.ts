@@ -43,6 +43,8 @@ export const reorderAccounts = (ids: string[]) => call<void>("reorder_accounts",
 export const removeAccount = (accountId: string) => call<void>("remove_account", { accountId });
 export const testNotification = () => call<void>("test_notification");
 export const syncNow = () => call<void>("sync_now");
+/** Angezeigten Ordner melden (eigene IDLE-Verbindung); null = keiner. */
+export const watchFolder = (accountId: string | null, folder: string | null) => call<void>("watch_folder", { accountId, folder });
 export const syncFolder = (accountId: string, folder: string) => call<void>("sync_folder", { accountId, folder });
 export const listFolders = (accountId: string) => call<Folder[]>("list_folders", { accountId });
 export const listMessages = (accountId: string, folder: string, offset = 0, limit = 200) =>
