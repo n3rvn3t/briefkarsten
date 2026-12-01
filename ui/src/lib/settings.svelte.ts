@@ -78,6 +78,8 @@ export interface Settings {
   closedFolders: Record<string, string[]>;
   /** Konten, deren „Mehr“ aufgeklappt ist. */
   moreOpen: string[];
+  /** Farbe einzelner Ordner je Konto (Symbol in der Ordnerliste). */
+  folderColors: Record<string, Record<string, Accent>>;
   /** Farbe je Konto (Kennzeichnung in der Ordnerliste). */
   accountColors: Record<string, Accent>;
   /** Akzentfarbe wechselt mit dem angezeigten Konto, sofern es eine Farbe hat. */
@@ -118,6 +120,7 @@ export const DEFAULTS: Settings = {
   closedFolders: {},
   moreOpen: [],
   accountColors: {},
+  folderColors: {},
   accountAccent: false,
   sortBy: "date",
   sortAsc: false,
@@ -164,9 +167,9 @@ function load(): Settings {
     migrateAnimations(raw);
     if (!SORT_IDS.includes(raw.sortBy)) { delete raw.sortBy; delete raw.sortAsc; }
     return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) },
-      hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], ribbon, ribbonText, trustedImages };
+      hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, folderColors: { ...(raw.folderColors ?? {}) }, moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], ribbon, ribbonText, trustedImages };
   } catch {
-    return { ...DEFAULTS, rootFolder: {}, signatures: {}, hiddenFolders: {}, closedFolders: {}, accountColors: {}, moreOpen: [], ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [] };
+    return { ...DEFAULTS, rootFolder: {}, signatures: {}, hiddenFolders: {}, closedFolders: {}, accountColors: {}, folderColors: {}, moreOpen: [], ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [] };
   }
 }
 
@@ -208,6 +211,40 @@ export function setActiveAccount(id: string | null) {
 export function accountColor(id: string): string | null {
   const c = settings.accountColors?.[id];
   return c ? (ACCENTS.find((a) => a.id === c)?.color ?? null) : null;
+}
+
+/** Kontofarbe zum Unterscheiden mehrerer Konten: die gewählte, sonst eine feste aus der
+ *  Palette nach Position (ohne die allgemeine Akzentfarbe, damit sie sich abhebt). */
+export function accountTint(id: string, index: number): string {
+  const own = accountColor(id);
+  if (own) return own;
+  // Reihenfolge so, dass benachbarte Konten deutlich verschiedene Töne bekommen.
+  const order: Accent[] = ["orange", "violet", "teal", "pink", "green", "red", "blue"];
+  const pool = order.filter((id) => id !== settings.accent);
+  return ACCENTS.find((a) => a.id === pool[index % pool.length])!.color;
+}
+
+export function folderColor(account: string, path: string): string | null {
+  const c = settings.folderColors?.[account]?.[path];
+  return c ? (ACCENTS.find((a) => a.id === c)?.color ?? null) : null;
+}
+
+export function setFolderColor(account: string, path: string, color: Accent | null) {
+  const map = { ...(settings.folderColors[account] ?? {}) };
+  if (color) map[path] = color;
+  else delete map[path];
+  settings.folderColors[account] = map;
+  save();
+}
+
+/** Ordner umbenannt oder verschoben: Farbe, Ausblenden und Einklappen wandern mit (auch für Unterordner). */
+export function moveFolderSettings(account: string, from: string, to: string, delimiter: string | null | undefined) {
+  const moved = (p: string) => (p === from ? to : delimiter && p.startsWith(from + delimiter) ? to + p.slice(from.length) : p);
+  const colors = settings.folderColors[account];
+  if (colors) settings.folderColors[account] = Object.fromEntries(Object.entries(colors).map(([p, c]) => [moved(p), c]));
+  if (settings.hiddenFolders[account]) settings.hiddenFolders[account] = settings.hiddenFolders[account].map(moved);
+  if (settings.closedFolders?.[account]) settings.closedFolders[account] = settings.closedFolders[account].map(moved);
+  save();
 }
 
 /** Ist der Ordner (oder einer seiner Elternordner) ausgeblendet? */

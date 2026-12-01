@@ -192,7 +192,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .row:hover { background: var(--hover); }
 .row.selected { background: var(--accent-soft); }
 /* Mehrfachauswahl: Kästchen über dem Avatar, beim Überfahren oder solange ausgewählt wird. */
-.pickwrap { position: relative; flex: none; display: inline-flex; align-self: flex-start; }
+.pickwrap { position: relative; flex: none; display: inline-flex; align-self: center; border-radius: 50%; }
+/* Alle Posteingänge: dezenter Ring in der Kontofarbe um den Avatar. */
+.pickwrap.ring { box-shadow: 0 0 0 2px var(--pane), 0 0 0 3.5px color-mix(in srgb, var(--ring) 85%, transparent); }
+.row:hover .pickwrap.ring { box-shadow: 0 0 0 2px var(--hover), 0 0 0 3.5px var(--ring); }
+.row.selected .pickwrap.ring { box-shadow: 0 0 0 2px var(--accent-soft), 0 0 0 3.5px var(--ring); }
 .rowpick {
   position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
   border-radius: 50%; background: var(--pane); color: var(--muted); cursor: pointer;
@@ -458,3 +462,20 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .invite button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); white-space: nowrap; }
 .invite button.take { background: var(--accent-base); border-color: var(--accent-base); color: #fff; }
 .invite.cancelled { border-left-color: #c50f1f; color: #c50f1f; }
+
+/* Dezenter Akzentschimmer: Liste, Lesebereich und Suchfeld bleiben grau/weiß,
+   tragen aber oben einen leichten Verlauf in der Akzentfarbe. */
+.list,
+[data-style="modern"] .list {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--accent-base) 6%, var(--pane)),
+    color-mix(in srgb, var(--accent-base) 2%, var(--pane)) 280px);
+}
+.reader,
+[data-style="modern"] .reader {
+  background: linear-gradient(170deg,
+    color-mix(in srgb, var(--accent-base) 5%, var(--pane)),
+    var(--pane) 360px);
+}
+.ribbon .search { background: color-mix(in srgb, var(--accent-base) 5%, var(--bg)); }
+[data-style="modern"] .ribbon .search { background: color-mix(in srgb, var(--accent-base) 6%, var(--pane)); }

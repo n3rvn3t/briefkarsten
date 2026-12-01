@@ -2,6 +2,7 @@
   import type { Component } from "svelte";
   export type MenuItem =
     | { label: string; icon?: Component<{ size?: number }>; action: () => void; disabled?: boolean; danger?: boolean; hint?: string }
+    | { colors: { id: string; color: string; name: string }[]; value: string | null; label: string; pick: (id: string | null) => void }
     | "sep";
 </script>
 
@@ -34,7 +35,12 @@
     }
   }
 
-  function run(item: Exclude<MenuItem, "sep">) {
+  function pickColor(item: Extract<MenuItem, { colors: unknown }>, id: string | null) {
+    onclose();
+    item.pick(id);
+  }
+
+  function run(item: Extract<MenuItem, { action: unknown }>) {
     onclose();
     item.action();
   }
@@ -47,6 +53,17 @@
   {#each items as item, i (i)}
     {#if item === "sep"}
       <div class="sep" role="separator"></div>
+    {:else if "colors" in item}
+      <div class="colors" role="group" aria-label={item.label}>
+        <span class="clbl">{item.label}</span>
+        <div class="dots">
+          <button class="dot none" class:on={!item.value} title="Keine Farbe" aria-label="Keine Farbe" onclick={() => pickColor(item, null)}></button>
+          {#each item.colors as c (c.id)}
+            <button class="dot" class:on={item.value === c.id} style:--c={c.color} title={c.name} aria-label={c.name}
+              onclick={() => pickColor(item, c.id)}></button>
+          {/each}
+        </div>
+      </div>
     {:else}
       <button role="menuitem" class:danger={item.danger} disabled={item.disabled} onclick={() => run(item)}>
         <span class="ic">{#if item.icon}<item.icon size={15} />{/if}</span>
@@ -72,5 +89,16 @@
   .lbl { flex: 1; }
   .hint { color: var(--muted); font-size: 12px; }
   .danger .lbl, .danger .ic { color: #c50f1f; }
+  .colors { padding: 6px 10px 4px; }
+  .clbl { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .dots { display: flex; flex-wrap: wrap; gap: 6px; }
+  .dot {
+    width: 18px; height: 18px; padding: 0; border-radius: 50%; background: var(--c);
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+  }
+  .dot.none { background: var(--pane); box-shadow: inset 0 0 0 1px var(--border); position: relative; }
+  .dot.none::after { content: ""; position: absolute; left: 3px; right: 3px; top: 8px; height: 1.5px; background: var(--muted); transform: rotate(-45deg); }
+  .dot.on { box-shadow: 0 0 0 2px var(--pane), 0 0 0 3.5px var(--c, var(--muted)); }
+  .dot:hover:not(.on), .dot:focus-visible { box-shadow: 0 0 0 2px var(--pane), 0 0 0 3.5px var(--border); background-color: var(--c, var(--pane)); }
   .sep { height: 1px; margin: 4px 6px; background: var(--border); }
 </style>

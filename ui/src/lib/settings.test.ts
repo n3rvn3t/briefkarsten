@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { DEFAULTS, accentColor, addNewItems, migrateAnimations } from "./settings.svelte";
+import { describe, expect, it, vi } from "vitest";
+import { ACCENTS, DEFAULTS, accentColor, accountTint, addNewItems, folderColor, migrateAnimations, moveFolderSettings, setFolderColor, settings } from "./settings.svelte";
 
 describe("addNewItems", () => {
   it("fügt Archivieren einmal nach Löschen ein", () => {
@@ -29,5 +29,32 @@ describe("accentColor", () => {
     expect(accentColor({ ...s, accountAccent: true }, "a")).toBe("#107c41");
     expect(accentColor({ ...s, accountAccent: true }, "b")).toBe("#0f6cbd");
     expect(accentColor({ ...s, accountAccent: true }, null)).toBe("#0f6cbd");
+  });
+});
+
+describe("Ordnerfarben", () => {
+  const mem = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => mem.set(k, v), removeItem: (k: string) => mem.delete(k) });
+  it("Farbe und Ausblenden wandern beim Umbenennen mit, auch für Unterordner", () => {
+    settings.folderColors = { a: { "INBOX/Alt": "red", "INBOX/Alt/Kind": "green", "Andere": "blue" } };
+    settings.hiddenFolders = { a: ["INBOX/Alt/Kind"] };
+    settings.closedFolders = { a: ["INBOX/Alt"] };
+    moveFolderSettings("a", "INBOX/Alt", "INBOX/Neu", "/");
+    expect(settings.folderColors.a).toEqual({ "INBOX/Neu": "red", "INBOX/Neu/Kind": "green", "Andere": "blue" });
+    expect(settings.hiddenFolders.a).toEqual(["INBOX/Neu/Kind"]);
+    expect(settings.closedFolders.a).toEqual(["INBOX/Neu"]);
+    expect(folderColor("a", "INBOX/Neu")).toBe(ACCENTS.find((x) => x.id === "red")!.color);
+    setFolderColor("a", "INBOX/Neu", null);
+    expect(folderColor("a", "INBOX/Neu")).toBeNull();
+  });
+
+  it("Konten ohne eigene Farbe bekommen unterschiedliche, von der Akzentfarbe abweichende Töne", () => {
+    settings.accountColors = {};
+    settings.accent = "blue";
+    const a = accountTint("x", 0), b = accountTint("y", 1);
+    expect(a).not.toBe(b);
+    expect(a).not.toBe(ACCENTS.find((x) => x.id === "blue")!.color);
+    settings.accountColors = { x: "pink" };
+    expect(accountTint("x", 0)).toBe(ACCENTS.find((c) => c.id === "pink")!.color);
   });
 });
