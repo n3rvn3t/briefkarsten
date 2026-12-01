@@ -84,7 +84,46 @@ function quoted(m: Message): string {
   return `<p><br></p><p><br></p><hr><div class="quote-head">${quoteHeader(m)}</div><blockquote>${body}</blockquote>`;
 }
 
-export function initCompose(mode: ComposeMode, accounts: Account[], accountId: string, m: Message | null): ComposeInit {
+/** Signatur als HTML-Block, den der Editor beim Kontowechsel wiederfindet. */
+export function signatureHtml(text: string): string {
+  const t = text.replace(/\s+$/, "");
+  if (!t) return "";
+  return `<div data-signature="1">${escapeHtml(t).replace(/\n/g, "<br>")}</div>`;
+}
+
+/** Signatur einsetzen: bei neuen Mails ans Ende, bei Antworten vor das Zitat. */
+export function withSignature(bodyHtml: string, signature: string): string {
+  const sig = signatureHtml(signature);
+  if (!sig) return bodyHtml;
+  const quote = bodyHtml.indexOf("<hr>");
+  if (quote < 0) return `<p><br></p><p><br></p>${sig}`;
+  return `<p><br></p>${sig}<p><br></p>${bodyHtml.slice(quote)}`;
+}
+
+/** Signatur im Editor gegen die eines anderen Kontos tauschen (oder entfernen). */
+export function swapSignature(editor: HTMLElement, signature: string) {
+  const old = editor.querySelector("[data-signature]");
+  const html = signatureHtml(signature);
+  if (old) {
+    if (html) old.outerHTML = html;
+    else old.remove();
+    return;
+  }
+  if (!html) return;
+  const hr = Array.from(editor.children).find((c) => c.tagName === "HR");
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  if (hr) editor.insertBefore(tpl.content, hr);
+  else editor.append(tpl.content);
+}
+
+export function initCompose(mode: ComposeMode, accounts: Account[], accountId: string, m: Message | null,
+  signature: string | null = null): ComposeInit {
+  const c = composeBase(mode, accounts, accountId, m);
+  return signature ? { ...c, bodyHtml: withSignature(c.bodyHtml, signature) } : c;
+}
+
+function composeBase(mode: ComposeMode, accounts: Account[], accountId: string, m: Message | null): ComposeInit {
   const base: ComposeInit = { accountId, to: "", cc: "", subject: "", bodyHtml: "<p><br></p>", inReplyTo: null, references: [] };
   if (mode === "new" || !m) return base;
 

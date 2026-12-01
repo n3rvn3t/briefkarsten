@@ -93,12 +93,15 @@ struct SummaryWithAvatar {
     #[serde(flatten)]
     summary: MessageSummary,
     avatar: avatar::Avatar,
+    /// Avatar des ersten Empfängers, für Gesendet und Entwürfe.
+    to_avatar: Option<avatar::Avatar>,
 }
 
 impl From<MessageSummary> for SummaryWithAvatar {
     fn from(summary: MessageSummary) -> Self {
         let avatar = avatar::avatar_for(summary.from.name.as_deref(), &summary.from.email);
-        Self { summary, avatar }
+        let to_avatar = summary.to.first().map(|a| avatar::avatar_for(a.name.as_deref(), &a.email));
+        Self { summary, avatar, to_avatar }
     }
 }
 

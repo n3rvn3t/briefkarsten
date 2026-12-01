@@ -23,6 +23,7 @@ pub struct ParsedBody {
 #[derive(Debug, Clone)]
 pub struct ParsedHeader {
     pub from: Address,
+    pub to: Vec<Address>,
     pub subject: String,
     pub date: Option<DateTime<Utc>>,
     pub has_attachments: bool,
@@ -63,6 +64,9 @@ pub fn message_id(raw: &[u8]) -> Option<String> {
     msg.message_id().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
+/// So viele Empfänger merkt sich die Übersicht.
+pub const MAX_SUMMARY_TO: usize = 5;
+
 pub fn parse_header(raw: &[u8]) -> Option<ParsedHeader> {
     let msg = MessageParser::default().parse_headers(raw)?;
     let from = msg
@@ -75,8 +79,11 @@ pub fn parse_header(raw: &[u8]) -> Option<ParsedHeader> {
         .content_type()
         .map(|ct| ct.ctype().eq_ignore_ascii_case("multipart") && ct.subtype().is_some_and(|s| s.eq_ignore_ascii_case("mixed")))
         .unwrap_or(false);
+    let mut to = msg.header("To").map(addresses).unwrap_or_default();
+    to.truncate(MAX_SUMMARY_TO);
     Some(ParsedHeader {
         from,
+        to,
         subject: msg.subject().unwrap_or("").trim().to_string(),
         date,
         has_attachments,
