@@ -129,3 +129,8 @@ export type PstImported = { folder: string; imported: number; failed: number; er
 /** Dateiauswahl; `null`, wenn abgebrochen. Den Pfad behält die Rust-Seite. */
 export const choosePstFile = () => call<PstChosen | null>("choose_pst_file");
 export const importPst = (accountId: string) => call<PstImported>("import_pst", { accountId });
+export type OutboxEntry = { account_id: string; id: number; created: number; subject: string; recipients: string[]; attempts: number; last_error: string };
+export const listOutbox = () => call<OutboxEntry[]>("list_outbox");
+export const removeOutbox = (accountId: string, id: number) => call<void>("remove_outbox", { accountId, id });
+/** Sendet alles im Postausgang, soweit möglich; Anzahl gesendeter Mails. */
+export const sendOutbox = () => call<number>("send_outbox");

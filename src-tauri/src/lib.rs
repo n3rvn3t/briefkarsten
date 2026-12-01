@@ -89,6 +89,9 @@ impl Notify for Events {
     fn progress(&self, p: engine::Progress) {
         let _ = self.0.emit("mail://progress", p);
     }
+    fn outbox(&self, account_id: &str) {
+        let _ = self.0.emit("mail://outbox", serde_json::json!({ "account_id": account_id }));
+    }
     fn error(&self, account_id: &str, message: &str) {
         let _ = self.0.emit("mail://error", serde_json::json!({ "account_id": account_id, "message": message }));
     }
@@ -196,6 +199,46 @@ fn data_location(app: AppHandle) -> Result<DataLocation, String> {
 async fn choose_data_dir(app: AppHandle) -> Option<String> {
     use tauri_plugin_dialog::DialogExt;
     app.dialog().file().set_title("Datenordner wählen").blocking_pick_folder().map(|p| p.to_string())
+}
+
+#[derive(Serialize)]
+struct OutboxEntry {
+    account_id: String,
+    #[serde(flatten)]
+    item: mail_store::OutboxItem,
+}
+
+/// Wartende Mails aller Konten.
+#[tauri::command]
+fn list_outbox(state: State<'_, AppState>) -> Result<Vec<OutboxEntry>, String> {
+    let engine = state.engine()?;
+    let mut out = Vec::new();
+    for a in engine.accounts() {
+        for item in engine.outbox(&a.id)? {
+            out.push(OutboxEntry { account_id: a.id.clone(), item });
+        }
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+fn remove_outbox(app: AppHandle, state: State<'_, AppState>, account_id: String, id: i64) -> Result<(), String> {
+    state.engine()?.outbox_remove(&account_id, id)?;
+    Events(app).outbox(&account_id);
+    Ok(())
+}
+
+/// Postausgang jetzt senden; gibt die Zahl der gesendeten Mails zurück.
+#[tauri::command]
+async fn send_outbox(app: AppHandle, state: State<'_, AppState>) -> Result<usize, String> {
+    let engine = state.engine()?;
+    let notify = Events(app);
+    let mut sent = 0;
+    for a in engine.accounts() {
+        sent += engine.flush_outbox(&a.id, &notify, true).await?;
+        notify.outbox(&a.id);
+    }
+    Ok(sent)
 }
 
 /// Zuletzt gewählte PST-Datei. Die Oberfläche bekommt nur den Namen; Vorschau und
@@ -785,6 +828,7 @@ async fn send_message(
 ) -> Result<Option<String>, String> {
     let engine = state.engine()?;
     let mut warning = engine.send(&account_id, draft).await?;
+    Events(app.clone()).outbox(&account_id);
     if let Some(id) = draft_id {
         if let Err(e) = engine.discard_draft(&account_id, &id, replace_id).await {
             warning.get_or_insert(format!("Gesendet, aber der Entwurf konnte nicht entfernt werden: {e}"));
@@ -1040,6 +1084,9 @@ pub fn run() {
             choose_data_dir,
             set_data_dir,
             choose_pst_file,
+            list_outbox,
+            remove_outbox,
+            send_outbox,
             import_pst,
             setup_secrets,
             unlock_vault,

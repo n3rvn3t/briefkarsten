@@ -27,6 +27,13 @@ Allgemein) fasst Mails mit gleichem Betreff (ohne „AW:“, „WG:“ usw.) im 
 Ordner zu einer Zeile zusammen. Der Zähler vor dem Betreff klappt die übrigen
 Mails darunter auf. Gilt bei Sortierung nach Datum.
 
+**Postausgang:** Ist der Postausgangsserver beim Senden nicht erreichbar, landet
+die fertige Mail im Postausgang (verschlüsselt in der Kontodatei) und wird beim
+nächsten Abgleich automatisch gesendet. Solange etwas wartet, steht
+„Postausgang“ oben in der Ordnerleiste; dort lässt sich jetzt senden oder
+löschen. Lehnt der Server eine Mail ab (etwa unbekannter Empfänger), steht der
+Grund dabei; nach drei Fehlversuchen wird sie nur noch per Hand erneut versucht.
+
 ## Outlook-Datendateien (.pst) importieren
 
 Hauptmenü › „PST-Datei importieren …“ (oder Rechtsklick auf ein IMAP-Konto).

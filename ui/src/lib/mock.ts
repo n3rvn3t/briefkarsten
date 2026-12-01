@@ -91,6 +91,15 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return "E:\\Mails\\Briefkarsten";
     case "set_data_dir":
       return null;
+    case "list_outbox":
+      return [
+        { account_id: "demo", id: 1, created: Math.floor(Date.now() / 1000) - 600, subject: "Angebot für Projekt Nord", recipients: ["anna.mueller@gmail.com"], attempts: 0, last_error: "" },
+        { account_id: "demo", id: 2, created: Math.floor(Date.now() / 1000) - 300, subject: "AW: Treffen am Donnerstag", recipients: ["max.mustermann@web.de", "anna.mueller@gmail.com"], attempts: 1, last_error: "550 Empfänger unbekannt" },
+      ];
+    case "remove_outbox":
+      return null;
+    case "send_outbox":
+      return 0;
     case "choose_pst_file":
       return {
         name: "Archiv 2019.pst", size: 1_843_000_000,
