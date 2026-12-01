@@ -5,13 +5,13 @@
 //!    `BRIEFKARSTEN_MICROSOFT_CLIENT_ID` (z. B. als CI-Secrets),
 //! 2. Dateien im Ordner `oauth/` der Workspace-Wurzel (per .gitignore ausgeschlossen):
 //!    `google.json` so, wie die Google Cloud Console sie herunterlädt,
-//!    `microsoft.json` mit `{ "client_id": "…" }`.
+//!    `microsoft.json` mit `{ "client_id": "…" }` (optional `"tenant": "consumers"`).
 
 use std::path::PathBuf;
 
 fn main() {
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../oauth");
-    for v in ["BRIEFKARSTEN_GOOGLE_CLIENT_ID", "BRIEFKARSTEN_GOOGLE_CLIENT_SECRET", "BRIEFKARSTEN_MICROSOFT_CLIENT_ID"] {
+    for v in ["BRIEFKARSTEN_GOOGLE_CLIENT_ID", "BRIEFKARSTEN_GOOGLE_CLIENT_SECRET", "BRIEFKARSTEN_MICROSOFT_CLIENT_ID", "BRIEFKARSTEN_MICROSOFT_TENANT"] {
         println!("cargo:rerun-if-env-changed={v}");
     }
     println!("cargo:rerun-if-changed={}", root.join("google.json").display());
@@ -37,5 +37,7 @@ fn main() {
     }
     if let Some(m) = read("microsoft.json") {
         set("BRIEFKARSTEN_MICROSOFT_CLIENT_ID", m.get("client_id").and_then(|v| v.as_str()));
+        // Optional: "tenant": "consumers", wenn die App nur private Konten zulässt.
+        set("BRIEFKARSTEN_MICROSOFT_TENANT", m.get("tenant").and_then(|v| v.as_str()));
     }
 }

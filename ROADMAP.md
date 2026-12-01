@@ -34,7 +34,7 @@ Legende: ✅ vorhanden · 🔧 in Arbeit · 🟡 teilweise · ⬜ geplant
 - ✅ Archivieren mit einem Klick (Knopf, Rechtsklick, Rücktaste; bei Gmail nach „Alle Nachrichten“)
 - ✅ Mehrere Konten: mit zwei Konten getestet, „Alle Posteingänge“, Konten einklappen,
   bearbeiten (Name, Server, Passwort) und sortieren, Absenderkonto beim Antworten automatisch
-- ⬜ Microsoft-Anmeldung (Outlook.com, Microsoft 365)
+- 🔧 Microsoft-Anmeldung (Outlook.com, Microsoft 365): Code fertig, wartet auf die App-Registrierung
 
 ## Extras
 
