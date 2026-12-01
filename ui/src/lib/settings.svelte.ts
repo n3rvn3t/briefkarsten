@@ -1,6 +1,8 @@
 // Einstellungen der Oberfläche. Liegen im localStorage der WebView, im
 // portablen Modus also ebenfalls in data\webview neben der EXE.
 
+import type { SortBy } from "./sort";
+
 export type Theme = "system" | "light" | "dark";
 export type ReadingPane = "right" | "bottom" | "off";
 
@@ -41,6 +43,8 @@ export interface Settings {
   style: Style;
   accent: Accent;
   readingPane: ReadingPane;
+  /** Abstände in Ordnerliste und Mailliste. */
+  density: "compact" | "normal" | "wide";
   folderWidth: number;
   listWidth: number;
   listHeight: number;
@@ -72,6 +76,9 @@ export interface Settings {
   calView: "day" | "workweek" | "week" | "month";
   /** Schrift der Oberfläche: Inter (mitgeliefert) oder die Systemschrift. */
   font: "inter" | "system";
+  /** Sortierung der Mailliste. */
+  sortBy: SortBy;
+  sortAsc: boolean;
 }
 
 export const DEFAULTS: Settings = {
@@ -79,6 +86,7 @@ export const DEFAULTS: Settings = {
   style: "modern",
   accent: "blue",
   readingPane: "right",
+  density: "normal",
   folderWidth: 230,
   listWidth: 380,
   listHeight: 320,
@@ -96,7 +104,11 @@ export const DEFAULTS: Settings = {
   animFolders: true,
   calView: "month",
   font: "inter",
+  sortBy: "date",
+  sortAsc: false,
 };
+
+const SORT_IDS = ["date", "from", "subject", "unread", "flagged", "attachments"];
 
 const KEY = "briefkarsten.settings";
 
@@ -135,6 +147,7 @@ function load(): Settings {
     const trustedImages = Array.isArray(raw.trustedImages) ? raw.trustedImages.filter((x: unknown) => typeof x === "string") : [];
     const ribbonText = Array.isArray(raw.ribbonText) ? raw.ribbonText.filter((x: string) => known.has(x)) : [...DEFAULT_RIBBON_TEXT];
     migrateAnimations(raw);
+    if (!SORT_IDS.includes(raw.sortBy)) { delete raw.sortBy; delete raw.sortAsc; }
     return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) }, ribbon, ribbonText, trustedImages };
   } catch {
     return { ...DEFAULTS, rootFolder: {}, signatures: {}, ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [] };
@@ -154,6 +167,7 @@ export function applyAppearance(s: Settings = settings) {
   else root.dataset.theme = s.theme;
   root.dataset.style = s.style === "classic" ? "classic" : "modern";
   root.dataset.font = s.font === "system" ? "system" : "inter";
+  root.dataset.density = s.density === "compact" || s.density === "wide" ? s.density : "normal";
   root.dataset.motionMail = s.animMail === false ? "off" : "on";
   root.dataset.motionFolders = s.animFolders === false ? "off" : "on";
   const accent = ACCENTS.find((a) => a.id === s.accent) ?? ACCENTS[0];

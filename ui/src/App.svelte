@@ -23,6 +23,9 @@
   import Forward from "@lucide/svelte/icons/forward";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Search from "@lucide/svelte/icons/search";
+  import ArrowDownWideNarrow from "@lucide/svelte/icons/arrow-down-wide-narrow";
+  import ArrowUpNarrowWide from "@lucide/svelte/icons/arrow-up-narrow-wide";
+  import { SORT_OPTIONS, defaultAsc, directionLabels, groupMessages, sortMessages, type SortBy } from "./lib/sort";
   import Inbox from "@lucide/svelte/icons/inbox";
   import FilePen from "@lucide/svelte/icons/file-pen";
   import Send from "@lucide/svelte/icons/send";
@@ -300,15 +303,17 @@
     return "Älter";
   }
 
-  const groups = $derived.by(() => {
-    const out: { label: string; items: MessageSummary[] }[] = [];
-    for (const m of visible) {
-      const label = group(new Date(m.date));
-      if (out.at(-1)?.label !== label) out.push({ label, items: [] });
-      out.at(-1)!.items.push(m);
-    }
-    return out;
-  });
+  const sorted = $derived(sortMessages(visible, settings.sortBy, settings.sortAsc));
+  const groups = $derived(groupMessages(sorted, settings.sortBy, group));
+
+  /** Listeneintrag der geöffneten Mail (aktueller Gelesen-/Kennzeichnungsstand). */
+  const openCur = $derived(open ? messages.find((x) => keyOf(x) === keyOf(open!.summary)) ?? open.summary : null);
+
+  function setSort(by: SortBy) {
+    if (by === settings.sortBy) return;
+    settings.sortBy = by;
+    settings.sortAsc = defaultAsc(by);
+  }
 
   function shortDate(iso: string): string {
     const d = new Date(iso);
@@ -473,6 +478,11 @@
     lastRefresh = Date.now();
     for (const t of current ? [current] : inboxes()) api.syncFolder(t.account, t.folder).catch(() => {});
   }
+  // Den angezeigten Ordner per IDLE beobachten lassen (der Posteingang läuft ohnehin).
+  $effect(() => {
+    const t = !unified && !results && status?.ready ? current : null;
+    api.watchFolder(t?.account ?? null, t?.folder ?? null).catch(() => {});
+  });
   $effect(() => {
     const t = setInterval(() => refreshCurrent(true), 120_000);
     return () => clearInterval(t);
@@ -528,7 +538,7 @@
   }
 
   function rangeTo(m: MessageSummary) {
-    const keys = visible.map(keyOf);
+    const keys = sorted.map(keyOf);
     const from = keys.indexOf(anchor ?? selectedId ?? keyOf(m));
     const to = keys.indexOf(keyOf(m));
     if (from < 0 || to < 0) return toggleChecked(m);
@@ -712,7 +722,7 @@
 
   /** Nimmt eine Nachricht aus der Liste und wählt die nächste. */
   function takeOut(m: MessageSummary) {
-    const list = visible;
+    const list = sorted;
     const i = list.findIndex((x) => x === m);
     const next = list[i + 1] ?? list[i - 1] ?? null;
     messages = messages.filter((x) => x !== m);
@@ -1234,6 +1244,22 @@
     {:else if open}
       {#key keyOf(open.summary)}
       <div class="enter">
+      <div class="quick" role="toolbar" aria-label="Schnellaktionen">
+        {#if openCur}{@const cur = openCur}
+        <button onclick={() => startCompose("reply")} title="Antworten"><Reply size={15} /><span>Antworten</span></button>
+        <button onclick={() => startCompose("reply_all")} title="Allen antworten"><ReplyAll size={15} /><span>Allen antworten</span></button>
+        <button onclick={() => startCompose("forward")} title="Weiterleiten"><Forward size={15} /><span>Weiterleiten</span></button>
+        <span class="sep"></span>
+        {#if cur.folder !== archivePath(cur.account_id)}
+          <button onclick={() => archive(cur)} title="Archivieren" aria-label="Archivieren"><Archive size={15} /><span>Archivieren</span></button>
+        {/if}
+        <button class="danger" onclick={() => remove(cur)} title="Löschen" aria-label="Löschen"><Trash2 size={15} /><span>Löschen</span></button>
+        <button class:on={cur.flagged} onclick={() => toggleFlag(cur)} title={cur.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen"}
+          aria-pressed={cur.flagged}><Flag size={15} /><span>{cur.flagged ? "Gekennzeichnet" : "Kennzeichnen"}</span></button>
+        <button onclick={() => toggleSeen(cur)} title={cur.seen ? "Als ungelesen markieren" : "Als gelesen markieren"}>
+          {#if cur.seen}<Mail size={15} /><span>Ungelesen</span>{:else}<MailOpen size={15} /><span>Gelesen</span>{/if}</button>
+        {/if}
+      </div>
       <h1>{open.summary.subject || "(kein Betreff)"}</h1>
       <div class="sender">
         <Avatar avatar={open.summary.avatar} size={44} offline={isJunk(open.summary)} />
@@ -1440,8 +1466,24 @@
                 <button disabled={searching} onclick={() => search(false)}>In allen Ordnern suchen</button>
               </div>
             {/if}
+            {#if messages.length}
+              {@const dl = directionLabels(settings.sortBy)}
+              <div class="sortbar">
+                <label>
+                  <span>Sortieren nach</span>
+                  <select value={settings.sortBy} onchange={(e) => setSort(e.currentTarget.value as SortBy)}>
+                    {#each SORT_OPTIONS as o (o.id)}<option value={o.id}>{o.label}</option>{/each}
+                  </select>
+                </label>
+                <button onclick={() => (settings.sortAsc = !settings.sortAsc)} title="Reihenfolge umkehren"
+                  aria-label={`Reihenfolge: ${settings.sortAsc ? dl[1] : dl[0]}, umkehren`}>
+                  {#if settings.sortAsc}<ArrowUpNarrowWide size={14} />{:else}<ArrowDownWideNarrow size={14} />{/if}
+                  {settings.sortAsc ? dl[1] : dl[0]}
+                </button>
+              </div>
+            {/if}
             {#key listKey}
-            {#each groups as g (g.label)}
+            {#each groups as g (g.key)}
               <div class="group">{g.label}</div>
               {#each g.items as m (keyOf(m))}
                 {@const rcpt = showsRecipients(m)}
