@@ -596,6 +596,27 @@ impl MailBackend for ImapBackend {
         Ok(())
     }
 
+    async fn mark_folder_seen(&mut self, folder: &str) -> Result<()> {
+        let mailbox = self.select(folder).await?;
+        if mailbox.exists == 0 {
+            return Ok(());
+        }
+        let session = self.session()?;
+        let _: Vec<Fetch> = session.store("1:*", "+FLAGS.SILENT (\\Seen)").await.map_err(proto)?.try_collect().await.map_err(proto)?;
+        Ok(())
+    }
+
+    async fn empty_folder(&mut self, folder: &str) -> Result<()> {
+        let mailbox = self.select(folder).await?;
+        if mailbox.exists == 0 {
+            return Ok(());
+        }
+        let session = self.session()?;
+        let _: Vec<Fetch> = session.store("1:*", "+FLAGS.SILENT (\\Deleted)").await.map_err(proto)?.try_collect().await.map_err(proto)?;
+        let _: Vec<_> = session.expunge().await.map_err(proto)?.try_collect().await.map_err(proto)?;
+        Ok(())
+    }
+
     async fn set_flagged(&mut self, folder: &str, id: &str, flagged: bool) -> Result<()> {
         self.ensure_selected(folder).await?;
         let op = if flagged { "+FLAGS.SILENT (\\Flagged)" } else { "-FLAGS.SILENT (\\Flagged)" };

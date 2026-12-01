@@ -339,6 +339,14 @@ pub trait MailBackend: Send {
     async fn store_draft(&mut self, folder: &str, raw: &[u8], replace: &[String]) -> Result<()>;
     /// Entfernt Nachrichten endgültig, ohne Umweg über den Papierkorb.
     async fn expunge(&mut self, folder: &str, ids: &[String]) -> Result<()>;
+    /// Alle Nachrichten im Ordner als gelesen markieren (auch die lokal nicht geladenen).
+    async fn mark_folder_seen(&mut self, _folder: &str) -> Result<()> {
+        Ok(())
+    }
+    /// Alle Nachrichten im Ordner endgültig entfernen.
+    async fn empty_folder(&mut self, _folder: &str) -> Result<()> {
+        Err(MailError::Protocol("Ordner leeren wird für dieses Konto nicht unterstützt".into()))
+    }
     /// Legt eine fertige Nachricht in einem Ordner ab (z. B. „Gesendet“).
     async fn append(&mut self, folder: &str, raw: &[u8], seen: bool) -> Result<()>;
     async fn disconnect(&mut self) -> Result<()>;

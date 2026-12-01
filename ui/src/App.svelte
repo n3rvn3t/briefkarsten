@@ -41,6 +41,8 @@
   import ImageIcon from "@lucide/svelte/icons/image";
   import HtmlView from "./lib/HtmlView.svelte";
   import MailOpen from "@lucide/svelte/icons/mail-open";
+  import MailCheck from "@lucide/svelte/icons/mail-check";
+  import BrushCleaning from "@lucide/svelte/icons/brush-cleaning";
   import ContextMenu, { type MenuItem } from "./lib/ContextMenu.svelte";
   import FolderPicker from "./lib/FolderPicker.svelte";
   import PromptDialog from "./lib/PromptDialog.svelte";
@@ -864,6 +866,36 @@
         { label: "Jetzt abgleichen", icon: RotateCw, action: () => api.syncFolder(account, f.path).catch(show) },
         "sep",
         {
+          label: "Alle als gelesen markieren", icon: MailCheck, disabled: f.unread === 0,
+          action: async () => {
+            try {
+              await api.markFolderSeen(account, f.path);
+            } catch (err) {
+              show(err);
+            }
+            await refreshAfter(account, f.path);
+          },
+        },
+        ...(f.role === "trash" || f.role === "junk"
+          ? [{
+              label: "Ordner leeren …", icon: BrushCleaning, danger: true, disabled: f.total === 0,
+              action: () =>
+                (prompt = {
+                  title: `„${folderName(account, f.path)}“ leeren?`,
+                  text: `Alle ${f.total > 0 ? f.total + " " : ""}Nachrichten in diesem Ordner werden auf dem Server endgültig gelöscht. Das lässt sich nicht rückgängig machen.`,
+                  action: "Endgültig löschen",
+                  danger: true,
+                  onsubmit: async () => {
+                    await api.emptyFolder(account, f.path);
+                    if (open && open.summary.account_id === account && open.summary.folder === f.path) open = null;
+                    clearChecked();
+                    await refreshAfter(account, f.path);
+                  },
+                }),
+            }]
+          : []),
+        "sep",
+        {
           label: "Ordner löschen …", icon: FolderX, danger: true, disabled: !own,
           action: () =>
             (prompt = {
@@ -879,6 +911,12 @@
         },
       ],
     };
+  }
+
+  // Nach „alle gelesen“ oder „leeren“: Zähler und, falls angezeigt, die Liste neu laden.
+  async function refreshAfter(account: string, path: string) {
+    await loadFolders(account).catch(show);
+    if (unified || (current?.account === account && current.folder === path)) await loadMessages().catch(show);
   }
 
   function accountMenu(e: MouseEvent, a: Account) {

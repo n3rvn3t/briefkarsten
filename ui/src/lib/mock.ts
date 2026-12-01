@@ -132,6 +132,13 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "set_seen":
     case "remove_account":
       return null;
+    case "mark_folder_seen":
+      if (args.folder === "INBOX") for (const m of messages) m.seen = true;
+      for (const f of folders) if (f.path === args.folder) f.unread = 0;
+      return null;
+    case "empty_folder":
+      for (const f of folders) if (f.path === args.folder) { f.total = 0; f.unread = 0; }
+      return null;
     case "list_folders":
       return folders;
     case "list_messages":

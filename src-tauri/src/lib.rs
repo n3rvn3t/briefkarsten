@@ -710,6 +710,16 @@ async fn set_seen(state: State<'_, AppState>, account_id: String, folder: String
 }
 
 #[tauri::command]
+async fn mark_folder_seen(state: State<'_, AppState>, account_id: String, folder: String) -> Result<(), String> {
+    state.engine()?.mark_folder_seen(&account_id, &folder).await
+}
+
+#[tauri::command]
+async fn empty_folder(state: State<'_, AppState>, account_id: String, folder: String) -> Result<(), String> {
+    state.engine()?.empty_folder(&account_id, &folder).await
+}
+
+#[tauri::command]
 fn set_notifications(state: State<'_, AppState>, enabled: bool) {
     state.notifications.store(enabled, std::sync::atomic::Ordering::Relaxed);
 }
@@ -916,6 +926,8 @@ pub fn run() {
             get_message,
             search_messages,
             set_seen,
+            mark_folder_seen,
+            empty_folder,
             set_flagged,
             save_attachment,
             open_attachment,

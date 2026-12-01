@@ -550,6 +550,21 @@ impl Store {
         Ok(())
     }
 
+    /// Alle Nachrichten eines Ordners als gelesen markieren.
+    pub fn set_folder_seen(&mut self, account_id: &str, folder: &str) -> Result<()> {
+        self.conn.execute("UPDATE messages SET seen=1 WHERE account_id=?1 AND folder=?2", params![account_id, folder])?;
+        Ok(())
+    }
+
+    /// Alle Nachrichten eines Ordners samt Inhalt aus dem Cache entfernen.
+    pub fn clear_folder(&mut self, account_id: &str, folder: &str) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        tx.execute("DELETE FROM bodies WHERE account_id=?1 AND folder=?2", params![account_id, folder])?;
+        tx.execute("DELETE FROM messages WHERE account_id=?1 AND folder=?2", params![account_id, folder])?;
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Entfernt eine Nachricht samt Inhalt aus dem Cache.
     pub fn delete_message(&mut self, account_id: &str, folder: &str, id: &str) -> Result<()> {
         let tx = self.conn.transaction()?;
@@ -839,4 +854,17 @@ mod tests {
         let s = Store::open(&path, &key).unwrap();
         assert_eq!(s.body("a", "INBOX", "1").unwrap().unwrap(), b"GEHEIMER-INHALT-0815");
     }
+
+    #[test]
+    fn ordner_gelesen_und_leeren() {
+        let mut s = Store::in_memory().unwrap();
+        s.upsert(&[msg("1", 100, false), msg("2", 200, false)]).unwrap();
+        s.put_body("a", "INBOX", "1", b"x", "x", false).unwrap();
+        s.set_folder_seen("a", "INBOX").unwrap();
+        assert!(s.list("a", "INBOX", 10, 0).unwrap().iter().all(|m| m.seen));
+        s.clear_folder("a", "INBOX").unwrap();
+        assert!(s.list("a", "INBOX", 10, 0).unwrap().is_empty());
+        assert!(s.body("a", "INBOX", "1").unwrap().is_none());
+    }
+
 }

@@ -52,6 +52,10 @@ export const openAttachment = (accountId: string, folder: string, id: string, pa
   call<void>("open_attachment", { accountId, folder, id, part });
 export const revealFile = (path: string) => call<void>("reveal_file", { path });
 export const openLink = (url: string) => call<void>("open_link", { url });
+export const markFolderSeen = (accountId: string, folder: string) =>
+  call<void>("mark_folder_seen", { accountId, folder });
+export const emptyFolder = (accountId: string, folder: string) =>
+  call<void>("empty_folder", { accountId, folder });
 export const setSeen = (accountId: string, folder: string, id: string, seen: boolean) =>
   call<void>("set_seen", { accountId, folder, id, seen });
 export const setFlagged = (accountId: string, folder: string, id: string, flagged: boolean) =>
