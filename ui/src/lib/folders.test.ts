@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrange, autoRoot, rootCandidates } from "./folders";
+import { arrange, autoRoot, collapseTree, rootCandidates } from "./folders";
 import type { Folder, FolderRole } from "./types";
 
 const f = (path: string, role: FolderRole = "other"): Folder => ({
@@ -45,5 +45,31 @@ describe("Ordneransicht", () => {
     expect(v.map((x) => [x.label, x.depth])).toEqual([
       ["Posteingang", 0], ["Rechnungen", 1], ["2026", 2], ["Gesendete Elemente", 0], ["Archiv", 0], ["Aaa", 0],
     ]);
+  });
+});
+
+describe("Ordner einklappen", () => {
+  const f = (path: string, unread = 0) => ({ account_id: "a", path, name: path.split("/").pop()!, role: "other", unread, total: 0, delimiter: "/" }) as Folder;
+  const views = [
+    { folder: f("A", 1), label: "A", depth: 0 },
+    { folder: f("A/B", 2), label: "B", depth: 1 },
+    { folder: f("A/B/C", 4), label: "C", depth: 2 },
+    { folder: f("A/D"), label: "D", depth: 1 },
+    { folder: f("E"), label: "E", depth: 0 },
+  ];
+  it("erkennt Ordner mit Unterordnern", () => {
+    const rows = collapseTree(views, () => false);
+    expect(rows.map((r) => r.parent)).toEqual([true, true, false, false, false]);
+  });
+  it("blendet Unterordner eingeklappter Ordner aus und zählt ihre Ungelesenen mit", () => {
+    const rows = collapseTree(views, (p) => p === "A/B");
+    expect(rows.map((r) => r.label)).toEqual(["A", "B", "D", "E"]);
+    expect(rows[1].childUnread).toBe(4);
+    const top = collapseTree(views, (p) => p === "A");
+    expect(top.map((r) => r.label)).toEqual(["A", "E"]);
+    expect(top[0].childUnread).toBe(6);
+  });
+  it("Ordner ohne Unterordner gelten nie als eingeklappt", () => {
+    expect(collapseTree(views, () => true).find((r) => r.label === "E")!.closed).toBe(false);
   });
 });

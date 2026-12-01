@@ -10,7 +10,7 @@
   import { initCompose, initFromDraft, type ComposeInit, type ComposeMode } from "./lib/compose";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
   import Splitter from "./lib/Splitter.svelte";
-  import { arrange, autoRoot, decodeUtf7, ROLE_NAMES } from "./lib/folders";
+  import { arrange, autoRoot, collapseTree, decodeUtf7, ROLE_NAMES } from "./lib/folders";
   import {
     accountColor, applyAppearance, folderHidden, RIBBON_ITEMS, save, setActiveAccount, setFolderHidden, settings, type RibbonId,
   } from "./lib/settings.svelte";
@@ -300,7 +300,7 @@
   }
   $effect(() => {
     // Abhängigkeiten: alles, was die Position des aktiven Ordners ändern kann.
-    void [current?.account, current?.folder, unified, accounts.length, settings.collapsed.length, settings.folderWidth, JSON.stringify(settings.hiddenFolders), settings.moreOpen.length, ...Object.values(folders).map((l) => l?.length)];
+    void [current?.account, current?.folder, unified, accounts.length, settings.collapsed.length, settings.folderWidth, JSON.stringify(settings.hiddenFolders), settings.moreOpen.length, JSON.stringify(settings.closedFolders), ...Object.values(folders).map((l) => l?.length)];
     placeMarker();
   });
   $effect(() => {
@@ -467,6 +467,15 @@
     messages = [];
     await loadMessages().catch(show);
     refreshCurrent(true);
+  }
+
+  const folderClosed = (account: string, path: string) => settings.closedFolders[account]?.includes(path) ?? false;
+  function toggleFolderOpen(account: string, path: string, open?: boolean) {
+    const list = settings.closedFolders[account] ?? [];
+    const closed = list.includes(path);
+    if (open === !closed) return;
+    settings.closedFolders[account] = closed ? list.filter((p) => p !== path) : [...list, path];
+    save();
   }
 
   function toggleAccount(id: string) {
@@ -1448,8 +1457,9 @@
             oncontextmenu={(e) => accountMenu(e, a)}>
             {#if closed}<ChevronRight size={14} />{:else}<ChevronDown size={14} />{/if}{a.display_name}</button>
           {@const all = closed ? [] : arrange(folders[a.id] ?? [], rootOf(a.id))}
-          {@const shown = all.filter((v) => !folderHidden(a.id, v.folder.path, v.folder.delimiter))}
-          {@const hidden = all.filter((v) => folderHidden(a.id, v.folder.path, v.folder.delimiter))}
+          {@const isClosed = (p: string) => folderClosed(a.id, p)}
+          {@const shown = collapseTree(all.filter((v) => !folderHidden(a.id, v.folder.path, v.folder.delimiter)), isClosed)}
+          {@const hidden = collapseTree(all.filter((v) => folderHidden(a.id, v.folder.path, v.folder.delimiter)), isClosed)}
           {@const moreOpen = settings.moreOpen.includes(a.id)}
           {#each moreOpen ? [...shown, ...hidden] : shown as v (v.folder.path)}
             {@const Icon = icons[v.folder.role]}
@@ -1462,10 +1472,26 @@
               ondragover={(e) => dragOver(e, a.id, v.folder.path)}
               ondragleave={() => (dropTarget = null)}
               ondrop={(e) => drop(e, v.folder.path)}
-              style:padding-left="{10 + v.depth * 16}px" onclick={() => selectFolder(a.id, v.folder.path)} title={decodeUtf7(v.folder.path)}>
+              style:padding-left="{17 + v.depth * 16}px" onclick={() => selectFolder(a.id, v.folder.path)} title={decodeUtf7(v.folder.path)}
+              aria-expanded={v.parent ? !v.closed : undefined}
+              onkeydown={(e) => {
+                if (!v.parent || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+                e.preventDefault();
+                toggleFolderOpen(a.id, v.folder.path, e.key === "ArrowRight");
+              }}>
+              {#if v.parent}
+                <!-- Tastatur: Pfeil links/rechts auf dem Ordner klappt ein und aus. -->
+                <!-- svelte-ignore a11y_click_events_have_key_events -->
+                <span class="twisty" style:left="{3 + v.depth * 16}px" role="button" tabindex="-1"
+                  aria-label={v.closed ? "Unterordner einblenden" : "Unterordner ausblenden"}
+                  onclick={(e) => { e.stopPropagation(); toggleFolderOpen(a.id, v.folder.path); }}
+>
+                  {#if v.closed}<ChevronRight size={12} />{:else}<ChevronDown size={12} />{/if}
+                </span>
+              {/if}
               <span class="icon"><Icon size={16} strokeWidth={1.75} /></span>
               <span class="name">{v.label}</span>
-              {#if v.folder.unread > 0}<span class="count">{v.folder.unread}</span>{/if}
+              {#if v.folder.unread + v.childUnread > 0}<span class="count" title={v.childUnread ? "Mit eingeklappten Unterordnern" : undefined}>{v.folder.unread + v.childUnread}</span>{/if}
             </button>
           {/each}
           {#if !moreOpen && hidden.length}

@@ -74,6 +74,8 @@ export interface Settings {
   animFolders: boolean;
   /** Ausgeblendete Ordner je Konto; sie stehen unter „Mehr“. */
   hiddenFolders: Record<string, string[]>;
+  /** Eingeklappte Ordner (Unterordner ausgeblendet) je Konto. */
+  closedFolders: Record<string, string[]>;
   /** Konten, deren „Mehr“ aufgeklappt ist. */
   moreOpen: string[];
   /** Farbe je Konto (Kennzeichnung in der Ordnerliste). */
@@ -113,6 +115,7 @@ export const DEFAULTS: Settings = {
   calView: "month",
   font: "inter",
   hiddenFolders: {},
+  closedFolders: {},
   moreOpen: [],
   accountColors: {},
   accountAccent: false,
@@ -161,9 +164,9 @@ function load(): Settings {
     migrateAnimations(raw);
     if (!SORT_IDS.includes(raw.sortBy)) { delete raw.sortBy; delete raw.sortAsc; }
     return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) },
-      hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], ribbon, ribbonText, trustedImages };
+      hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], ribbon, ribbonText, trustedImages };
   } catch {
-    return { ...DEFAULTS, rootFolder: {}, signatures: {}, hiddenFolders: {}, accountColors: {}, moreOpen: [], ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [] };
+    return { ...DEFAULTS, rootFolder: {}, signatures: {}, hiddenFolders: {}, closedFolders: {}, accountColors: {}, moreOpen: [], ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [] };
   }
 }
 

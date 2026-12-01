@@ -36,6 +36,36 @@ function canonical(path: string, d: string | null | undefined): string {
   return first.toUpperCase() === "INBOX" ? "INBOX" + path.slice(first.length) : path;
 }
 
+export interface TreeRow extends FolderView {
+  /** Hat Unterordner (direkt darunter, tiefer eingerückt). */
+  parent: boolean;
+  /** Unterordner sind eingeklappt. */
+  closed: boolean;
+  /** Ungelesene in eingeklappten Unterordnern (zählen beim Ordner mit). */
+  childUnread: number;
+}
+
+/** Blendet die Unterordner eingeklappter Ordner aus. `views` muss in Baumreihenfolge sein
+ *  (wie von `arrange`): Unterordner folgen direkt ihrem Ordner mit größerer Tiefe. */
+export function collapseTree(views: FolderView[], closed: (path: string) => boolean): TreeRow[] {
+  const out: TreeRow[] = [];
+  let skipBelow = -1;
+  views.forEach((v, i) => {
+    if (skipBelow >= 0) {
+      if (v.depth > skipBelow) {
+        out[out.length - 1].childUnread += v.folder.unread;
+        return;
+      }
+      skipBelow = -1;
+    }
+    const parent = (views[i + 1]?.depth ?? -1) > v.depth;
+    const isClosed = parent && closed(v.folder.path);
+    out.push({ ...v, parent, closed: isClosed, childUnread: 0 });
+    if (isClosed) skipBelow = v.depth;
+  });
+  return out;
+}
+
 export function arrange(folders: Folder[], root: string): FolderView[] {
   const views: FolderView[] = [];
   const byPath = new Map(folders.filter((f) => f.path !== root).map((f) => [canonical(f.path, f.delimiter), f]));

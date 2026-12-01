@@ -170,6 +170,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 [data-density="wide"] { --row-py: 13px; --folder-py: 9px; }
 [data-density="compact"] .row .preview { display: none; }
 .folder .icon { display: flex; color: var(--muted); }
+.folder { position: relative; }
+.folder .twisty {
+  position: absolute; top: 50%; transform: translateY(-50%); display: flex; align-items: center; justify-content: center;
+  width: 14px; height: 18px; border-radius: 3px; color: var(--muted);
+}
+.folder .twisty:hover { background: var(--hover); color: var(--text); }
 .folder.active .icon { color: var(--accent); }
 .folder .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .folder:hover { background: var(--hover); }

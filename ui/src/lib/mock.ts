@@ -5,6 +5,9 @@ const ini = (text: string, color: string) => ({ text, color });
 
 const folders: Folder[] = [
   ["INBOX", "Posteingang", "inbox", 3, 6],
+  ["INBOX/Projekte", "Projekte", "other", 2, 14],
+  ["INBOX/Projekte/Briefkarsten", "Briefkarsten", "other", 1, 5],
+  ["INBOX/Rechnungen", "Rechnungen", "other", 0, 8],
   ["Drafts", "Entwürfe", "drafts", 0, 1],
   ["Sent", "Gesendete Elemente", "sent", 0, 12],
   ["Archive", "Archiv", "archive", 0, 240],
