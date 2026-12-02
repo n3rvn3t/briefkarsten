@@ -63,6 +63,8 @@ export interface Settings {
   ribbonText: RibbonId[];
   /** Desktop-Benachrichtigung bei neuer Mail. */
   notifications: boolean;
+  /** Beim Schließen im Infobereich (Tray) weiterlaufen. */
+  background: boolean;
   /** Links in Mails lokal einschätzen und vor auffälligen warnen. */
   linkCheck: boolean;
   /** Mails mit gleichem Betreff als Unterhaltung zusammenfassen (bei Sortierung nach Datum). */
@@ -120,6 +122,7 @@ export const DEFAULTS: Settings = {
   ribbonSeen: DEFAULT_RIBBON,
   ribbonText: DEFAULT_RIBBON_TEXT,
   notifications: true,
+  background: false,
   linkCheck: true,
   conversations: false,
   trustedImages: [],

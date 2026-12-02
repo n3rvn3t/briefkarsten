@@ -46,6 +46,10 @@ export const updateAccount = (accountId: string, input: NewAccount) => call<Acco
 export const reorderAccounts = (ids: string[]) => call<void>("reorder_accounts", { ids });
 export const removeAccount = (accountId: string) => call<void>("remove_account", { accountId });
 export const testNotification = () => call<void>("test_notification");
+/** Im Hintergrund weiterlaufen (Symbol im Infobereich, Schließen versteckt nur). */
+export const setBackground = (enabled: boolean) => call<void>("set_background", { enabled });
+/** Ungelesene Mails in den Posteingängen: Hinweis an Taskleisten- und Tray-Symbol. */
+export const setUnread = (count: number) => call<void>("set_unread", { count });
 export const syncNow = () => call<void>("sync_now");
 /** Angezeigten Ordner melden (eigene IDLE-Verbindung); null = keiner. */
 export const watchFolder = (accountId: string | null, folder: string | null) => call<void>("watch_folder", { accountId, folder });

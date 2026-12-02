@@ -9,7 +9,7 @@ pkgdesc="Mailclient mit verschlüsseltem Offline-Cache (IMAP, POP3, Outlook, Gma
 arch=('x86_64')
 url="https://github.com/n3rvn3t/briefkarsten"
 license=('MIT OR Apache-2.0')
-depends=('webkit2gtk-4.1' 'gtk3' 'dbus' 'librsvg' 'hicolor-icon-theme')
+depends=('webkit2gtk-4.1' 'gtk3' 'dbus' 'librsvg' 'hicolor-icon-theme' 'libayatana-appindicator')
 makedepends=('rust' 'nodejs' 'npm' 'perl')
 optdepends=(
   'gnome-keyring: Zugangsdaten im Schlüsselbund (GNOME)'

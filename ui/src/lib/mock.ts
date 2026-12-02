@@ -191,6 +191,8 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "sync_now":
     case "sync_folder":
     case "test_notification":
+    case "set_background":
+    case "set_unread":
     case "watch_folder":
     case "set_seen":
     case "set_flagged":

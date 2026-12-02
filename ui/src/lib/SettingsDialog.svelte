@@ -33,7 +33,7 @@
   } from "./settings.svelte";
   import { autoRoot, rootCandidates } from "./folders";
   import { chooseDataDir, dataLocation, setDataDir, type DataLocation } from "./api";
-  import { getMicrosoftApp, removeAccount, reorderAccounts, setMicrosoftApp, setOfflineMonths, setNotifications, testNotification } from "./api";
+  import { getMicrosoftApp, removeAccount, reorderAccounts, setMicrosoftApp, setOfflineMonths, setNotifications, setBackground, testNotification } from "./api";
   import type { Account, Folder } from "./types";
 
   let {
@@ -250,6 +250,12 @@
         <button class="link" onclick={() => testNotification().then(() => (testResult = "Gesendet. Erscheint nichts, sind Benachrichtigungen für Briefkarsten in den Systemeinstellungen vermutlich aus.")).catch((e) => (testResult = `Fehler: ${e}`))}>
           Probe-Benachrichtigung senden</button>
         {#if testResult}<p class="hint">{testResult}</p>{/if}
+      </section>
+      <section>
+        <label class="toggle"><span><strong>Im Hintergrund weiterlaufen</strong>
+          <small>Briefkarsten zeigt ein Symbol im Infobereich der Taskleiste (Tray). Schließen versteckt dann nur das Fenster, neue Mails kommen weiter an und das Symbol bekommt einen roten Punkt. Ganz beenden über „Beenden“ im Menü des Symbols.</small></span>
+          <input type="checkbox" class="switch" bind:checked={settings.background}
+            onchange={() => { save(); setBackground(settings.background).catch(() => {}); }} /></label>
       </section>
       <section>
         <h4>Updates</h4>
