@@ -33,8 +33,17 @@ export interface Thing {
   /** Senior hat seinen Rollator geworfen. */
   thrown?: boolean;
 }
+/** Spielfigur: Briefkarsten (Postbote) oder Briefkerstin (Postbotin). */
+export type Hero = "karsten" | "kerstin";
+export const HEROES: { id: Hero; name: string; title: string }[] = [
+  { id: "karsten", name: "Briefkarsten", title: "Briefkarsten, der Postbote" },
+  { id: "kerstin", name: "Briefkerstin", title: "Briefkerstin, die Postbotin" },
+];
+export const heroTitle = (h: Hero) => (HEROES.find((x) => x.id === h) ?? HEROES[0]).title;
+
 export interface State {
   phase: "start" | "run" | "pause" | "over";
+  hero: Hero;
   t: number;
   speed: number;
   y: number;
@@ -85,9 +94,9 @@ const ENEMIES: Kind[] = ["dog", "senior", "chaser", "thief"];
 
 export const levelFor = (delivered: number) => Math.min(MAX_LEVEL, 1 + Math.floor(delivered / PER_LEVEL));
 
-export function newState(best = 0): State {
+export function newState(best = 0, hero: Hero = "karsten"): State {
   return {
-    phase: "start", t: 0, speed: 260, y: GROUND - PH, vy: 0, jumping: false, doubled: false, holding: false,
+    phase: "start", hero, t: 0, speed: 260, y: GROUND - PH, vy: 0, jumping: false, doubled: false, holding: false,
     things: [], nextSpawn: 300, delivered: 0, streak: 0, hearts: HEARTS, hurt: 0, dist: 0, pops: [], best,
     level: 1, banner: 9, shield: 0, poison: 0,
   };
@@ -349,9 +358,28 @@ function damage(s: State, x: number, y: number, text: string) {
 // ---------- Zeichnen ----------
 
 export interface Palette { accent: string; text: string; pane: string; muted: string }
-export interface Game { press(): void; release(): void; togglePause(): void; destroy(): void }
+export interface Game {
+  press(): void; release(): void; togglePause(): void; destroy(): void;
+  /** Figur wechseln (nur vor dem Start und nach Spielende). */
+  switchHero(): void;
+  /** Klick auf eine Figur der Auswahl (Spielkoordinaten); true, wenn getroffen. */
+  pick(x: number, y: number): boolean;
+}
 
 const BEST_KEY = "briefkarsten.minigame.best";
+const HERO_KEY = "briefkarsten.minigame.hero";
+
+/** Auswahl auf dem Start- und Endbildschirm: Mittelpunkte der beiden Figuren. */
+const PICK_Y = 128;
+const pickX = (i: number) => W / 2 + (i === 0 ? -80 : 80);
+
+/** Welche Figur liegt bei (x, y)? */
+export function heroAt(x: number, y: number): Hero | null {
+  if (y < PICK_Y - 12 || y > PICK_Y + 80) return null;
+  const i = HEROES.findIndex((_, i) => Math.abs(x - pickX(i)) < 50);
+  return i < 0 ? null : HEROES[i].id;
+}
+const choosing = (s: State) => s.phase === "start" || s.phase === "over";
 
 export function createGame(canvas: HTMLCanvasElement, pal: Palette): Game {
   const ctx = canvas.getContext("2d")!;
@@ -359,7 +387,9 @@ export function createGame(canvas: HTMLCanvasElement, pal: Palette): Game {
   canvas.width = W * dpr;
   canvas.height = H * dpr;
   ctx.scale(dpr, dpr);
-  let s = newState(Number(localStorage.getItem(BEST_KEY)) || 0);
+  const saved = localStorage.getItem(HERO_KEY);
+  let s = newState(Number(localStorage.getItem(BEST_KEY)) || 0, saved === "kerstin" ? "kerstin" : "karsten");
+  const setHero = (h: Hero) => { s.hero = h; localStorage.setItem(HERO_KEY, h); };
   let last = performance.now();
   let raf = 0;
 
@@ -377,7 +407,7 @@ export function createGame(canvas: HTMLCanvasElement, pal: Palette): Game {
   return {
     press() {
       if (s.phase === "start") s.phase = "run";
-      else if (s.phase === "over") { s = newState(s.best); s.phase = "run"; }
+      else if (s.phase === "over") { s = newState(s.best, s.hero); s.phase = "run"; }
       else if (s.phase === "pause") s.phase = "run";
       jump(s);
     },
@@ -387,6 +417,12 @@ export function createGame(canvas: HTMLCanvasElement, pal: Palette): Game {
       else if (s.phase === "pause") s.phase = "run";
     },
     destroy() { cancelAnimationFrame(raf); },
+    switchHero() { if (choosing(s)) setHero(s.hero === "karsten" ? "kerstin" : "karsten"); },
+    pick(x, y) {
+      const h = choosing(s) ? heroAt(x, y) : null;
+      if (h) setHero(h);
+      return !!h;
+    },
   };
 }
 
@@ -545,23 +581,57 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     ctx.fillStyle = dark ? "#ffffff" : "#242424";
     ctx.textAlign = "center";
     ctx.font = "bold 24px system-ui, sans-serif";
-    const title = s.phase === "start" ? "Briefkarsten, der Postbote"
+    const pick = choosing(s);
+    const title = s.phase === "start" ? heroTitle(s.hero)
       : s.phase === "pause" ? "Pause" : `Feierabend! ${s.delivered} ${s.delivered === 1 ? "Punkt" : "Punkte"} auf Stufe ${s.level}`;
-    ctx.fillText(title, W / 2, 110);
+    ctx.fillText(title, W / 2, pick ? 52 : 110);
     ctx.font = "15px system-ui, sans-serif";
     const sub = s.phase === "start"
       ? "Spring an die Briefkästen, um Briefe einzuwerfen. Später kommen Pakete und neue Gegner dazu."
       : s.phase === "pause" ? "" : s.delivered >= s.best && s.delivered > 0 ? "Neuer Rekord!" : `Rekord: ${s.best}`;
-    ctx.fillText(sub, W / 2, 140);
+    ctx.fillText(sub, W / 2, pick ? 80 : 140);
+    if (pick) drawHeroPicker(ctx, s, pal, dark);
     ctx.font = "600 15px system-ui, sans-serif";
     ctx.fillStyle = pal.accent;
-    ctx.fillText(s.phase === "over" ? "Leertaste: neue Runde" : "Leertaste oder Klick: los geht's", W / 2, 178);
+    ctx.fillText(s.phase === "over" ? "Leertaste: neue Runde" : "Leertaste: los geht's", W / 2, pick ? 245 : 178);
+    if (pick) {
+      ctx.font = "12px system-ui, sans-serif";
+      ctx.fillStyle = dark ? "#c8c8c8" : "#616161";
+      ctx.fillText("Figur wählen: ← → oder anklicken", W / 2, 265);
+    }
   }
 }
 
-function drawPostman(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
-  const x = PX, y = s.y;
+/** Beide Figuren nebeneinander, die gewählte hervorgehoben. */
+function drawHeroPicker(ctx: CanvasRenderingContext2D, s: State, pal: Palette, dark: boolean) {
+  HEROES.forEach((h, i) => {
+    const cx = pickX(i), on = s.hero === h.id;
+    ctx.fillStyle = on ? (dark ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.95)") : "rgba(0,0,0,0)";
+    ctx.strokeStyle = on ? pal.accent : dark ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.15)";
+    ctx.lineWidth = on ? 2.5 : 1;
+    ctx.beginPath(); ctx.roundRect(cx - 56, PICK_Y - 12, 112, 92, 12); ctx.fill(); ctx.stroke();
+    ctx.save();
+    ctx.translate(cx, PICK_Y + 22);
+    ctx.scale(1.3, 1.3);
+    drawPostman(ctx, { ...s, phase: "start", poison: 0, shield: 0 }, pal, -10, -22, h.id);
+    ctx.restore();
+    ctx.font = on ? "bold 14px system-ui, sans-serif" : "14px system-ui, sans-serif";
+    ctx.fillStyle = on ? pal.accent : dark ? "#e0e0e0" : "#424242";
+    ctx.textAlign = "center";
+    ctx.fillText(h.name, cx, PICK_Y + 71);
+  });
+}
+
+function drawPostman(ctx: CanvasRenderingContext2D, s: State, pal: Palette, x = PX, y = s.y, hero: Hero = s.hero) {
   const run = s.phase === "run" && !s.jumping ? Math.sin(s.t * 18) : 0;
+  const her = hero === "kerstin";
+  // Briefkerstin: Pferdeschwanz hinter dem Kopf, wippt beim Laufen.
+  if (her) {
+    const swing = s.phase === "run" ? Math.sin(s.t * 18) * 1.5 + (s.jumping ? -2 : 0) : 0;
+    ctx.fillStyle = "#8a4b22";
+    ctx.beginPath(); ctx.ellipse(x + 4, y + 9 + swing, 4, 6.5, 0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + 9, y + 7, 5, 0, Math.PI * 2); ctx.fill();
+  }
   // Beine
   ctx.strokeStyle = "#2b2b3a";
   ctx.lineWidth = 5;
@@ -574,6 +644,12 @@ function drawPostman(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   // Körper in Akzentfarbe, vergiftet grün
   ctx.fillStyle = sick ? "#3fae49" : pal.accent;
   roundRect(ctx, x + 2, y + 13, 20, 19, 5);
+  if (her) {
+    // Rock über den Beinen
+    ctx.beginPath();
+    ctx.moveTo(x + 3, y + 26); ctx.lineTo(x + 21, y + 26); ctx.lineTo(x + 24, y + 34); ctx.lineTo(x, y + 34); ctx.closePath();
+    ctx.fill();
+  }
   // Tasche mit Brief
   ctx.fillStyle = "#8a5a2b";
   roundRect(ctx, x - 4, y + 18, 12, 12, 3);
@@ -587,6 +663,15 @@ function drawPostman(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.fillRect(x + 15, y + 2, 9, 2);
   ctx.fillStyle = "#2b2b3a";
   ctx.fillRect(x + 16, y + 7, 2, 2);
+  if (her) {
+    // Haarsträhne unter der Mütze und Wimpern
+    ctx.fillStyle = "#8a4b22";
+    ctx.fillRect(x + 6, y + 3, 5, 5);
+    ctx.fillStyle = "#2b2b3a";
+    ctx.fillRect(x + 18, y + 6, 1.5, 1.5);
+    ctx.fillStyle = sick ? "#7cc760" : "#e89a8c";
+    ctx.beginPath(); ctx.arc(x + 15, y + 11, 1.6, 0, Math.PI * 2); ctx.fill();
+  }
   // Postrüstung (Pinguin-Powerup): Brustpanzer mit Posthorn und Helm; blinkt kurz vor dem Ende.
   if (s.shield > 0 && !(s.shield < 1 && Math.floor(s.shield * 10) % 2)) {
     const metal = ctx.createLinearGradient(x, y, x + 24, y + 32);

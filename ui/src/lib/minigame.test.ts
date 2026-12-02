@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { GROUND, PER_LEVEL, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, type Thing } from "./minigame";
+import { GROUND, PER_LEVEL, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, type Thing, heroAt, heroTitle, W as GW } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -263,5 +263,14 @@ describe("Minispiel: Warnung, Drohnen, Pinguin", () => {
   it("Brieftauben gibt es erst später", () => {
     expect(spawnTable(UNLOCK.pigeon - 1).some(([k]) => k === "pigeon")).toBe(false);
     expect(spawnTable(UNLOCK.pigeon).some(([k]) => k === "pigeon")).toBe(true);
+  });
+  it("Figurenauswahl: Briefkarsten links, Briefkerstin rechts", () => {
+    expect(newState().hero).toBe("karsten");
+    expect(newState(0, "kerstin").hero).toBe("kerstin");
+    expect(heroAt(GW / 2 - 80, 150)).toBe("karsten");
+    expect(heroAt(GW / 2 + 80, 150)).toBe("kerstin");
+    expect(heroAt(GW / 2, 150)).toBeNull();
+    expect(heroAt(GW / 2 - 80, 20)).toBeNull();
+    expect(heroTitle("kerstin")).toBe("Briefkerstin, die Postbotin");
   });
 });
