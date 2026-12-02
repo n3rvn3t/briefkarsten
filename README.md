@@ -1,14 +1,49 @@
 # Briefkarsten
 
-Schlanker Open-Source-Mailclient für Linux und Windows mit Outlook-artiger
-Oberfläche und automatischen Absender-Avataren (Favicons). Geplant: IMAP,
-POP3, SMTP und Microsoft OAuth2. Aufbau: [ARCHITECTURE.md](ARCHITECTURE.md), Fahrplan: [ROADMAP.md](ROADMAP.md).
-
-> Stand: IMAP lesen und per SMTP senden. Konten mit Passwort anlegen, Ordner und
-> Mails abgleichen, lesen, neue Mails schreiben, antworten, allen antworten und
-> weiterleiten. Gmail per „Mit Google anmelden“. Microsoft ist vorbereitet, POP3 folgt.
+Schlanker Open-Source-Mailclient für Windows und Linux mit Outlook-artiger
+Oberfläche, verschlüsseltem Offline-Speicher und automatischen Absender-Avataren.
+Geschrieben in Rust (Tauri 2) mit einer Svelte-Oberfläche.
+Aufbau: [ARCHITECTURE.md](ARCHITECTURE.md), Fahrplan: [ROADMAP.md](ROADMAP.md).
 
 ![Briefkarsten](docs/screenshot.png)
+
+## Herunterladen
+
+Fertige Pakete stehen unter [Releases](../../releases):
+
+| System | Datei |
+|---|---|
+| Windows | `…_x64-setup.exe` oder `…_x64_en-US.msi` (Installation), `Briefkarsten-portable-windows-x64.zip` (ohne Installation, Daten neben der EXE) |
+| Linux | `.AppImage` (läuft überall), `.deb` (Debian, Ubuntu, Mint) |
+| Arch Linux / CachyOS | `briefkarsten-…-x86_64.pkg.tar.zst` |
+
+`SHA256SUMS.txt` enthält die Prüfsummen aller Dateien.
+
+## Funktionen
+
+- **Konten:** IMAP und SMTP mit Passwort, Gmail per „Mit Google anmelden“,
+  Microsoft (Outlook.com, Microsoft 365) per OAuth2 (Praxistest steht noch aus),
+  mehrere Konten mit
+  „Alle Posteingänge“
+- **Lesen:** sichere HTML-Ansicht ohne Skripte, externe Bilder nur auf Wunsch,
+  Linkprüfung beim Überfahren, Lesebereich rechts, unten oder aus,
+  Unterhaltungsansicht
+- **Ordnen:** Verschieben und Kopieren (auch per Drag & Drop), Archivieren mit
+  einem Klick, Mehrfachauswahl mit Rückgängig, farbige Kategorien (auf dem
+  Server gespeichert), Wiedervorlage, Regeln für neue Mails
+- **Schreiben:** Antworten, Allen antworten, Weiterleiten, Anhänge, Signaturen je
+  Konto, Adressvorschläge, Postausgang für den Fall ohne Verbindung
+- **Suchen:** Sofortfilter, Volltext auf dem Server, Suche über alle Ordner,
+  Operatoren wie `from:`, `has:attachment`, `after:`
+- **Außerdem:** Drucken und als PDF speichern, Import von Outlook-Datendateien
+  (.pst), lokaler Kalender mit Einladungen aus Mails, Adressbuch,
+  Befehlspalette (Strg+K), helles und dunkles Design mit Akzentfarben,
+  anpassbare Menüleiste, Desktop-Benachrichtigungen per IMAP IDLE
+- **Sicherheit:** Zugangsdaten im Schlüsselbund des Systems oder in einem Tresor
+  mit Master-Passwort, Offline-Speicher vollständig verschlüsselt (SQLCipher),
+  nur TLS-Verbindungen, siehe [Sicherheit](#sicherheit)
+
+POP3 ist erst als Grundgerüst vorhanden.
 
 ## Mails und Ordner verwalten
 
@@ -17,8 +52,15 @@ Gelesen/Ungelesen, Kennzeichnen, Verschieben, Kopieren, Junk und Löschen.
 Mails lassen sich auch auf einen Ordner ziehen (mit Strg: kopieren).
 Rechtsklick auf einen Ordner: Unterordner anlegen, umbenennen, verschieben,
 löschen. Externe Bilder lassen sich je Absender oder Domain immer erlauben
-(Einstellungen › Datenschutz). In der Menüleiste ist je Knopf wählbar, ob nur
-das Symbol oder Symbol und Text erscheinen.
+(Einstellungen › Datenschutz).
+
+Die Menüleiste oben enthält Neue E-Mail, Antworten, Allen antworten,
+Weiterleiten, Löschen, Archivieren, Kennzeichnen, Gelesen/Ungelesen, Kategorie,
+Wiedervorlage, Drucken/PDF und Senden/Empfangen. Über das Zahnrad daneben lassen
+sich Knöpfe ein- und ausblenden, umsortieren und je Knopf nur das Symbol oder
+Symbol und Text zeigen. Das Hauptmenü (☰) führt zu Konten, PST-Import, Drucken,
+Kategorien, Regeln, Postausgang und den Einstellungen. Fast alles geht auch über
+die Befehlspalette (Strg+K).
 
 ![Rechtsklick-Menü](docs/context-menu.png)
 
@@ -176,6 +218,9 @@ Ohne Kommandozeile geht es auch per Hand: auf GitHub unter „Actions › Build 
 Run workflow“ den Zweig `main` wählen und „Release“ ankreuzen. Das Tag entsteht
 dann aus der Version in `tauri.conf.json`. Ein auf github.com schon angelegtes
 Release bekommt die Dateien nachträglich angehängt.
+Bricht nur der letzte Schritt „release“ ab (etwa weil die Actions-Minuten
+aufgebraucht waren), genügt später auf der Seite des Laufs „Re-run failed jobs“;
+die schon gebauten Pakete werden wiederverwendet.
 
 Pull Requests und Pushes auf `main` prüfen nur unter Linux (Oberfläche, Tests,
 Sicherheitsprüfung). Windows- und Arch-Pakete baut die CI nur bei einem Release
