@@ -92,6 +92,10 @@ fn derive(password: &str, salt: &[u8], p: KdfParams) -> Result<Zeroizing<[u8; 32
     Ok(key)
 }
 
+fn cipher(key: &[u8; 32]) -> Result<XChaCha20Poly1305, AuthError> {
+    XChaCha20Poly1305::new_from_slice(key).map_err(verr)
+}
+
 fn header(salt: &[u8], params: KdfParams) -> Header {
     Header { version: 1, kdf: "argon2id".into(), params, salt: B64.encode(salt) }
 }
@@ -133,8 +137,8 @@ impl Vault {
         let key = derive(password, &salt, file.header.params)?;
         let aad = serde_json::to_vec(&file.header).map_err(verr)?;
         let plain = Zeroizing::new(
-            XChaCha20Poly1305::new(key.as_ref().into())
-                .decrypt(XNonce::from_slice(&nonce), Payload { msg: &ct, aad: &aad })
+            cipher(&key)?
+                .decrypt(&XNonce::from(nonce), Payload { msg: &ct, aad: &aad })
                 .map_err(|_| AuthError::WrongPassword)?,
         );
         let entries: HashMap<String, String> = serde_json::from_slice(&plain).map_err(verr)?;
@@ -158,8 +162,8 @@ impl Vault {
         let aad = serde_json::to_vec(&header).map_err(verr)?;
         let nonce = random::<24>()?;
         let plain = Zeroizing::new(serde_json::to_vec(&inner.entries).map_err(verr)?);
-        let ct = XChaCha20Poly1305::new(inner.key.as_ref().into())
-            .encrypt(XNonce::from_slice(&nonce), Payload { msg: &plain, aad: &aad })
+        let ct = cipher(&inner.key)?
+            .encrypt(&XNonce::from(nonce), Payload { msg: &plain, aad: &aad })
             .map_err(verr)?;
         let file = VaultFile { header, nonce: B64.encode(nonce), ciphertext: B64.encode(ct) };
         let tmp = self.path.with_extension("tmp");
