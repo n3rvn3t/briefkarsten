@@ -1128,7 +1128,9 @@
     void settings.accountAccent;
     void JSON.stringify(settings.accountColors);
     void settings.accent;
-    setActiveAccount(view !== "mail" ? null : unified ? (open?.summary.account_id ?? null) : (current?.account ?? null));
+    // Kalender und Kontakte behalten die Farbe des zuletzt angezeigten Kontos.
+    if (view !== "mail") return;
+    setActiveAccount(unified ? (open?.summary.account_id ?? null) : (current?.account ?? null));
   });
 
   // Nach „alle gelesen“ oder „leeren“: Zähler und, falls angezeigt, die Liste neu laden.
@@ -1345,11 +1347,35 @@
     : multi && (id === "reply" || id === "replyAll" || id === "forward") ? true
     : id === "new" ? !accounts.length
     : id === "sync" ? !status?.ready
+    : multi && (id === "category" || id === "snooze" || id === "print") ? true
+    : id === "category" || id === "snooze" ? !selected || !isImap(selected.account_id)
+      || (id === "snooze" && folderName(selected.account_id, selected.folder) === "Wiedervorlage")
+    : id === "print" ? !selected
     : id === "delete" || id === "flag" || id === "unread" ? !selected
     : id === "archive" ? !selected || selected.folder === archivePath(selected.account_id)
     : !open;
 
-  function ribbonAction(id: RibbonId) {
+  // Knöpfe mit Auswahlliste öffnen ein Menü unter dem Knopf.
+  function ribbonMenu(e: MouseEvent | undefined, items: MenuItem[]) {
+    const r = (e?.currentTarget as HTMLElement | undefined)?.getBoundingClientRect();
+    ctx = { x: r ? r.left : window.innerWidth / 2 - 100, y: r ? r.bottom + 4 : 80, items };
+  }
+
+  function ribbonAction(id: RibbonId, e?: MouseEvent) {
+    if (id === "category" && selected) {
+      const m = selected;
+      return ribbonMenu(e, categoryMenu(m).map((s) => ("color" in s
+        ? { label: s.label, color: s.color, checked: s.checked, action: s.action }
+        : { label: s.label, icon: Tag, action: s.action })));
+    }
+    if (id === "snooze" && selected) {
+      const m = selected;
+      return ribbonMenu(e, snoozeOptions().map((o) => ({ label: o.label, hint: o.hint, icon: AlarmClock, action: () => snooze(m, o.at) })));
+    }
+    if (id === "print") {
+      if (selected) printMail(selected);
+      return;
+    }
     if (id === "new") startCompose("new");
     else if (id === "reply") startCompose("reply");
     else if (id === "replyAll") startCompose("reply_all");
@@ -1585,6 +1611,14 @@
             <UserPlus size={16} /> Konto hinzufügen</button>
           <button role="menuitem" disabled={!status?.ready} onclick={() => { menuOpen = false; pstDialog = {}; }}>
             <FileUp size={16} /> PST-Datei importieren …</button>
+          <button role="menuitem" disabled={!selected} onclick={() => { menuOpen = false; if (selected) printMail(selected); }}>
+            <Printer size={16} /> Drucken / als PDF speichern …</button>
+          <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "categories"; }}>
+            <Tag size={16} /> Kategorien verwalten</button>
+          <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "rules"; }}>
+            <ListFilterIcon size={16} /> Regeln verwalten</button>
+          <button role="menuitem" onclick={() => { menuOpen = false; showOutbox = true; }}>
+            <Send size={16} /> Postausgang</button>
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "general"; }}>
             <SettingsIcon size={16} /> Einstellungen</button>
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "appearance"; }}>
@@ -1597,8 +1631,8 @@
       {@const prev = RIBBON_ITEMS.find((x) => x.id === settings.ribbon[i - 1])}
       {#if prev && prev.group !== item.group && id !== "new" && prev.id !== "new"}<span class="sep"></span>{/if}
       <button class:primary={id === "new"} class:icononly={!settings.ribbonText.includes(id)}
-        disabled={ribbonDisabled(id)} onclick={() => ribbonAction(id)}
-        title={id === "delete" ? "Löschen (Entf)" : id === "archive" ? "Archivieren (Rücktaste)" : item.label} aria-label={item.label}>
+        disabled={ribbonDisabled(id)} onclick={(e) => ribbonAction(id, e)}
+        title={id === "delete" ? "Löschen (Entf)" : id === "archive" ? "Archivieren (Rücktaste)" : id === "print" ? "Drucken / als PDF speichern (Strg+P)" : item.label} aria-label={item.label}>
         {#if id === "new"}<MailPlus size={16} /><span class="lbl">Neue E-Mail</span>
         {:else if id === "reply"}<Reply size={16} /><span class="lbl">Antworten</span>
         {:else if id === "replyAll"}<ReplyAll size={16} /><span class="lbl">Allen antworten</span>
@@ -1606,6 +1640,9 @@
         {:else if id === "delete"}<Trash2 size={16} /><span class="lbl">Löschen</span>
         {:else if id === "archive"}<Archive size={16} /><span class="lbl">Archivieren</span>
         {:else if id === "flag"}<Flag size={16} /><span class="lbl">{selected?.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen"}</span>
+        {:else if id === "category"}<Tag size={16} /><span class="lbl">Kategorie</span>
+        {:else if id === "snooze"}<AlarmClock size={16} /><span class="lbl">Wiedervorlage</span>
+        {:else if id === "print"}<Printer size={16} /><span class="lbl">Drucken / PDF</span>
         {:else if id === "unread"}{#if selected && !selected.seen}<MailOpen size={16} /><span class="lbl">Gelesen</span>{:else}<Mail size={16} /><span class="lbl">Ungelesen</span>{/if}
         {:else}<RefreshCw size={16} class={syncing ? "spin" : ""} /><span class="lbl">Senden/Empfangen</span>{/if}
       </button>

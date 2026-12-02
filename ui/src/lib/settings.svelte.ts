@@ -29,7 +29,10 @@ export const RIBBON_ITEMS = [
   { id: "archive", label: "Archivieren", group: 2 },
   { id: "flag", label: "Kennzeichnen", group: 2 },
   { id: "unread", label: "Gelesen/Ungelesen", group: 2 },
-  { id: "sync", label: "Senden/Empfangen", group: 3 },
+  { id: "category", label: "Kategorie", group: 3 },
+  { id: "snooze", label: "Wiedervorlage", group: 3 },
+  { id: "print", label: "Drucken / PDF", group: 3 },
+  { id: "sync", label: "Senden/Empfangen", group: 4 },
 ] as const;
 export type RibbonId = (typeof RIBBON_ITEMS)[number]["id"];
 export const DEFAULT_RIBBON: RibbonId[] = RIBBON_ITEMS.map((i) => i.id);
@@ -143,15 +146,16 @@ const KEY = "briefkarsten.settings";
 /** Knöpfe der ersten Version, bevor `ribbonSeen` gespeichert wurde. */
 const FIRST_RIBBON = ["new", "reply", "replyAll", "forward", "delete", "flag", "unread", "sync"];
 
-/** Neue Knöpfe in eine gespeicherte Leiste einmal einfügen (nach „Löschen“);
- *  danach entscheidet der Nutzer, ob sie bleiben. */
+/** Neue Knöpfe in eine gespeicherte Leiste einmal einfügen, hinter den nächsten
+ *  vorhandenen Vorgänger aus der Standardreihenfolge; danach entscheidet der
+ *  Nutzer, ob sie bleiben. */
 export function addNewItems(ribbon: RibbonId[], seen: string[]): RibbonId[] {
-  for (const id of DEFAULT_RIBBON) {
-    if (!seen.includes(id) && !ribbon.includes(id)) {
-      const at = ribbon.indexOf("delete");
-      ribbon.splice(at < 0 ? ribbon.length : at + 1, 0, id);
-    }
-  }
+  DEFAULT_RIBBON.forEach((id, i) => {
+    if (seen.includes(id) || ribbon.includes(id)) return;
+    let at = -1;
+    for (let j = i - 1; j >= 0 && at < 0; j--) at = ribbon.indexOf(DEFAULT_RIBBON[j]);
+    ribbon.splice(at + 1, 0, id);
+  });
   return ribbon;
 }
 

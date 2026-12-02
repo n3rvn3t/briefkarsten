@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import type { Component } from "svelte";
   export type MenuItem =
-    | { label: string; icon?: Component<{ size?: number }>; action: () => void; disabled?: boolean; danger?: boolean; hint?: string }
+    | { label: string; icon?: Component<{ size?: number }>; action: () => void; disabled?: boolean; danger?: boolean; hint?: string; color?: string; checked?: boolean }
     | { colors: { id: string; color: string; name: string }[]; value: string | null; label: string; pick: (id: string | null) => void }
     | { label: string; icon?: Component<{ size?: number }>; submenu: { label: string; hint?: string; action: () => void; color?: string; checked?: boolean }[]; disabled?: boolean; swatches?: string[] }
     | "sep";
@@ -137,8 +137,9 @@
         {/if}
       </div>
     {:else}
-      <button role="menuitem" class:danger={item.danger} disabled={item.disabled} onclick={() => run(item)}>
-        <span class="ic">{#if item.icon}<item.icon size={15} />{/if}</span>
+      <button role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={item.checked}
+        class:danger={item.danger} disabled={item.disabled} onclick={() => run(item)}>
+        <span class="ic">{#if item.color}<span class="dot" class:on={item.checked} style:--c={item.color}></span>{:else if item.icon}<item.icon size={15} />{/if}</span>
         <span class="lbl">{item.label}</span>
         {#if item.hint}<span class="hint">{item.hint}</span>{/if}
       </button>

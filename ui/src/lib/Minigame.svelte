@@ -36,7 +36,7 @@
   <div class="game" role="dialog" aria-modal="true" aria-label="Briefkarsten, der Postbote">
     <header>
       <strong>Briefkarsten, der Postbote</strong>
-      <span class="hint">Leertaste springen (gedrückt halten für höher) · P Pause · Esc schließen</span>
+      <span class="hint">Leertaste springen (gedrückt halten für höher, in der Luft nochmal für Doppelsprung) · P Pause · Esc schließen</span>
       <button class="close" onclick={onclose} aria-label="Schließen">×</button>
     </header>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
