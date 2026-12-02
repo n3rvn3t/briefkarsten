@@ -41,8 +41,8 @@ pub fn keep_running(app: &AppHandle) -> bool {
 fn tooltip(unread: u32) -> String {
     match unread {
         0 => "Briefkarsten".into(),
-        1 => "Briefkarsten · 1 ungelesene Mail".into(),
-        n => format!("Briefkarsten · {n} ungelesene Mails"),
+        1 => "Briefkarsten · 1 neue Mail".into(),
+        n => format!("Briefkarsten · {n} neue Mails"),
     }
 }
 
@@ -118,8 +118,8 @@ mod tests {
     #[test]
     fn tooltip_nennt_die_anzahl() {
         assert_eq!(tooltip(0), "Briefkarsten");
-        assert_eq!(tooltip(1), "Briefkarsten · 1 ungelesene Mail");
-        assert_eq!(tooltip(7), "Briefkarsten · 7 ungelesene Mails");
+        assert_eq!(tooltip(1), "Briefkarsten · 1 neue Mail");
+        assert_eq!(tooltip(7), "Briefkarsten · 7 neue Mails");
     }
 
     #[test]

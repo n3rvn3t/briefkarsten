@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import CommandPalette from "./lib/CommandPalette.svelte";
   import type { Command } from "./lib/palette";
   import Minigame from "./lib/Minigame.svelte";
@@ -559,8 +559,20 @@
   const unifiedUnread = $derived(
     accounts.reduce((n, a) => n + (folders[a.id]?.find((f) => f.role === "inbox")?.unread ?? 0), 0),
   );
-  // Ungelesene in den Posteingängen: Brief-Symbol an der Taskleiste und Punkt am Tray-Symbol.
-  $effect(() => { api.setUnread(unifiedUnread).catch(() => {}); });
+  // Brief-Symbol an der Taskleiste und Punkt am Tray-Symbol zeigen „Es ist etwas Neues da“:
+  // Neue ungelesene Mails zählen hoch, sobald eine Mail gelesen (oder weggeräumt) wird,
+  // verschwindet die Anzeige bis zur nächsten neuen Mail.
+  let freshMail = $state(0);
+  let lastUnread = 0;
+  $effect(() => {
+    const u = unifiedUnread;
+    untrack(() => {
+      if (u < lastUnread) freshMail = 0;
+      else if (u > lastUnread) freshMail += u - lastUnread;
+      lastUnread = u;
+    });
+  });
+  $effect(() => { api.setUnread(freshMail).catch(() => {}); });
 
   async function selectFolder(account: string, folder: string) {
     view = "mail";
