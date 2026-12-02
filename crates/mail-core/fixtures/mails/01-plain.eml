@@ -1,0 +1,15 @@
+From: "Müller, Anna" <anna@example.org>
+To: tobi@example.net, "Bob" <bob@example.com>
+Cc: carol@example.com
+Reply-To: antwort@example.org
+Subject: Einfache Mail
+Date: Tue, 01 Dec 2026 09:15:00 +0100
+Message-ID: <abc123@example.org>
+References: <r1@example.org> <r2@example.org>
+In-Reply-To: <r2@example.org>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Hallo Tobi,
+> zitierte Zeile
+das ist ein Test.

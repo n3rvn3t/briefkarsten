@@ -2,7 +2,7 @@
 
 use crate::{Address, Attachment, Message, MessageSummary};
 use chrono::{DateTime, Utc};
-use mail_parser::{HeaderValue, MessageParser, MimeHeaders, PartType};
+use mail_parser::{AddressList, MessageParser, PartKind};
 
 /// Inhalt einer vollständig geladenen Nachricht.
 #[derive(Debug, Clone, Default)]
@@ -30,9 +30,9 @@ pub struct ParsedHeader {
     pub has_attachments: bool,
 }
 
-fn addresses(value: &HeaderValue<'_>) -> Vec<Address> {
-    let Some(list) = value.as_address() else { return Vec::new() };
-    list.iter()
+fn addresses(list: Option<AddressList<'_>>) -> Vec<Address> {
+    let Some(list) = list else { return Vec::new() };
+    list.mailboxes()
         .filter_map(|a| {
             Some(Address {
                 name: a.name().map(|n| n.trim().to_string()).filter(|n| !n.is_empty()),
@@ -53,10 +53,12 @@ pub struct DraftInfo {
 pub fn draft_info(raw: &[u8]) -> DraftInfo {
     let Some(msg) = MessageParser::default().parse_headers(raw) else { return DraftInfo::default() };
     let id = msg
-        .header_raw("X-Briefkarsten-Draft")
+        .headers()
+        .get("X-Briefkarsten-Draft")
+        .and_then(|h| std::str::from_utf8(h.raw_value()).ok())
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
-    DraftInfo { id, bcc: msg.header("Bcc").map(addresses).unwrap_or_default() }
+    DraftInfo { id, bcc: addresses(msg.bcc()) }
 }
 
 /// `Message-ID` aus Kopfzeilen, ohne spitze Klammern.
@@ -70,9 +72,7 @@ pub const MAX_SUMMARY_TO: usize = 5;
 
 pub fn parse_header(raw: &[u8]) -> Option<ParsedHeader> {
     let msg = MessageParser::default().parse_headers(raw)?;
-    let from = msg
-        .header("From")
-        .map(addresses)
+    let from = Some(addresses(msg.from()))
         .and_then(|mut v| (!v.is_empty()).then(|| v.remove(0)))
         .unwrap_or(Address { name: None, email: String::new() });
     let date = msg.date().and_then(|d| DateTime::<Utc>::from_timestamp(d.to_timestamp(), 0));
@@ -80,7 +80,7 @@ pub fn parse_header(raw: &[u8]) -> Option<ParsedHeader> {
         .content_type()
         .map(|ct| ct.ctype().eq_ignore_ascii_case("multipart") && ct.subtype().is_some_and(|s| s.eq_ignore_ascii_case("mixed")))
         .unwrap_or(false);
-    let mut to = msg.header("To").map(addresses).unwrap_or_default();
+    let mut to = addresses(msg.to());
     to.truncate(MAX_SUMMARY_TO);
     Some(ParsedHeader {
         from,
@@ -111,22 +111,20 @@ pub fn parse_body(raw: &[u8]) -> Option<ParsedBody> {
     let text_body = msg.body_text(0).map(|t| t.into_owned());
     // `html_part` liefert notfalls auch Textteile; nur echtes HTML übernehmen.
     let html_body = msg
-        .html_part(0)
-        .filter(|p| matches!(p.body, PartType::Html(_)))
-        .and_then(|p| p.text_contents())
-        .map(str::to_string);
+        .html_body()
+        .next()
+        .filter(|p| matches!(p.kind(), PartKind::Html))
+        .and_then(|p| p.text())
+        .map(|t| t.into_owned());
+    let has_attachments = msg.attachments().len() > 0;
     Some(ParsedBody {
-        to: msg.header("To").map(addresses).unwrap_or_default(),
-        cc: msg.header("Cc").map(addresses).unwrap_or_default(),
-        reply_to: msg.header("Reply-To").map(addresses).unwrap_or_default(),
+        to: addresses(msg.to()),
+        cc: addresses(msg.cc()),
+        reply_to: addresses(msg.reply_to()),
         message_id: msg.message_id().map(str::to_string),
-        references: match msg.references() {
-            HeaderValue::Text(t) => vec![t.to_string()],
-            HeaderValue::TextList(l) => l.iter().map(|t| t.to_string()).collect(),
-            _ => Vec::new(),
-        },
+        references: msg.references().map(|l| l.iter().map(str::to_string).collect()).unwrap_or_default(),
         preview: text_body.as_deref().map(|t| preview_of(t, 160)).unwrap_or_default(),
-        has_attachments: msg.attachment_count() > 0,
+        has_attachments,
         attachments: list_attachments(&msg),
         invites: invites(&msg),
         text_body,
@@ -154,13 +152,13 @@ pub fn to_message(summary: MessageSummary, raw: &[u8]) -> Message {
 /// Termine aus allen Kalender-Teilen (text/calendar oder *.ics), ohne Doppelte.
 fn invites(msg: &mail_parser::Message<'_>) -> Vec<crate::CalEvent> {
     let mut out: Vec<crate::CalEvent> = Vec::new();
-    for p in &msg.parts {
-        let is_cal = part_mime(p) == "text/calendar"
+    for p in msg.root().parts() {
+        let is_cal = part_mime(&p) == "text/calendar"
             || p.attachment_name().is_some_and(|n| n.to_ascii_lowercase().ends_with(".ics"));
         if !is_cal {
             continue;
         }
-        let text = String::from_utf8_lossy(p.contents());
+        let text = String::from_utf8_lossy(&p.decoded()).into_owned();
         for ev in crate::ical::parse_events(&text) {
             if !out.iter().any(|o| (!o.uid.is_empty() && o.uid == ev.uid) || (o.start == ev.start && o.title == ev.title)) {
                 out.push(ev);
@@ -188,14 +186,12 @@ fn part_mime(p: &mail_parser::MessagePart<'_>) -> String {
 }
 
 fn list_attachments(msg: &mail_parser::Message<'_>) -> Vec<Attachment> {
-    msg.attachments
-        .iter()
+    msg.attachments()
         .enumerate()
-        .filter_map(|(n, &part)| {
-            let p = msg.parts.get(part as usize)?;
+        .map(|(n, p)| {
             let inline = p.content_id().is_some()
                 && !p.content_disposition().is_some_and(|d| d.ctype().eq_ignore_ascii_case("attachment"));
-            Some(Attachment { part, name: part_name(p, n), mime: part_mime(p), size: p.contents().len() as u64, inline })
+            Attachment { part: p.id(), name: part_name(&p, n), mime: part_mime(&p), size: p.decoded_len() as u64, inline }
         })
         .collect()
 }
@@ -203,9 +199,8 @@ fn list_attachments(msg: &mail_parser::Message<'_>) -> Vec<Attachment> {
 /// Inhalt eines Anhangs: Name, MIME-Typ, Bytes.
 pub fn attachment_data(raw: &[u8], part: u32) -> Option<(String, String, Vec<u8>)> {
     let msg = MessageParser::default().parse(raw)?;
-    let n = msg.attachments.iter().position(|&p| p == part)?;
-    let p = msg.parts.get(part as usize)?;
-    Some((part_name(p, n), part_mime(p), p.contents().to_vec()))
+    let (n, p) = msg.attachments().enumerate().find(|(_, p)| p.id() == part)?;
+    Some((part_name(&p, n), part_mime(&p), p.decoded().into_owned()))
 }
 
 /// Base64 aus der Oberfläche (Anhänge im Editor) dekodieren.
@@ -223,8 +218,8 @@ pub fn attachment_files(raw: &[u8]) -> Vec<crate::OutgoingAttachment> {
         .into_iter()
         .filter(|a| !a.inline)
         .filter_map(|a| {
-            let p = msg.parts.get(a.part as usize)?;
-            let data = base64::engine::general_purpose::STANDARD.encode(p.contents());
+            let p = msg.part(a.part)?;
+            let data = base64::engine::general_purpose::STANDARD.encode(p.decoded());
             Some(crate::OutgoingAttachment { name: a.name, mime: a.mime, data })
         })
         .collect()
@@ -233,12 +228,12 @@ pub fn attachment_files(raw: &[u8]) -> Vec<crate::OutgoingAttachment> {
 /// Eingebettete Bilder (Content-ID ohne spitze Klammern → MIME-Typ, Bytes).
 pub fn inline_images(raw: &[u8]) -> Vec<(String, String, Vec<u8>)> {
     let Some(msg) = MessageParser::default().parse(raw) else { return Vec::new() };
-    msg.parts
-        .iter()
+    msg.root()
+        .parts()
         .filter_map(|p| {
             let cid = p.content_id()?.trim().trim_start_matches('<').trim_end_matches('>').to_string();
-            let mime = part_mime(p);
-            mime.starts_with("image/").then(|| (cid, mime, p.contents().to_vec()))
+            let mime = part_mime(&p);
+            mime.starts_with("image/").then(|| (cid, mime, p.decoded().into_owned()))
         })
         .collect()
 }

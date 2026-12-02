@@ -3,6 +3,7 @@ name = "mail-core"
 description = "Gemeinsame Typen und Traits fuer Briefkarsten"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
@@ -10,7 +11,7 @@ serde.workspace = true
 thiserror.workspace = true
 async-trait.workspace = true
 chrono.workspace = true
-mail-parser = "0.11"
+mail-parser = "1"
 ammonia = "4"
 base64 = "0.23.1"
 chrono-tz = { version = "0.10", default-features = false, features = ["std"] }
