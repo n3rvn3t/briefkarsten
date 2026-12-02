@@ -313,7 +313,7 @@ fn http() -> Result<reqwest::Client, AuthError> {
         .map_err(|e| AuthError::OAuth(format!("TLS: {e}")))?
         .with_no_client_auth();
     reqwest::Client::builder()
-        .use_preconfigured_tls(tls)
+        .tls_backend_preconfigured(tls)
         .timeout(Duration::from_secs(30))
         .user_agent(concat!("Briefkarsten/", env!("CARGO_PKG_VERSION")))
         .build()
@@ -380,6 +380,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn http_client_uses_our_tls_config() {
+        // Passt die rustls-Version nicht zu reqwest, schlägt build() mit
+        // „unknown TLS backend“ fehl.
+        http().expect("HTTP-Client mit eigener TLS-Konfiguration");
+    }
+
+    #[test]
     fn pkce_matches_rfc7636_example() {
         // Beispiel aus RFC 7636, Anhang B.
         assert_eq!(pkce_challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
@@ -415,3 +422,4 @@ mod tests {
         assert_eq!(q["access_type"], "offline");
     }
 }
+
