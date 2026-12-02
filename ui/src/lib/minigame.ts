@@ -664,11 +664,9 @@ function drawPostman(ctx: CanvasRenderingContext2D, s: State, pal: Palette, x = 
   ctx.fillStyle = "#2b2b3a";
   ctx.fillRect(x + 16, y + 7, 2, 2);
   if (her) {
-    // Haarsträhne unter der Mütze und Wimpern
+    // Haarsträhne unter der Mütze
     ctx.fillStyle = "#8a4b22";
     ctx.fillRect(x + 6, y + 3, 5, 5);
-    ctx.fillStyle = "#2b2b3a";
-    ctx.fillRect(x + 18, y + 6, 1.5, 1.5);
     ctx.fillStyle = sick ? "#7cc760" : "#e89a8c";
     ctx.beginPath(); ctx.arc(x + 15, y + 11, 1.6, 0, Math.PI * 2); ctx.fill();
   }
