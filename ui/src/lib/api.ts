@@ -1,4 +1,4 @@
-import type { Account, CalEvent, Draft, Folder, Message, MessageSummary, NewAccount, Status } from "./types";
+import type { UpdateInfo, Account, CalEvent, Draft, Folder, Message, MessageSummary, NewAccount, Status } from "./types";
 
 // Im Tauri-Fenster gehen Aufrufe ans Rust-Backend. Im normalen Browser
 // (`npm run dev` ohne Tauri) liefert ein kleiner Mock Daten für UI-Arbeit.
@@ -32,6 +32,10 @@ export async function on<T>(event: string, handler: (payload: T) => void): Promi
 }
 
 export const appStatus = () => call<Status>("app_status");
+/** Neueste Version auf GitHub, `null` = aktuell. */
+export const checkUpdate = () => call<UpdateInfo | null>("check_update");
+/** Update laden, Signatur prüfen, installieren und neu starten. */
+export const installUpdate = () => call<void>("install_update");
 export const setupSecrets = (mode: "keyring" | "vault", password: string | null) =>
   call<void>("setup_secrets", { mode, password });
 export const unlockVault = (password: string) => call<void>("unlock_vault", { password });

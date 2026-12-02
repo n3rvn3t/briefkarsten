@@ -138,10 +138,24 @@ jobs:
 
       # Der AppImage-Bundler lädt Hilfsdateien von GitHub; die Downloads scheitern
       # gelegentlich mit „hash mismatch“. Dann einmal neu versuchen (Kompilat bleibt im Cache).
+      # Ist der Signaturschlüssel als Secret hinterlegt, entstehen zusätzlich die
+      # .sig-Dateien für das Auto-Update (Setup und AppImage). Der Schlüssel liegt
+      # nie im Repo; im Repo steht nur der öffentliche Teil (src-tauri/updater.pub).
       - name: App bauen
         if: env.FULL_BUILD == 'true'
         shell: bash
-        run: npx tauri build || { echo "::warning::Bündeln fehlgeschlagen, zweiter Versuch"; sleep 20; npx tauri build; }
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          args=()
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "Update-Signatur: ja"
+            args=(--config src-tauri/tauri.updater.json)
+          else
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY fehlt, Release ohne Auto-Update-Dateien"
+          fi
+          npx tauri build "${args[@]}" || { echo "::warning::Bündeln fehlgeschlagen, zweiter Versuch"; sleep 20; npx tauri build "${args[@]}"; }
 
       - name: Rust-Tests
         if: runner.os == 'Linux'
@@ -178,6 +192,7 @@ jobs:
             Briefkarsten-portable-windows-x64.zip
             target/release/bundle/msi/*.msi
             target/release/bundle/nsis/*.exe
+            target/release/bundle/nsis/*.exe.sig
 
       - uses: actions/upload-artifact@v5
         if: runner.os == 'Linux' && env.FULL_BUILD == 'true'
@@ -186,6 +201,7 @@ jobs:
           path: |
             target/release/bundle/deb/*.deb
             target/release/bundle/appimage/*.AppImage
+            target/release/bundle/appimage/*.AppImage.sig
 
       - name: Secrets aufräumen
         if: always()
@@ -226,10 +242,27 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           mkdir release
-          find dist -type f \( -name '*.zip' -o -name '*.msi' -o -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.pkg.tar.zst' \) -exec cp {} release/ \;
+          find dist -type f \( -name '*.zip' -o -name '*.msi' -o -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.pkg.tar.zst' -o -name '*.sig' \) -exec cp {} release/ \;
           cd release
           ls -la
           sha256sum * > SHA256SUMS.txt
+          # Auto-Update: latest.json zeigt auf Setup und AppImage dieses Releases.
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          platforms='{}'
+          add() {
+            local key=$1 file
+            file=$(ls $2 2>/dev/null | head -n1)
+            if [ -n "$file" ] && [ -f "$file.sig" ]; then
+              platforms=$(jq -c --arg k "$key" --arg u "$base/$file" --rawfile s "$file.sig" '. + {($k): {url: $u, signature: $s}}' <<< "$platforms")
+            fi
+          }
+          add windows-x86_64 '*_x64-setup.exe'
+          add linux-x86_64 '*.AppImage'
+          if [ "$platforms" != '{}' ]; then
+            jq -n --arg v "${TAG#v}" --arg d "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg n "Neuerungen: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" \
+              --argjson p "$platforms" '{version: $v, notes: $n, pub_date: $d, platforms: $p}' > latest.json
+            cat latest.json
+          fi
           # Gibt es das Release schon (etwa auf github.com angelegt), nur die Dateien anhängen.
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" * --repo "$GITHUB_REPOSITORY" --clobber

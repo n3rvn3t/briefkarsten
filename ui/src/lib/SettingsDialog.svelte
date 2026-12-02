@@ -25,6 +25,7 @@
   import ListFilter from "@lucide/svelte/icons/list-filter";
   import Tag from "@lucide/svelte/icons/tag";
   import CategoriesPane from "./CategoriesPane.svelte";
+  import { checkForUpdate, update as updater, UPDATE_MODES } from "./update.svelte";
   import RulesPane from "./RulesPane.svelte";
   import {
     ACCENTS, DEFAULT_RIBBON, accountTint, DEFAULT_RIBBON_TEXT, RIBBON_ITEMS, applyAppearance, save, settings, trustImages,
@@ -249,6 +250,21 @@
         <button class="link" onclick={() => testNotification().then(() => (testResult = "Gesendet. Erscheint nichts, sind Benachrichtigungen für Briefkarsten in den Systemeinstellungen vermutlich aus.")).catch((e) => (testResult = `Fehler: ${e}`))}>
           Probe-Benachrichtigung senden</button>
         {#if testResult}<p class="hint">{testResult}</p>{/if}
+      </section>
+      <section>
+        <h4>Updates</h4>
+        <div class="seg-lg" role="group" aria-label="Updates">
+          {#each UPDATE_MODES as m (m.id)}
+            <button aria-pressed={settings.updates === m.id} onclick={() => { settings.updates = m.id; save(); }}>{m.label}</button>
+          {/each}
+        </div>
+        <p class="hint">{settings.updates === "off" ? "Briefkarsten sucht nicht nach neuen Versionen."
+          : settings.updates === "notify" ? "Briefkarsten prüft beim Start und alle 12 Stunden auf GitHub und zeigt einen Hinweis, wenn es eine neue Version gibt."
+          : "Neue Versionen werden geladen, auf ihre Signatur geprüft und installiert; danach startet Briefkarsten neu. Nicht, während du eine Mail schreibst."}
+          Selbst aktualisieren können sich das Windows-Setup und das AppImage. Portable Version, .deb und Arch-Paket bekommen nur den Hinweis.</p>
+        <button class="link" disabled={updater.checking} onclick={() => checkForUpdate(true)}>
+          {updater.checking ? "Suche läuft …" : "Jetzt nach Updates suchen"}</button>
+        {#if updater.lastResult}<p class="hint">{updater.lastResult}</p>{/if}
       </section>
       <section>
         <label class="toggle"><span><strong>Signatur beim Antworten</strong>
