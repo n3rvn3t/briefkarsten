@@ -38,3 +38,31 @@ describe("Linkprüfung", () => {
     expect(checkLink("https://www.dhl.de/de/privatkunden.html", "dhl.de").level).toBe("ok");
   });
 });
+
+describe("strengere Bewertung typischer Spam-Links", () => {
+  const lvl = (href: string, text = "", spam = false) => checkLink(href, text, { spam }).level;
+  it("wertet http plus weitere Auffälligkeiten als Vorsicht", () => {
+    expect(lvl("http://paypal-kundenservice-check.top/login")).toBe("danger");
+    expect(lvl("http://xk7qzrtbw.icu/gewinn")).toBe("danger");
+    expect(lvl("http://amazon-prime-verify.info/")).toBe("danger");
+    expect(lvl("http://dhl.de.sendung-info.net/track")).toBe("danger");
+    expect(lvl("http://angebot-jetzt-sichern.shop/")).toBe("unclear");
+  });
+  it("erkennt Tarn-Domains, Programme und Weiterleitungen", () => {
+    expect(lvl("https://www.paypal.com.secure-check.org/")).toBe("danger");
+    expect(lvl("https://files.example.org/rechnung.exe")).toBe("danger");
+    expect(lvl("https://track.example.org/r?url=https%3A%2F%2Fevil.xyz%2F")).toBe("unclear");
+  });
+  it("zählt den Spam-Ordner nur als Verstärkung", () => {
+    expect(lvl("http://newsletter.example.org/abmelden", "", true)).toBe("unclear");
+    expect(lvl("http://login-portal.example.org/", "", true)).toBe("danger");
+    expect(lvl("https://www.example.org/", "", true)).toBe("ok");
+  });
+  it("lässt echte Adressen bekannter Marken in Ruhe", () => {
+    expect(lvl("https://www.paypal.com/de/signin")).toBe("ok");
+    expect(lvl("https://login.microsoftonline.com/common/oauth2")).toBe("ok");
+    expect(lvl("https://www.sparkasse-koelnbonn.de/de/home.html")).toBe("ok");
+    expect(lvl("https://accounts.google.com/")).toBe("ok");
+    expect(lvl("https://www.de.example.com/")).toBe("ok");
+  });
+});

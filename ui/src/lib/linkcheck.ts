@@ -20,8 +20,54 @@ const SHORTENERS = new Set([
   "shorturl.at", "rb.gy", "t.ly", "tiny.cc", "lnkd.in", "bl.ink", "short.io", "v.gd", "qr.de", "kurzelinks.de",
 ]);
 
-// Endungen, die in Phishing-Mails auffällig oft vorkommen oder mit Dateinamen verwechselbar sind.
-const ODD_TLDS = new Set(["zip", "mov", "xyz", "top", "click", "country", "kim", "work", "loan", "gq", "tk", "ml", "cf", "ga", "rest", "support", "cam"]);
+// Endungen, die in Phishing- und Spam-Mails auffällig oft vorkommen oder mit Dateinamen verwechselbar sind.
+const ODD_TLDS = new Set([
+  "zip", "mov", "xyz", "top", "click", "country", "kim", "work", "loan", "gq", "tk", "ml", "cf", "ga", "rest", "support", "cam",
+  "icu", "buzz", "monster", "sbs", "cfd", "bond", "quest", "cyou", "lol", "pw", "best", "beauty", "hair", "autos", "boats",
+  "mom", "skin", "uno", "win", "bid", "date", "faith", "review", "stream", "racing", "download", "men", "party", "trade", "webcam",
+]);
+
+// Kostenlose Hoster und Formulardienste, auf denen Phishing-Seiten oft liegen. Allein kein Beweis.
+const FREE_HOSTS = new Set([
+  "web.app", "firebaseapp.com", "pages.dev", "workers.dev", "r2.dev", "netlify.app", "vercel.app", "github.io", "glitch.me",
+  "000webhostapp.com", "weebly.com", "wixsite.com", "blogspot.com", "herokuapp.com", "azurewebsites.net", "ngrok.io",
+  "ngrok-free.app", "repl.co", "webflow.io", "framer.app", "godaddysites.com", "square.site", "forms.gle", "jimdosite.com",
+]);
+
+// Marken, die in Phishing-Mails gern nachgeahmt werden, mit ihren echten Domains.
+// Steht der Name im Hostnamen, die Domain gehört aber nicht dazu, ist das ein starkes Signal.
+const BRANDS: Record<string, string[]> = {
+  paypal: ["paypal.com", "paypal.de", "paypal.me", "paypalobjects.com"],
+  amazon: ["amazon.de", "amazon.com", "amazonaws.com", "media-amazon.com", "amazon.co.uk", "amazon.at", "amzn.to", "amzn.eu", "amazon.fr", "amazon.it", "amazon.es"],
+  apple: ["apple.com", "apple.de", "icloud.com", "apple.news"],
+  icloud: ["icloud.com", "apple.com"],
+  microsoft: ["microsoft.com", "live.com", "office.com", "microsoftonline.com", "outlook.com", "sharepoint.com"],
+  outlook: ["outlook.com", "live.com", "office.com", "office365.com", "microsoft.com"],
+  netflix: ["netflix.com"],
+  dhl: ["dhl.de", "dhl.com", "deutschepost.de"],
+  ebay: ["ebay.de", "ebay.com", "ebay.co.uk", "ebay.at", "ebay-kleinanzeigen.de", "ebayimg.com"],
+  google: ["google.com", "google.de", "goo.gl", "youtube.com", "gmail.com", "googleapis.com", "googleusercontent.com", "googletagmanager.com", "googlemail.com"],
+  sparkasse: ["sparkasse.de"],
+  volksbank: ["volksbank.de", "vr.de"],
+  postbank: ["postbank.de"],
+  commerzbank: ["commerzbank.de", "commerzbank.com"],
+  deutschebank: ["deutsche-bank.de", "db.com"],
+  dkb: ["dkb.de"],
+  comdirect: ["comdirect.de"],
+  telekom: ["telekom.de", "t-online.de", "telekom.com"],
+  vodafone: ["vodafone.de", "vodafone.com"],
+  facebook: ["facebook.com", "fb.com", "meta.com", "facebookmail.com", "fbcdn.net"],
+  instagram: ["instagram.com"],
+  whatsapp: ["whatsapp.com", "whatsapp.net", "wa.me"],
+  dpd: ["dpd.de", "dpd.com"],
+  hermes: ["myhermes.de", "hermesworld.com", "hermes-europe.co.uk"],
+  elster: ["elster.de"],
+};
+// Diese Marken haben viele eigene Domains nach dem Muster „marke-ort.de“.
+const BRAND_PREFIX_OK = new Set(["sparkasse", "volksbank"]);
+
+// Dateiendungen, die beim Öffnen Programme starten können.
+const RISKY_FILES = /\.(exe|scr|msi|bat|cmd|pif|vbs|js|jse|wsf|hta|ps1|jar|apk|iso|img|vhd|lnk|reg|dll)$/i;
 
 // Zweistufige Endungen, unter denen die registrierbare Domain drei Teile hat.
 const SECOND_LEVEL = new Set([
@@ -45,7 +91,12 @@ export function domainInText(text: string): string | null {
   return m ? registrableDomain(m[1]) : null;
 }
 
-export function checkLink(href: string, text = ""): LinkCheck {
+/** Zusätzliche Hinweise aus der Mail selbst, etwa wenn sie im Spam-Ordner liegt. */
+export interface LinkContext {
+  spam?: boolean;
+}
+
+export function checkLink(href: string, text = "", ctx: LinkContext = {}): LinkCheck {
   const reasons: string[] = [];
   let u: URL;
   try {
@@ -61,23 +112,54 @@ export function checkLink(href: string, text = ""): LinkCheck {
   }
   const host = u.hostname.toLowerCase();
   const domain = isIp(host) ? host : registrableDomain(host);
-  let level: LinkLevel = "ok";
-  const danger = (r: string) => { level = "danger"; reasons.push(r); };
-  const unclear = (r: string) => { if (level === "ok") level = "unclear"; reasons.push(r); };
+  const labels = host.split(".");
+  const tld = labels[labels.length - 1] ?? "";
+  const name = domain.split(".")[0] ?? "";
+
+  // Eindeutige Tricks sind sofort „Vorsicht“. Alles andere gibt Punkte: Ein einzelnes schwaches
+  // Signal (etwa nur http) bleibt „unklar“, mehrere zusammen ergeben ab 3 Punkten „Vorsicht“.
+  let hard = false;
+  let points = 0;
+  const danger = (r: string) => { hard = true; reasons.push(r); };
+  const add = (n: number, r: string) => { points += n; reasons.push(r); };
 
   if (u.username || u.password) danger("Enthält einen Benutzernamen vor der Adresse (Täuschungstrick)");
   if (isIp(host)) danger("Zeigt auf eine IP-Adresse statt auf einen Namen");
-  if (host.split(".").some((l) => l.startsWith("xn--"))) danger("Domain mit Sonderzeichen, die bekannten Namen ähneln können");
+  if (labels.some((l) => l.startsWith("xn--"))) danger("Domain mit Sonderzeichen, die bekannten Namen ähneln können");
   const shown = domainInText(text);
   if (shown && shown !== domain) danger(`Linktext zeigt „${shown}“, führt aber zu „${domain}“`);
-  if (u.protocol === "http:") unclear("Unverschlüsselt (http)");
-  if (SHORTENERS.has(host) || SHORTENERS.has(domain)) unclear("Kurzlink: Das eigentliche Ziel ist nicht zu sehen");
-  if (ODD_TLDS.has(host.split(".").pop() ?? "")) unclear(`Ungewöhnliche Endung „.${host.split(".").pop()}“`);
-  if (u.port && u.port !== "443" && u.port !== "80") unclear(`Ungewöhnlicher Port ${u.port}`);
-  if (host.split(".").length > 5) unclear("Sehr viele Subdomains");
-  if (/(^|[.-])(login|signin|verify|secure|account|update|konto|sicherheit)[.-]/.test(host) && !shown) {
-    unclear("Domain enthält Wörter wie „login“ oder „konto“");
+  if (RISKY_FILES.test(u.pathname)) danger("Lädt eine Datei, die Programme starten kann");
+  // „paypal.com.konto-check.info“: eine bekannte Domain als Tarnung vor der echten.
+  const sub = labels.slice(0, -domain.split(".").length).join(".");
+  if (/(^|\.)(?!www\.)[a-z0-9-]{2,}\.(com|de|net|org|at|ch|eu)(\.|$)/.test(sub)) {
+    danger(`Tarnt sich mit „${sub}“ vor der eigentlichen Domain „${domain}“`);
   }
+  const brand = Object.keys(BRANDS).find((b) => host.replace(/-/g, "").includes(b));
+  if (brand && !BRANDS[brand].includes(domain) && !(BRAND_PREFIX_OK.has(brand) && name.startsWith(`${brand}-`))) {
+    add(2, `Nennt „${brand}“, gehört aber nicht zu dessen Domains`);
+  }
+
+  if (u.protocol === "http:") add(1, "Unverschlüsselt (http)");
+  if (SHORTENERS.has(host) || SHORTENERS.has(domain)) add(1, "Kurzlink: Das eigentliche Ziel ist nicht zu sehen");
+  if (ODD_TLDS.has(tld)) add(2, `Ungewöhnliche Endung „.${tld}“, oft in Spam genutzt`);
+  if (FREE_HOSTS.has(domain)) add(1, `Liegt bei einem kostenlosen Hoster (${domain})`);
+  if (u.port && u.port !== "443" && u.port !== "80") add(1, `Ungewöhnlicher Port ${u.port}`);
+  if (labels.length > 5) add(1, "Sehr viele Subdomains");
+  const known = Object.values(BRANDS).some((d) => d.includes(domain));
+  if (!known && /(^|[.-])(login|signin|logon|verify|verif|secure|account|update|konto|sicherheit|bestaetig|billing|wallet)[.-]/.test(`${host}.`) && !shown) {
+    add(1, "Domain enthält Wörter wie „login“ oder „konto“");
+  }
+  if ((name.match(/-/g) ?? []).length >= 2) add(1, "Domainname mit vielen Bindestrichen");
+  if (name.length > 30 || /[bcdfghjklmnpqrstvwxz]{7,}/.test(name) || /\d{4,}/.test(name)) add(1, "Domainname sieht zufällig erzeugt aus");
+  // Weiterleitung: Das eigentliche Ziel steckt als Parameter in der Adresse.
+  const target = [...u.searchParams.values()].find((v) => /^https?:\/\//i.test(v) || /^https?%3a/i.test(v));
+  if (target) {
+    const t = (() => { try { return registrableDomain(new URL(decodeURIComponent(target)).hostname); } catch { return null; } })();
+    if (t && t !== domain) add(1, `Leitet weiter zu „${t}“`);
+  }
+  if (ctx.spam && points > 0) add(1, "Die Mail liegt im Spam-Ordner");
+
+  const level: LinkLevel = hard || points >= 3 ? "danger" : points > 0 ? "unclear" : "ok";
   if (level === "ok") reasons.push("Keine Auffälligkeiten (nicht online geprüft)");
   return { level, url: decodeSafe(u.href), host, domain, reasons };
 }
