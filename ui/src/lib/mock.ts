@@ -116,6 +116,18 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       throw "Noch keine Verbindung zum Postausgangsserver. Die Nachricht wartet weiter.";
     case "hold_outbox":
       return null;
+    case "open_compose_window":
+      sessionStorage.setItem("bk.compose", JSON.stringify(args.init));
+      window.open("/?compose=1", "_blank", "width=900,height=720");
+      return null;
+    case "take_compose_init": {
+      const v = sessionStorage.getItem("bk.compose") ?? localStorage.getItem("bk.compose.mock");
+      return v ? JSON.parse(v) : null;
+    }
+    case "save_file":
+      return { path: `~/Downloads/${args.name}`, risky: false };
+    case "open_file":
+      return null;
     case "attachment_files":
       return [];
     case "get_outbox_message": {

@@ -208,6 +208,12 @@ pub fn attachment_data(raw: &[u8], part: u32) -> Option<(String, String, Vec<u8>
     Some((part_name(p, n), part_mime(p), p.contents().to_vec()))
 }
 
+/// Base64 aus der Oberfläche (Anhänge im Editor) dekodieren.
+pub fn decode_base64(data: &str) -> Option<Vec<u8>> {
+    use base64::Engine as _;
+    base64::engine::general_purpose::STANDARD.decode(data.trim()).ok()
+}
+
 /// Alle echten Anhänge (ohne eingebettete Bilder) zum erneuten Versenden, etwa wenn ein
 /// Entwurf oder eine Mail aus dem Postausgang im Editor weiterbearbeitet wird.
 pub fn attachment_files(raw: &[u8]) -> Vec<crate::OutgoingAttachment> {

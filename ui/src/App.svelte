@@ -64,7 +64,7 @@
   import AlarmClock from "@lucide/svelte/icons/alarm-clock";
   import { snoozeOptions } from "./lib/snooze";
   import { addOperator, matches, OPERATORS, parseQuery } from "./lib/search";
-  import { imagesTrusted, MAIL_ZOOM, trustImages } from "./lib/settings.svelte";
+  import { imagesTrusted, MAIL_ZOOM, signsReplies, trustImages } from "./lib/settings.svelte";
   import Minus from "@lucide/svelte/icons/minus";
   import Plus from "@lucide/svelte/icons/plus";
   import FolderInput from "@lucide/svelte/icons/folder-input";
@@ -216,12 +216,17 @@
     if (compose) compose = { ...compose, to };
   }
 
-  function startCompose(mode: ComposeMode) {
+  async function startCompose(mode: ComposeMode) {
     view = "mail";
     const accountId = (mode === "new" ? current?.account : open?.summary.account_id) ?? accounts[0]?.id;
     if (!accountId) return;
-    const signature = mode === "new" || settings.signatureOnReply ? settings.signatures[accountId] ?? null : null;
-    compose = initCompose(mode, accounts, accountId, mode === "new" ? null : open, signature);
+    const signature = mode === "new" || signsReplies(settings, accountId) ? settings.signatures[accountId] ?? null : null;
+    const source = mode === "new" ? null : open;
+    // Weiterleiten: die Anhänge der Mail mitschicken.
+    const files = mode === "forward" && source?.attachments.length
+      ? await api.attachmentFiles(source.summary.account_id, source.summary.folder, source.summary.id).catch((e) => { show(e); return []; })
+      : [];
+    compose = { ...initCompose(mode, accounts, accountId, source, signature), files };
     composeKey += 1;
     if (paneOff) fullView = true;
   }
@@ -334,6 +339,22 @@
   function closeFull() {
     fullView = false;
     if (paneOff) compose = null;
+  }
+
+  // Editor maximiert: Liste ausblenden (ohne den Editor neu aufzubauen).
+  let composeMax = $state(false);
+  $effect(() => { if (!compose) composeMax = false; });
+  /** Editor mit dem aktuellen Stand in ein eigenes Fenster verschieben. */
+  async function detachCompose(state: ComposeInit) {
+    try {
+      await api.openComposeWindow(state, state.subject || "Neue Nachricht");
+      compose = null;
+      if (paneOff) fullView = false;
+      return true;
+    } catch (e) {
+      show(e);
+      return false;
+    }
   }
 
   function closeCompose() {
@@ -1665,7 +1686,8 @@
   <article class="reader" class:composing={compose} class:viewing={!compose && !multi && !!open}>
     {#if compose}
       {#key composeKey}
-        <Composer init={compose} {accounts} onclose={closeCompose} onsent={sent} ondiscarded={(n) => (notice = n)} />
+        <Composer init={compose} {accounts} onclose={closeCompose} onsent={sent} ondiscarded={(n) => (notice = n)}
+          maximized={composeMax} onmaximize={paneOff ? undefined : () => (composeMax = !composeMax)} ondetach={detachCompose} />
       {/key}
     {:else if multi}
       {@const ms = checkedMsgs}
@@ -1974,7 +1996,7 @@
           {@render reader()}
         </div>
       {:else}
-        <div class="main {settings.readingPane}">
+        <div class="main {settings.readingPane}" class:composemax={composeMax && !!compose}>
           <section class="list" aria-label="Nachrichten"
             style:width={settings.readingPane === "right" ? `${settings.listWidth}px` : null}
             style:height={settings.readingPane === "bottom" ? `${settings.listHeight}px` : null}>

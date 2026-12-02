@@ -75,8 +75,10 @@ export interface Settings {
   collapsed: string[];
   /** Signatur je Konto-ID als Klartext. */
   signatures: Record<string, string>;
-  /** Signatur auch beim Antworten und Weiterleiten einfügen. */
+  /** Früherer gemeinsamer Schalter; gilt für Konten ohne eigenen Wert in `replySignature`. */
   signatureOnReply: boolean;
+  /** Je Konto-ID: Signatur auch beim Antworten und Weiterleiten einfügen. */
+  replySignature: Record<string, boolean>;
   /** Absender (Adresse) oder Domains („@firma.de“), deren externe Bilder immer geladen werden. */
   trustedImages: string[];
   /** Avatare: Logo (Favicon) der Absender-Domain oder immer Initialen. */
@@ -144,6 +146,7 @@ export const DEFAULTS: Settings = {
   collapsed: [],
   signatures: {},
   signatureOnReply: true,
+  replySignature: {},
   avatars: "logos",
   animMail: true,
   animFolders: true,
@@ -207,10 +210,10 @@ function load(): Settings {
     if (!isUpdateMode(raw.updates)) delete raw.updates;
     raw.textScale = clampPercent(raw.textScale, 50, 200);
     raw.mailZoom = clampPercent(raw.mailZoom, MAIL_ZOOM.min, MAIL_ZOOM.max);
-    return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) },
+    return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) }, replySignature: { ...(raw.replySignature ?? {}) },
       hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, folderColors: { ...(raw.folderColors ?? {}) }, moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], ribbon, ribbonText, trustedImages, categories: cleanCategories(raw.categories) };
   } catch {
-    return { ...DEFAULTS, rootFolder: {}, signatures: {}, hiddenFolders: {}, closedFolders: {}, accountColors: {}, folderColors: {}, moreOpen: [], ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [], categories: cleanCategories(undefined) };
+    return { ...DEFAULTS, rootFolder: {}, signatures: {}, replySignature: {}, hiddenFolders: {}, closedFolders: {}, accountColors: {}, folderColors: {}, moreOpen: [], ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [], categories: cleanCategories(undefined) };
   }
 }
 
@@ -248,6 +251,11 @@ function applyTextScale(percent: number) {
 }
 
 let activeAccount: string | null = null;
+
+/** Signatur beim Antworten für dieses Konto? Ohne eigenen Wert gilt der frühere gemeinsame Schalter. */
+export function signsReplies(s: Settings, account: string): boolean {
+  return s.replySignature?.[account] ?? s.signatureOnReply;
+}
 
 /** Akzentfarbe: die des Kontos, wenn „Akzentfarbe je Konto“ an ist und es eine hat, sonst die allgemeine. */
 export function accentColor(s: Settings, account: string | null): string {

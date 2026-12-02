@@ -145,6 +145,13 @@ export const listOutbox = () => call<OutboxEntry[]>("list_outbox");
 export const removeOutbox = (accountId: string, id: number) => call<void>("remove_outbox", { accountId, id });
 /** Sendet alles im Postausgang, soweit möglich; Anzahl gesendeter Mails. */
 export const sendOutbox = () => call<number>("send_outbox");
+/** Mail-Editor in einem eigenen Fenster öffnen. */
+export const openComposeWindow = (init: unknown, title: string) => call<void>("open_compose_window", { init, title });
+/** Startinhalt im losgelösten Editor-Fenster abholen. */
+export const takeComposeInit = <T>() => call<T | null>("take_compose_init");
+/** Anhang aus dem Editor speichern (Downloads) oder öffnen. */
+export const saveFile = (name: string, data: string) => call<{ path: string; risky: boolean }>("save_file", { name, data });
+export const openFile = (name: string, data: string) => call<void>("open_file", { name, data });
 /** Wiedervorlage-Zeitpunkte der Mails im Ordner „Wiedervorlage“: [Nachrichten-ID, Unix-Sekunden]. */
 export const snoozeLabels = (accountId: string, folder: string) => call<[string, number][]>("snooze_labels", { accountId, folder });
 /** Ordnername, unter dem der lokale Postausgang wie ein Mailordner erscheint. */

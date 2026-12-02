@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { discardDraft, frequentAddresses, holdOutbox, listContacts, removeOutbox, saveDraft, sendMessage } from "./api";
+  import { discardDraft, frequentAddresses, holdOutbox, listContacts, openFile, removeOutbox, saveDraft, saveFile, sendMessage } from "./api";
   import { onDestroy } from "svelte";
   import Save from "@lucide/svelte/icons/save";
   import Bold from "@lucide/svelte/icons/bold";
@@ -12,6 +12,10 @@
   import SendIcon from "@lucide/svelte/icons/send-horizontal";
   import X from "@lucide/svelte/icons/x";
   import Paperclip from "@lucide/svelte/icons/paperclip";
+  import Maximize2 from "@lucide/svelte/icons/maximize-2";
+  import Minimize2 from "@lucide/svelte/icons/minimize-2";
+  import ExternalLink from "@lucide/svelte/icons/external-link";
+  import Download from "@lucide/svelte/icons/download";
   import { buildDraft, swapSignature, type ComposeInit } from "./compose";
   import ContactPicker from "./ContactPicker.svelte";
   import RecipientInput from "./RecipientInput.svelte";
@@ -19,14 +23,34 @@
   import { settings } from "./settings.svelte";
   import type { Account, OutgoingAttachment } from "./types";
 
-  let { init, accounts, onclose, onsent, ondiscarded }: {
+  let { init, accounts, onclose, onsent, ondiscarded, maximized = false, onmaximize, ondetach }: {
     init: ComposeInit;
     accounts: Account[];
     onclose: () => void;
     onsent: (warning: string | null) => void;
     /** Nach „Verwerfen“ eines gespeicherten Entwurfs. */
     ondiscarded?: (note: string) => void;
+    /** Editor füllt die ganze Fläche (Liste ausgeblendet). */
+    maximized?: boolean;
+    onmaximize?: () => void;
+    /** In ein eigenes Fenster verschieben; bekommt den aktuellen Stand. */
+    ondetach?: (state: ComposeInit) => Promise<boolean>;
   } = $props();
+
+  /** Aktueller Stand, um im eigenen Fenster genau hier weiterzuschreiben. */
+  function snapshot(): ComposeInit {
+    return {
+      ...start, accountId, to, cc, bcc, subject, bodyHtml: editor.innerHTML,
+      draftId: savedOnce ? draftId : null, replaceId,
+      files: files.map(({ name, mime, data }) => ({ name, mime, data })),
+    };
+  }
+  async function detach() {
+    if (!ondetach) return;
+    finished = detached = true;
+    if (!(await ondetach(snapshot()))) finished = detached = false;
+  }
+  let detached = false;
 
   // Startwerte einmalig aus `init` übernehmen; danach gehört der Inhalt dem Formular.
   // svelte-ignore state_referenced_locally
@@ -131,6 +155,62 @@
     document.execCommand(name, false, value);
   }
 
+  // Schriftart und -größe: Auswahlfelder nehmen dem Text den Fokus, deshalb die
+  // letzte Markierung im Editor merken und vor dem Formatieren wiederherstellen.
+  let lastRange: Range | null = null;
+  function rememberRange() {
+    const sel = getSelection();
+    if (sel?.rangeCount && editor?.contains(sel.anchorNode)) lastRange = sel.getRangeAt(0).cloneRange();
+  }
+  $effect(() => {
+    document.addEventListener("selectionchange", rememberRange);
+    return () => document.removeEventListener("selectionchange", rememberRange);
+  });
+  function styled(name: "fontName" | "fontSize", value: string) {
+    editor.focus();
+    if (lastRange) {
+      getSelection()?.removeAllRanges();
+      getSelection()?.addRange(lastRange);
+    }
+    document.execCommand("styleWithCSS", false, "true");
+    document.execCommand(name, false, value);
+    dirty = true;
+  }
+  const FONTS = [
+    { label: "Standard", value: "Segoe UI, Arial, sans-serif" },
+    { label: "Arial", value: "Arial, Helvetica, sans-serif" },
+    { label: "Calibri", value: "Calibri, Carlito, sans-serif" },
+    { label: "Georgia", value: "Georgia, serif" },
+    { label: "Times New Roman", value: "Times New Roman, Times, serif" },
+    { label: "Verdana", value: "Verdana, sans-serif" },
+    { label: "Tahoma", value: "Tahoma, sans-serif" },
+    { label: "Courier New", value: "Courier New, monospace" },
+  ];
+  // execCommand kennt nur die Stufen 1–7; hier mit ihren üblichen Punktgrößen beschriftet.
+  const SIZES = [
+    { label: "8", value: "1" }, { label: "10", value: "2" }, { label: "12", value: "3" }, { label: "14", value: "4" },
+    { label: "18", value: "5" }, { label: "24", value: "6" }, { label: "36", value: "7" },
+  ];
+
+  // Anhänge im Editor direkt öffnen oder speichern.
+  let savedFile = $state<string | null>(null);
+  async function openAttachment(f: OutgoingAttachment) {
+    try {
+      await openFile(f.name, f.data);
+    } catch (e) {
+      error = String(e);
+    }
+  }
+  async function saveAttachment(f: OutgoingAttachment) {
+    try {
+      const r = await saveFile(f.name, f.data);
+      savedFile = `Gespeichert unter ${r.path}`;
+      setTimeout(() => (savedFile = null), 6000);
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
   // Kein window.prompt (in WebViews nicht überall verfügbar): kleines Eingabefeld in der Leiste.
   function startLink() {
     const sel = getSelection();
@@ -202,7 +282,7 @@
   onDestroy(() => {
     if (dirty && !finished) save(true);
     // Postausgang-Eintrag nicht ersetzt: wieder zum automatischen Senden freigeben.
-    if (start.outbox && !sentOk) holdOutbox(start.outbox.accountId, start.outbox.id, false).catch(() => {});
+    if (start.outbox && !sentOk && !detached) holdOutbox(start.outbox.accountId, start.outbox.id, false).catch(() => {});
   });
   let sentOk = false;
 
@@ -270,8 +350,16 @@
     <button onclick={() => cmd("underline")} title="Unterstrichen (Strg+U)" aria-label="Unterstrichen"><Underline size={16} /></button>
     <button onclick={() => cmd("insertUnorderedList")} title="Aufzählung" aria-label="Aufzählung"><List size={16} /></button>
     <button onclick={() => cmd("insertOrderedList")} title="Nummerierung" aria-label="Nummerierung"><ListOrdered size={16} /></button>
+    <select class="fontsel" title="Schriftart" aria-label="Schriftart" onchange={(e) => { styled("fontName", e.currentTarget.value); e.currentTarget.selectedIndex = 0; }}>
+      <option value="" disabled selected hidden>Schriftart</option>
+      {#each FONTS as f (f.label)}<option value={f.value} style:font-family={f.value}>{f.label}</option>{/each}
+    </select>
+    <select class="sizesel" title="Schriftgröße (pt)" aria-label="Schriftgröße" onchange={(e) => { styled("fontSize", e.currentTarget.value); e.currentTarget.selectedIndex = 0; }}>
+      <option value="" disabled selected hidden>Größe</option>
+      {#each SIZES as z (z.value)}<option value={z.value}>{z.label}</option>{/each}
+    </select>
     {#if linkUrl === null}
-      <button onclick={startLink} title="Link einfügen"><Link size={16} /> Link</button>
+      <button onclick={startLink} title="Link einfügen" aria-label="Link einfügen"><Link size={16} /></button>
     {:else}
       <form class="linkform" onsubmit={applyLink}>
         <!-- svelte-ignore a11y_autofocus -->
@@ -280,9 +368,20 @@
         <button type="button" onclick={() => (linkUrl = null)} aria-label="Abbrechen"><X size={14} /></button>
       </form>
     {/if}
-    <button onclick={() => picker.click()} title="Datei anhängen"><Paperclip size={16} /> Anhängen</button>
+    <button onclick={() => picker.click()} title="Datei anhängen" aria-label="Datei anhängen"><Paperclip size={16} /></button>
     <input bind:this={picker} type="file" multiple hidden onchange={(e) => addFiles(e.currentTarget.files)} />
     <button onclick={() => cmd("removeFormat")} title="Formatierung entfernen" aria-label="Formatierung entfernen"><RemoveFormatting size={16} /></button>
+    {#if onmaximize || ondetach}
+      <span class="winbtns">
+      {#if onmaximize}
+        <button onclick={onmaximize} title={maximized ? "Verkleinern" : "Maximieren (ganze Fläche)"} aria-label={maximized ? "Verkleinern" : "Maximieren"}>
+          {#if maximized}<Minimize2 size={16} />{:else}<Maximize2 size={16} />{/if}</button>
+      {/if}
+      {#if ondetach}
+        <button onclick={detach} disabled={busy} title="In eigenem Fenster öffnen" aria-label="In eigenem Fenster öffnen"><ExternalLink size={16} /></button>
+      {/if}
+      </span>
+    {/if}
   </div>
 
   {#if error}<div class="error" role="alert">{error}</div>{/if}
@@ -312,9 +411,12 @@
   {#if files.length}
     <div class="files" aria-label="Anhänge">
       {#each files as f, i (i)}
-        <span class="file"><Paperclip size={13} /> {f.name} <span class="size">{formatSize(f.size)}</span>
-          <button onclick={() => { files.splice(i, 1); dirty = true; }} aria-label="{f.name} entfernen"><X size={13} /></button></span>
+        <span class="file">
+          <button class="fname" onclick={() => openAttachment(f)} title="Öffnen"><Paperclip size={13} /> {f.name} <span class="size">{formatSize(f.size)}</span></button>
+          <button onclick={() => saveAttachment(f)} title="In Downloads speichern" aria-label="{f.name} speichern"><Download size={13} /></button>
+          <button onclick={() => { files.splice(i, 1); dirty = true; }} title="Entfernen" aria-label="{f.name} entfernen"><X size={13} /></button></span>
       {/each}
+      {#if savedFile}<span class="savedfile" role="status">{savedFile}</span>{/if}
       {#if total > LIMIT}<span class="toobig">Zusammen {formatSize(total)}, das ist für viele Server zu groß.</span>{/if}
     </div>
   {/if}
@@ -333,6 +435,15 @@
   .file .size { color: var(--muted); font-size: 12px; }
   .file button { display: flex; padding: 2px; border-radius: 4px; color: var(--muted); }
   .file button:hover { background: var(--hover); color: var(--text); }
+  .file .fname { display: inline-flex; align-items: center; gap: 6px; color: var(--text); border-radius: 4px; padding: 1px 4px; }
+  .savedfile { color: var(--muted); font-size: 12.5px; align-self: center; }
+  .bar .winbtns { display: inline-flex; gap: 2px; margin-left: auto; }
+  .bar select {
+    font: inherit; font-size: 13px; color: var(--text); background: transparent; border: 1px solid var(--border);
+    border-radius: 6px; padding: 3px 6px; cursor: pointer;
+  }
+  .bar .fontsel { width: 118px; }
+  .bar .sizesel { width: 80px; }
   .toobig { color: #c50f1f; font-size: 13px; align-self: center; }
   .composer { display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .bar { display: flex; align-items: center; gap: 4px; padding: 8px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }

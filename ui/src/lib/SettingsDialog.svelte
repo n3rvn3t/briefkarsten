@@ -28,7 +28,7 @@
   import { checkForUpdate, update as updater, UPDATE_MODES } from "./update.svelte";
   import RulesPane from "./RulesPane.svelte";
   import {
-    ACCENTS, DEFAULT_RIBBON, accountTint, DEFAULT_RIBBON_TEXT, RIBBON_ITEMS, TEXT_SCALES, applyAppearance, save, settings, trustImages,
+    ACCENTS, DEFAULT_RIBBON, accountTint, DEFAULT_RIBBON_TEXT, RIBBON_ITEMS, TEXT_SCALES, applyAppearance, save, settings, signsReplies, trustImages,
     type ReadingPane, type RibbonId, type Style, type Theme,
   } from "./settings.svelte";
   import { autoRoot, rootCandidates } from "./folders";
@@ -272,11 +272,6 @@
           {updater.checking ? "Suche läuft …" : "Jetzt nach Updates suchen"}</button>
         {#if updater.lastResult}<p class="hint">{updater.lastResult}</p>{/if}
       </section>
-      <section>
-        <label class="toggle"><span><strong>Signatur beim Antworten</strong>
-          <small>Die Signatur des Kontos auch beim Antworten und Weiterleiten einfügen. Die Signaturen selbst stehen unter „Konten“.</small></span>
-          <input type="checkbox" class="switch" bind:checked={settings.signatureOnReply} onchange={save} /></label>
-      </section>
     {:else if tab === "appearance"}
       <section class="grid">
         <span class="rowlbl">Modus</span>
@@ -471,6 +466,9 @@
                 <textarea rows="3" placeholder="Viele Grüße&#10;{a.display_name}" value={settings.signatures[a.id] ?? ""}
                   oninput={(e) => { settings.signatures[a.id] = e.currentTarget.value; save(); }}></textarea>
               </label>
+              <label class="toggle"><span>Signatur auch beim Antworten und Weiterleiten</span>
+                <input type="checkbox" class="switch" checked={signsReplies(settings, a.id)}
+                  onchange={(e) => { settings.replySignature[a.id] = e.currentTarget.checked; save(); }} /></label>
               {#if confirmRemove === a.id}
                 <div class="confirm">
                   <span>Konto, Zugangsdaten und lokal gespeicherte Mails entfernen? Auf dem Server bleibt alles erhalten.</span>

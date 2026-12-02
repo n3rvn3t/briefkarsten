@@ -3,10 +3,13 @@
   "identifier": "default",
   "description": "Rechte des Hauptfensters",
   "windows": [
-    "main"
+    "main",
+    "compose-*"
   ],
   "permissions": [
     "core:default",
-    "core:webview:allow-set-webview-zoom"
+    "core:webview:allow-set-webview-zoom",
+    "core:window:allow-close",
+    "core:window:allow-set-title"
   ]
 }
