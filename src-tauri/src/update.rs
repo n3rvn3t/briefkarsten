@@ -41,13 +41,14 @@ fn installable() -> bool {
         return false;
     }
     if cfg!(windows) {
-        // Nur das NSIS-Setup legt den Deinstaller neben die EXE; MSI und
-        // die portable ZIP würden sonst doppelt installiert.
-        crate::paths::portable_dir().is_none()
-            && std::env::current_exe()
-                .ok()
-                .and_then(|e| e.parent().map(|d| d.join("uninstall.exe").exists()))
-                .unwrap_or(false)
+        // Nur das NSIS-Setup legt den Deinstaller neben die EXE; MSI und die
+        // portable ZIP würden sonst doppelt installiert. Ein `data`-Ordner neben
+        // der Setup-Installation (etwa aus der portablen Version übernommen)
+        // stört nicht: Das Setup ersetzt nur die Programmdateien.
+        std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(|d| d.join("uninstall.exe").exists()))
+            .unwrap_or(false)
     } else if cfg!(target_os = "linux") {
         std::env::var_os("APPIMAGE").is_some()
     } else {
