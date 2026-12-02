@@ -183,6 +183,11 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "save_draft":
     case "discard_draft":
       return null;
+    case "check_update":
+      return { version: "0.2.0", current: "0.1.0", notes: "- Auto-Update\n- Kleinere Verbesserungen", canInstall: true,
+        url: "https://github.com/n3rvn3t/briefkarsten/releases/latest" };
+    case "install_update":
+      throw "Im Browser-Mock wird nichts installiert.";
     case "sync_now":
     case "sync_folder":
     case "test_notification":

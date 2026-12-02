@@ -10,6 +10,7 @@
   import Composer from "./lib/Composer.svelte";
   import { initCompose, initFromDraft, type ComposeInit, type ComposeMode } from "./lib/compose";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
+  import UpdateBar from "./lib/UpdateBar.svelte";
   import Splitter from "./lib/Splitter.svelte";
   import { arrange, autoRoot, collapseTree, decodeUtf7, ROLE_NAMES } from "./lib/folders";
   import {
@@ -1664,6 +1665,8 @@
         </div>
       {/if}</label>
   </header>
+
+  <UpdateBar busy={!!compose} />
 
   {#if status?.pending}
     <SecretsDialog mode={status.pending} ondone={() => init().catch(show)} />

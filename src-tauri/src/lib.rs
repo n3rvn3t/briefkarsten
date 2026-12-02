@@ -2,6 +2,7 @@ mod accounts;
 mod cache;
 mod engine;
 mod paths;
+mod update;
 mod winnotify;
 
 use engine::{Changed, Engine, Notify};
@@ -1077,6 +1078,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().pubkey(update::pubkey()).build())
         .setup(|app| {
             let handle = app.handle().clone();
             let mut window = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
@@ -1114,6 +1116,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_status,
+            update::check_update,
+            update::install_update,
             data_location,
             choose_data_dir,
             set_data_dir,

@@ -26,6 +26,14 @@ Fertige Pakete stehen unter [Releases](../../releases):
 
 `SHA256SUMS.txt` enthält die Prüfsummen aller Dateien.
 
+Ab Version 0.2.0 sucht Briefkarsten selbst nach Updates. Unter
+Einstellungen › Allgemein › Updates lässt sich wählen: **Aus**, **Benachrichtigen**
+(Standard, Hinweis beim Start und alle 12 Stunden) oder **Automatisch** (laden,
+Signatur prüfen, installieren und neu starten, nie während eine Mail geschrieben
+wird). Selbst aktualisieren können sich das Windows-Setup (`…_x64-setup.exe`) und
+das AppImage; MSI, portable ZIP, `.deb` und Arch-Paket bekommen nur den Hinweis
+mit Link zum Download.
+
 ## Funktionen
 
 - **Konten:** IMAP und SMTP mit Passwort, Gmail per „Mit Google anmelden“ (derzeit
@@ -161,6 +169,8 @@ Fenster in den Vordergrund kommt, und alle zwei Minuten.
   werden Datei und Schlüssel gelöscht.
 - `accounts.json` enthält nur Server und Benutzernamen.
 - Verbindungen nur über TLS oder STARTTLS, Zertifikate werden gegen den Systemspeicher geprüft.
+- Updates werden nur installiert, wenn ihre Signatur zum öffentlichen Schlüssel in
+  `src-tauri/updater.pub` passt. Der private Schlüssel liegt nur als GitHub-Secret vor.
 
 ## Voraussetzungen
 
@@ -231,6 +241,12 @@ Release bekommt die Dateien nachträglich angehängt.
 Bricht nur der letzte Schritt „release“ ab (etwa weil die Actions-Minuten
 aufgebraucht waren), genügt später auf der Seite des Laufs „Re-run failed jobs“;
 die schon gebauten Pakete werden wiederverwendet.
+
+Für das Auto-Update braucht die CI die Secrets `TAURI_SIGNING_PRIVATE_KEY` und
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (erzeugt mit `npx @tauri-apps/cli signer generate`);
+der öffentliche Schlüssel gehört nach `src-tauri/updater.pub`. Dann signiert sie Setup
+und AppImage und legt `latest.json` ins Release. Das Release darf nicht als
+„Pre-release“ markiert sein, denn die App fragt immer das neueste reguläre Release ab.
 
 Pull Requests und Pushes auf `main` prüfen nur unter Linux (Oberfläche, Tests,
 Sicherheitsprüfung). Windows- und Arch-Pakete baut die CI nur bei einem Release

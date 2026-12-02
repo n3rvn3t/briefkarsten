@@ -44,6 +44,16 @@ export interface NewAccount {
   smtp_security: Security;
 }
 
+export interface UpdateInfo {
+  version: string;
+  current: string;
+  notes: string;
+  /** Kann sich diese Installation selbst aktualisieren (Setup bzw. AppImage)? */
+  canInstall: boolean;
+  /** Release-Seite für den Download von Hand. */
+  url: string;
+}
+
 export interface Status {
   ready: boolean;
   error: string | null;
