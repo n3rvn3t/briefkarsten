@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { GROUND, PER_LEVEL, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive } from "./minigame";
+import { GROUND, PER_LEVEL, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, type Thing } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -210,5 +210,58 @@ describe("Minispiel: Warnung, Drohnen, Pinguin", () => {
     expect(kinds(UNLOCK.drone - 1)).not.toContain("drone");
     expect(kinds(UNLOCK.drone)).toContain("drone");
     expect(kinds(UNLOCK.tux)).toContain("tux");
+  });
+  it("wütender Senior wirft den Rollator, der dem Postboten entgegenfliegt", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.level = 2;
+    const senior: Thing = { kind: "senior", x: 400, y: GROUND - 40, w: 44, h: 40, done: false, vx: -25, throwAt: 397 };
+    s.things.push(senior);
+    step(s, 1 / 60);
+    expect(senior.angry).toBe(0);
+    for (let i = 0; i < SENIOR_FUME * 60 + 2; i++) step(s, 1 / 60);
+    expect(senior.thrown).toBe(true);
+    const rollator = s.things.find((t) => t.kind === "rollator")!;
+    expect(rollator).toBeDefined();
+    const x0 = rollator.x;
+    step(s, 1 / 60);
+    expect(rollator.x).toBeLessThan(x0);
+    // Trifft er, kostet es ein Herz.
+    rollator.x = 110; rollator.y = s.y + 10; rollator.vy = 0;
+    s.vy = 0;
+    step(s, 1 / 60);
+    expect(s.hearts).toBe(2);
+  });
+
+  it("Senioren ohne Wurfziel bleiben friedlich", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+    const senior = { kind: "senior" as const, x: 400, y: GROUND - 40, w: 44, h: 40, done: false, vx: -25 };
+    s.things.push(senior);
+    for (let i = 0; i < 60; i++) step(s, 1 / 60);
+    expect(s.things.some((t) => t.kind === "rollator")).toBe(false);
+  });
+
+  it("Brieftaube lässt einen Giftbrief fallen, der vergiftet und den Doppelsprung sperrt", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+    s.things.push({ kind: "pigeon", x: 300, y: 40, w: 30, h: 18, done: false, vx: -70, dropAt: 299 });
+    step(s, 1 / 60);
+    const letter = s.things.find((t) => t.kind === "poison")!;
+    expect(letter).toBeDefined();
+    letter.x = 110; letter.y = s.y + 10; letter.vy = 0;
+    step(s, 1 / 60);
+    expect(s.poison).toBeGreaterThan(POISON_SECS - 0.1);
+    expect(s.hearts).toBe(3);
+    jump(s); step(s, 0.05);
+    const vy = s.vy;
+    jump(s);
+    expect(s.vy).toBe(vy);
+    // Nach Ablauf geht der Doppelsprung wieder.
+    run(s, POISON_SECS + 1);
+    expect(s.poison).toBe(0);
+    jump(s); step(s, 0.05); jump(s);
+    expect(s.doubled).toBe(true);
+  });
+
+  it("Brieftauben gibt es erst später", () => {
+    expect(spawnTable(UNLOCK.pigeon - 1).some(([k]) => k === "pigeon")).toBe(false);
+    expect(spawnTable(UNLOCK.pigeon).some(([k]) => k === "pigeon")).toBe(true);
   });
 });
