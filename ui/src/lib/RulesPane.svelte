@@ -130,7 +130,7 @@
               {#if r.category && !settings.categories.some((c) => c.keyword === r.category)}<option value={r.category}>{r.category}</option>{/if}
             </select></label>
           <label class="rl-check"><input type="checkbox" bind:checked={r.mark_read} onchange={changed} /> als gelesen markieren</label>
-          <label class="rl-check"><input type="checkbox" bind:checked={r.flag} onchange={changed} /> kennzeichnen</label>
+          <label class="rl-check"><input type="checkbox" bind:checked={r.flag} onchange={changed} /> markieren</label>
           <label class="rl-check"><input type="checkbox" bind:checked={r.stop} onchange={changed} /> danach keine weiteren Regeln</label>
         </div>
       </div>

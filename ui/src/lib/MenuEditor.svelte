@@ -1,0 +1,75 @@
+<script lang="ts">
+  // Einträge eines Menüs ein-/ausblenden, sortieren und (wo möglich) mit Text anzeigen.
+  import ChevronUp from "@lucide/svelte/icons/chevron-up";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
+
+  let { title, hint, all, items, text, onchange, ondefault }: {
+    title: string;
+    hint: string;
+    all: readonly { id: string; label: string }[];
+    items: readonly string[];
+    /** `null`: keine Wahl zwischen Symbol und Symbol + Text. */
+    text: readonly string[] | null;
+    onchange: (items: string[], text: string[]) => void;
+    ondefault: () => void;
+  } = $props();
+
+  const labelOf = (id: string) => all.find((x) => x.id === id)?.label ?? id;
+  const hidden = $derived(all.map((x) => x.id).filter((id) => !items.includes(id)));
+  const t = () => [...(text ?? [])];
+
+  function toggle(id: string) {
+    onchange(items.includes(id) ? items.filter((x) => x !== id) : [...items, id], t());
+  }
+  function move(i: number, by: number) {
+    const r = [...items];
+    [r[i], r[i + by]] = [r[i + by], r[i]];
+    onchange(r, t());
+  }
+  function setText(id: string, on: boolean) {
+    const cur = t().filter((x) => x !== id);
+    onchange([...items], on ? [...cur, id] : cur);
+  }
+</script>
+
+<section class="menued">
+  <h4>{title}</h4>
+  <p class="hint">{hint}</p>
+  <ul class="items">
+    {#each items as id, i (id)}
+      <li>
+        <label class="check"><input type="checkbox" checked onchange={() => toggle(id)} /> {labelOf(id)}</label>
+        {#if text}
+          <span class="seg" role="group" aria-label="Darstellung von {labelOf(id)}">
+            <button class:on={!text.includes(id)} onclick={() => setText(id, false)} title="Nur Symbol">Symbol</button>
+            <button class:on={text.includes(id)} onclick={() => setText(id, true)} title="Symbol und Text">+ Text</button>
+          </span>
+        {/if}
+        <button class="icon" disabled={i === 0} onclick={() => move(i, -1)} aria-label="{labelOf(id)} nach oben"><ChevronUp size={16} /></button>
+        <button class="icon" disabled={i === items.length - 1} onclick={() => move(i, 1)} aria-label="{labelOf(id)} nach unten"><ChevronDown size={16} /></button>
+      </li>
+    {/each}
+    {#each hidden as id (id)}
+      <li class="off"><label class="check"><input type="checkbox" onchange={() => toggle(id)} /> {labelOf(id)}</label></li>
+    {/each}
+  </ul>
+  <button class="link" onclick={ondefault}>Standard wiederherstellen</button>
+</section>
+
+<style>
+  .menued { margin-bottom: 18px; }
+  h4 { margin: 0 0 2px; font-size: 13px; font-weight: 600; }
+  .hint { margin: 0 0 6px; color: var(--muted); font-size: 12.5px; }
+  .items { list-style: none; margin: 0 0 6px; padding: 0; }
+  .items li { display: flex; align-items: center; gap: 4px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+  .items li.off { color: var(--muted); }
+  .check { flex: 1; display: flex; flex-direction: row; align-items: center; gap: 8px; color: inherit; font-size: 13px; }
+  .check input { accent-color: var(--accent-base); }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; margin-right: 6px; }
+  .seg button { padding: 2px 8px; font-size: 12px; color: var(--muted); }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button.on { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+  .icon { padding: 6px; border-radius: 6px; display: flex; color: var(--muted); }
+  .icon:disabled { opacity: 0.35; }
+  .link { color: var(--accent); font-size: 13px; }
+</style>

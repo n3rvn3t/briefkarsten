@@ -1,14 +1,15 @@
 // Sortierung und Gruppierung der Mailliste.
 import type { MessageSummary } from "./types";
 
-export type SortBy = "date" | "from" | "subject" | "unread" | "flagged" | "attachments";
+export type SortBy = "date" | "from" | "to" | "subject" | "unread" | "flagged" | "attachments";
 
 export const SORT_OPTIONS: { id: SortBy; label: string }[] = [
   { id: "date", label: "Datum" },
   { id: "from", label: "Von" },
+  { id: "to", label: "An" },
   { id: "subject", label: "Betreff" },
   { id: "unread", label: "Ungelesen" },
-  { id: "flagged", label: "Gekennzeichnet" },
+  { id: "flagged", label: "Markiert" },
   { id: "attachments", label: "Anhänge" },
 ];
 
@@ -17,15 +18,16 @@ export function directionLabels(by: SortBy): [string, string] {
   switch (by) {
     case "date": return ["Neueste oben", "Älteste oben"];
     case "from":
+    case "to":
     case "subject": return ["Z bis A", "A bis Z"];
     case "unread": return ["Ungelesene oben", "Gelesene oben"];
-    case "flagged": return ["Gekennzeichnete oben", "Andere oben"];
+    case "flagged": return ["Markierte oben", "Andere oben"];
     case "attachments": return ["Mit Anhang oben", "Ohne Anhang oben"];
   }
 }
 
 /** Standardrichtung beim Wechsel der Sortierung. */
-export const defaultAsc = (by: SortBy) => by === "from" || by === "subject";
+export const defaultAsc = (by: SortBy) => by === "from" || by === "to" || by === "subject";
 
 const PREFIX = /^\s*((re|aw|wg|fw|fwd|antw|sv|vs)(\[\d+\])?\s*:\s*)+/i;
 
@@ -35,6 +37,7 @@ export function baseSubject(s: string): string {
 }
 
 const senderName = (m: MessageSummary) => (m.from.name || m.from.email || "").trim();
+const recipientName = (m: MessageSummary) => ((m.to?.[0]?.name || m.to?.[0]?.email) ?? "").trim();
 
 const collator = new Intl.Collator("de", { sensitivity: "base", numeric: true });
 
@@ -42,6 +45,7 @@ function keyOf(m: MessageSummary, by: SortBy): string | boolean {
   switch (by) {
     case "date": return m.date;
     case "from": return senderName(m);
+    case "to": return recipientName(m);
     case "subject": return baseSubject(m.subject);
     case "unread": return !m.seen;
     case "flagged": return m.flagged;
@@ -83,13 +87,14 @@ function groupOf(m: MessageSummary, by: SortBy, dateLabel: (d: Date) => string):
   switch (by) {
     case "date": { const l = dateLabel(new Date(m.date)); return [l, l]; }
     case "from": { const n = senderName(m); return [n.toLocaleLowerCase("de"), n || "(ohne Absender)"]; }
+    case "to": { const n = recipientName(m); return [n.toLocaleLowerCase("de"), n || "(ohne Empfänger)"]; }
     case "subject": {
       const ch = baseSubject(m.subject).charAt(0).toLocaleUpperCase("de");
       const l = !ch ? "(kein Betreff)" : /\p{L}/u.test(ch) ? ch : "#";
       return [l, l];
     }
     case "unread": return m.seen ? ["0", "Gelesen"] : ["1", "Ungelesen"];
-    case "flagged": return m.flagged ? ["1", "Gekennzeichnet"] : ["0", "Nicht gekennzeichnet"];
+    case "flagged": return m.flagged ? ["1", "Markiert"] : ["0", "Nicht markiert"];
     case "attachments": return m.has_attachments ? ["1", "Mit Anhang"] : ["0", "Ohne Anhang"];
   }
 }
@@ -134,4 +139,26 @@ export function threadMessages(sorted: MessageSummary[], expanded: Set<string>, 
     if (expanded.has(t)) list.push(...rest);
   }
   return { list, info };
+}
+
+/** Schnellfilter über der Mailliste. */
+export type QuickFilter = "all" | "unread" | "flagged";
+
+export const QUICK_FILTERS: { id: QuickFilter; label: string }[] = [
+  { id: "all", label: "Alle" },
+  { id: "unread", label: "Ungelesen" },
+  { id: "flagged", label: "Markiert" },
+];
+
+export function quickFilter(list: MessageSummary[], f: QuickFilter): MessageSummary[] {
+  if (f === "unread") return list.filter((m) => !m.seen);
+  if (f === "flagged") return list.filter((m) => m.flagged);
+  return list;
+}
+
+/** Nur Mails, die mindestens eine der gewählten Kategorien (IMAP-Schlüsselwörter) tragen. Leere Auswahl: alle. */
+export function categoryFilter(list: MessageSummary[], keywords: string[]): MessageSummary[] {
+  if (!keywords.length) return list;
+  const want = new Set(keywords.map((k) => k.toLowerCase()));
+  return list.filter((m) => m.keywords?.some((k) => want.has(k.toLowerCase())));
 }

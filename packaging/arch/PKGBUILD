@@ -3,7 +3,7 @@
 # Die OAuth-Clients kommen wie sonst aus oauth/*.json (nicht im Repo).
 
 pkgname=briefkarsten
-pkgver=0.2.2
+pkgver=0.3.0rc1
 pkgrel=1
 pkgdesc="Mailclient mit verschlüsseltem Offline-Cache (IMAP, POP3, Outlook, Gmail)"
 arch=('x86_64')
@@ -21,7 +21,8 @@ options=('!lto' '!debug')
 _root="$(cd "$startdir/../.." && pwd)"
 
 pkgver() {
-  sed -n 's/^version = "\(.*\)"/\1/p' "$_root/Cargo.toml" | head -n1
+  # pkgver darf keinen Bindestrich enthalten: 0.3.0-RC1 wird zu 0.3.0rc1 (sortiert vor 0.3.0).
+  sed -n 's/^version = "\(.*\)"/\1/p' "$_root/Cargo.toml" | head -n1 | tr -d - | tr '[:upper:]' '[:lower:]'
 }
 
 build() {

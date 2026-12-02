@@ -12,7 +12,7 @@ use mail_imap::ImapBackend;
 use mail_store::Store;
 use crate::cache::Stores;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex as StdMutex, RwLock};
 use tokio::sync::Mutex;
 
@@ -30,9 +30,13 @@ pub struct Engine {
     accounts: RwLock<Vec<Account>>,
     account_file: AccountFile,
     secrets: Arc<dyn SecretStore>,
-    connections: StdMutex<HashMap<AccountId, Shared<Box<dyn MailBackend>>>>,
+    /// Je Konto zwei Verbindungen: eine für Bedienung (Mail öffnen, verschieben …) und eine
+    /// für den Abgleich im Hintergrund. So muss ein Klick nie auf einen langen Download warten.
+    connections: StdMutex<HashMap<(AccountId, Lane), Shared<Box<dyn MailBackend>>>>,
     /// OAuth-Zugriffstokens, nur im Speicher.
     tokens: Mutex<HashMap<AccountId, TokenSet>>,
+    /// Postausgang-Einträge, die gerade im Editor bearbeitet werden: nicht automatisch senden.
+    held: StdMutex<HashSet<(AccountId, i64)>>,
 }
 
 /// Genug Angaben, um ein Verschieben rückgängig zu machen: Die Nachricht wird im
@@ -87,6 +91,16 @@ pub struct Progress {
     pub total: usize,
 }
 
+/// Welche Verbindung eines Kontos: Bedienung hat Vorrang vor dem Abgleich im Hintergrund.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Lane {
+    User,
+    Background,
+}
+
+/// Ordnername, unter dem die Oberfläche den lokalen Postausgang wie einen Mailordner zeigt.
+pub const OUTBOX_FOLDER: &str = "\u{1}outbox";
+
 type R<T> = std::result::Result<T, String>;
 
 fn err(e: impl std::fmt::Display) -> String {
@@ -115,6 +129,7 @@ impl Engine {
             secrets,
             connections: StdMutex::new(HashMap::new()),
             tokens: Mutex::new(HashMap::new()),
+            held: StdMutex::new(HashSet::new()),
         })
     }
 
@@ -163,14 +178,23 @@ impl Engine {
         }
     }
 
-    async fn connection(&self, account_id: &str) -> R<Shared<Box<dyn MailBackend>>> {
-        if let Some(c) = self.connections.lock().unwrap().get(account_id) {
+    async fn connection(&self, account_id: &str, lane: Lane) -> R<Shared<Box<dyn MailBackend>>> {
+        let account = self.account(account_id)?;
+        // POP3 erlaubt meist nur eine Sitzung je Postfach: dort teilen sich beide Spuren eine Verbindung.
+        let lane = if matches!(account.incoming, IncomingConfig::Imap(_)) { lane } else { Lane::User };
+        let key = (account_id.to_string(), lane);
+        if let Some(c) = self.connections.lock().unwrap().get(&key) {
             return Ok(c.clone());
         }
-        let account = self.account(account_id)?;
         let creds = self.credentials(&account).await?;
         let c = Arc::new(Mutex::new(Self::backend_for(account, creds)?));
-        Ok(self.connections.lock().unwrap().entry(account_id.to_string()).or_insert(c).clone())
+        Ok(self.connections.lock().unwrap().entry(key).or_insert(c).clone())
+    }
+
+    /// Beide Verbindungen eines Kontos aus der Liste nehmen (zum Trennen).
+    fn take_connections(&self, account_id: &str) -> Vec<Shared<Box<dyn MailBackend>>> {
+        let mut map = self.connections.lock().unwrap();
+        [Lane::User, Lane::Background].into_iter().filter_map(|l| map.remove(&(account_id.to_string(), l))).collect()
     }
 
     /// Prüft Posteingang und Postausgang mit den angegebenen Zugangsdaten.
@@ -269,8 +293,7 @@ impl Engine {
             }
         }
         // Neue Zugangsdaten beim nächsten Zugriff verwenden.
-        let conn = self.connections.lock().unwrap().remove(&changed.id);
-        if let Some(c) = conn {
+        for c in self.take_connections(&changed.id) {
             let _ = c.lock().await.disconnect().await;
         }
         Ok(changed)
@@ -299,7 +322,7 @@ impl Engine {
             account
         };
         // Alte Verbindung verwerfen, damit der Abgleich den neuen Zeitraum kennt.
-        self.connections.lock().unwrap().remove(account_id);
+        self.take_connections(account_id);
         let db = self.db(account_id)?;
         let mut store = db.lock().unwrap();
         if let Some(cutoff) = offline_cutoff(&account) {
@@ -375,8 +398,7 @@ impl Engine {
     }
 
     pub async fn remove_account(&self, id: &str) -> R<()> {
-        let conn = self.connections.lock().unwrap().remove(id);
-        if let Some(c) = conn {
+        for c in self.take_connections(id) {
             let _ = c.lock().await.disconnect().await;
         }
         {
@@ -425,12 +447,20 @@ impl Engine {
             .collect())
     }
 
-    /// Führt `op` auf der Verbindung aus; bei einem Verbindungsfehler wird einmal neu verbunden.
-    async fn with_backend<T, F>(&self, account_id: &str, mut op: F) -> R<T>
+    /// Führt `op` auf der Bedien-Verbindung aus (alles, worauf jemand wartet).
+    async fn with_backend<T, F>(&self, account_id: &str, op: F) -> R<T>
     where
         F: for<'a> FnMut(&'a mut Box<dyn MailBackend>) -> futures_like::BoxFut<'a, Result<T>>,
     {
-        let conn = self.connection(account_id).await?;
+        self.with_backend_on(account_id, Lane::User, op).await
+    }
+
+    /// Führt `op` auf der Verbindung der Spur aus; bei einem Verbindungsfehler wird einmal neu verbunden.
+    async fn with_backend_on<T, F>(&self, account_id: &str, lane: Lane, mut op: F) -> R<T>
+    where
+        F: for<'a> FnMut(&'a mut Box<dyn MailBackend>) -> futures_like::BoxFut<'a, Result<T>>,
+    {
+        let conn = self.connection(account_id, lane).await?;
         let account = self.account(account_id)?;
         let mut b = conn.lock().await;
         for attempt in 0..2 {
@@ -503,6 +533,10 @@ impl Engine {
 
     /// Rohinhalt aus dem Cache oder vom Server.
     pub async fn raw(&self, account_id: &str, folder: &str, id: &str) -> R<Vec<u8>> {
+        if folder == OUTBOX_FOLDER {
+            let n = id.strip_prefix("outbox:").and_then(|n| n.parse().ok()).ok_or("Ungültiger Postausgang-Eintrag")?;
+            return self.outbox_raw(account_id, n);
+        }
         let cached = self.db(account_id)?.lock().unwrap().body(account_id, folder, id).map_err(err)?;
         match cached {
             Some(raw) => Ok(raw),
@@ -517,9 +551,13 @@ impl Engine {
     }
 
     async fn download_body(&self, account_id: &str, folder: &str, id: &str) -> R<Vec<u8>> {
+        self.download_body_on(account_id, folder, id, Lane::User).await
+    }
+
+    async fn download_body_on(&self, account_id: &str, folder: &str, id: &str, lane: Lane) -> R<Vec<u8>> {
         let (f, i) = (folder.to_string(), id.to_string());
         let raw = self
-            .with_backend(account_id, |b| {
+            .with_backend_on(account_id, lane, |b| {
                 let (f, i) = (f.clone(), i.clone());
                 Box::pin(async move { b.fetch_raw(&f, &i).await })
             })
@@ -945,8 +983,43 @@ impl Engine {
         self.db(account_id)?.lock().unwrap().outbox().map_err(err)
     }
 
+    /// Rohinhalt eines wartenden Eintrags (zum Anzeigen oder Weiterbearbeiten).
+    pub fn outbox_raw(&self, account_id: &str, id: i64) -> R<Vec<u8>> {
+        let item = self.db(account_id)?.lock().unwrap().outbox_message(id).map_err(err)?;
+        item.map(|(_, _, raw)| raw).ok_or_else(|| "Nachricht nicht mehr im Postausgang".to_string())
+    }
+
     pub fn outbox_remove(&self, account_id: &str, id: i64) -> R<()> {
+        self.held.lock().unwrap().remove(&(account_id.to_string(), id));
         self.db(account_id)?.lock().unwrap().outbox_remove(id).map_err(err)
+    }
+
+    /// Einen einzelnen Eintrag sofort senden („Jetzt senden“ in der Leseansicht).
+    pub async fn send_outbox_item(&self, account_id: &str, id: i64) -> R<Option<String>> {
+        let (from, recipients, raw) =
+            self.db(account_id)?.lock().unwrap().outbox_message(id).map_err(err)?.ok_or("Nachricht nicht mehr im Postausgang")?;
+        match self.deliver(account_id, &from, &recipients, &raw).await {
+            Ok(warning) => {
+                self.outbox_remove(account_id, id)?;
+                Ok(warning)
+            }
+            Err(Delivery::Offline(e)) => Err(format!("Noch keine Verbindung zum Postausgangsserver ({e}). Die Nachricht wartet weiter.")),
+            Err(Delivery::Failed(e)) => {
+                self.db(account_id)?.lock().unwrap().outbox_failed(id, &e).map_err(err)?;
+                Err(e)
+            }
+        }
+    }
+
+    /// Einen Eintrag zurückhalten, solange er im Editor bearbeitet wird (oder wieder freigeben).
+    pub fn outbox_hold(&self, account_id: &str, id: i64, hold: bool) {
+        let key = (account_id.to_string(), id);
+        let mut held = self.held.lock().unwrap();
+        if hold {
+            held.insert(key);
+        } else {
+            held.remove(&key);
+        }
     }
 
     /// Versucht, den Postausgang zu leeren. Ohne Verbindung bleibt alles liegen;
@@ -958,6 +1031,9 @@ impl Engine {
         let items = self.outbox(account_id)?;
         let mut sent = 0;
         for item in items.into_iter().filter(|i| manual || i.attempts < 3) {
+            if self.held.lock().unwrap().contains(&(account_id.to_string(), item.id)) {
+                continue;
+            }
             let Some((from, recipients, raw)) = self.db(account_id)?.lock().unwrap().outbox_message(item.id).map_err(err)? else { continue };
             match self.deliver(account_id, &from, &recipients, &raw).await {
                 Ok(warning) => {
@@ -990,7 +1066,7 @@ impl Engine {
             notify.error(account_id, &e);
         }
         let folders = self
-            .with_backend(account_id, |b| Box::pin(async move { b.list_folders().await }))
+            .with_backend_on(account_id, Lane::Background, |b| Box::pin(async move { b.list_folders().await }))
             .await?;
         self.db(account_id)?.lock().unwrap().replace_folders(account_id, &folders).map_err(err)?;
         notify.changed(Changed { account_id: account_id.into(), folder: None });
@@ -998,7 +1074,7 @@ impl Engine {
         let mut order: Vec<&Folder> = folders.iter().collect();
         order.sort_by_key(|f| f.role != FolderRole::Inbox);
         for folder in order {
-            if let Err(e) = self.sync_one(account_id, folder, notify).await {
+            if let Err(e) = self.sync_one(account_id, folder, notify, Lane::Background).await {
                 notify.error(account_id, &format!("{}: {e}", folder.name));
             }
         }
@@ -1007,7 +1083,7 @@ impl Engine {
         if let Some(inbox) = folders.iter().find(|f| f.role == FolderRole::Inbox) {
             let missing = self.db(account_id)?.lock().unwrap().missing_bodies(account_id, &inbox.path, PREFETCH_BODIES).map_err(err)?;
             for id in &missing {
-                if let Err(e) = self.download_body(account_id, &inbox.path, id).await {
+                if let Err(e) = self.download_body_on(account_id, &inbox.path, id, Lane::Background).await {
                     notify.error(account_id, &e);
                     break;
                 }
@@ -1020,19 +1096,19 @@ impl Engine {
     }
 
     /// Gleicht einen Ordner ab und meldet Änderungen und neue Mails.
-    async fn sync_one(&self, account_id: &str, folder: &Folder, notify: &dyn Notify) -> R<()> {
+    async fn sync_one(&self, account_id: &str, folder: &Folder, notify: &dyn Notify, lane: Lane) -> R<()> {
         let path = folder.path.clone();
         let known = self.db(account_id)?.lock().unwrap().sync_state(account_id, &path).map_err(err)?;
         let had_state = known.is_some();
         let sync = self
-            .with_backend(account_id, |b| {
+            .with_backend_on(account_id, lane, |b| {
                 let p = path.clone();
                 Box::pin(async move { b.sync_folder(&p, known).await })
             })
             .await?;
         let mut changed = sync.reset || !sync.new_messages.is_empty() || !sync.flag_updates.is_empty();
         self.db(account_id)?.lock().unwrap().apply_sync(account_id, &path, &sync).map_err(err)?;
-        if !sync.fill_ids.is_empty() && self.fill_gaps(account_id, &path, &sync.fill_ids, notify).await? {
+        if !sync.fill_ids.is_empty() && self.fill_gaps(account_id, &path, &sync.fill_ids, notify, lane).await? {
             changed = true;
         }
         if changed {
@@ -1055,7 +1131,7 @@ impl Engine {
     /// Holt Kopfdaten zu Nachrichten aus `ids`, die lokal fehlen, neueste zuerst und in
     /// Paketen. Nach jedem Paket sieht die Oberfläche die neuen Mails und den Fortschritt.
     /// `true`, wenn etwas dazukam.
-    async fn fill_gaps(&self, account_id: &str, path: &str, ids: &[String], notify: &dyn Notify) -> R<bool> {
+    async fn fill_gaps(&self, account_id: &str, path: &str, ids: &[String], notify: &dyn Notify, lane: Lane) -> R<bool> {
         const BATCH: usize = 300;
         let (_, local) = self.db(account_id)?.lock().unwrap().oldest_and_ids(account_id, path).map_err(err)?;
         let mut missing: Vec<u32> = ids.iter().filter(|i| !local.contains(*i)).filter_map(|i| i.parse().ok()).collect();
@@ -1072,7 +1148,7 @@ impl Engine {
             let batch: Vec<String> = chunk.iter().map(u32::to_string).collect();
             let p = path.to_string();
             let found = self
-                .with_backend(account_id, |b| {
+                .with_backend_on(account_id, lane, |b| {
                     let (p, batch) = (p.clone(), batch.clone());
                     Box::pin(async move { b.fetch_summaries(&p, &batch).await })
                 })
@@ -1100,7 +1176,7 @@ impl Engine {
     pub async fn sync_folder(&self, account_id: &str, path: &str, notify: &dyn Notify) -> R<()> {
         let folder = self.db(account_id)?.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.path == path);
         match folder {
-            Some(f) => self.sync_one(account_id, &f, notify).await,
+            Some(f) => self.sync_one(account_id, &f, notify, Lane::User).await,
             None => Ok(()),
         }
     }
@@ -1109,10 +1185,10 @@ impl Engine {
     pub async fn sync_inbox(&self, account_id: &str, notify: &dyn Notify) -> R<()> {
         let inbox = self.db(account_id)?.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.role == FolderRole::Inbox);
         let Some(inbox) = inbox else { return self.sync_account(account_id, notify).await };
-        self.sync_one(account_id, &inbox, notify).await?;
+        self.sync_one(account_id, &inbox, notify, Lane::Background).await?;
         let missing = self.db(account_id)?.lock().unwrap().missing_bodies(account_id, &inbox.path, PREFETCH_BODIES).map_err(err)?;
         for id in &missing {
-            self.download_body(account_id, &inbox.path, id).await?;
+            self.download_body_on(account_id, &inbox.path, id, Lane::Background).await?;
         }
         if !missing.is_empty() {
             notify.changed(Changed { account_id: account_id.into(), folder: Some(inbox.path.clone()) });

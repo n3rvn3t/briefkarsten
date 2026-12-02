@@ -208,6 +208,28 @@ pub fn attachment_data(raw: &[u8], part: u32) -> Option<(String, String, Vec<u8>
     Some((part_name(p, n), part_mime(p), p.contents().to_vec()))
 }
 
+/// Base64 aus der Oberfläche (Anhänge im Editor) dekodieren.
+pub fn decode_base64(data: &str) -> Option<Vec<u8>> {
+    use base64::Engine as _;
+    base64::engine::general_purpose::STANDARD.decode(data.trim()).ok()
+}
+
+/// Alle echten Anhänge (ohne eingebettete Bilder) zum erneuten Versenden, etwa wenn ein
+/// Entwurf oder eine Mail aus dem Postausgang im Editor weiterbearbeitet wird.
+pub fn attachment_files(raw: &[u8]) -> Vec<crate::OutgoingAttachment> {
+    use base64::Engine as _;
+    let Some(msg) = MessageParser::default().parse(raw) else { return Vec::new() };
+    list_attachments(&msg)
+        .into_iter()
+        .filter(|a| !a.inline)
+        .filter_map(|a| {
+            let p = msg.parts.get(a.part as usize)?;
+            let data = base64::engine::general_purpose::STANDARD.encode(p.contents());
+            Some(crate::OutgoingAttachment { name: a.name, mime: a.mime, data })
+        })
+        .collect()
+}
+
 /// Eingebettete Bilder (Content-ID ohne spitze Klammern → MIME-Typ, Bytes).
 pub fn inline_images(raw: &[u8]) -> Vec<(String, String, Vec<u8>)> {
     let Some(msg) = MessageParser::default().parse(raw) else { return Vec::new() };
@@ -267,6 +289,13 @@ JVBERi0=\r\n\
         assert_eq!(name, "a.pdf");
         assert_eq!(data, b"%PDF-");
         assert!(attachment_data(MAIL, 0).is_none(), "Textteil ist kein Anhang");
+    }
+
+    #[test]
+    fn attachment_files_for_editing() {
+        let f = attachment_files(MAIL);
+        assert_eq!(f.len(), 1);
+        assert_eq!((f[0].name.as_str(), f[0].mime.as_str(), f[0].data.as_str()), ("a.pdf", "application/pdf", "JVBERi0="));
     }
 
     #[test]

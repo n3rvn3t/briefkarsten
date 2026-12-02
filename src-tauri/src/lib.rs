@@ -39,6 +39,8 @@ struct AppState {
     folder_syncs: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
     /// Gerade angezeigter Ordner (Konto, Pfad); bekommt eine eigene IDLE-Verbindung.
     watched: tokio::sync::watch::Sender<Option<(String, String)>>,
+    /// Startinhalt losgelöster Editor-Fenster (nur im Speicher, nie auf der Platte).
+    compose_inits: std::sync::Mutex<std::collections::HashMap<String, serde_json::Value>>,
 }
 
 impl AppState {
@@ -230,6 +232,106 @@ fn remove_outbox(app: AppHandle, state: State<'_, AppState>, account_id: String,
     Ok(())
 }
 
+/// Fenster mit den gemeinsamen Einstellungen (Datenordner des Webviews, Drag & Drop an die Seite).
+fn new_window(app: &AppHandle, label: &str, url: tauri::WebviewUrl, title: &str, size: (f64, f64), min: (f64, f64)) -> tauri::Result<tauri::WebviewWindow> {
+    let mut window = tauri::WebviewWindowBuilder::new(app, label, url)
+        .title(title)
+        .inner_size(size.0, size.1)
+        .min_inner_size(min.0, min.1)
+        // Dateien per Drag & Drop gehen an die Seite (Anhänge im Editor).
+        .disable_drag_drop_handler();
+    if let Some(dir) = paths::webview_dir() {
+        window = window.data_directory(dir);
+    }
+    window.build()
+}
+
+/// Den Mail-Editor in einem eigenen Fenster öffnen. Der Inhalt bleibt bis zur Übergabe im Speicher.
+#[tauri::command]
+fn open_compose_window(app: AppHandle, state: State<'_, AppState>, init: serde_json::Value, title: String) -> Result<(), String> {
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+    let label = format!("compose-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    state.compose_inits.lock().unwrap().insert(label.clone(), init);
+    let url = tauri::WebviewUrl::App(format!("index.html?compose={label}").into());
+    let title = if title.trim().is_empty() { "Neue Nachricht".to_string() } else { title };
+    if let Err(e) = new_window(&app, &label, url, &title, (900.0, 720.0), (560.0, 420.0)) {
+        state.compose_inits.lock().unwrap().remove(&label);
+        return Err(e.to_string());
+    }
+    Ok(())
+}
+
+/// Startinhalt für ein losgelöstes Editor-Fenster abholen (nur einmal möglich).
+#[tauri::command]
+fn take_compose_init(window: tauri::WebviewWindow, state: State<'_, AppState>) -> Option<serde_json::Value> {
+    state.compose_inits.lock().unwrap().remove(window.label())
+}
+
+/// Eine wartende Mail sofort senden; gibt ggf. eine Warnung zurück (gesendet, aber nicht abgelegt).
+#[tauri::command]
+async fn send_outbox_item(app: AppHandle, state: State<'_, AppState>, account_id: String, id: i64) -> Result<Option<String>, String> {
+    let result = state.engine()?.send_outbox_item(&account_id, id).await;
+    Events(app).outbox(&account_id);
+    result
+}
+
+/// Eintrag zurückhalten, solange er im Editor bearbeitet wird, damit er nicht nebenher gesendet wird.
+#[tauri::command]
+fn hold_outbox(state: State<'_, AppState>, account_id: String, id: i64, hold: bool) -> Result<(), String> {
+    state.engine()?.outbox_hold(&account_id, id, hold);
+    Ok(())
+}
+
+/// Eine wartende Mail wie eine normale Nachricht anzeigen. Mit `draft` lässt sie sich
+/// im Editor weiterbearbeiten (der Eintrag wird erst beim erneuten Senden ersetzt).
+#[tauri::command]
+fn get_outbox_message(state: State<'_, AppState>, account_id: String, id: i64) -> Result<MessageView, String> {
+    let engine = state.engine()?;
+    let raw = engine.outbox_raw(&account_id, id)?;
+    let head = mail_core::parse::parse_header(&raw).ok_or("Nachricht nicht lesbar")?;
+    let body = mail_core::parse::parse_body(&raw).unwrap_or_default();
+    let summary = mail_core::MessageSummary {
+        id: format!("outbox:{id}"),
+        account_id: account_id.clone(),
+        folder: engine::OUTBOX_FOLDER.to_string(),
+        from: head.from,
+        subject: head.subject,
+        preview: mail_core::parse::preview_of(body.text_body.as_deref().unwrap_or(""), 160),
+        date: head.date.unwrap_or_else(chrono::Utc::now),
+        seen: true,
+        flagged: false,
+        has_attachments: head.has_attachments,
+        to: head.to.into_iter().take(5).collect(),
+        keywords: Vec::new(),
+    };
+    let m = mail_core::parse::to_message(summary, &raw);
+    let images = || mail_core::parse::inline_images(&raw).into_iter().map(|(cid, mime, data)| (cid, (mime, data))).collect();
+    let info = mail_core::parse::draft_info(&raw);
+    let draft = DraftView { id: info.id, bcc: info.bcc, html: m.html_body.as_deref().map(|h| mail_core::html::sanitize(h, images(), false).html) };
+    let safe = m.html_body.as_deref().map(|h| mail_core::html::sanitize(h, images(), false));
+    Ok(MessageView {
+        summary: m.summary.into(),
+        to: m.to,
+        cc: m.cc,
+        reply_to: m.reply_to,
+        text_body: m.text_body,
+        blocked_remote: safe.as_ref().is_some_and(|s| s.blocked_remote),
+        html: safe.map(|s| mail_core::html::wrap_document(&s.html, false, false)),
+        attachments: m.attachments.into_iter().filter(|a| !a.inline).collect(),
+        invites: m.invites,
+        message_id: m.message_id,
+        references: m.references,
+        draft: Some(draft),
+    })
+}
+
+/// Echte Anhänge einer Mail (Entwurf oder Postausgang) für den Editor, Base64-kodiert.
+#[tauri::command]
+async fn attachment_files(state: State<'_, AppState>, account_id: String, folder: String, id: String) -> Result<Vec<mail_core::OutgoingAttachment>, String> {
+    let raw = state.engine()?.raw(&account_id, &folder, &id).await?;
+    Ok(mail_core::parse::attachment_files(&raw))
+}
+
 /// Postausgang jetzt senden; gibt die Zahl der gesendeten Mails zurück.
 #[tauri::command]
 async fn send_outbox(app: AppHandle, state: State<'_, AppState>) -> Result<usize, String> {
@@ -265,6 +367,12 @@ async fn run_rules(app: AppHandle, state: State<'_, AppState>, account_id: Strin
 #[tauri::command]
 async fn snooze_message(state: State<'_, AppState>, account_id: String, folder: String, id: String, until: i64) -> Result<String, String> {
     state.engine()?.snooze(&account_id, &folder, &id, until).await
+}
+
+/// Zeitpunkte der Wiedervorlage für die Mails im Ordner „Wiedervorlage“ (Nachrichten-ID, Unix-Sekunden).
+#[tauri::command]
+async fn snooze_labels(state: State<'_, AppState>, account_id: String, folder: String) -> Result<Vec<(String, i64)>, String> {
+    state.engine()?.snooze_labels(&account_id, &folder).await
 }
 
 #[tauri::command]
@@ -744,6 +852,14 @@ fn risky(name: &str) -> bool {
     name.rsplit_once('.').is_some_and(|(_, ext)| RISKY.contains(&ext.to_ascii_lowercase().as_str()))
 }
 
+/// Dateiname aus der Oberfläche ohne Pfadteile und Sonderzeichen (kein Schreiben außerhalb des Zielordners).
+fn safe_name(name: &str) -> String {
+    let base = name.rsplit(['/', '\\']).next().unwrap_or("");
+    let clean = base.trim().replace(|c: char| c.is_control() || matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|'), "_");
+    let clean = clean.trim_matches(|c: char| c == '.' || c.is_whitespace()).to_string();
+    if clean.is_empty() { "Anhang".into() } else { clean }
+}
+
 /// Freier Dateiname in `dir`: „Name.pdf“, „Name (2).pdf“, …
 fn free_path(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
     let (stem, ext) = match name.rsplit_once('.') {
@@ -797,6 +913,32 @@ async fn open_attachment(app: AppHandle, state: State<'_, AppState>, account_id:
     let dir = paths::temp_dir(&app)?;
     let path = free_path(&dir, &name);
     std::fs::write(&path, data).map_err(|e| format!("{}: {e}", path.display()))?;
+    app.opener().open_path(path.display().to_string(), None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Anhang aus dem Editor (noch nicht gesendet) in Downloads speichern.
+#[tauri::command]
+fn save_file(app: AppHandle, name: String, data: String) -> Result<SavedAttachment, String> {
+    let bytes = mail_core::parse::decode_base64(&data).ok_or("Datei nicht lesbar")?;
+    let name = safe_name(&name);
+    let dir = downloads(&app)?;
+    let path = free_path(&dir, &name);
+    std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(SavedAttachment { path: path.display().to_string(), risky: risky(&name) })
+}
+
+/// Anhang aus dem Editor mit dem zuständigen Programm öffnen. Ausführbare Dateien nie.
+#[tauri::command]
+fn open_file(app: AppHandle, name: String, data: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let name = safe_name(&name);
+    if risky(&name) {
+        return Err(format!("„{name}“ könnte ein Programm sein und wird aus Sicherheitsgründen nicht direkt geöffnet. Bitte speichern und vorher prüfen."));
+    }
+    let bytes = mail_core::parse::decode_base64(&data).ok_or("Datei nicht lesbar")?;
+    let dir = paths::temp_dir(&app)?;
+    let path = free_path(&dir, &name);
+    std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     app.opener().open_path(path.display().to_string(), None::<&str>).map_err(|e| e.to_string())
 }
 
@@ -1094,16 +1236,7 @@ pub fn run() {
         })
         .setup(|app| {
             let handle = app.handle().clone();
-            let mut window = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
-                .title("Briefkarsten")
-                .inner_size(1280.0, 800.0)
-                .min_inner_size(900.0, 560.0)
-                // Dateien per Drag & Drop gehen an die Seite (Anhänge im Editor).
-                .disable_drag_drop_handler();
-            if let Some(dir) = paths::webview_dir() {
-                window = window.data_directory(dir);
-            }
-            window.build()?;
+            new_window(app.handle(), "main", tauri::WebviewUrl::default(), "Briefkarsten", (1280.0, 800.0), (900.0, 560.0))?;
             paths::clear_temp(&handle);
             if let Ok(dir) = paths::data_dir(&handle) {
                 let _ = winnotify::register(&handle.config().identifier, &dir);
@@ -1118,6 +1251,7 @@ pub fn run() {
                 oauth_cancel: Arc::new(tokio::sync::Notify::new()),
                 folder_syncs: Default::default(),
                 watched: tokio::sync::watch::channel(None).0,
+                compose_inits: Default::default(),
             };
             if pending.is_none() {
                 if let Err(e) = start(&handle, &state, engine) {
@@ -1138,10 +1272,19 @@ pub fn run() {
             list_outbox,
             snooze_message,
             list_snoozed,
+            snooze_labels,
             get_rules,
             set_rules,
             run_rules,
             remove_outbox,
+            get_outbox_message,
+            attachment_files,
+            send_outbox_item,
+            hold_outbox,
+            open_compose_window,
+            take_compose_init,
+            save_file,
+            open_file,
             send_outbox,
             import_pst,
             setup_secrets,
@@ -1201,4 +1344,15 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("Briefkarsten konnte nicht gestartet werden");
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn safe_names() {
+        assert_eq!(super::safe_name("../../etc/passwd"), "passwd");
+        assert_eq!(super::safe_name("C:\\x\\a?.pdf"), "a_.pdf");
+        assert_eq!(super::safe_name(".."), "Anhang");
+        assert_eq!(super::safe_name("Bericht.pdf"), "Bericht.pdf");
+    }
 }

@@ -264,6 +264,36 @@ describe("Minispiel: Warnung, Drohnen, Pinguin", () => {
     expect(spawnTable(UNLOCK.pigeon - 1).some(([k]) => k === "pigeon")).toBe(false);
     expect(spawnTable(UNLOCK.pigeon).some(([k]) => k === "pigeon")).toBe(true);
   });
+  it("Vulkan und Kometen kommen in den letzten Stufen", () => {
+    expect(spawnTable(UNLOCK.lava - 1).some(([k]) => k === "lava")).toBe(false);
+    expect(spawnTable(UNLOCK.lava).some(([k]) => k === "lava")).toBe(true);
+    expect(spawnTable(UNLOCK.comet - 1).some(([k]) => k === "comet")).toBe(false);
+    expect(spawnTable(UNLOCK.comet).some(([k]) => k === "comet")).toBe(true);
+    expect(levelFor(PER_LEVEL * 20)).toBe(UNLOCK.comet);
+  });
+  it("in die Lavagrube treten kostet ein Herz und schleudert hoch, drüberspringen nicht", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+    s.things.push({ kind: "lava", x: 100, y: GROUND, w: 60, h: 44, done: false, vx: 0 });
+    step(s, 0.01);
+    expect(s.hearts).toBe(2);
+    expect(s.vy).toBeLessThan(0);
+    const t = newState(); t.phase = "run"; t.nextSpawn = 1e9;
+    t.things.push({ kind: "lava", x: 100, y: GROUND, w: 60, h: 44, done: false, vx: 0 });
+    jump(t); step(t, 0.01);
+    expect(t.hearts).toBe(3);
+  });
+  it("Komet trifft im Flug, schlägt sonst ein und bleibt als harmloser Krater", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+    s.things.push({ kind: "comet", x: 600, y: 0, w: 22, h: 22, done: false, vx: 0, fall: 400 });
+    for (let i = 0; i < 100; i++) step(s, 0.01);
+    const c = s.things.find((t) => t.kind === "comet")!;
+    expect(c.impact).toBeDefined();
+    expect(s.hearts).toBe(3);
+    const t = newState(); t.phase = "run"; t.nextSpawn = 1e9;
+    t.things.push({ kind: "comet", x: 112, y: GROUND - 60, w: 22, h: 22, done: false, vx: 0, fall: 400 });
+    step(t, 0.02);
+    expect(t.hearts).toBe(2);
+  });
   it("Figurenauswahl: Briefkarsten links, Briefkerstin rechts", () => {
     expect(newState().hero).toBe("karsten");
     expect(newState(0, "kerstin").hero).toBe("kerstin");

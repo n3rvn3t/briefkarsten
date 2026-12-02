@@ -12,7 +12,11 @@
   import { checkLink, type LinkCheck } from "./linkcheck";
   import { settings } from "./settings.svelte";
 
-  let { html, onlink, spam = false }: { html: string; onlink: (href: string, text: string) => void; spam?: boolean } = $props();
+  let { html, onlink, spam = false, zoom = 100 }: {
+    html: string; onlink: (href: string, text: string) => void; spam?: boolean;
+    /** Vergrößerung des Mailtexts in Prozent. */
+    zoom?: number;
+  } = $props();
 
   let frame = $state<HTMLIFrameElement | null>(null);
   let height = $state(200);
@@ -26,7 +30,9 @@
     // Vor dem eigentlichen Inhalt steht kurz ein leeres about:blank-Dokument.
     if (!doc || !doc.body || ready.has(doc) || doc.URL !== "about:srcdoc") return;
     ready.add(doc);
-    const measure = () => (height = Math.max(60, doc.documentElement.scrollHeight));
+    const measure = () => (height = Math.max(60, Math.ceil(doc.documentElement.getBoundingClientRect().height), doc.documentElement.scrollHeight));
+    measureNow = measure;
+    applyZoom(doc);
     measure();
     // Bilder laden nach: Höhe nachziehen.
     new ResizeObserver(measure).observe(doc.body);
@@ -53,6 +59,19 @@
     doc.addEventListener("scroll", () => (tip = null));
   }
 
+  let measureNow: (() => void) | null = null;
+  function applyZoom(doc: Document) {
+    doc.documentElement.style.zoom = zoom === 100 ? "" : String(zoom / 100);
+  }
+  // Zoom geändert: im Dokument setzen und die Höhe neu messen.
+  $effect(() => {
+    void zoom;
+    const doc = frame?.contentDocument;
+    if (!doc || !ready.has(doc)) return;
+    applyZoom(doc);
+    measureNow?.();
+  });
+
   // WebKitGTK (Linux) lädt srcdoc-Inhalte teils, bevor der load-Handler hängt.
   // Dann käme setup nie an: Linkprüfung und Höhenmessung fehlten. Deshalb nach dem
   // Einhängen nachsehen und notfalls kurz nachfassen.
@@ -74,11 +93,15 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="wrap" onmouseleave={() => (tip = null)}>
+  <!-- WebKit (Linux/WebKitGTK) ruft ohne allow-scripts auch die Maus-Handler der Oberfläche im
+       Rahmen nicht auf; dann gäbe es keine Linkprüfung. Skripte aus der Mail laufen trotzdem nicht:
+       der Bereiniger entfernt sie, und die CSP im Dokument (default-src 'none') sowie die der App
+       blockieren jedes Skript, auch eingeschleuste Inline-Handler und javascript:-Links. -->
   <iframe
     bind:this={frame}
     class="mail-html"
     title="Nachrichteninhalt"
-    sandbox="allow-same-origin"
+    sandbox="allow-same-origin allow-scripts"
     referrerpolicy="no-referrer"
     srcdoc={html}
     style:height="{height}px"

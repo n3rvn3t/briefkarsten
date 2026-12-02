@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baseSubject, groupMessages, sortMessages, threadKey, threadMessages } from "./sort";
+import { baseSubject, groupMessages, sortMessages, threadKey, threadMessages, quickFilter, categoryFilter } from "./sort";
 import type { MessageSummary } from "./types";
 
 const m = (id: string, date: string, from: string, subject: string, extra: Partial<MessageSummary> = {}): MessageSummary => ({
@@ -76,5 +76,21 @@ describe("Gruppen mit Unterhaltungen", () => {
     const { list: shown, info } = threadMessages(list, new Set([threadKey(list[0])]), (m) => m.id);
     const groups = groupMessages(shown, "date", (d) => d.toISOString().slice(0, 10), (m) => info.get(m.id)!.head);
     expect(groups.map((g) => [g.label, g.items.map((m) => m.id)])).toEqual([["2024-03-05", ["3", "1"]], ["2024-03-04", ["2"]]]);
+  });
+});
+
+describe("Schnell- und Kategorienfilter", () => {
+  const mk = (id: string, seen: boolean, flagged: boolean, keywords: string[] = []) =>
+    ({ id, seen, flagged, keywords }) as unknown as MessageSummary;
+  const list = [mk("a", true, false, ["$label1"]), mk("b", false, true, ["$Label2"]), mk("c", false, false)];
+  it("filtert nach Ungelesen und Markiert", () => {
+    expect(quickFilter(list, "all").map((m) => m.id)).toEqual(["a", "b", "c"]);
+    expect(quickFilter(list, "unread").map((m) => m.id)).toEqual(["b", "c"]);
+    expect(quickFilter(list, "flagged").map((m) => m.id)).toEqual(["b"]);
+  });
+  it("zeigt Mails mit einer der gewählten Kategorien", () => {
+    expect(categoryFilter(list, []).length).toBe(3);
+    expect(categoryFilter(list, ["$label2"]).map((m) => m.id)).toEqual(["b"]);
+    expect(categoryFilter(list, ["$label1", "$label2"]).map((m) => m.id)).toEqual(["a", "b"]);
   });
 });

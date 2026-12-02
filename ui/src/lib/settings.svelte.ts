@@ -4,6 +4,7 @@
 import type { SortBy } from "./sort";
 import { isUpdateMode, type UpdateMode } from "./update.svelte";
 import { cleanCategories, DEFAULT_CATEGORIES, type Category } from "./categories";
+import type { MenuConf, MenuId } from "./menus";
 
 export type Theme = "system" | "light" | "dark";
 export type ReadingPane = "right" | "bottom" | "off";
@@ -28,7 +29,7 @@ export const RIBBON_ITEMS = [
   { id: "forward", label: "Weiterleiten", group: 1 },
   { id: "delete", label: "Löschen", group: 2 },
   { id: "archive", label: "Archivieren", group: 2 },
-  { id: "flag", label: "Kennzeichnen", group: 2 },
+  { id: "flag", label: "Markieren", group: 2 },
   { id: "unread", label: "Gelesen/Ungelesen", group: 2 },
   { id: "category", label: "Kategorie", group: 3 },
   { id: "snooze", label: "Wiedervorlage", group: 3 },
@@ -69,12 +70,16 @@ export interface Settings {
   linkCheck: boolean;
   /** Mails mit gleichem Betreff als Unterhaltung zusammenfassen (bei Sortierung nach Datum). */
   conversations: boolean;
+  /** Schnellfilter über der Mailliste nur als Symbole statt als Text. */
+  quickIcons: boolean;
   /** Eingeklappte Konten in der Ordnerleiste. */
   collapsed: string[];
   /** Signatur je Konto-ID als Klartext. */
   signatures: Record<string, string>;
-  /** Signatur auch beim Antworten und Weiterleiten einfügen. */
+  /** Früherer gemeinsamer Schalter; gilt für Konten ohne eigenen Wert in `replySignature`. */
   signatureOnReply: boolean;
+  /** Je Konto-ID: Signatur auch beim Antworten und Weiterleiten einfügen. */
+  replySignature: Record<string, boolean>;
   /** Absender (Adresse) oder Domains („@firma.de“), deren externe Bilder immer geladen werden. */
   trustedImages: string[];
   /** Avatare: Logo (Favicon) der Absender-Domain oder immer Initialen. */
@@ -106,6 +111,20 @@ export interface Settings {
   categories: Category[];
   /** Updates: aus, nur Hinweis oder automatisch installieren. */
   updates: UpdateMode;
+  /** Textgröße der ganzen Oberfläche in Prozent (100 = Standard). */
+  textScale: number;
+  /** Vergrößerung des Mailtexts in der Leseansicht in Prozent. */
+  mailZoom: number;
+  /** Anpassungen der übrigen Menüs (fehlt ein Menü, gilt sein Standard). */
+  menus: Partial<Record<MenuId, MenuConf>>;
+}
+
+export const TEXT_SCALES = [80, 90, 100, 110, 120, 130, 150] as const;
+export const MAIL_ZOOM = { min: 50, max: 200, step: 10 } as const;
+/** Prozentwert auf einen erlaubten Bereich bringen; Unsinn wird zu 100. */
+export function clampPercent(v: unknown, min: number, max: number): number {
+  const n = typeof v === "number" && Number.isFinite(v) ? Math.round(v) : 100;
+  return Math.min(max, Math.max(min, n));
 }
 
 export const DEFAULTS: Settings = {
@@ -125,10 +144,12 @@ export const DEFAULTS: Settings = {
   background: false,
   linkCheck: true,
   conversations: false,
+  quickIcons: false,
   trustedImages: [],
   collapsed: [],
   signatures: {},
   signatureOnReply: true,
+  replySignature: {},
   avatars: "logos",
   animMail: true,
   animFolders: true,
@@ -144,9 +165,12 @@ export const DEFAULTS: Settings = {
   sortAsc: false,
   categories: DEFAULT_CATEGORIES,
   updates: "notify",
+  textScale: 100,
+  mailZoom: 100,
+  menus: {},
 };
 
-const SORT_IDS = ["date", "from", "subject", "unread", "flagged", "attachments"];
+const SORT_IDS = ["date", "from", "to", "subject", "unread", "flagged", "attachments"];
 
 const KEY = "briefkarsten.settings";
 
@@ -188,10 +212,13 @@ function load(): Settings {
     migrateAnimations(raw);
     if (!SORT_IDS.includes(raw.sortBy)) { delete raw.sortBy; delete raw.sortAsc; }
     if (!isUpdateMode(raw.updates)) delete raw.updates;
-    return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) },
+    raw.textScale = clampPercent(raw.textScale, 50, 200);
+    raw.mailZoom = clampPercent(raw.mailZoom, MAIL_ZOOM.min, MAIL_ZOOM.max);
+    if (!raw.menus || typeof raw.menus !== "object" || Array.isArray(raw.menus)) raw.menus = {};
+    return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) }, replySignature: { ...(raw.replySignature ?? {}) },
       hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, folderColors: { ...(raw.folderColors ?? {}) }, moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], ribbon, ribbonText, trustedImages, categories: cleanCategories(raw.categories) };
   } catch {
-    return { ...DEFAULTS, rootFolder: {}, signatures: {}, hiddenFolders: {}, closedFolders: {}, accountColors: {}, folderColors: {}, moreOpen: [], ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [], categories: cleanCategories(undefined) };
+    return { ...DEFAULTS, menus: {}, rootFolder: {}, signatures: {}, replySignature: {}, hiddenFolders: {}, closedFolders: {}, accountColors: {}, folderColors: {}, moreOpen: [], ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [], categories: cleanCategories(undefined) };
   }
 }
 
@@ -212,9 +239,28 @@ export function applyAppearance(s: Settings = settings) {
   root.dataset.motionMail = s.animMail === false ? "off" : "on";
   root.dataset.motionFolders = s.animFolders === false ? "off" : "on";
   root.style.setProperty("--accent-base", accentColor(s, activeAccount));
+  applyTextScale(s.textScale);
+}
+
+let appliedScale = 100;
+/** Textgröße: im Programm über den Zoom des Webviews (skaliert alles sauber), im Browser per CSS. */
+function applyTextScale(percent: number) {
+  const p = clampPercent(percent, 50, 200);
+  if (p === appliedScale) return;
+  appliedScale = p;
+  if ("__TAURI_INTERNALS__" in window) {
+    import("@tauri-apps/api/webview").then(({ getCurrentWebview }) => getCurrentWebview().setZoom(p / 100)).catch(() => {});
+  } else {
+    document.documentElement.style.zoom = p === 100 ? "" : String(p / 100);
+  }
 }
 
 let activeAccount: string | null = null;
+
+/** Signatur beim Antworten für dieses Konto? Ohne eigenen Wert gilt der frühere gemeinsame Schalter. */
+export function signsReplies(s: Settings, account: string): boolean {
+  return s.replySignature?.[account] ?? s.signatureOnReply;
+}
 
 /** Akzentfarbe: die des Kontos, wenn „Akzentfarbe je Konto“ an ist und es eine hat, sonst die allgemeine. */
 export function accentColor(s: Settings, account: string | null): string {
