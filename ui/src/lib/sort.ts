@@ -135,3 +135,18 @@ export function threadMessages(sorted: MessageSummary[], expanded: Set<string>, 
   }
   return { list, info };
 }
+
+/** Schnellfilter über der Mailliste. */
+export type QuickFilter = "all" | "unread" | "flagged";
+
+export const QUICK_FILTERS: { id: QuickFilter; label: string }[] = [
+  { id: "all", label: "Alle" },
+  { id: "unread", label: "Ungelesen" },
+  { id: "flagged", label: "Gekennzeichnet" },
+];
+
+export function quickFilter(list: MessageSummary[], f: QuickFilter): MessageSummary[] {
+  if (f === "unread") return list.filter((m) => !m.seen);
+  if (f === "flagged") return list.filter((m) => m.flagged);
+  return list;
+}

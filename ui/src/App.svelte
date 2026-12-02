@@ -30,7 +30,7 @@
   import Search from "@lucide/svelte/icons/search";
   import ArrowDownWideNarrow from "@lucide/svelte/icons/arrow-down-wide-narrow";
   import ArrowUpNarrowWide from "@lucide/svelte/icons/arrow-up-narrow-wide";
-  import { SORT_OPTIONS, defaultAsc, directionLabels, groupMessages, sortMessages, threadMessages, type SortBy } from "./lib/sort";
+  import { SORT_OPTIONS, defaultAsc, directionLabels, groupMessages, sortMessages, threadMessages, type SortBy, QUICK_FILTERS, quickFilter, type QuickFilter } from "./lib/sort";
   import MessagesSquare from "@lucide/svelte/icons/messages-square";
   import Inbox from "@lucide/svelte/icons/inbox";
   import FilePen from "@lucide/svelte/icons/file-pen";
@@ -79,6 +79,7 @@
   import Layers from "@lucide/svelte/icons/layers";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import Check from "@lucide/svelte/icons/check";
   import FolderPlus from "@lucide/svelte/icons/folder-plus";
   import FileUp from "@lucide/svelte/icons/file-up";
   import FolderPen from "@lucide/svelte/icons/folder-pen";
@@ -381,7 +382,10 @@
     return "Älter";
   }
 
-  const sorted = $derived(sortMessages(visible, settings.sortBy, settings.sortAsc));
+  let quick = $state<QuickFilter>("all");
+  let sortMenu = $state(false);
+  const filtered = $derived(quickFilter(visible, quick));
+  const sorted = $derived(sortMessages(filtered, settings.sortBy, settings.sortAsc));
   // Unterhaltungen: gleiche Betreffe zusammen, nur bei Sortierung nach Datum.
   let expandedThreads = $state(new Set<string>());
   const threaded = $derived(settings.conversations && settings.sortBy === "date" ? threadMessages(sorted, expandedThreads, keyOf) : null);
@@ -1807,22 +1811,40 @@
             {#if messages.length}
               {@const dl = directionLabels(settings.sortBy)}
               <div class="sortbar">
-                <label>
-                  <span>Sortieren nach</span>
-                  <select value={settings.sortBy} onchange={(e) => setSort(e.currentTarget.value as SortBy)}>
-                    {#each SORT_OPTIONS as o (o.id)}<option value={o.id}>{o.label}</option>{/each}
-                  </select>
-                </label>
+                <div class="quick" role="radiogroup" aria-label="Schnellfilter">
+                  {#each QUICK_FILTERS as q (q.id)}
+                    <button role="radio" aria-checked={quick === q.id} class:on={quick === q.id} onclick={() => (quick = q.id)}>{q.label}</button>
+                  {/each}
+                </div>
                 {#if settings.sortBy === "date"}
                   <button class="convtoggle" aria-pressed={settings.conversations} onclick={() => { settings.conversations = !settings.conversations; save(); }}
                     title={settings.conversations ? "Unterhaltungen: an (Mails mit gleichem Betreff zusammengefasst)" : "Unterhaltungen: aus"}
                     aria-label="Als Unterhaltungen anzeigen"><MessagesSquare size={15} /></button>
                 {/if}
-                <button onclick={() => (settings.sortAsc = !settings.sortAsc)} title="Reihenfolge umkehren"
-                  aria-label={`Reihenfolge: ${settings.sortAsc ? dl[1] : dl[0]}, umkehren`}>
-                  {#if settings.sortAsc}<ArrowUpNarrowWide size={14} />{:else}<ArrowDownWideNarrow size={14} />{/if}
-                  {settings.sortAsc ? dl[1] : dl[0]}
-                </button>
+                <div class="sortmenu" class:solo={settings.sortBy !== "date"}>
+                  <button class="sortbtn" aria-haspopup="menu" aria-expanded={sortMenu} onclick={() => (sortMenu = !sortMenu)}
+                    title="Anordnen und sortieren">
+                    {SORT_OPTIONS.find((o) => o.id === settings.sortBy)?.label}
+                    {#if settings.sortAsc}<ArrowUpNarrowWide size={14} />{:else}<ArrowDownWideNarrow size={14} />{/if}
+                    <ChevronDown size={12} />
+                  </button>
+                  {#if sortMenu}
+                    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+                    <div class="sortmenu-backdrop" onclick={() => (sortMenu = false)}></div>
+                    <div class="sortmenu-list" role="menu">
+                      <div class="head">Anordnen nach</div>
+                      {#each SORT_OPTIONS as o (o.id)}
+                        <button role="menuitemradio" aria-checked={settings.sortBy === o.id} onclick={() => { setSort(o.id); sortMenu = false; }}>
+                          <span class="tick">{#if settings.sortBy === o.id}<Check size={14} />{/if}</span>{o.label}</button>
+                      {/each}
+                      <div class="head">Sortieren</div>
+                      {#each [false, true] as asc (asc)}
+                        <button role="menuitemradio" aria-checked={settings.sortAsc === asc} onclick={() => { settings.sortAsc = asc; sortMenu = false; }}>
+                          <span class="tick">{#if settings.sortAsc === asc}<Check size={14} />{/if}</span>{dl[asc ? 1 : 0]}</button>
+                      {/each}
+                    </div>
+                  {/if}
+                </div>
               </div>
             {/if}
             {#key listKey}
