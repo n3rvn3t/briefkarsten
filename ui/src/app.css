@@ -551,16 +551,17 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* Dezenter Akzentschimmer: Liste, Lesebereich und Suchfeld bleiben grau/weiß,
    tragen aber oben einen leichten Verlauf in der Akzentfarbe. */
 .list,
-[data-style="modern"] .list {
+/* Verlauf in der Akzentfarbe: in Liste und Lesebereich bis ganz nach unten (rechts). */
+.list, [data-style="modern"] .list {
   background: linear-gradient(180deg,
     color-mix(in srgb, var(--accent-base) 6%, var(--pane)),
-    color-mix(in srgb, var(--accent-base) 2%, var(--pane)) 280px);
+    color-mix(in srgb, var(--accent-base) 2.5%, var(--pane)) 100%);
 }
 .reader,
 [data-style="modern"] .reader {
   background: linear-gradient(170deg,
-    color-mix(in srgb, var(--accent-base) 5%, var(--pane)),
-    var(--pane) 360px);
+    color-mix(in srgb, var(--accent-base) 5.5%, var(--pane)),
+    color-mix(in srgb, var(--accent-base) 2%, var(--pane)) 100%);
 }
 .ribbon .search { background: color-mix(in srgb, var(--accent-base) 5%, var(--bg)); }
 [data-style="modern"] .ribbon .search { background: color-mix(in srgb, var(--accent-base) 6%, var(--pane)); }
@@ -575,3 +576,57 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .catchip svg { opacity: 0; color: var(--muted); }
 .catchip:hover svg, .catchip:focus-visible svg { opacity: 1; }
 .rowwrap .actions:not(:has(button)) { display: none !important; }
+
+/* ---------- Akzentfarbe in der ganzen Oberfläche ----------
+   Grautöne leicht in Richtung Akzentfarbe getönt (hell und dunkel), Knöpfe und
+   Symbole nur angedeutet, Hover-Flächen in der Akzentfarbe statt grau. */
+:root, :root[data-style="modern"] {
+  --bg: color-mix(in srgb, var(--accent-base) 8%, #f0f2f5);
+  --border: color-mix(in srgb, var(--accent-base) 5%, #e3e5ea);
+  --hover: color-mix(in srgb, var(--accent-base) 10%, var(--pane));
+}
+:root[data-theme="dark"], :root[data-style="modern"][data-theme="dark"] {
+  --bg: color-mix(in srgb, var(--accent-base) 9%, #141416);
+  --pane: color-mix(in srgb, var(--accent-base) 3%, #222326);
+  --border: color-mix(in srgb, var(--accent-base) 6%, #34353a);
+  --hover: color-mix(in srgb, var(--accent-base) 16%, var(--pane));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]), :root[data-style="modern"]:not([data-theme="light"]) {
+    --bg: color-mix(in srgb, var(--accent-base) 9%, #141416);
+    --pane: color-mix(in srgb, var(--accent-base) 3%, #222326);
+    --border: color-mix(in srgb, var(--accent-base) 6%, #34353a);
+    --hover: color-mix(in srgb, var(--accent-base) 16%, var(--pane));
+  }
+}
+.shell { background: var(--bg); }
+/* Knöpfe, Symbole und Auswahlfelder nur leicht getönt. */
+.ribbon button:not(.primary) { color: color-mix(in srgb, var(--accent) 30%, var(--text)); }
+.ribbon button:not(.primary) svg { color: color-mix(in srgb, var(--accent) 40%, var(--muted)); }
+.ribbon button:not(.primary):hover:not(:disabled) { background: color-mix(in srgb, var(--accent-base) 14%, transparent); }
+.sortbar button { color: color-mix(in srgb, var(--accent) 35%, var(--muted)); }
+.sortbar .catbtn, .sortbar .sortbtn {
+  background: color-mix(in srgb, var(--accent-base) 4%, transparent); border-color: color-mix(in srgb, var(--accent-base) 15%, var(--border));
+}
+.sortbar .quick button:not(.on):hover, .sortbar .catbtn:hover, .sortbar .sortbtn:hover { background: color-mix(in srgb, var(--accent-base) 14%, transparent); }
+.reader .quick button:not(.on):not(.danger) { color: color-mix(in srgb, var(--accent) 30%, var(--text)); }
+.reader .quick button svg { color: color-mix(in srgb, var(--accent) 40%, var(--muted)); }
+.reader .quick button.on svg, .reader .quick button.danger:hover svg { color: inherit; }
+.reader .quick button:hover:not(:disabled) { background: color-mix(in srgb, var(--accent-base) 14%, transparent); }
+.modules button:not([aria-selected="true"]) { color: color-mix(in srgb, var(--accent) 30%, var(--muted)); }
+.folders .folder .icon { color: color-mix(in srgb, var(--accent) 35%, var(--muted)); }
+.folders .folder.active .icon { color: var(--accent); }
+.rowwrap .actions button:hover { background: color-mix(in srgb, var(--accent-base) 14%, transparent); }
+/* Einstellungen: dezent getönt. */
+.dialog { background: linear-gradient(170deg, color-mix(in srgb, var(--accent-base) 2.45%, var(--pane)), color-mix(in srgb, var(--accent-base) 0.7%, var(--pane)) 100%) !important; }
+.dialog .side { background: color-mix(in srgb, var(--accent-base) 2.8%, color-mix(in srgb, var(--bg) 50%, var(--pane))) !important; }
+.dialog .side [role="tab"]:not([aria-selected="true"]) { color: color-mix(in srgb, var(--accent) 10.5%, var(--muted)) !important; }
+.dialog .side [role="tab"] svg, .dialog .icon svg { color: color-mix(in srgb, var(--accent) 17.5%, var(--muted)); }
+.dialog .seg, .dialog .seg-lg { border-color: color-mix(in srgb, var(--accent-base) 8.4%, var(--border)) !important; }
+.dialog section + section, .dialog header, .dialog li { border-color: color-mix(in srgb, var(--accent-base) 4.2%, var(--border)) !important; }
+.dialog .side [role="tab"]:hover:not([aria-selected="true"]),
+.dialog .icon:hover:not(:disabled),
+.dialog .seg button:hover, .dialog .seg-lg button:hover,
+.dialog button:hover:not(:disabled):not([aria-pressed="true"]):not([aria-selected="true"]):not(.switch):not(.primary) {
+  background: color-mix(in srgb, var(--accent-base) 14%, transparent) !important; color: var(--text) !important;
+}
