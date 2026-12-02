@@ -151,7 +151,10 @@ jobs:
           args=()
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
             echo "Update-Signatur: ja"
-            args=(--config src-tauri/tauri.updater.json)
+            # Die CLI prüft beim Signieren den öffentlichen Schlüssel aus der Konfiguration.
+            jq -n --rawfile k src-tauri/updater.pub \
+              '{bundle: {createUpdaterArtifacts: true}, plugins: {updater: {pubkey: ($k | gsub("\\s"; ""))}}}' > updater-ci.json
+            args=(--config updater-ci.json)
           else
             echo "::warning::TAURI_SIGNING_PRIVATE_KEY fehlt, Release ohne Auto-Update-Dateien"
           fi
