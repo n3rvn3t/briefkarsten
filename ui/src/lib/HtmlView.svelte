@@ -12,7 +12,7 @@
   import { checkLink, type LinkCheck } from "./linkcheck";
   import { settings } from "./settings.svelte";
 
-  let { html, onlink }: { html: string; onlink: (href: string, text: string) => void } = $props();
+  let { html, onlink, spam = false }: { html: string; onlink: (href: string, text: string) => void; spam?: boolean } = $props();
 
   let frame = $state<HTMLIFrameElement | null>(null);
   let height = $state(200);
@@ -39,7 +39,7 @@
       const r = a.getBoundingClientRect();
       // Unten am Rahmen: Einblendung über dem Link.
       const above = r.bottom + 90 > height;
-      tip = { check: checkLink(href, a.textContent ?? ""), x: Math.max(0, r.left), y: above ? r.top - 6 : r.bottom + 6, above };
+      tip = { check: checkLink(href, a.textContent ?? "", { spam }), x: Math.max(0, r.left), y: above ? r.top - 6 : r.bottom + 6, above };
     });
     doc.addEventListener("mouseout", (e) => {
       const to = (e as MouseEvent).relatedTarget as Element | null;
