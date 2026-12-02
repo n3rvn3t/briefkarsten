@@ -1655,7 +1655,7 @@
 {/snippet}
 
 {#snippet reader()}
-  <article class="reader" class:composing={compose}>
+  <article class="reader" class:composing={compose} class:viewing={!compose && !multi && !!open}>
     {#if compose}
       {#key composeKey}
         <Composer init={compose} {accounts} onclose={closeCompose} onsent={sent} ondiscarded={(n) => (notice = n)} />
@@ -1683,6 +1683,8 @@
     {:else if open}
       {#key keyOf(open.summary)}
       <div class="enter">
+      <!-- Kopfbereich bleibt stehen, nur der Mailtext darunter scrollt. -->
+      <div class="mailhead">
       <div class="quick" role="toolbar" aria-label="Schnellaktionen">
         {#if openCur && isOutbox(openCur)}{@const cur = openCur}
         <button onclick={() => sendOutboxNow(cur)} disabled={outboxBusy} title="Jetzt senden"><Send size={15} /><span>Jetzt senden</span></button>
@@ -1777,11 +1779,14 @@
           <button onclick={() => trustSender(domainOf(open!.summary.from.email))}>Immer für {domainOf(open.summary.from.email)}</button>
         </div>
       {/if}
+      </div>
+      <div class="mailbody">
       {#if open.html}
         {#key open.html}<HtmlView html={open.html} spam={openIsSpam} onlink={followLink} />{/key}
       {:else}
         <pre class="body">{open.text_body ?? ""}</pre>
       {/if}
+      </div>
       </div>
       {/key}
     {:else if loadingMessage}
