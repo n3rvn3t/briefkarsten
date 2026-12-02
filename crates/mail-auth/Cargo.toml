@@ -10,7 +10,7 @@ argon2 = "0.6"
 base64 = "0.22"
 chacha20poly1305 = "0.11"
 getrandom = "0.4"
-keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+keyring = "4"
 mail-core.workspace = true
 reqwest = { version = "0.12.28", default-features = false, features = ["json", "rustls-tls-native-roots-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
