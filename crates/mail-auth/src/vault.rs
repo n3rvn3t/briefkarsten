@@ -92,6 +92,10 @@ fn derive(password: &str, salt: &[u8], p: KdfParams) -> Result<Zeroizing<[u8; 32
     Ok(key)
 }
 
+fn cipher(key: &[u8; 32]) -> Result<XChaCha20Poly1305, AuthError> {
+    XChaCha20Poly1305::new_from_slice(key).map_err(verr)
+}
+
 fn header(salt: &[u8], params: KdfParams) -> Header {
     Header { version: 1, kdf: "argon2id".into(), params, salt: B64.encode(salt) }
 }
@@ -133,8 +137,8 @@ impl Vault {
         let key = derive(password, &salt, file.header.params)?;
         let aad = serde_json::to_vec(&file.header).map_err(verr)?;
         let plain = Zeroizing::new(
-            XChaCha20Poly1305::new(key.as_ref().into())
-                .decrypt(XNonce::from_slice(&nonce), Payload { msg: &ct, aad: &aad })
+            cipher(&key)?
+                .decrypt(&XNonce::from(nonce), Payload { msg: &ct, aad: &aad })
                 .map_err(|_| AuthError::WrongPassword)?,
         );
         let entries: HashMap<String, String> = serde_json::from_slice(&plain).map_err(verr)?;
@@ -158,8 +162,8 @@ impl Vault {
         let aad = serde_json::to_vec(&header).map_err(verr)?;
         let nonce = random::<24>()?;
         let plain = Zeroizing::new(serde_json::to_vec(&inner.entries).map_err(verr)?);
-        let ct = XChaCha20Poly1305::new(inner.key.as_ref().into())
-            .encrypt(XNonce::from_slice(&nonce), Payload { msg: &plain, aad: &aad })
+        let ct = cipher(&inner.key)?
+            .encrypt(&XNonce::from(nonce), Payload { msg: &plain, aad: &aad })
             .map_err(verr)?;
         let file = VaultFile { header, nonce: B64.encode(nonce), ciphertext: B64.encode(ct) };
         let tmp = self.path.with_extension("tmp");
@@ -245,5 +249,23 @@ mod tests {
         v.change_password("zweites-passwort").unwrap();
         assert!(matches!(Vault::unlock(&path, "erstes-passwort"), Err(AuthError::WrongPassword)));
         assert_eq!(Vault::unlock(&path, "zweites-passwort").unwrap().get("x").unwrap().as_deref(), Some("1"));
+    }
+
+    /// Tresore, die mit Briefkarsten 0.3.0 (argon2 0.5, chacha20poly1305 0.10)
+    /// angelegt wurden, müssen sich nach jedem Modul-Update weiter öffnen lassen.
+    #[test]
+    fn opens_vaults_from_0_3() {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, raw) in [
+            ("fast", include_str!("../fixtures/vault-v1-fast.json")),
+            ("default", include_str!("../fixtures/vault-v1-default.json")),
+        ] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, raw).unwrap();
+            assert!(matches!(Vault::unlock(&path, "falsches-passwort"), Err(AuthError::WrongPassword)), "{name}");
+            let v = Vault::unlock(&path, "altes-passwort-0.3").unwrap();
+            assert_eq!(v.get("account:a1").unwrap().as_deref(), Some("Passwört mit Ümlaut €"), "{name}");
+            assert_eq!(v.get("cache:p").unwrap().as_deref(), Some("00112233445566778899aabbccddeeff"), "{name}");
+        }
     }
 }

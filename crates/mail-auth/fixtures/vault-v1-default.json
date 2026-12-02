@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kdf": "argon2id",
+  "params": {
+    "m_kib": 65536,
+    "t": 3,
+    "p": 1
+  },
+  "salt": "lehbpizzQSFRtZ7yI1Hv5Q==",
+  "nonce": "lkH85WrtL8X2sIJ30T0KXpZ53k3G0qex",
+  "ciphertext": "g3hgaOuscOlOK5NvTaAKYl3Lgw3nQKNDg15JU2FMYIsGjzT1l+KBxMkbEgv/TTbPtIwRy+hYbHEkGyq21rNqamYdMGZn88RSrQqKdkRmmqjlhnIycGoqcm04seP6FfAwvAkjsdgqeQ=="
+}
