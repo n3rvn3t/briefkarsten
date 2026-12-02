@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrange, autoRoot, collapseTree, rootCandidates } from "./folders";
+import { arrange, autoRoot, collapseEnd, collapseTree, rootCandidates } from "./folders";
 import type { Folder, FolderRole } from "./types";
 
 const f = (path: string, role: FolderRole = "other"): Folder => ({
@@ -71,5 +71,11 @@ describe("Ordner einklappen", () => {
   });
   it("Ordner ohne Unterordner gelten nie als eingeklappt", () => {
     expect(collapseTree(views, () => true).find((r) => r.label === "E")!.closed).toBe(false);
+  });
+  it("findet das Ende eines Teilbaums (Postausgang hinter Gesendet und dessen Unterordnern)", () => {
+    const rows = [{ depth: 0 }, { depth: 0 }, { depth: 1 }, { depth: 2 }, { depth: 0 }];
+    expect(collapseEnd(rows, 0)).toBe(0);
+    expect(collapseEnd(rows, 1)).toBe(3);
+    expect(collapseEnd(rows, 4)).toBe(4);
   });
 });

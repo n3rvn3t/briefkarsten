@@ -77,7 +77,7 @@ Weiterleiten, Löschen, Archivieren, Kennzeichnen, Gelesen/Ungelesen, Kategorie,
 Wiedervorlage, Drucken/PDF und Senden/Empfangen. Über das Zahnrad daneben lassen
 sich Knöpfe ein- und ausblenden, umsortieren und je Knopf nur das Symbol oder
 Symbol und Text zeigen. Das Hauptmenü (☰) führt zu Konten, PST-Import, Drucken,
-Kategorien, Regeln, Postausgang und den Einstellungen. Fast alles geht auch über
+Kategorien, Regeln und den Einstellungen. Fast alles geht auch über
 die Befehlspalette (Strg+K).
 
 ![Rechtsklick-Menü](docs/context-menu.png)
@@ -89,9 +89,9 @@ Mails darunter auf. Gilt bei Sortierung nach Datum.
 
 **Postausgang:** Ist der Postausgangsserver beim Senden nicht erreichbar, landet
 die fertige Mail im Postausgang (verschlüsselt in der Kontodatei) und wird beim
-nächsten Abgleich automatisch gesendet. Solange etwas wartet, steht
-„Postausgang“ oben in der Ordnerleiste; dort lässt sich jetzt senden oder
-löschen. Lehnt der Server eine Mail ab (etwa unbekannter Empfänger), steht der
+nächsten Abgleich automatisch gesendet. Jedes Konto hat dafür einen Ordner
+„Postausgang“ unter „Gesendet“, mit der Zahl wartender Mails; dort lässt sich
+jetzt senden oder löschen. Lehnt der Server eine Mail ab (etwa unbekannter Empfänger), steht der
 Grund dabei; nach drei Fehlversuchen wird sie nur noch per Hand erneut versucht.
 
 **Regeln:** Einstellungen › Regeln (oder Rechtsklick aufs Konto). Je Regel:

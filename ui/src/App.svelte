@@ -12,7 +12,7 @@
   import SettingsDialog from "./lib/SettingsDialog.svelte";
   import UpdateBar from "./lib/UpdateBar.svelte";
   import Splitter from "./lib/Splitter.svelte";
-  import { arrange, autoRoot, collapseTree, decodeUtf7, ROLE_NAMES } from "./lib/folders";
+  import { arrange, autoRoot, collapseEnd, collapseTree, decodeUtf7, ROLE_NAMES } from "./lib/folders";
   import {
     accountColor, accountTint, ACCENTS, applyAppearance, folderColor, folderHidden, moveFolderSettings, RIBBON_ITEMS, save,
     setActiveAccount, setFolderColor, setFolderHidden, settings, type Accent, type RibbonId,
@@ -60,7 +60,7 @@
   import PromptDialog from "./lib/PromptDialog.svelte";
   import PstImportDialog from "./lib/PstImportDialog.svelte";
   import OutboxDialog from "./lib/OutboxDialog.svelte";
-  import SendIcon from "@lucide/svelte/icons/send";
+  import OutboxIcon from "@lucide/svelte/icons/clock-arrow-up";
   import ListFilterIcon from "@lucide/svelte/icons/list-filter";
   import AlarmClock from "@lucide/svelte/icons/alarm-clock";
   import { snoozeOptions } from "./lib/snooze";
@@ -1406,6 +1406,9 @@
   // Postausgang: Mails, die ohne Verbindung noch nicht gesendet wurden.
   let outbox = $state<api.OutboxEntry[]>([]);
   let showOutbox = $state(false);
+  /** Konto, dessen Postausgang angezeigt wird. */
+  let outboxAccount = $state<string | null>(null);
+  const outboxOf = (id: string) => outbox.filter((o) => o.account_id === id);
   async function loadOutbox() {
     outbox = await api.listOutbox().catch(() => outbox);
   }
@@ -1471,6 +1474,17 @@
     if (menuOpen) menuOpen = false;
     else if (fullView && !compose && !settingsTab && !showDialog && !ctx && !picker && !prompt) closeFull();
   }} />
+
+<!-- Postausgang je Konto, direkt unter „Gesendet“: Mails, die noch auf eine Verbindung warten. -->
+{#snippet outboxFolder(id: string)}
+  {@const n = outboxOf(id).length}
+  <button class="folder" onclick={() => { outboxAccount = id; showOutbox = true; }}
+    style:padding-left="17px" title={n ? "Wartende Nachrichten ansehen oder jetzt senden" : "Hier landen Mails, die ohne Verbindung noch nicht gesendet wurden"}>
+    <span class="icon"><OutboxIcon size={16} strokeWidth={1.75} /></span>
+    <span class="name">Postausgang</span>
+    {#if n}<span class="count">{n}</span>{/if}
+  </button>
+{/snippet}
 
 {#snippet reader()}
   <article class="reader" class:composing={compose}>
@@ -1618,8 +1632,6 @@
             <Tag size={16} /> Kategorien verwalten</button>
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "rules"; }}>
             <ListFilterIcon size={16} /> Regeln verwalten</button>
-          <button role="menuitem" onclick={() => { menuOpen = false; showOutbox = true; }}>
-            <Send size={16} /> Postausgang</button>
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "general"; }}>
             <SettingsIcon size={16} /> Einstellungen</button>
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "appearance"; }}>
@@ -1689,13 +1701,6 @@
             {#if unifiedUnread > 0}<span class="count">{unifiedUnread}</span>{/if}
           </button>
         {/if}
-        {#if outbox.length}
-          <button class="folder outboxlink" onclick={() => (showOutbox = true)} title="Wartende Nachrichten ansehen oder jetzt senden">
-            <span class="icon"><SendIcon size={16} strokeWidth={1.75} /></span>
-            <span class="name">Postausgang</span>
-            <span class="count">{outbox.length}</span>
-          </button>
-        {/if}
         {#each accounts as a, ai (a.id)}
           {@const closed = settings.collapsed.includes(a.id)}
           <button class="acct" title={a.email} aria-expanded={!closed} onclick={() => toggleAccount(a.id)}
@@ -1707,6 +1712,7 @@
           {@const shown = collapseTree(all.filter((v) => !folderHidden(a.id, v.folder.path, v.folder.delimiter)), isClosed)}
           {@const hidden = collapseTree(all.filter((v) => folderHidden(a.id, v.folder.path, v.folder.delimiter)), isClosed)}
           {@const moreOpen = settings.moreOpen.includes(a.id)}
+          {@const sentAt = shown.findIndex((v) => v.depth === 0 && v.folder.role === "sent")}
           {#each moreOpen ? [...shown, ...hidden] : shown as v (v.folder.path)}
             {@const Icon = icons[v.folder.role]}
             {#if moreOpen && hidden.length && v === hidden[0]}
@@ -1739,7 +1745,9 @@
               <span class="name">{v.label}</span>
               {#if v.folder.unread + v.childUnread > 0}<span class="count" title={v.childUnread ? "Mit eingeklappten Unterordnern" : undefined}>{v.folder.unread + v.childUnread}</span>{/if}
             </button>
+            {#if sentAt >= 0 && v === shown[collapseEnd(shown, sentAt)]}{@render outboxFolder(a.id)}{/if}
           {/each}
+          {#if !closed && sentAt < 0}{@render outboxFolder(a.id)}{/if}
           {#if !moreOpen && hidden.length}
             <button class="more-toggle" aria-expanded="false" onclick={() => toggleMore(a.id)}
               title={hidden.map((v) => v.label).join(", ")}><ChevronRight size={14} /> Mehr ({hidden.length})</button>
@@ -1949,7 +1957,9 @@
 {/if}
 
 {#if showOutbox}
-  <OutboxDialog items={outbox} {accounts} onclose={() => (showOutbox = false)} onchanged={loadOutbox} />
+  <OutboxDialog items={outboxAccount ? outboxOf(outboxAccount) : outbox} {accounts}
+    account={accounts.find((a) => a.id === outboxAccount)?.display_name}
+    onclose={() => { showOutbox = false; outboxAccount = null; }} onchanged={loadOutbox} />
 {/if}
 
 {#if pstDialog}

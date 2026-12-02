@@ -6,9 +6,11 @@
   import { removeOutbox, sendOutbox, type OutboxEntry } from "./api";
   import type { Account } from "./types";
 
-  let { items, accounts, onclose, onchanged }: {
+  let { items, accounts, account, onclose, onchanged }: {
     items: OutboxEntry[];
     accounts: Account[];
+    /** Name des Kontos, wenn nur dessen Postausgang gezeigt wird. */
+    account?: string;
     onclose: () => void;
     /** Nach Senden oder Löschen: Liste neu laden. */
     onchanged: () => Promise<void>;
@@ -53,7 +55,7 @@
 
 <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && !busy && onclose()}>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ob-title">
-    <h2 id="ob-title">Postausgang</h2>
+    <h2 id="ob-title">Postausgang{account && accounts.length > 1 ? ` · ${account}` : ""}</h2>
     <p class="text">Diese Nachrichten konnten mangels Verbindung noch nicht gesendet werden. Briefkarsten versucht es bei jedem
       Abgleich erneut; sie liegen bis dahin verschlüsselt auf diesem Gerät.</p>
     {#if items.length}
@@ -62,7 +64,7 @@
           <li>
             <div class="ob-main">
               <strong>{it.subject || "(kein Betreff)"}</strong>
-              <span class="ob-meta">An {it.recipients.join(", ")} · {when(it.created)}{accounts.length > 1 ? ` · ${acct(it.account_id)?.display_name ?? ""}` : ""}</span>
+              <span class="ob-meta">An {it.recipients.join(", ")} · {when(it.created)}{accounts.length > 1 && !account ? ` · ${acct(it.account_id)?.display_name ?? ""}` : ""}</span>
               {#if it.last_error}<span class="ob-err"><TriangleAlert size={13} /> {it.last_error}</span>{/if}
             </div>
             <button class="icon" onclick={() => remove(it)} disabled={busy} title="Aus dem Postausgang löschen (wird nicht gesendet)"
