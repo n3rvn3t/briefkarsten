@@ -292,6 +292,9 @@
   // Junk-Mails: keine Logos aus dem Internet laden.
   const isJunk = (m: MessageSummary) => folders[m.account_id]?.find((f) => f.path === m.folder)?.role === "junk";
 
+  // Liegt die geöffnete Mail im Spam-Ordner, bewertet die Linkprüfung strenger.
+  const openIsSpam = $derived(!!open && open.summary.folder === folders[open.summary.account_id]?.find((f) => f.role === "junk")?.path);
+
   function followLink(href: string, text = "") {
     if (href.toLowerCase().startsWith("mailto:")) {
       const to = decodeURIComponent(href.slice(7).split("?")[0]);
@@ -299,7 +302,7 @@
       if (compose) compose.to = to;
       return;
     }
-    const c = checkLink(href, text);
+    const c = checkLink(href, text, { spam: openIsSpam });
     if (settings.linkCheck && c.level === "danger") {
       // Auffällige Links nur nach Rückfrage öffnen.
       prompt = {
@@ -1612,7 +1615,7 @@
         </div>
       {/if}
       {#if open.html}
-        {#key open.html}<HtmlView html={open.html} onlink={followLink} />{/key}
+        {#key open.html}<HtmlView html={open.html} spam={openIsSpam} onlink={followLink} />{/key}
       {:else}
         <pre class="body">{open.text_body ?? ""}</pre>
       {/if}
