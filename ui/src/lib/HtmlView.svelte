@@ -18,9 +18,14 @@
   let height = $state(200);
   let tip = $state<{ check: LinkCheck; x: number; y: number; above: boolean } | null>(null);
 
+  // Dokumente, an denen die Handler schon hängen (setup kann doppelt kommen).
+  const ready = new WeakSet<Document>();
+
   function setup() {
     const doc = frame?.contentDocument;
-    if (!doc) return;
+    // Vor dem eigentlichen Inhalt steht kurz ein leeres about:blank-Dokument.
+    if (!doc || !doc.body || ready.has(doc) || doc.URL !== "about:srcdoc") return;
+    ready.add(doc);
     const measure = () => (height = Math.max(60, doc.documentElement.scrollHeight));
     measure();
     // Bilder laden nach: Höhe nachziehen.
@@ -47,6 +52,22 @@
     });
     doc.addEventListener("scroll", () => (tip = null));
   }
+
+  // WebKitGTK (Linux) lädt srcdoc-Inhalte teils, bevor der load-Handler hängt.
+  // Dann käme setup nie an: Linkprüfung und Höhenmessung fehlten. Deshalb nach dem
+  // Einhängen nachsehen und notfalls kurz nachfassen.
+  $effect(() => {
+    if (!frame) return;
+    const f = frame;
+    let tries = 0;
+    const poll = () => {
+      setup();
+      const doc = f.contentDocument;
+      if ((!doc || !ready.has(doc)) && tries++ < 40) timer = setTimeout(poll, 50);
+    };
+    let timer = setTimeout(poll, 0);
+    return () => clearTimeout(timer);
+  });
 
   const LABEL = { ok: "Unauffällig", unclear: "Unklar", danger: "Vorsicht" } as const;
 </script>
