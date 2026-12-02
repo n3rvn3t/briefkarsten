@@ -523,7 +523,7 @@ header: Some(
             email: "",
         },
         to: [],
-        subject: "Kaputte Kopfzeilen �{�",
+        subject: "Kaputte Kopfzeilen �{ږ'",
         date: None,
         has_attachments: true,
     },

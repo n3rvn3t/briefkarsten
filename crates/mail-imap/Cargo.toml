@@ -3,6 +3,7 @@ name = "mail-imap"
 description = "IMAP-Backend"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
@@ -14,5 +15,4 @@ tokio = { workspace = true, features = ["net", "io-util", "time", "macros", "rt-
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
 rustls-pki-types = "1"
 futures = "0.3"
-mail-parser = "0.11"
 rustls-platform-verifier = "0.7"

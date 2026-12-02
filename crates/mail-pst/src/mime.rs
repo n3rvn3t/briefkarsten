@@ -352,9 +352,9 @@ mod tests {
         let m = parse(&raw);
         assert!(m.body_html(0).unwrap().contains("cid:bild1@x"));
         assert_eq!(m.body_text(0).unwrap().trim_end(), "Text");
-        let names: Vec<_> = m.attachments().filter_map(|a| mail_parser::MimeHeaders::attachment_name(a)).collect();
+        let names: Vec<_> = m.attachments().filter_map(|a| a.attachment_name()).collect();
         assert!(names.contains(&"Übersicht.pdf"), "{names:?}");
-        assert!(m.attachments().any(|a| a.message().is_some_and(|e| e.subject() == Some("alt"))));
+        assert!(m.attachments().any(|a| a.nested().is_some_and(|e| e.subject() == Some("alt"))));
         let s = String::from_utf8_lossy(&raw);
         assert!(s.contains("multipart/related") && s.contains("Content-ID: <bild1@x>"));
     }

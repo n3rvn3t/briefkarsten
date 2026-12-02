@@ -3,6 +3,7 @@ name = "briefkarsten"
 description = "Schlanker Open-Source-Mailclient mit Outlook-artiger Oberfläche"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 [lib]

@@ -432,7 +432,7 @@ mod tests {
 #[cfg(test)]
 mod sample_tests {
     use super::*;
-    use mail_parser::{MessageParser, MimeHeaders};
+    use mail_parser::MessageParser;
 
     fn collect(name: &str) -> Vec<(Vec<String>, Mail)> {
         let f = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data").join(name);
