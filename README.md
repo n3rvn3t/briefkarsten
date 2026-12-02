@@ -5,6 +5,13 @@ Oberfläche, verschlüsseltem Offline-Speicher und automatischen Absender-Avatar
 Geschrieben in Rust (Tauri 2) mit einer Svelte-Oberfläche.
 Aufbau: [ARCHITECTURE.md](ARCHITECTURE.md), Fahrplan: [ROADMAP.md](ROADMAP.md).
 
+> **Testversion:** Briefkarsten ist noch in der Testphase. Fehler sind möglich,
+> wichtige Mails bitte nicht nur hier verwalten.
+>
+> **Gmail:** „Mit Google anmelden“ funktioniert derzeit nicht. Die Google-Anmeldung
+> ist noch nicht von Google freigegeben und nur für eingetragene Testkonten
+> nutzbar. Andere Konten (IMAP mit Passwort, Microsoft) sind davon nicht betroffen.
+
 ![Briefkarsten](docs/screenshot.png)
 
 ## Herunterladen
@@ -21,7 +28,8 @@ Fertige Pakete stehen unter [Releases](../../releases):
 
 ## Funktionen
 
-- **Konten:** IMAP und SMTP mit Passwort, Gmail per „Mit Google anmelden“,
+- **Konten:** IMAP und SMTP mit Passwort, Gmail per „Mit Google anmelden“ (derzeit
+  nur für Testkonten, siehe oben),
   Microsoft (Outlook.com, Microsoft 365) per OAuth2 (Praxistest steht noch aus),
   mehrere Konten mit
   „Alle Posteingänge“
