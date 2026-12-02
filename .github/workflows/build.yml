@@ -158,6 +158,12 @@ jobs:
           else
             echo "::warning::TAURI_SIGNING_PRIVATE_KEY fehlt, Release ohne Auto-Update-Dateien"
           fi
+          # Vorabversion (z. B. 0.3.0-RC1): Das MSI (WiX) kennt nur rein numerische Versionen,
+          # unter Windows entsteht dann nur das Setup (NSIS).
+          if [ "$RUNNER_OS" = "Windows" ] && jq -r .version src-tauri/tauri.conf.json | grep -q -- -; then
+            echo "Vorabversion: ohne MSI"
+            args+=(--bundles nsis)
+          fi
           npx tauri build "${args[@]}" || { echo "::warning::Bündeln fehlgeschlagen, zweiter Versuch"; sleep 20; npx tauri build "${args[@]}"; }
 
       - name: Rust-Tests
@@ -233,6 +239,8 @@ jobs:
             fi
           fi
           echo "tag=v$conf" >> "$GITHUB_OUTPUT"
+          # Versionen mit Bindestrich (0.3.0-RC1) sind Vorabversionen.
+          case "$conf" in *-*) echo "pre=true" >> "$GITHUB_OUTPUT" ;; *) echo "pre=false" >> "$GITHUB_OUTPUT" ;; esac
 
       - uses: actions/download-artifact@v5
         with:
@@ -243,6 +251,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
+          PRE: ${{ steps.version.outputs.pre }}
         run: |
           mkdir release
           find dist -type f \( -name '*.zip' -o -name '*.msi' -o -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.pkg.tar.zst' -o -name '*.sig' \) -exec cp {} release/ \;
@@ -261,7 +270,8 @@ jobs:
           }
           add windows-x86_64 '*_x64-setup.exe'
           add linux-x86_64 '*.AppImage'
-          if [ "$platforms" != '{}' ]; then
+          # Vorabversionen bekommen kein latest.json: Das Auto-Update bleibt bei fertigen Versionen.
+          if [ "$platforms" != '{}' ] && [ "$PRE" != "true" ]; then
             jq -n --arg v "${TAG#v}" --arg d "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg n "Neuerungen: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" \
               --argjson p "$platforms" '{version: $v, notes: $n, pub_date: $d, platforms: $p}' > latest.json
             cat latest.json
@@ -274,5 +284,6 @@ jobs:
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
               --title "Briefkarsten $TAG" \
+              $([ "$PRE" = "true" ] && echo --prerelease) \
               --generate-notes
           fi

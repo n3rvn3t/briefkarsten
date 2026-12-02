@@ -26,6 +26,10 @@ Fertige Pakete stehen unter [Releases](../../releases):
 
 `SHA256SUMS.txt` enthält die Prüfsummen aller Dateien.
 
+Vorabversionen (etwa `0.3.0-RC1`) stehen als „Pre-release“ unter Releases und
+sind zum Testen gedacht. Die automatische Update-Suche bietet nur fertige
+Versionen an.
+
 Ab Version 0.2.0 sucht Briefkarsten selbst nach Updates. Unter
 Einstellungen › Allgemein › Updates lässt sich wählen: **Aus**, **Benachrichtigen**
 (Standard, Hinweis beim Start und alle 12 Stunden) oder **Automatisch** (laden,
@@ -43,18 +47,24 @@ mit Link zum Download.
   „Alle Posteingänge“
 - **Lesen:** sichere HTML-Ansicht ohne Skripte, externe Bilder nur auf Wunsch,
   Linkprüfung beim Überfahren, Lesebereich rechts, unten oder aus,
-  Unterhaltungsansicht
+  Unterhaltungsansicht, Kopfbereich bleibt beim Scrollen stehen, Zoom für den
+  Mailtext (unten rechts)
+- **Liste:** Sortieren und Anordnen in einem Menü wie in Outlook, Schnellfilter
+  Alle/Ungelesen/Markiert, Filter nach Kategorien (Mehrfachauswahl), Jahr bei
+  älteren Mails
 - **Ordnen:** Verschieben und Kopieren (auch per Drag & Drop), Archivieren mit
   einem Klick, Mehrfachauswahl mit Rückgängig, farbige Kategorien (auf dem
   Server gespeichert), Wiedervorlage, Regeln für neue Mails
-- **Schreiben:** Antworten, Allen antworten, Weiterleiten, Anhänge, Signaturen je
-  Konto, Adressvorschläge, Postausgang für den Fall ohne Verbindung
+- **Schreiben:** Antworten, Allen antworten, Weiterleiten (mit Anhängen),
+  Schriftart und -größe, Editor maximieren oder in eigenem Fenster, Anhänge
+  direkt öffnen und speichern, Signaturen je Konto (auch beim Antworten, je
+  Konto einstellbar), Adressvorschläge, Postausgang für den Fall ohne Verbindung
 - **Suchen:** Sofortfilter, Volltext auf dem Server, Suche über alle Ordner,
   Operatoren wie `from:`, `has:attachment`, `after:`
 - **Außerdem:** Drucken und als PDF speichern, Import von Outlook-Datendateien
   (.pst), lokaler Kalender mit Einladungen aus Mails, Adressbuch,
   Befehlspalette (Strg+K), helles und dunkles Design mit Akzentfarben,
-  anpassbare Menüleiste, Desktop-Benachrichtigungen per IMAP IDLE, Hinweis auf neue Mails
+  Textgröße in Prozent, alle Menüs anpassbar, Desktop-Benachrichtigungen per IMAP IDLE, Hinweis auf neue Mails
   am Taskleisten-Symbol und auf Wunsch Weiterlaufen im Infobereich (Tray)
 - **Sicherheit:** Zugangsdaten im Schlüsselbund des Systems oder in einem Tresor
   mit Master-Passwort, Offline-Speicher vollständig verschlüsselt (SQLCipher),
@@ -67,45 +77,69 @@ POP3 ist erst als Grundgerüst vorhanden.
 ## Mails und Ordner verwalten
 
 Rechtsklick auf eine Mail öffnet ein Menü mit Antworten, Weiterleiten,
-Gelesen/Ungelesen, Kennzeichnen, Verschieben, Kopieren, Junk und Löschen.
+Gelesen/Ungelesen, Markieren, Verschieben, Kopieren, Junk und Löschen.
 Mails lassen sich auch auf einen Ordner ziehen (mit Strg: kopieren).
 Rechtsklick auf einen Ordner: Unterordner anlegen, umbenennen, verschieben,
 löschen. Externe Bilder lassen sich je Absender oder Domain immer erlauben
 (Einstellungen › Datenschutz).
 
 Die Menüleiste oben enthält Neue E-Mail, Antworten, Allen antworten,
-Weiterleiten, Löschen, Archivieren, Kennzeichnen, Gelesen/Ungelesen, Kategorie,
-Wiedervorlage, Drucken/PDF und Senden/Empfangen. Über das Zahnrad daneben lassen
-sich Knöpfe ein- und ausblenden, umsortieren und je Knopf nur das Symbol oder
-Symbol und Text zeigen. Das Hauptmenü (☰) führt zu Konten, PST-Import, Drucken,
+Weiterleiten, Löschen, Archivieren, Markieren, Gelesen/Ungelesen, Kategorie,
+Wiedervorlage, Drucken/PDF und Senden/Empfangen. Unter Einstellungen › Menüs
+(oder über das Zahnrad daneben) lassen sich alle Menüs anpassen: die Menüleiste,
+die Leiste über der geöffneten Mail, die Schnellaktionen beim Überfahren einer
+Mail in der Liste und die Knöpfe der Mehrfachauswahl. Je Eintrag: ein- oder
+ausblenden, umsortieren, nur Symbol oder Symbol und Text. Beim Rechtsklickmenü
+lassen sich Einträge ein- und ausblenden und umsortieren. Das Hauptmenü (☰) führt zu Konten, PST-Import, Drucken,
 Kategorien, Regeln und den Einstellungen. Fast alles geht auch über
 die Befehlspalette (Strg+K).
 
 ![Rechtsklick-Menü](docs/context-menu.png)
 
-**Unterhaltungen:** Das Sprechblasen-Symbol über der Liste (oder Einstellungen ›
-Allgemein) fasst Mails mit gleichem Betreff (ohne „AW:“, „WG:“ usw.) im selben
+**Sortieren und Filtern:** Oben rechts über der Liste sitzt das Sortiermenü
+(Anordnen nach Datum, Von, An, Betreff …, auf- oder absteigend, Unterhaltungen).
+Links daneben filtern Alle, Ungelesen und Markiert die Liste sofort; ein
+Rechtsklick darauf schaltet zwischen Text und Symbolen um. Das Etikett-Symbol
+filtert nach einer oder mehreren Kategorien.
+
+**Unterhaltungen:** „Als Unterhaltungen anzeigen“ im Sortiermenü fasst Mails mit gleichem Betreff (ohne „AW:“, „WG:“ usw.) im selben
 Ordner zu einer Zeile zusammen. Der Zähler vor dem Betreff klappt die übrigen
 Mails darunter auf. Gilt bei Sortierung nach Datum.
 
 **Postausgang:** Ist der Postausgangsserver beim Senden nicht erreichbar, landet
 die fertige Mail im Postausgang (verschlüsselt in der Kontodatei) und wird beim
 nächsten Abgleich automatisch gesendet. Jedes Konto hat dafür einen Ordner
-„Postausgang“ unter „Gesendet“, mit der Zahl wartender Mails; dort lässt sich
-jetzt senden oder löschen. Lehnt der Server eine Mail ab (etwa unbekannter Empfänger), steht der
+„Postausgang“ unter „Gesendet“, mit der Zahl wartender Mails. Er verhält sich
+wie ein normaler Ordner: Die Liste zeigt Empfänger, Betreff und Zeit, eine
+geöffnete Mail lässt sich mit „Jetzt senden“ sofort verschicken, mit
+„Bearbeiten“ im Editor ändern (sie wird dabei nicht nebenher gesendet) oder mit
+„Senden abbrechen“ entfernen. Lehnt der Server eine Mail ab (etwa unbekannter Empfänger), steht der
 Grund dabei; nach drei Fehlversuchen wird sie nur noch per Hand erneut versucht.
 
 **Regeln:** Einstellungen › Regeln (oder Rechtsklick aufs Konto). Je Regel:
 Absender, Empfänger, Betreff enthält … und/oder „mit Anhang“, dann verschieben,
-als gelesen markieren, kennzeichnen. Regeln laufen beim Abgleich auf neue Mails
+als gelesen markieren, markieren (Fähnchen). Regeln laufen beim Abgleich auf neue Mails
 im Posteingang, auch bei geschlossenem Fenster, und liegen verschlüsselt in der
 Kontodatei. „Jetzt auf Posteingang anwenden“ sortiert auch vorhandene Mails.
 
 **Wiedervorlage:** Rechtsklick auf eine Mail › Wiedervorlage › Später heute,
 Morgen, Am Wochenende, Nächste Woche oder In einem Monat. Die Mail wandert in
 den Ordner „Wiedervorlage“ und kommt zum Zeitpunkt (beim nächsten Abgleich, also
-spätestens nach fünf Minuten) zurück in ihren Ordner. Wird sie vorher von Hand
-verschoben, bleibt sie dort.
+spätestens nach fünf Minuten) zurück in ihren Ordner. Der Ordner trägt ein
+Uhrensymbol, jede Mail darin zeigt, wann sie zurückkommt. Wird sie vorher von
+Hand verschoben, bleibt sie dort.
+
+**Lesen:** Aktionen, Betreff, Absender, Kategorien, Einladungen, Anhänge und
+Hinweise bleiben oben stehen, nur der Mailtext scrollt. Unten rechts vergrößert
+oder verkleinert ein Regler den Mailtext (50 bis 200 %), ein Klick auf die
+Prozentzahl setzt ihn zurück. Die Größe der ganzen Oberfläche stellst du unter
+Einstellungen › Darstellung › Textgröße ein.
+
+**Schreiben:** Im Editor gibt es Schriftart und -größe, Maximieren (die Liste
+wird ausgeblendet) und ein eigenes Fenster für die Mail. Angehängte Dateien
+lassen sich vor dem Senden mit einem Klick öffnen oder in Downloads speichern.
+Ob die Signatur auch beim Antworten eingefügt wird, stellst du je Konto unter
+Einstellungen › Konten ein.
 
 **Kategorien:** Rechtsklick auf eine Mail › Kategorie. Kategorien sind farbige
 Markierungen und liegen als IMAP-Schlüsselwörter auf dem Server, sind also auf
@@ -148,7 +182,7 @@ Operatoren grenzen ein, im Sofortfilter, in der Serversuche und in allen Ordnern
 | `to:tobi` / `an:` | Empfänger enthält „tobi“ |
 | `subject:"Rechnung März"` / `betreff:` | Betreff enthält den Text |
 | `has:attachment` / `hat:anhang` | nur Mails mit Anhang |
-| `is:unread`, `is:read`, `is:flagged` | ungelesen, gelesen, gekennzeichnet |
+| `is:unread`, `is:read`, `is:flagged` | ungelesen, gelesen, markiert |
 | `after:2024-01-01`, `before:31.03.2024` | ab bzw. vor einem Tag |
 | `-wort` | Wort darf nicht vorkommen |
 
@@ -156,7 +190,7 @@ Bei Gmail wird die Anfrage in Gmails eigene Suchsprache übersetzt.
 
 ![Suche in allen Ordnern](docs/search.png)
 
-Gelesen und Kennzeichnung aus anderen Programmen kommen für den Posteingang
+Gelesen und Markierung aus anderen Programmen kommen für den Posteingang
 per IMAP IDLE an, für den angezeigten Ordner außerdem beim Öffnen, wenn das
 Fenster in den Vordergrund kommt, und alle zwei Minuten.
 
@@ -170,6 +204,11 @@ Fenster in den Vordergrund kommt, und alle zwei Minuten.
   werden Datei und Schlüssel gelöscht.
 - `accounts.json` enthält nur Server und Benutzernamen.
 - Verbindungen nur über TLS oder STARTTLS, Zertifikate werden gegen den Systemspeicher geprüft.
+- HTML-Mails werden vor der Anzeige bereinigt (keine Skripte, Formulare, eingebetteten
+  Rahmen) und in einem abgeschotteten Rahmen mit eigener Content-Security-Policy
+  (`default-src 'none'`) gezeigt. Skripte aus Mails laufen damit nie, auch nicht unter Linux,
+  wo der Rahmen für die Linkprüfung Ereignis-Handler der Oberfläche zulassen muss.
+- Ein losgelöstes Editor-Fenster bekommt seinen Inhalt nur im Arbeitsspeicher übergeben.
 - Updates werden nur installiert, wenn ihre Signatur zum öffentlichen Schlüssel in
   `src-tauri/updater.pub` passt. Der private Schlüssel liegt nur als GitHub-Secret vor.
 
@@ -250,8 +289,13 @@ die schon gebauten Pakete werden wiederverwendet.
 Für das Auto-Update braucht die CI die Secrets `TAURI_SIGNING_PRIVATE_KEY` und
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (erzeugt mit `npx @tauri-apps/cli signer generate`);
 der öffentliche Schlüssel gehört nach `src-tauri/updater.pub`. Dann signiert sie Setup
-und AppImage und legt `latest.json` ins Release. Das Release darf nicht als
-„Pre-release“ markiert sein, denn die App fragt immer das neueste reguläre Release ab.
+und AppImage und legt `latest.json` ins Release. Die App fragt immer das neueste
+reguläre Release ab.
+
+Vorabversionen bekommen eine Version mit Bindestrich, etwa `0.3.0-RC1`. Die CI legt
+sie als „Pre-release“ an, ohne `latest.json`, damit das Auto-Update sie nicht
+verteilt. Unter Windows entsteht dann nur das Setup, denn das MSI kennt nur rein
+numerische Versionen; das Arch-Paket heißt `0.3.0rc1` und sortiert vor `0.3.0`.
 
 Pull Requests und Pushes auf `main` prüfen nur unter Linux (Oberfläche, Tests,
 Sicherheitsprüfung). Windows- und Arch-Pakete baut die CI nur bei einem Release
