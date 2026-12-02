@@ -150,3 +150,10 @@ export function quickFilter(list: MessageSummary[], f: QuickFilter): MessageSumm
   if (f === "flagged") return list.filter((m) => m.flagged);
   return list;
 }
+
+/** Nur Mails, die mindestens eine der gewählten Kategorien (IMAP-Schlüsselwörter) tragen. Leere Auswahl: alle. */
+export function categoryFilter(list: MessageSummary[], keywords: string[]): MessageSummary[] {
+  if (!keywords.length) return list;
+  const want = new Set(keywords.map((k) => k.toLowerCase()));
+  return list.filter((m) => m.keywords?.some((k) => want.has(k.toLowerCase())));
+}

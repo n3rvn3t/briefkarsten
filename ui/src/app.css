@@ -368,11 +368,21 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 .sortbar button:hover { background: var(--hover); color: var(--text); }
 .sortbar .convtoggle { margin-left: auto; }
-.sortbar .quick { display: inline-flex; gap: 2px; min-width: 0; }
-.sortbar .quick button { padding: 3px 8px; border-radius: 12px; }
+.sortbar .quick { display: inline-flex; gap: 2px; min-width: 0; overflow: hidden; }
+.sortbar .quick button { flex: none; }
+.sortbar .quick button { padding: 3px 7px; border-radius: 12px; }
 .sortbar .quick.icons button { padding: 4px 7px; }
 .sortbar .quick button.on { color: var(--accent); background: color-mix(in srgb, var(--accent-base) 12%, transparent); font-weight: 600; }
-.sortmenu { position: relative; }
+.sortmenu { position: relative; margin-left: auto; flex: none; }
+.catfilter { position: relative; flex: none; }
+.emptyfilter { padding: 24px 16px; text-align: center; }
+.emptyfilter button { display: block; margin: 8px auto 0; color: var(--accent); }
+.sortbar .catbtn.on { color: var(--accent); background: color-mix(in srgb, var(--accent-base) 12%, transparent); font-weight: 600; }
+.sortbar .catbtn .dot, .catlist .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.catlist { left: auto; right: 0; }
+.catlist .dot { align-self: center; margin-right: 2px; }
+.sortbar .catlist .clear { margin-top: 4px; border-top: 1px solid var(--border); border-radius: 0 0 4px 4px; color: var(--muted); }
+.sortbar .catlist .clear:disabled { opacity: 0.5; cursor: default; }
 .sortmenu.solo { margin-left: auto; }
 .sortbar .sortbtn { color: var(--text); font-weight: 600; }
 .sortmenu-backdrop { position: fixed; inset: 0; z-index: 30; }

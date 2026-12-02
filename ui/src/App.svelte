@@ -30,8 +30,7 @@
   import Search from "@lucide/svelte/icons/search";
   import ArrowDownWideNarrow from "@lucide/svelte/icons/arrow-down-wide-narrow";
   import ArrowUpNarrowWide from "@lucide/svelte/icons/arrow-up-narrow-wide";
-  import { SORT_OPTIONS, defaultAsc, directionLabels, groupMessages, sortMessages, threadMessages, type SortBy, QUICK_FILTERS, quickFilter, type QuickFilter } from "./lib/sort";
-  import MessagesSquare from "@lucide/svelte/icons/messages-square";
+  import { SORT_OPTIONS, defaultAsc, directionLabels, groupMessages, sortMessages, threadMessages, type SortBy, QUICK_FILTERS, quickFilter, categoryFilter, type QuickFilter } from "./lib/sort";
   import Inbox from "@lucide/svelte/icons/inbox";
   import FilePen from "@lucide/svelte/icons/file-pen";
   import Send from "@lucide/svelte/icons/send";
@@ -385,7 +384,14 @@
 
   let quick = $state<QuickFilter>("all");
   let sortMenu = $state(false);
-  const filtered = $derived(quickFilter(visible, quick));
+  let catFilter = $state<string[]>([]);
+  let catMenu = $state(false);
+  // Gelöschte oder umbenannte Kategorien fallen aus der Auswahl heraus.
+  const activeCats = $derived(catFilter.filter((k) => settings.categories.some((c) => c.keyword === k)));
+  const filtered = $derived(categoryFilter(quickFilter(visible, quick), activeCats));
+  function toggleCat(k: string) {
+    catFilter = activeCats.includes(k) ? activeCats.filter((x) => x !== k) : [...activeCats, k];
+  }
   const sorted = $derived(sortMessages(filtered, settings.sortBy, settings.sortAsc));
   // Unterhaltungen: gleiche Betreffe zusammen, nur bei Sortierung nach Datum.
   let expandedThreads = $state(new Set<string>());
@@ -1833,12 +1839,33 @@
                       {#if settings.quickIcons}<QIcon size={15} />{:else}{q.label}{/if}</button>
                   {/each}
                 </div>
-                {#if settings.sortBy === "date"}
-                  <button class="convtoggle" aria-pressed={settings.conversations} onclick={() => { settings.conversations = !settings.conversations; save(); }}
-                    title={settings.conversations ? "Unterhaltungen: an (Mails mit gleichem Betreff zusammengefasst)" : "Unterhaltungen: aus"}
-                    aria-label="Als Unterhaltungen anzeigen"><MessagesSquare size={15} /></button>
+                {#if settings.categories.length}
+                  <div class="catfilter">
+                    <button class="catbtn" class:on={activeCats.length > 0} aria-haspopup="menu" aria-expanded={catMenu}
+                      onclick={() => (catMenu = !catMenu)} title="Nach Kategorien filtern" aria-label="Nach Kategorien filtern">
+                      <Tag size={14} />
+                      {#if activeCats.length}
+                        {#each settings.categories.filter((c) => activeCats.includes(c.keyword)).slice(0, 3) as c (c.keyword)}<span class="dot" style:background={c.color}></span>{/each}
+                      {/if}
+                      <ChevronDown size={12} />
+                    </button>
+                    {#if catMenu}
+                      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+                      <div class="sortmenu-backdrop" onclick={() => (catMenu = false)}></div>
+                      <div class="sortmenu-list catlist" role="menu">
+                        <div class="head">Kategorien</div>
+                        {#each settings.categories as c (c.keyword)}
+                          <button role="menuitemcheckbox" aria-checked={activeCats.includes(c.keyword)} onclick={() => toggleCat(c.keyword)}>
+                            <span class="tick">{#if activeCats.includes(c.keyword)}<Check size={14} />{/if}</span>
+                            <span class="dot" style:background={c.color}></span>{c.name}</button>
+                        {/each}
+                        <button class="clear" disabled={!activeCats.length} onclick={() => { catFilter = []; catMenu = false; }}>
+                          <span class="tick"></span>Alle Kategorien zeigen</button>
+                      </div>
+                    {/if}
+                  </div>
                 {/if}
-                <div class="sortmenu" class:solo={settings.sortBy !== "date"}>
+                <div class="sortmenu">
                   <button class="sortbtn" aria-haspopup="menu" aria-expanded={sortMenu} onclick={() => (sortMenu = !sortMenu)}
                     title="Anordnen und sortieren">
                     {SORT_OPTIONS.find((o) => o.id === settings.sortBy)?.label}
@@ -1859,10 +1886,21 @@
                         <button role="menuitemradio" aria-checked={settings.sortAsc === asc} onclick={() => { settings.sortAsc = asc; sortMenu = false; }}>
                           <span class="tick">{#if settings.sortAsc === asc}<Check size={14} />{/if}</span>{dl[asc ? 1 : 0]}</button>
                       {/each}
+                      {#if settings.sortBy === "date"}
+                        <div class="head">Ansicht</div>
+                        <button role="menuitemcheckbox" aria-checked={settings.conversations}
+                          title="Mails mit gleichem Betreff zusammenfassen"
+                          onclick={() => { settings.conversations = !settings.conversations; save(); sortMenu = false; }}>
+                          <span class="tick">{#if settings.conversations}<Check size={14} />{/if}</span>Als Unterhaltungen anzeigen</button>
+                      {/if}
                     </div>
                   {/if}
                 </div>
               </div>
+            {/if}
+            {#if messages.length && !shown.length && (quick !== "all" || activeCats.length)}
+              <p class="hint emptyfilter">Keine Mails für diesen Filter.
+                <button onclick={() => { quick = "all"; catFilter = []; }}>Filter zurücksetzen</button></p>
             {/if}
             {#key listKey}
             {#each groups as g (g.key)}
