@@ -230,6 +230,71 @@ fn remove_outbox(app: AppHandle, state: State<'_, AppState>, account_id: String,
     Ok(())
 }
 
+/// Eine wartende Mail sofort senden; gibt ggf. eine Warnung zurück (gesendet, aber nicht abgelegt).
+#[tauri::command]
+async fn send_outbox_item(app: AppHandle, state: State<'_, AppState>, account_id: String, id: i64) -> Result<Option<String>, String> {
+    let result = state.engine()?.send_outbox_item(&account_id, id).await;
+    Events(app).outbox(&account_id);
+    result
+}
+
+/// Eintrag zurückhalten, solange er im Editor bearbeitet wird, damit er nicht nebenher gesendet wird.
+#[tauri::command]
+fn hold_outbox(state: State<'_, AppState>, account_id: String, id: i64, hold: bool) -> Result<(), String> {
+    state.engine()?.outbox_hold(&account_id, id, hold);
+    Ok(())
+}
+
+/// Eine wartende Mail wie eine normale Nachricht anzeigen. Mit `draft` lässt sie sich
+/// im Editor weiterbearbeiten (der Eintrag wird erst beim erneuten Senden ersetzt).
+#[tauri::command]
+fn get_outbox_message(state: State<'_, AppState>, account_id: String, id: i64) -> Result<MessageView, String> {
+    let engine = state.engine()?;
+    let raw = engine.outbox_raw(&account_id, id)?;
+    let head = mail_core::parse::parse_header(&raw).ok_or("Nachricht nicht lesbar")?;
+    let body = mail_core::parse::parse_body(&raw).unwrap_or_default();
+    let summary = mail_core::MessageSummary {
+        id: format!("outbox:{id}"),
+        account_id: account_id.clone(),
+        folder: engine::OUTBOX_FOLDER.to_string(),
+        from: head.from,
+        subject: head.subject,
+        preview: mail_core::parse::preview_of(body.text_body.as_deref().unwrap_or(""), 160),
+        date: head.date.unwrap_or_else(chrono::Utc::now),
+        seen: true,
+        flagged: false,
+        has_attachments: head.has_attachments,
+        to: head.to.into_iter().take(5).collect(),
+        keywords: Vec::new(),
+    };
+    let m = mail_core::parse::to_message(summary, &raw);
+    let images = || mail_core::parse::inline_images(&raw).into_iter().map(|(cid, mime, data)| (cid, (mime, data))).collect();
+    let info = mail_core::parse::draft_info(&raw);
+    let draft = DraftView { id: info.id, bcc: info.bcc, html: m.html_body.as_deref().map(|h| mail_core::html::sanitize(h, images(), false).html) };
+    let safe = m.html_body.as_deref().map(|h| mail_core::html::sanitize(h, images(), false));
+    Ok(MessageView {
+        summary: m.summary.into(),
+        to: m.to,
+        cc: m.cc,
+        reply_to: m.reply_to,
+        text_body: m.text_body,
+        blocked_remote: safe.as_ref().is_some_and(|s| s.blocked_remote),
+        html: safe.map(|s| mail_core::html::wrap_document(&s.html, false, false)),
+        attachments: m.attachments.into_iter().filter(|a| !a.inline).collect(),
+        invites: m.invites,
+        message_id: m.message_id,
+        references: m.references,
+        draft: Some(draft),
+    })
+}
+
+/// Echte Anhänge einer Mail (Entwurf oder Postausgang) für den Editor, Base64-kodiert.
+#[tauri::command]
+async fn attachment_files(state: State<'_, AppState>, account_id: String, folder: String, id: String) -> Result<Vec<mail_core::OutgoingAttachment>, String> {
+    let raw = state.engine()?.raw(&account_id, &folder, &id).await?;
+    Ok(mail_core::parse::attachment_files(&raw))
+}
+
 /// Postausgang jetzt senden; gibt die Zahl der gesendeten Mails zurück.
 #[tauri::command]
 async fn send_outbox(app: AppHandle, state: State<'_, AppState>) -> Result<usize, String> {
@@ -1142,6 +1207,10 @@ pub fn run() {
             set_rules,
             run_rules,
             remove_outbox,
+            get_outbox_message,
+            attachment_files,
+            send_outbox_item,
+            hold_outbox,
             send_outbox,
             import_pst,
             setup_secrets,

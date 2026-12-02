@@ -1,4 +1,4 @@
-import type { UpdateInfo, Account, CalEvent, Draft, Folder, Message, MessageSummary, NewAccount, Status } from "./types";
+import type { UpdateInfo, Account, CalEvent, Draft, Folder, Message, MessageSummary, NewAccount, OutgoingAttachment, Status } from "./types";
 
 // Im Tauri-Fenster gehen Aufrufe ans Rust-Backend. Im normalen Browser
 // (`npm run dev` ohne Tauri) liefert ein kleiner Mock Daten für UI-Arbeit.
@@ -145,6 +145,14 @@ export const listOutbox = () => call<OutboxEntry[]>("list_outbox");
 export const removeOutbox = (accountId: string, id: number) => call<void>("remove_outbox", { accountId, id });
 /** Sendet alles im Postausgang, soweit möglich; Anzahl gesendeter Mails. */
 export const sendOutbox = () => call<number>("send_outbox");
+/** Ordnername, unter dem der lokale Postausgang wie ein Mailordner erscheint. */
+export const OUTBOX = "\u0001outbox";
+export const getOutboxMessage = (accountId: string, id: number) => call<Message>("get_outbox_message", { accountId, id });
+export const sendOutboxItem = (accountId: string, id: number) => call<string | null>("send_outbox_item", { accountId, id });
+export const holdOutbox = (accountId: string, id: number, hold: boolean) => call<void>("hold_outbox", { accountId, id, hold });
+/** Echte Anhänge einer Mail (Entwurf, Postausgang) zum Weiterbearbeiten im Editor. */
+export const attachmentFiles = (accountId: string, folder: string, id: string) =>
+  call<OutgoingAttachment[]>("attachment_files", { accountId, folder, id });
 export type Rule = {
   id: string; name: string; enabled: boolean;
   from: string; to: string; subject: string; has_attachment: boolean;

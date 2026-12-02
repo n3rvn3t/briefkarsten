@@ -111,6 +111,22 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return null;
     case "send_outbox":
       return 0;
+    case "send_outbox_item":
+      throw "Noch keine Verbindung zum Postausgangsserver. Die Nachricht wartet weiter.";
+    case "hold_outbox":
+      return null;
+    case "attachment_files":
+      return [];
+    case "get_outbox_message": {
+      const now = new Date().toISOString();
+      const subject = args.id === 1 ? "Angebot für Projekt Nord" : "AW: Treffen am Donnerstag";
+      const to = [{ name: "Anna Müller", email: "anna.mueller@gmail.com" }];
+      const summary = { id: `outbox:${args.id}`, account_id: "demo", folder: "\u0001outbox", from: { name: "Tobi", email: "tobi@example.org" },
+        subject, preview: "Hallo Anna, anbei wie besprochen das Angebot.", date: now, seen: true, flagged: false, has_attachments: false,
+        avatar: { kind: "initials" as const, ...ini("T", "#2f6fd6") }, to, keywords: [] };
+      return { summary, to, cc: [], reply_to: [], text_body: "Hallo Anna,\n\nanbei wie besprochen das Angebot.\n\nViele Grüße\nTobi", html: null,
+        blocked_remote: false, attachments: [], message_id: null, references: [], invites: [], draft: { id: null, bcc: [], html: null } };
+    }
     case "choose_pst_file":
       return {
         name: "Archiv 2019.pst", size: 1_843_000_000,

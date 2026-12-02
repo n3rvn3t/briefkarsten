@@ -12,7 +12,7 @@ use mail_imap::ImapBackend;
 use mail_store::Store;
 use crate::cache::Stores;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex as StdMutex, RwLock};
 use tokio::sync::Mutex;
 
@@ -33,6 +33,8 @@ pub struct Engine {
     connections: StdMutex<HashMap<AccountId, Shared<Box<dyn MailBackend>>>>,
     /// OAuth-Zugriffstokens, nur im Speicher.
     tokens: Mutex<HashMap<AccountId, TokenSet>>,
+    /// Postausgang-Einträge, die gerade im Editor bearbeitet werden: nicht automatisch senden.
+    held: StdMutex<HashSet<(AccountId, i64)>>,
 }
 
 /// Genug Angaben, um ein Verschieben rückgängig zu machen: Die Nachricht wird im
@@ -87,6 +89,9 @@ pub struct Progress {
     pub total: usize,
 }
 
+/// Ordnername, unter dem die Oberfläche den lokalen Postausgang wie einen Mailordner zeigt.
+pub const OUTBOX_FOLDER: &str = "\u{1}outbox";
+
 type R<T> = std::result::Result<T, String>;
 
 fn err(e: impl std::fmt::Display) -> String {
@@ -115,6 +120,7 @@ impl Engine {
             secrets,
             connections: StdMutex::new(HashMap::new()),
             tokens: Mutex::new(HashMap::new()),
+            held: StdMutex::new(HashSet::new()),
         })
     }
 
@@ -503,6 +509,10 @@ impl Engine {
 
     /// Rohinhalt aus dem Cache oder vom Server.
     pub async fn raw(&self, account_id: &str, folder: &str, id: &str) -> R<Vec<u8>> {
+        if folder == OUTBOX_FOLDER {
+            let n = id.strip_prefix("outbox:").and_then(|n| n.parse().ok()).ok_or("Ungültiger Postausgang-Eintrag")?;
+            return self.outbox_raw(account_id, n);
+        }
         let cached = self.db(account_id)?.lock().unwrap().body(account_id, folder, id).map_err(err)?;
         match cached {
             Some(raw) => Ok(raw),
@@ -945,8 +955,43 @@ impl Engine {
         self.db(account_id)?.lock().unwrap().outbox().map_err(err)
     }
 
+    /// Rohinhalt eines wartenden Eintrags (zum Anzeigen oder Weiterbearbeiten).
+    pub fn outbox_raw(&self, account_id: &str, id: i64) -> R<Vec<u8>> {
+        let item = self.db(account_id)?.lock().unwrap().outbox_message(id).map_err(err)?;
+        item.map(|(_, _, raw)| raw).ok_or_else(|| "Nachricht nicht mehr im Postausgang".to_string())
+    }
+
     pub fn outbox_remove(&self, account_id: &str, id: i64) -> R<()> {
+        self.held.lock().unwrap().remove(&(account_id.to_string(), id));
         self.db(account_id)?.lock().unwrap().outbox_remove(id).map_err(err)
+    }
+
+    /// Einen einzelnen Eintrag sofort senden („Jetzt senden“ in der Leseansicht).
+    pub async fn send_outbox_item(&self, account_id: &str, id: i64) -> R<Option<String>> {
+        let (from, recipients, raw) =
+            self.db(account_id)?.lock().unwrap().outbox_message(id).map_err(err)?.ok_or("Nachricht nicht mehr im Postausgang")?;
+        match self.deliver(account_id, &from, &recipients, &raw).await {
+            Ok(warning) => {
+                self.outbox_remove(account_id, id)?;
+                Ok(warning)
+            }
+            Err(Delivery::Offline(e)) => Err(format!("Noch keine Verbindung zum Postausgangsserver ({e}). Die Nachricht wartet weiter.")),
+            Err(Delivery::Failed(e)) => {
+                self.db(account_id)?.lock().unwrap().outbox_failed(id, &e).map_err(err)?;
+                Err(e)
+            }
+        }
+    }
+
+    /// Einen Eintrag zurückhalten, solange er im Editor bearbeitet wird (oder wieder freigeben).
+    pub fn outbox_hold(&self, account_id: &str, id: i64, hold: bool) {
+        let key = (account_id.to_string(), id);
+        let mut held = self.held.lock().unwrap();
+        if hold {
+            held.insert(key);
+        } else {
+            held.remove(&key);
+        }
     }
 
     /// Versucht, den Postausgang zu leeren. Ohne Verbindung bleibt alles liegen;
@@ -958,6 +1003,9 @@ impl Engine {
         let items = self.outbox(account_id)?;
         let mut sent = 0;
         for item in items.into_iter().filter(|i| manual || i.attempts < 3) {
+            if self.held.lock().unwrap().contains(&(account_id.to_string(), item.id)) {
+                continue;
+            }
             let Some((from, recipients, raw)) = self.db(account_id)?.lock().unwrap().outbox_message(item.id).map_err(err)? else { continue };
             match self.deliver(account_id, &from, &recipients, &raw).await {
                 Ok(warning) => {

@@ -16,6 +16,10 @@ export interface ComposeInit {
   /** Gespeicherter Entwurf: seine ID (Kopfzeile) und ggf. die Nachricht im Entwürfe-Ordner, die er ersetzt. */
   draftId?: string | null;
   replaceId?: string | null;
+  /** Anhänge, die schon dabei sind (Entwurf oder Postausgang weiterbearbeiten). */
+  files?: OutgoingAttachment[];
+  /** Eintrag im Postausgang, der durch diese Fassung ersetzt wird. */
+  outbox?: { accountId: string; id: number } | null;
 }
 
 /** Einen gespeicherten Entwurf weiterbearbeiten. */

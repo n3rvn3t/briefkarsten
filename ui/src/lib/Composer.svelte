@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { discardDraft, frequentAddresses, listContacts, saveDraft, sendMessage } from "./api";
+  import { discardDraft, frequentAddresses, holdOutbox, listContacts, removeOutbox, saveDraft, sendMessage } from "./api";
   import { onDestroy } from "svelte";
   import Save from "@lucide/svelte/icons/save";
   import Bold from "@lucide/svelte/icons/bold";
@@ -70,7 +70,9 @@
   let noSubjectOk = false;
   let linkUrl = $state<string | null>(null);
   let savedRange: Range | null = null;
-  let files = $state<(OutgoingAttachment & { size: number })[]>([]);
+  let files = $state<(OutgoingAttachment & { size: number })[]>(
+    (start.files ?? []).map((f) => ({ ...f, size: Math.floor((f.data.length * 3) / 4) - (f.data.match(/=*$/)?.[0].length ?? 0) })),
+  );
   let picker: HTMLInputElement;
   const LIMIT = 25 * 1024 * 1024;
   const total = $derived(files.reduce((n, f) => n + f.size, 0));
@@ -199,7 +201,10 @@
   // Beim Schließen (anderes Element gewählt, Fenster gewechselt) nichts verlieren.
   onDestroy(() => {
     if (dirty && !finished) save(true);
+    // Postausgang-Eintrag nicht ersetzt: wieder zum automatischen Senden freigeben.
+    if (start.outbox && !sentOk) holdOutbox(start.outbox.accountId, start.outbox.id, false).catch(() => {});
   });
+  let sentOk = false;
 
   async function discard() {
     finished = true;
@@ -238,7 +243,10 @@
     error = null;
     try {
       finished = true;
-      onsent(await sendMessage(accountId, draft, savedOnce || replaceId ? draftId : null, replaceId));
+      const warning = await sendMessage(accountId, draft, savedOnce || replaceId ? draftId : null, replaceId);
+      sentOk = true;
+      if (start.outbox) await removeOutbox(start.outbox.accountId, start.outbox.id).catch(() => {});
+      onsent(warning);
     } catch (e) {
       finished = false;
       error = String(e);

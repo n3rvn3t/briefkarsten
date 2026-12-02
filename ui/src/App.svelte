@@ -59,7 +59,6 @@
   import FolderPicker from "./lib/FolderPicker.svelte";
   import PromptDialog from "./lib/PromptDialog.svelte";
   import PstImportDialog from "./lib/PstImportDialog.svelte";
-  import OutboxDialog from "./lib/OutboxDialog.svelte";
   import OutboxIcon from "@lucide/svelte/icons/clock-arrow-up";
   import ListFilterIcon from "@lucide/svelte/icons/list-filter";
   import AlarmClock from "@lucide/svelte/icons/alarm-clock";
@@ -226,9 +225,14 @@
   }
 
   /** Gespeicherten Entwurf im Editor weiterbearbeiten. */
-  function editDraft() {
+  async function editDraft() {
     if (!open?.draft) return;
-    compose = initFromDraft(open);
+    if (isOutbox(open.summary)) return editOutbox();
+    const m = open.summary;
+    // Anhänge des Entwurfs mitnehmen, sonst gingen sie beim Weiterbearbeiten verloren.
+    const files = m.has_attachments || open.attachments.length ? await api.attachmentFiles(m.account_id, m.folder, m.id).catch(() => []) : [];
+    if (!open || keyOf(open.summary) !== keyOf(m)) return;
+    compose = { ...initFromDraft(open), files };
     composeKey += 1;
     if (paneOff) fullView = true;
   }
@@ -448,6 +452,10 @@
     }
     if (!current) return;
     const { account, folder } = current;
+    if (folder === api.OUTBOX) {
+      messages = outboxRows(account);
+      return;
+    }
     const list = await api.listMessages(account, folder, 0, listLimit);
     if (!results && current?.account === account && current.folder === folder) messages = list;
   }
@@ -480,6 +488,7 @@
 
   /** In Gesendet und Entwürfen zeigt die Liste wie Outlook die Empfänger statt des Absenders. */
   const showsRecipients = (m: MessageSummary) => {
+    if (m.folder === api.OUTBOX) return true;
     const role = folders[m.account_id]?.find((f) => f.path === m.folder)?.role;
     return (role === "sent" || role === "drafts") && !!m.to?.length;
   };
@@ -489,6 +498,7 @@
   };
 
   const folderName = (account: string, path: string) => {
+    if (path === api.OUTBOX) return "Postausgang";
     const f = folders[account]?.find((x) => x.path === path);
     return (f && ROLE_NAMES[f.role]) ?? f?.name ?? path;
   };
@@ -598,11 +608,12 @@
     if ((!current && !unified) || !status?.ready || document.hidden) return;
     if (!force && Date.now() - lastRefresh < 30_000) return;
     lastRefresh = Date.now();
+    if (current?.folder === api.OUTBOX) return;
     for (const t of current ? [current] : inboxes()) api.syncFolder(t.account, t.folder).catch(() => {});
   }
   // Den angezeigten Ordner per IDLE beobachten lassen (der Posteingang läuft ohnehin).
   $effect(() => {
-    const t = !unified && !results && status?.ready ? current : null;
+    const t = !unified && !results && status?.ready && current?.folder !== api.OUTBOX ? current : null;
     api.watchFolder(t?.account ?? null, t?.folder ?? null).catch(() => {});
   });
   $effect(() => {
@@ -623,6 +634,10 @@
     saved = null;
     loadingMessage = true;
     try {
+      if (isOutbox(m)) {
+        open = await api.getOutboxMessage(m.account_id, outboxNo(m));
+        return;
+      }
       open = await api.getMessage(m.account_id, m.folder, m.id, imagesTrusted(m.from.email));
       if (full && open.draft) editDraft();
       if (!m.seen) {
@@ -653,6 +668,7 @@
   }
 
   function toggleChecked(m: MessageSummary) {
+    if (isOutbox(m)) return;
     const k = keyOf(m);
     const base = checked.length ? checked : selectedId && selectedId !== k ? [selectedId] : [];
     checked = base.includes(k) ? base.filter((x) => x !== k) : [...base, k];
@@ -678,6 +694,7 @@
   }
 
   function checkAll() {
+    if (current?.folder === api.OUTBOX) return;
     checked = visible.map(keyOf);
   }
 
@@ -812,6 +829,7 @@
   }
 
   async function toggleSeen(m: MessageSummary) {
+    if (isOutbox(m)) return;
     const seen = !m.seen;
     m.seen = seen;
     try {
@@ -824,6 +842,7 @@
   }
 
   async function toggleFlag(m: MessageSummary) {
+    if (isOutbox(m)) return;
     const flagged = !m.flagged;
     m.flagged = flagged;
     try {
@@ -837,6 +856,7 @@
   // Kategorie umschalten: sofort anzeigen, bei Fehler (z. B. Server ohne
   // Schlüsselwörter) zurücknehmen.
   async function toggleCategory(m: MessageSummary, c: Category) {
+    if (isOutbox(m)) return;
     const on = !hasCategory(m.keywords, c);
     const before = m.keywords ?? [];
     const next = [...before.filter((k) => k.toLowerCase() !== c.keyword.toLowerCase()), ...(on ? [c.keyword] : [])];
@@ -884,6 +904,7 @@
   }
 
   async function moveTo(m: MessageSummary, target: string) {
+    if (isOutbox(m)) return;
     if (target === m.folder) return;
     takeOut(m);
     try {
@@ -911,6 +932,7 @@
   const archivePath = (account: string) => folders[account]?.find((f) => f.role === "archive")?.path;
 
   async function archive(m: MessageSummary) {
+    if (isOutbox(m)) return;
     if (m.folder === archivePath(m.account_id)) {
       notice = "Die Nachricht liegt schon im Archiv.";
       return;
@@ -927,6 +949,7 @@
   }
 
   async function snooze(m: MessageSummary, at: Date) {
+    if (isOutbox(m)) return;
     takeOut(m);
     try {
       await api.snoozeMessage(m.account_id, m.folder, m.id, Math.floor(at.getTime() / 1000));
@@ -942,6 +965,7 @@
   const isImap = (accountId: string) => accounts.find((a) => a.id === accountId)?.incoming.protocol === "imap";
 
   async function junk(m: MessageSummary) {
+    if (isOutbox(m)) return;
     const back = m.folder === junkPath(m.account_id);
     takeOut(m);
     try {
@@ -986,6 +1010,7 @@
 
   async function mailMenu(e: MouseEvent, m: MessageSummary) {
     e.preventDefault();
+    if (isOutbox(m)) return;
     const at = { x: e.clientX, y: e.clientY };
     if (multi && checkedSet.has(keyOf(m))) return bulkMenu(at, checkedMsgs);
     clearChecked();
@@ -1211,6 +1236,7 @@
   let dropTarget = $state<string | null>(null);
 
   function dragStart(e: DragEvent, m: MessageSummary) {
+    if (isOutbox(m)) return e.preventDefault();
     dragged = m;
     draggedMany = multi && checkedSet.has(keyOf(m)) ? checkedMsgs.filter((x) => x.account_id === m.account_id) : [];
     e.dataTransfer?.setData("text/plain", m.subject);
@@ -1236,6 +1262,7 @@
   }
 
   async function remove(m: MessageSummary) {
+    if (isOutbox(m)) return cancelOutbox(m);
     takeOut(m);
     try {
       const moved = await api.deleteMessage(m.account_id, m.folder, m.id);
@@ -1392,7 +1419,8 @@
   }
 
   const ribbonDisabled = (id: RibbonId) =>
-    multi && (id === "delete" || id === "flag" || id === "unread") ? false
+    selected && isOutbox(selected) && id !== "new" && id !== "sync" ? id !== "delete"
+    : multi && (id === "delete" || id === "flag" || id === "unread") ? false
     : multi && id === "archive" ? checkedMsgs.every((m) => m.folder === archivePath(m.account_id))
     : multi && (id === "reply" || id === "replyAll" || id === "forward") ? true
     : id === "new" ? !accounts.length
@@ -1454,13 +1482,79 @@
 
   // Postausgang: Mails, die ohne Verbindung noch nicht gesendet wurden.
   let outbox = $state<api.OutboxEntry[]>([]);
-  let showOutbox = $state(false);
-  /** Konto, dessen Postausgang angezeigt wird. */
-  let outboxAccount = $state<string | null>(null);
   const outboxOf = (id: string) => outbox.filter((o) => o.account_id === id);
   async function loadOutbox() {
     outbox = await api.listOutbox().catch(() => outbox);
+    if (current?.folder === api.OUTBOX && !results) {
+      messages = outboxRows(current.account);
+      // Gesendet oder abgebrochen: Leseansicht leeren.
+      if (open && isOutbox(open.summary) && !messages.some((m) => m.id === open!.summary.id)) {
+        open = null;
+        selectedId = null;
+      }
+    }
   }
+  const isOutbox = (m: MessageSummary) => m.folder === api.OUTBOX;
+  const outboxNo = (m: MessageSummary) => Number(m.id.slice("outbox:".length));
+  /** Wartende Mails als Listeneinträge (Empfänger, Betreff, Zeit, ggf. letzter Fehler). */
+  function outboxRows(account: string): MessageSummary[] {
+    const a = accounts.find((x) => x.id === account);
+    return outboxOf(account).map((o) => {
+      const first = o.recipients[0] ?? "?";
+      return {
+        id: `outbox:${o.id}`, account_id: o.account_id, folder: api.OUTBOX,
+        from: { name: a?.display_name ?? null, email: a?.email ?? "" },
+        subject: o.subject, preview: o.last_error ? `Nicht gesendet: ${o.last_error}` : "Wartet auf Verbindung zum Postausgangsserver",
+        date: new Date(o.created * 1000).toISOString(), seen: true, flagged: false, has_attachments: false,
+        avatar: { kind: "initials", text: first.slice(0, 1).toUpperCase(), color: "#8a8886" },
+        to: o.recipients.map((email) => ({ name: null, email })), keywords: [],
+      };
+    });
+  }
+  /** Mail aus dem Postausgang: jetzt senden. */
+  async function sendOutboxNow(m: MessageSummary) {
+    outboxBusy = true;
+    try {
+      const warning = await api.sendOutboxItem(m.account_id, outboxNo(m));
+      notice = warning ?? "Nachricht gesendet.";
+    } catch (e) {
+      show(e);
+    } finally {
+      outboxBusy = false;
+      await loadOutbox();
+    }
+  }
+  /** Mail aus dem Postausgang: nicht senden, sondern entfernen. */
+  async function cancelOutbox(m: MessageSummary) {
+    outboxBusy = true;
+    try {
+      await api.removeOutbox(m.account_id, outboxNo(m));
+      notice = "Senden abgebrochen. Die Nachricht wurde aus dem Postausgang entfernt.";
+    } catch (e) {
+      show(e);
+    } finally {
+      outboxBusy = false;
+      await loadOutbox();
+    }
+  }
+  /** Mail aus dem Postausgang im Editor weiterbearbeiten. Solange der Editor offen ist,
+   *  wird sie nicht nebenher gesendet; nach dem Senden verschwindet sie aus dem Postausgang. */
+  async function editOutbox() {
+    if (!open || !isOutbox(open.summary)) return;
+    const m = open.summary;
+    const n = outboxNo(m);
+    try {
+      await api.holdOutbox(m.account_id, n, true);
+      const files = await api.attachmentFiles(m.account_id, m.folder, m.id);
+      compose = { ...initFromDraft(open), draftId: null, replaceId: null, files, outbox: { accountId: m.account_id, id: n } };
+      composeKey += 1;
+      if (paneOff) fullView = true;
+    } catch (e) {
+      api.holdOutbox(m.account_id, n, false).catch(() => {});
+      show(e);
+    }
+  }
+  let outboxBusy = $state(false);
 
   async function sync() {
     syncing = true;
@@ -1528,7 +1622,7 @@
 <!-- Postausgang je Konto, direkt unter „Gesendet“: Mails, die noch auf eine Verbindung warten. -->
 {#snippet outboxFolder(id: string)}
   {@const n = outboxOf(id).length}
-  <button class="folder" onclick={() => { outboxAccount = id; showOutbox = true; }}
+  <button class="folder" class:active={current?.account === id && current.folder === api.OUTBOX} onclick={() => selectFolder(id, api.OUTBOX)}
     style:padding-left="17px" title={n ? "Wartende Nachrichten ansehen oder jetzt senden" : "Hier landen Mails, die ohne Verbindung noch nicht gesendet wurden"}>
     <span class="icon"><OutboxIcon size={16} strokeWidth={1.75} /></span>
     <span class="name">Postausgang</span>
@@ -1566,7 +1660,12 @@
       {#key keyOf(open.summary)}
       <div class="enter">
       <div class="quick" role="toolbar" aria-label="Schnellaktionen">
-        {#if openCur}{@const cur = openCur}
+        {#if openCur && isOutbox(openCur)}{@const cur = openCur}
+        <button onclick={() => sendOutboxNow(cur)} disabled={outboxBusy} title="Jetzt senden"><Send size={15} /><span>Jetzt senden</span></button>
+        <button onclick={editOutbox} disabled={outboxBusy} title="Im Editor bearbeiten"><FilePen size={15} /><span>Bearbeiten</span></button>
+        <button class="danger" onclick={() => cancelOutbox(cur)} disabled={outboxBusy} title="Nicht senden und aus dem Postausgang entfernen">
+          <X size={15} /><span>Senden abbrechen</span></button>
+        {:else if openCur}{@const cur = openCur}
         <button onclick={() => startCompose("reply")} title="Antworten"><Reply size={15} /><span>Antworten</span></button>
         <button onclick={() => startCompose("reply_all")} title="Allen antworten"><ReplyAll size={15} /><span>Allen antworten</span></button>
         <button onclick={() => startCompose("forward")} title="Weiterleiten"><Forward size={15} /><span>Weiterleiten</span></button>
@@ -1636,7 +1735,11 @@
           </div>
         {/if}
       {/if}
-      {#if open.draft}
+      {#if isOutbox(open.summary)}
+        <div class="remote-bar">
+          <OutboxIcon size={15} /> <span class="remote-text">Diese Nachricht wartet im Postausgang und wird automatisch gesendet, sobald die Verbindung steht.</span>
+        </div>
+      {:else if open.draft}
         <div class="remote-bar">
           <FilePen size={15} /> <span class="remote-text">Das ist ein Entwurf.</span>
           <button onclick={editDraft}>Weiter bearbeiten</button>
@@ -1970,6 +2073,10 @@
                     </span>
                   </button>
                   <span class="actions">
+                    {#if isOutbox(m)}
+                    <button onclick={() => sendOutboxNow(m)} disabled={outboxBusy} title="Jetzt senden" aria-label="Jetzt senden"><Send size={15} /></button>
+                    <button onclick={() => cancelOutbox(m)} disabled={outboxBusy} title="Senden abbrechen" aria-label="Senden abbrechen"><X size={15} /></button>
+                    {:else}
                     <button onclick={() => toggleSeen(m)} title={m.seen ? "Als ungelesen markieren" : "Als gelesen markieren"}
                       aria-label={m.seen ? "Als ungelesen markieren" : "Als gelesen markieren"}>
                       {#if m.seen}<Mail size={15} />{:else}<MailOpen size={15} />{/if}</button>
@@ -1979,11 +2086,12 @@
                       <button onclick={() => archive(m)} title="Archivieren (Rücktaste)" aria-label="Archivieren"><Archive size={15} /></button>
                     {/if}
                     <button onclick={() => remove(m)} title="Löschen (Entf)" aria-label="Löschen"><Trash2 size={15} /></button>
+                    {/if}
                   </span>
                 </div>
               {/each}
             {:else}
-              <div class="empty">{results ? "Keine Treffer." : current || unified ? "Keine Elemente in diesem Ordner." : ""}</div>
+              <div class="empty">{results ? "Keine Treffer." : current?.folder === api.OUTBOX ? "Der Postausgang ist leer. Hier warten Mails, die ohne Verbindung noch nicht gesendet werden konnten." : current || unified ? "Keine Elemente in diesem Ordner." : ""}</div>
             {/each}
             {/key}
             {#if canLoadMore && messages.length}
@@ -2049,11 +2157,6 @@
     alt={prompt.alt} onsubmit={prompt.onsubmit} onclose={() => (prompt = null)} />
 {/if}
 
-{#if showOutbox}
-  <OutboxDialog items={outboxAccount ? outboxOf(outboxAccount) : outbox} {accounts}
-    account={accounts.find((a) => a.id === outboxAccount)?.display_name}
-    onclose={() => { showOutbox = false; outboxAccount = null; }} onchanged={loadOutbox} />
-{/if}
 
 {#if pstDialog}
   <PstImportDialog {accounts} account={pstDialog.account} onstart={startPstImport} onclose={() => (pstDialog = null)} />
