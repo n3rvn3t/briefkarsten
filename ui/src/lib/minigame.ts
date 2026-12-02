@@ -16,7 +16,8 @@ const PW = 24;
 const PH = 42;
 const HEARTS = 3;
 
-export type Kind = "box" | "parcel" | "dog" | "fence" | "senior" | "chaser" | "thief" | "drone" | "monitor" | "bluescreen" | "tux";
+export type Kind = "box" | "parcel" | "dog" | "fence" | "senior" | "chaser" | "thief" | "drone" | "monitor" | "bluescreen" | "tux"
+  | "rollator" | "pigeon" | "poison";
 export interface Thing {
   kind: Kind; x: number; y: number; w: number; h: number; done: boolean; vx: number;
   /** Fallgeschwindigkeit (abgeworfener Elektroschrott). */
@@ -25,6 +26,12 @@ export interface Thing {
   dropAt?: number;
   /** Umgeworfen (draufgesprungen oder mit Postrüstung erwischt): Sekunden seitdem. */
   knocked?: number;
+  /** Senior, der sich gleich beschwert und den Rollator wirft, sobald er diese x-Position erreicht. */
+  throwAt?: number;
+  /** Senior mit rotem Kopf: Sekunden seit Beginn der Beschwerde. */
+  angry?: number;
+  /** Senior hat seinen Rollator geworfen. */
+  thrown?: boolean;
 }
 export interface State {
   phase: "start" | "run" | "pause" | "over";
@@ -52,19 +59,27 @@ export interface State {
   banner: number;
   /** Restzeit der Postrüstung (Pinguin-Powerup) in Sekunden. */
   shield: number;
+  /** Restzeit der Vergiftung (Giftbrief) in Sekunden: kein Doppelsprung, alles schwankt. */
+  poison: number;
 }
 
 /** Zustellungen bis zur nächsten Stufe. */
 export const PER_LEVEL = 8;
 export const MAX_LEVEL = 8;
 /** Ab diesen Stufen kommen neue Gegner und Pakete dazu. */
-export const UNLOCK = { senior: 2, tux: 2, parcel: 3, chaser: 3, thief: 4, drone: 5 } as const;
+export const UNLOCK = { senior: 2, tux: 2, parcel: 3, chaser: 3, thief: 4, drone: 5, pigeon: 6 } as const;
 /** So lange schützt die Postrüstung. */
 export const SHIELD_SECS = 5;
 /** So lange vor seinem Auftauchen warnt ein Ausrufezeichen vor dem Verfolger. */
 export const CHASER_WARN = 0.9;
 /** Treffer in Folge, ab denen jede Zustellung doppelt zählt. */
 export const BONUS_AFTER = 10;
+/** Anteil der Senioren, die sich beschweren und den Rollator werfen. */
+export const SENIOR_THROW = 0.33;
+/** So lange schimpft ein Senior, bevor der Rollator fliegt. */
+export const SENIOR_FUME = 0.5;
+/** So lange wirkt ein Giftbrief. */
+export const POISON_SECS = 5;
 /** Gegner, die beim Draufspringen umfallen. */
 const ENEMIES: Kind[] = ["dog", "senior", "chaser", "thief"];
 
@@ -74,7 +89,7 @@ export function newState(best = 0): State {
   return {
     phase: "start", t: 0, speed: 260, y: GROUND - PH, vy: 0, jumping: false, doubled: false, holding: false,
     things: [], nextSpawn: 300, delivered: 0, streak: 0, hearts: HEARTS, hurt: 0, dist: 0, pops: [], best,
-    level: 1, banner: 9, shield: 0,
+    level: 1, banner: 9, shield: 0, poison: 0,
   };
 }
 
@@ -86,7 +101,8 @@ const hit = (a: { x: number; y: number; w: number; h: number }, b: { x: number; 
 export function jump(s: State) {
   if (s.phase !== "run") return;
   if (!s.jumping) { s.vy = JUMP; s.jumping = true; }
-  else if (!s.doubled) { s.vy = Math.min(s.vy, DOUBLE_JUMP); s.doubled = true; }
+  // Vergiftet: kein Doppelsprung.
+  else if (!s.doubled && s.poison <= 0) { s.vy = Math.min(s.vy, DOUBLE_JUMP); s.doubled = true; }
   s.holding = true;
 }
 
@@ -107,6 +123,7 @@ export function spawnTable(level: number): [Kind, number][] {
   if (level >= UNLOCK.thief) t.push(["thief", 8 + level]);
   if (level >= UNLOCK.drone) t.push(["drone", 6 + level * 2]);
   if (level >= UNLOCK.tux) t.push(["tux", 5]);
+  if (level >= UNLOCK.pigeon) t.push(["pigeon", 4 + level]);
   return t;
 }
 
@@ -137,8 +154,10 @@ function spawn(s: State, rnd: () => number) {
       thing = { kind, x, y: GROUND - 22, w: 34, h: 22, done: false, vx: 40 + rnd() * 50 };
       break;
     case "senior":
-      // Langsam mit Rollator unterwegs, breit: früh abspringen.
+      // Langsam mit Rollator unterwegs, breit: früh abspringen. Jeder dritte beschwert sich
+      // unterwegs (roter Kopf) und wirft dem Postboten den Rollator entgegen.
       thing = { kind, x, y: GROUND - 40, w: 44, h: 40, done: false, vx: -25 };
+      if (rnd() < SENIOR_THROW) thing.throwAt = PX + 230 + rnd() * 140;
       break;
     case "chaser": {
       // Kommt von hinten und überholt; rechtzeitig hochspringen oder draufspringen. Startet weiter
@@ -154,6 +173,10 @@ function spawn(s: State, rnd: () => number) {
     case "drone":
       // Fliegt hoch über allem und wirft vor dem Postboten Elektroschrott ab.
       thing = { kind, x, y: 26, w: 40, h: 16, done: false, vx: -40, dropAt: PX + 300 + rnd() * 220 };
+      break;
+    case "pigeon":
+      // Brieftaube: fliegt über allem und lässt vor dem Postboten einen Giftbrief fallen.
+      thing = { kind, x, y: 34 + rnd() * 26, w: 30, h: 18, done: false, vx: -70, dropAt: PX + 180 + rnd() * 260 };
       break;
     case "tux":
       // Pinguin-Powerup: mal am Boden, mal nur mit Sprung erreichbar.
@@ -186,6 +209,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   if (s.y >= GROUND - PH) { s.y = GROUND - PH; s.vy = 0; s.jumping = false; s.doubled = false; }
   if (s.hurt > 0) s.hurt -= dt;
   if (s.shield > 0) s.shield = Math.max(0, s.shield - dt);
+  if (s.poison > 0) s.poison = Math.max(0, s.poison - dt);
 
   s.nextSpawn -= dx;
   if (s.nextSpawn <= 0) spawn(s, rnd);
@@ -207,7 +231,35 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       }
       continue;
     }
+    if (th.kind === "pigeon") {
+      if (!th.done && th.dropAt !== undefined && th.x <= th.dropAt) {
+        th.done = true;
+        dropped.push({ kind: "poison", x: th.x + 6, y: th.y + th.h, w: 20, h: 14, done: false, vx: 0, vy: 0 });
+      }
+      continue;
+    }
+    if (th.kind === "senior" && th.throwAt !== undefined && !th.done && th.knocked === undefined && !th.thrown) {
+      if (th.angry === undefined && th.x <= th.throwAt) {
+        th.angry = 0;
+        s.pops.push({ x: th.x + 14, y: th.y - 10, text: "Unverschämtheit!", t: 0 });
+      } else if (th.angry !== undefined) {
+        th.angry += dt;
+        if (th.angry >= SENIOR_FUME) {
+          th.thrown = true;
+          dropped.push({ kind: "rollator", x: th.x, y: th.y + 10, w: 20, h: 24, done: false, vx: 150 + s.level * 10, vy: -520 });
+        }
+      }
+    }
     if (th.done) continue;
+    if (th.kind === "poison") {
+      if (hit(me, th)) {
+        th.done = true;
+        s.poison = POISON_SECS;
+        s.doubled = true;
+        s.pops.push({ x: PX, y: s.y - 8, text: "Vergiftet!", t: 0 });
+      }
+      continue;
+    }
     if (th.kind === "tux") {
       if (hit(me, th)) {
         th.done = true;
@@ -270,7 +322,7 @@ function breakStreak(s: State) {
 }
 
 const OUCH: Partial<Record<Kind, string>> = {
-  dog: "Wuff!", senior: "Na hören Sie mal!", chaser: "Erwischt!",
+  dog: "Wuff!", senior: "Na hören Sie mal!", chaser: "Erwischt!", rollator: "Rollator!",
   monitor: "Update fehlgeschlagen!", bluescreen: "Bluescreen!",
 };
 
@@ -340,6 +392,17 @@ export function createGame(canvas: HTMLCanvasElement, pal: Palette): Game {
 
 export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   const dark = isDark(pal.pane);
+  // Vergiftet: Die Welt schwankt und wabert (Anzeige oben bleibt ruhig). Klingt zum Ende hin ab.
+  const trip = poisonStrength(s);
+  ctx.save();
+  if (trip > 0) {
+    ctx.translate(W / 2, H / 2);
+    ctx.rotate(Math.sin(s.t * 2.3) * 0.035 * trip);
+    // Leicht vergrößert, damit beim Kippen keine leeren Ränder sichtbar werden.
+    const zoom = 1 + 0.08 * trip;
+    ctx.scale(zoom + Math.sin(s.t * 3.1) * 0.025 * trip, zoom + Math.cos(s.t * 2.7) * 0.03 * trip);
+    ctx.translate(-W / 2 + Math.sin(s.t * 1.7) * 10 * trip, -H / 2 + Math.cos(s.t * 2.1) * 5 * trip);
+  }
   // Himmel
   const sky = ctx.createLinearGradient(0, 0, 0, GROUND);
   sky.addColorStop(0, dark ? "#1d2533" : "#dcecff");
@@ -392,6 +455,9 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     else if (th.kind === "monitor") drawMonitor(ctx, th);
     else if (th.kind === "bluescreen") drawBluescreen(ctx, th);
     else if (th.kind === "tux") { if (!th.done) drawPenguin(ctx, th, s.t); }
+    else if (th.kind === "rollator") drawRollator(ctx, th.x, th.y + 2, dark, th.vy !== undefined && th.y < GROUND - th.h ? s.t * 9 : 0);
+    else if (th.kind === "pigeon") drawPigeon(ctx, th, s.t);
+    else if (th.kind === "poison") { if (!th.done) drawPoison(ctx, th); }
     else drawFence(ctx, th, dark);
     if (fallen) ctx.restore();
   }
@@ -414,6 +480,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     ctx.textAlign = "center";
     ctx.fillText("!", PX + 12, s.y - 17 + bob);
   }
+  ctx.restore();
+  if (trip > 0) drawTrip(ctx, s, trip);
 
   ctx.font = "bold 14px system-ui, sans-serif";
   ctx.textAlign = "center";
@@ -437,6 +505,15 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.fillText(`Rekord ${s.best}`, W - 14, 42);
   ctx.textAlign = "left";
   ctx.fillText(`Stufe ${s.level}`, 14, 42);
+  if (s.poison > 0) {
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#3fae49";
+    ctx.font = "bold 13px system-ui, sans-serif";
+    ctx.fillText(`Vergiftet: kein Doppelsprung (${Math.ceil(s.poison)} s)`, W / 2, 24);
+    ctx.textAlign = "left";
+    ctx.fillStyle = dark ? "#f0f0f0" : "#242424";
+    ctx.font = "12px system-ui, sans-serif";
+  }
   // Serie bis zum Bonus, danach „Bonus ×2“.
   if (bonusActive(s)) {
     ctx.fillStyle = pal.accent;
@@ -493,8 +570,9 @@ function drawPostman(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.moveTo(x + 9, y + 30); ctx.lineTo(x + 9 + run * 6, y + PH);
   ctx.moveTo(x + 15, y + 30); ctx.lineTo(x + 15 - run * 6, y + PH);
   ctx.stroke();
-  // Körper in Akzentfarbe
-  ctx.fillStyle = pal.accent;
+  const sick = s.poison > 0;
+  // Körper in Akzentfarbe, vergiftet grün
+  ctx.fillStyle = sick ? "#3fae49" : pal.accent;
   roundRect(ctx, x + 2, y + 13, 20, 19, 5);
   // Tasche mit Brief
   ctx.fillStyle = "#8a5a2b";
@@ -502,7 +580,7 @@ function drawPostman(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(x - 2, y + 15, 8, 5);
   // Kopf und Mütze
-  ctx.fillStyle = "#f2c9a0";
+  ctx.fillStyle = sick ? "#9bdc7a" : "#f2c9a0";
   ctx.beginPath(); ctx.arc(x + 13, y + 8, 7, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = "#ffcc00";
   ctx.fillRect(x + 5, y - 1, 16, 5);
@@ -628,10 +706,11 @@ function drawPenguin(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
 }
 
 const NEWS: Record<number, string> = {
-  [UNLOCK.senior]: "Vorsicht: Senioren mit Rollator. Pinguine schenken dir kurz eine Postrüstung",
+  [UNLOCK.senior]: "Vorsicht: Senioren mit Rollator, manche werfen ihn nach dir. Pinguine schenken dir eine Postrüstung",
   [UNLOCK.parcel]: "Pakete! In den Paketkasten laufen (doppelte Punkte). Und jemand ist hinter dir her …",
   [UNLOCK.thief]: "Diebe unterwegs: Achte auf das Ausrufezeichen und spring drüber, sonst ist Post weg",
   [UNLOCK.drone]: "Drohnen werfen Elektroschrott ab: kaputte Monitore und Bluescreens",
+  [UNLOCK.pigeon]: "Brieftauben werfen Giftbriefe ab: nicht einsammeln, sonst wird dir schummrig",
 };
 
 function drawParcel(ctx: CanvasRenderingContext2D, th: Thing, pal: Palette) {
@@ -649,16 +728,8 @@ function drawParcel(ctx: CanvasRenderingContext2D, th: Thing, pal: Palette) {
 function drawSenior(ctx: CanvasRenderingContext2D, th: Thing, t: number, dark: boolean) {
   const x = th.x, y = th.y;
   const step = Math.sin(t * 6) * 2;
-  // Rollator vorne (links, Laufrichtung zum Spieler)
-  ctx.strokeStyle = dark ? "#c0c0c0" : "#6b6b6b";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(x + 2, y + 36); ctx.lineTo(x + 6, y + 14); ctx.lineTo(x + 18, y + 14); ctx.lineTo(x + 18, y + 36);
-  ctx.stroke();
-  ctx.fillStyle = "#d13438";
-  ctx.fillRect(x + 5, y + 20, 13, 6);
-  ctx.fillStyle = "#2b2b3a";
-  for (const wx of [x + 2, x + 18]) { ctx.beginPath(); ctx.arc(wx, y + 37, 3, 0, Math.PI * 2); ctx.fill(); }
+  // Rollator vorne (links, Laufrichtung zum Spieler), bis er geworfen ist
+  if (!th.thrown) drawRollator(ctx, x, y, dark, 0);
   // Person, leicht gebeugt
   ctx.strokeStyle = "#4a4a5a";
   ctx.lineWidth = 4;
@@ -672,10 +743,114 @@ function drawSenior(ctx: CanvasRenderingContext2D, th: Thing, t: number, dark: b
   ctx.strokeStyle = "#f2c9a0";
   ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(x + 26, y + 17); ctx.lineTo(x + 18, y + 15); ctx.stroke();
-  ctx.fillStyle = "#f2c9a0";
+  // Beschwert sich: roter Kopf, Dampf und erhobene Faust
+  const angry = th.angry !== undefined && th.knocked === undefined;
+  ctx.fillStyle = angry ? "#e0442f" : "#f2c9a0";
   ctx.beginPath(); ctx.arc(x + 27, y + 7, 6, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = "#e6e6e6";
   ctx.beginPath(); ctx.arc(x + 28, y + 4, 6, Math.PI, 0); ctx.fill();
+  if (angry) {
+    ctx.strokeStyle = dark ? "#e6e6e6" : "#9e9e9e";
+    ctx.lineWidth = 1.5;
+    const puff = (t * 20) % 6;
+    ctx.beginPath();
+    ctx.moveTo(x + 22, y - 2 - puff); ctx.quadraticCurveTo(x + 19, y - 6 - puff, x + 22, y - 9 - puff);
+    ctx.moveTo(x + 33, y - 2 - puff); ctx.quadraticCurveTo(x + 36, y - 6 - puff, x + 33, y - 9 - puff);
+    ctx.stroke();
+    if (th.thrown) {
+      ctx.strokeStyle = "#f2c9a0";
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(x + 26, y + 15); ctx.lineTo(x + 20, y + 4 + Math.sin(t * 18) * 2); ctx.stroke();
+    }
+  }
+}
+
+/** Rollator; dreht sich im Flug um `spin` (Bogenmaß). */
+function drawRollator(ctx: CanvasRenderingContext2D, x: number, y: number, dark: boolean, spin: number) {
+  if (spin) {
+    ctx.save();
+    ctx.translate(x + 10, y + 24);
+    ctx.rotate(-spin);
+    ctx.translate(-(x + 10), -(y + 24));
+  }
+  ctx.strokeStyle = dark ? "#c0c0c0" : "#6b6b6b";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x + 2, y + 36); ctx.lineTo(x + 6, y + 14); ctx.lineTo(x + 18, y + 14); ctx.lineTo(x + 18, y + 36);
+  ctx.stroke();
+  ctx.fillStyle = "#d13438";
+  ctx.fillRect(x + 5, y + 20, 13, 6);
+  ctx.fillStyle = "#2b2b3a";
+  for (const wx of [x + 2, x + 18]) { ctx.beginPath(); ctx.arc(wx, y + 37, 3, 0, Math.PI * 2); ctx.fill(); }
+  if (spin) ctx.restore();
+}
+
+/** Brieftaube mit Flügelschlag; trägt den Giftbrief, bis sie ihn fallen lässt. */
+function drawPigeon(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
+  const x = th.x, y = th.y + Math.sin(t * 7 + th.x * 0.02) * 3;
+  const flap = Math.sin(t * 22);
+  ctx.fillStyle = "#8f98a8";
+  ctx.beginPath(); ctx.ellipse(x + 15, y + 9, 12, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x + 25, y + 8); ctx.lineTo(x + 31, y + 4); ctx.lineTo(x + 31, y + 13); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#6b7484";
+  ctx.beginPath(); ctx.arc(x + 4, y + 6, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#5fa07a";
+  ctx.fillRect(x + 4, y + 9, 5, 2);
+  ctx.fillStyle = "#e8a33d";
+  ctx.beginPath(); ctx.moveTo(x - 1, y + 5); ctx.lineTo(x - 5, y + 7); ctx.lineTo(x - 1, y + 8); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#1b1b1f";
+  ctx.fillRect(x + 2, y + 4, 2, 2);
+  // Flügel
+  ctx.fillStyle = "#b3bac6";
+  ctx.beginPath();
+  ctx.moveTo(x + 10, y + 7); ctx.lineTo(x + 22, y + 7); ctx.lineTo(x + 18, y + 7 - flap * 11); ctx.closePath();
+  ctx.fill();
+  if (!th.done) drawPoison(ctx, { ...th, x: x + 8, y: y + 14, w: 16, h: 11 });
+}
+
+/** Giftbrief: grünlicher Umschlag mit Totenkopf. */
+function drawPoison(ctx: CanvasRenderingContext2D, th: Thing) {
+  const { x, y, w, h } = th;
+  ctx.fillStyle = "#c8f0b4";
+  roundRect(ctx, x, y, w, h, 2);
+  ctx.strokeStyle = "#3f7a34";
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x + 1, y + 1); ctx.lineTo(x + w / 2, y + h * 0.55); ctx.lineTo(x + w - 1, y + 1); ctx.stroke();
+  // Totenkopf
+  const cx = x + w / 2, cy = y + h * 0.6, r = Math.min(w, h) * 0.3;
+  ctx.fillStyle = "#2b2b3a";
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillRect(cx - r * 0.6, cy + r * 0.6, r * 1.2, r * 0.6);
+  ctx.fillStyle = "#c8f0b4";
+  ctx.fillRect(cx - r * 0.55, cy - r * 0.25, r * 0.4, r * 0.4);
+  ctx.fillRect(cx + r * 0.15, cy - r * 0.25, r * 0.4, r * 0.4);
+}
+
+/** Stärke des Gift-Effekts (0 bis 1): blendet in der letzten Sekunde aus. */
+export const poisonStrength = (s: State) => Math.min(1, s.poison);
+
+/** Gift-Effekt über der Welt: grüner Schleier, Rauschen und Farbstreifen. */
+function drawTrip(ctx: CanvasRenderingContext2D, s: State, trip: number) {
+  ctx.save();
+  const pulse = 0.5 + 0.5 * Math.sin(s.t * 4);
+  const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, W * 0.6);
+  g.addColorStop(0, "rgba(80, 200, 90, 0)");
+  g.addColorStop(1, `rgba(60, 170, 70, ${(0.25 + 0.15 * pulse) * trip})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  // Rauschen
+  for (let i = 0; i < 220 * trip; i++) {
+    const v = Math.random() > 0.5 ? 255 : 0;
+    ctx.fillStyle = `rgba(${v}, ${v}, ${v}, ${0.18 * trip})`;
+    ctx.fillRect(Math.random() * W, Math.random() * H, 2, 2);
+  }
+  // Wandernde Farbstreifen
+  for (let i = 0; i < 3; i++) {
+    const y = ((s.t * 60 + i * 97) % (H + 40)) - 20;
+    ctx.fillStyle = `hsla(${(s.t * 120 + i * 120) % 360}, 90%, 60%, ${0.12 * trip})`;
+    ctx.fillRect(0, y, W, 6 + i * 3);
+  }
+  ctx.restore();
 }
 
 /** Läufer: Verfolger (rennt nach rechts) oder Dieb (rennt nach links, mit Maske und Sack). */
