@@ -64,7 +64,9 @@
   import AlarmClock from "@lucide/svelte/icons/alarm-clock";
   import { snoozeOptions } from "./lib/snooze";
   import { addOperator, matches, OPERATORS, parseQuery } from "./lib/search";
-  import { imagesTrusted, trustImages } from "./lib/settings.svelte";
+  import { imagesTrusted, MAIL_ZOOM, trustImages } from "./lib/settings.svelte";
+  import Minus from "@lucide/svelte/icons/minus";
+  import Plus from "@lucide/svelte/icons/plus";
   import FolderInput from "@lucide/svelte/icons/folder-input";
   import Copy from "@lucide/svelte/icons/copy";
   import ContactsIcon from "@lucide/svelte/icons/contact-round";
@@ -222,6 +224,11 @@
     compose = initCompose(mode, accounts, accountId, mode === "new" ? null : open, signature);
     composeKey += 1;
     if (paneOff) fullView = true;
+  }
+
+  function setMailZoom(v: number) {
+    settings.mailZoom = Math.min(MAIL_ZOOM.max, Math.max(MAIL_ZOOM.min, Math.round(v)));
+    save();
   }
 
   /** Gespeicherten Entwurf im Editor weiterbearbeiten. */
@@ -1782,10 +1789,20 @@
       </div>
       <div class="mailbody">
       {#if open.html}
-        {#key open.html}<HtmlView html={open.html} spam={openIsSpam} onlink={followLink} />{/key}
+        {#key open.html}<HtmlView html={open.html} spam={openIsSpam} onlink={followLink} zoom={settings.mailZoom} />{/key}
       {:else}
-        <pre class="body">{open.text_body ?? ""}</pre>
+        <pre class="body" style:font-size={settings.mailZoom === 100 ? null : `${settings.mailZoom}%`}>{open.text_body ?? ""}</pre>
       {/if}
+      </div>
+      <!-- Zoom für den Mailtext, unten rechts wie in Outlook. -->
+      <div class="mailzoom" role="group" aria-label="Zoom für den Mailtext">
+        <button onclick={() => setMailZoom(settings.mailZoom - MAIL_ZOOM.step)} disabled={settings.mailZoom <= MAIL_ZOOM.min}
+          title="Verkleinern" aria-label="Verkleinern"><Minus size={14} /></button>
+        <input type="range" min={MAIL_ZOOM.min} max={MAIL_ZOOM.max} step={MAIL_ZOOM.step} value={settings.mailZoom}
+          oninput={(e) => setMailZoom(Number(e.currentTarget.value))} aria-label="Zoom" />
+        <button onclick={() => setMailZoom(settings.mailZoom + MAIL_ZOOM.step)} disabled={settings.mailZoom >= MAIL_ZOOM.max}
+          title="Vergrößern" aria-label="Vergrößern"><Plus size={14} /></button>
+        <button class="pct" onclick={() => setMailZoom(100)} title="Auf 100 % zurücksetzen">{settings.mailZoom} %</button>
       </div>
       </div>
       {/key}

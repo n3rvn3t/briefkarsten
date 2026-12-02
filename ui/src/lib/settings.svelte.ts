@@ -108,6 +108,18 @@ export interface Settings {
   categories: Category[];
   /** Updates: aus, nur Hinweis oder automatisch installieren. */
   updates: UpdateMode;
+  /** Textgröße der ganzen Oberfläche in Prozent (100 = Standard). */
+  textScale: number;
+  /** Vergrößerung des Mailtexts in der Leseansicht in Prozent. */
+  mailZoom: number;
+}
+
+export const TEXT_SCALES = [80, 90, 100, 110, 120, 130, 150] as const;
+export const MAIL_ZOOM = { min: 50, max: 200, step: 10 } as const;
+/** Prozentwert auf einen erlaubten Bereich bringen; Unsinn wird zu 100. */
+export function clampPercent(v: unknown, min: number, max: number): number {
+  const n = typeof v === "number" && Number.isFinite(v) ? Math.round(v) : 100;
+  return Math.min(max, Math.max(min, n));
 }
 
 export const DEFAULTS: Settings = {
@@ -147,9 +159,11 @@ export const DEFAULTS: Settings = {
   sortAsc: false,
   categories: DEFAULT_CATEGORIES,
   updates: "notify",
+  textScale: 100,
+  mailZoom: 100,
 };
 
-const SORT_IDS = ["date", "from", "subject", "unread", "flagged", "attachments"];
+const SORT_IDS = ["date", "from", "to", "subject", "unread", "flagged", "attachments"];
 
 const KEY = "briefkarsten.settings";
 
@@ -191,6 +205,8 @@ function load(): Settings {
     migrateAnimations(raw);
     if (!SORT_IDS.includes(raw.sortBy)) { delete raw.sortBy; delete raw.sortAsc; }
     if (!isUpdateMode(raw.updates)) delete raw.updates;
+    raw.textScale = clampPercent(raw.textScale, 50, 200);
+    raw.mailZoom = clampPercent(raw.mailZoom, MAIL_ZOOM.min, MAIL_ZOOM.max);
     return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) },
       hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, folderColors: { ...(raw.folderColors ?? {}) }, moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], ribbon, ribbonText, trustedImages, categories: cleanCategories(raw.categories) };
   } catch {
@@ -215,6 +231,20 @@ export function applyAppearance(s: Settings = settings) {
   root.dataset.motionMail = s.animMail === false ? "off" : "on";
   root.dataset.motionFolders = s.animFolders === false ? "off" : "on";
   root.style.setProperty("--accent-base", accentColor(s, activeAccount));
+  applyTextScale(s.textScale);
+}
+
+let appliedScale = 100;
+/** Textgröße: im Programm über den Zoom des Webviews (skaliert alles sauber), im Browser per CSS. */
+function applyTextScale(percent: number) {
+  const p = clampPercent(percent, 50, 200);
+  if (p === appliedScale) return;
+  appliedScale = p;
+  if ("__TAURI_INTERNALS__" in window) {
+    import("@tauri-apps/api/webview").then(({ getCurrentWebview }) => getCurrentWebview().setZoom(p / 100)).catch(() => {});
+  } else {
+    document.documentElement.style.zoom = p === 100 ? "" : String(p / 100);
+  }
 }
 
 let activeAccount: string | null = null;

@@ -28,7 +28,7 @@
   import { checkForUpdate, update as updater, UPDATE_MODES } from "./update.svelte";
   import RulesPane from "./RulesPane.svelte";
   import {
-    ACCENTS, DEFAULT_RIBBON, accountTint, DEFAULT_RIBBON_TEXT, RIBBON_ITEMS, applyAppearance, save, settings, trustImages,
+    ACCENTS, DEFAULT_RIBBON, accountTint, DEFAULT_RIBBON_TEXT, RIBBON_ITEMS, TEXT_SCALES, applyAppearance, save, settings, trustImages,
     type ReadingPane, type RibbonId, type Style, type Theme,
   } from "./settings.svelte";
   import { autoRoot, rootCandidates } from "./folders";
@@ -305,6 +305,15 @@
             {/each}
           </div>
           <p class="hint">„Kompakt“ blendet in der Mailliste die Vorschauzeile aus.</p>
+        </div>
+        <span class="rowlbl">Textgröße</span>
+        <div>
+          <div class="seg-lg" role="group" aria-label="Textgröße">
+            {#each TEXT_SCALES as p (p)}
+              <button aria-pressed={settings.textScale === p} onclick={() => { settings.textScale = p; update(); }}>{p} %</button>
+            {/each}
+          </div>
+          <p class="hint">Vergrößert oder verkleinert die ganze Oberfläche. Den Mailtext allein zoomst du unten rechts in der Leseansicht.</p>
         </div>
       </section>
       <section>
