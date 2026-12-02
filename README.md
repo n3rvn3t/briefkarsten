@@ -228,6 +228,10 @@ Private Konten verbinden sich mit `outlook.office365.com` (IMAP) und
 
 ## Releases
 
+Versionsnummern steigen in kleinen Schritten: Fehlerbehebungen und kleinere
+Neuerungen erhöhen die letzte Stelle (0.2.0 → 0.2.1), nur große Änderungen die
+mittlere. Die Nummer wird vor jedem Release mit dem Maintainer abgesprochen.
+
 Ein neuer Release entsteht über ein Tag: Version in `src-tauri/tauri.conf.json`
 und `Cargo.toml` anheben, dann z. B. `git tag v0.2.0 && git push origin v0.2.0`.
 Die CI baut alle Pakete und legt unter „Releases“ einen Eintrag mit portablem ZIP,
