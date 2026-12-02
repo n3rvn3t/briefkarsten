@@ -1,0 +1,11 @@
+From: kaputt
+To: <>, ;, "Nur Name"
+Subject: Kaputte Kopfzeilen =?UTF-8?B?invalid?=
+Date: kein Datum
+Content-Type: multipart/mixed; boundary="nie"
+
+Text ohne Grenze
+--falsch
+Content-Type: text/plain
+
+xx

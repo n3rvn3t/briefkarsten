@@ -1,0 +1,10 @@
+From: shop@example.de
+To: tobi@example.net
+Subject: Bestellung
+Date: Sun, 29 Nov 2026 10:00:00 +0100
+Message-ID: <html@example.de>
+MIME-Version: 1.0
+Content-Type: text/html; charset=windows-1252
+Content-Transfer-Encoding: quoted-printable
+
+<html><body><b>Preis: 10 =80 =96 =84Danke=93</b><br>Zweite Zeile</body></html>

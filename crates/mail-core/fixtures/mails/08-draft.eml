@@ -1,0 +1,10 @@
+From: tobi@example.net
+To: x@example.com
+Bcc: geheim@example.com, "Zweiter" <z@example.com>
+Subject: Entwurf
+X-Briefkarsten-Draft: 1234-abcd
+Date: Tue, 01 Dec 2026 13:00:00 +0100
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Entwurfstext

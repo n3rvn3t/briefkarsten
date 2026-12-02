@@ -1,0 +1,701 @@
+===== 01-plain.eml
+message_id: Some("abc123@example.org")
+header: Some(
+    ParsedHeader {
+        from: Address {
+            name: Some(
+                "M�ller, Anna",
+            ),
+            email: "anna@example.org",
+        },
+        to: [
+            Address {
+                name: None,
+                email: "tobi@example.net",
+            },
+            Address {
+                name: Some(
+                    "Bob",
+                ),
+                email: "bob@example.com",
+            },
+        ],
+        subject: "Einfache Mail",
+        date: Some(
+            2026-12-01T08:15:00Z,
+        ),
+        has_attachments: false,
+    },
+)
+draft: DraftInfo {
+    id: None,
+    bcc: [],
+}
+body: Some(
+    ParsedBody {
+        to: [
+            Address {
+                name: None,
+                email: "tobi@example.net",
+            },
+            Address {
+                name: Some(
+                    "Bob",
+                ),
+                email: "bob@example.com",
+            },
+        ],
+        cc: [
+            Address {
+                name: None,
+                email: "carol@example.com",
+            },
+        ],
+        reply_to: [
+            Address {
+                name: None,
+                email: "antwort@example.org",
+            },
+        ],
+        text_body: Some(
+            "Hallo Tobi,\r\n> zitierte Zeile\r\ndas ist ein Test.\r\n",
+        ),
+        html_body: None,
+        preview: "Hallo Tobi, das ist ein Test.",
+        has_attachments: false,
+        message_id: Some(
+            "abc123@example.org",
+        ),
+        references: [
+            "r1@example.org",
+            "r2@example.org",
+        ],
+        attachments: [],
+        invites: [],
+    },
+)
+
+===== 02-encoded-words.eml
+message_id: Some("enc@example.org")
+header: Some(
+    ParsedHeader {
+        from: Address {
+            name: Some(
+                "Jürgen Straße",
+            ),
+            email: "j@example.org",
+        },
+        to: [
+            Address {
+                name: Some(
+                    "Rémy Élève",
+                ),
+                email: "r@example.fr",
+            },
+        ],
+        subject: "Grüße aus Köln €",
+        date: Some(
+            2026-12-03T07:59:59Z,
+        ),
+        has_attachments: false,
+    },
+)
+draft: DraftInfo {
+    id: None,
+    bcc: [],
+}
+body: Some(
+    ParsedBody {
+        to: [
+            Address {
+                name: Some(
+                    "Rémy Élève",
+                ),
+                email: "r@example.fr",
+            },
+        ],
+        cc: [],
+        reply_to: [],
+        text_body: Some(
+            "Schöne Grüße und viel Spaß mit äöü.\r\n",
+        ),
+        html_body: None,
+        preview: "Schöne Grüße und viel Spaß mit äöü.",
+        has_attachments: false,
+        message_id: Some(
+            "enc@example.org",
+        ),
+        references: [],
+        attachments: [],
+        invites: [],
+    },
+)
+
+===== 03-alternative.eml
+message_id: Some("alt@example.com")
+header: Some(
+    ParsedHeader {
+        from: Address {
+            name: None,
+            email: "news@example.com",
+        },
+        to: [
+            Address {
+                name: None,
+                email: "tobi@example.net",
+            },
+        ],
+        subject: "Newsletter",
+        date: Some(
+            2026-12-02T08:00:00Z,
+        ),
+        has_attachments: false,
+    },
+)
+draft: DraftInfo {
+    id: None,
+    bcc: [],
+}
+body: Some(
+    ParsedBody {
+        to: [
+            Address {
+                name: None,
+                email: "tobi@example.net",
+            },
+        ],
+        cc: [],
+        reply_to: [],
+        text_body: Some(
+            "Textversion des Newsletters.",
+        ),
+        html_body: Some(
+            "<html><body><p>HTML-Version mit <a href=\"https://example.com\">Link</a></p></body></html>",
+        ),
+        preview: "Textversion des Newsletters.",
+        has_attachments: false,
+        message_id: Some(
+            "alt@example.com",
+        ),
+        references: [],
+        attachments: [],
+        invites: [],
+    },
+)
+
+===== 04-mixed-attachments.eml
+message_id: Some("mix@example.org")
+header: Some(
+    ParsedHeader {
+        from: Address {
+            name: Some(
+                "Anna",
+            ),
+            email: "anna@example.org",
+        },
+        to: [
+            Address {
+                name: None,
+                email: "tobi@example.net",
+            },
+        ],
+        subject: "Rechnung mit Anhang",
+        date: Some(
+            2026-11-30T13:00:00Z,
+        ),
+        has_attachments: true,
+    },
+)
+draft: DraftInfo {
+    id: None,
+    bcc: [],
+}
+body: Some(
+    ParsedBody {
+        to: [
+            Address {
+                name: None,
+                email: "tobi@example.net",
+            },
+        ],
+        cc: [],
+        reply_to: [],
+        text_body: Some(
+            "Siehe Bild\n",
+        ),
+        html_body: Some(
+            "<p>Siehe Bild <img src=\"cid:bild1@x\"></p>",
+        ),
+        preview: "Siehe Bild",
+        has_attachments: true,
+        message_id: Some(
+            "mix@example.org",
+        ),
+        references: [],
+        attachments: [
+            Attachment {
+                part: 3,
+                name: "logo.png",
+                mime: "image/png",
+                size: 256,
+                inline: true,
+            },
+            Attachment {
+                part: 4,
+                name: "Rechnung März.pdf",
+                mime: "application/pdf",
+                size: 280,
+                inline: false,
+            },
+            Attachment {
+                part: 5,
+                name: "notiz.txt",
+                mime: "text/plain",
+                size: 15,
+                inline: false,
+            },
+        ],
+        invites: [],
+    },
+)
+attachment_data(3): Some(("logo.png", "image/png", "256 Bytes, 4242dc5249c33625"))
+attachment_data(4): Some(("Rechnung März.pdf", "application/pdf", "280 Bytes, a83791dc0ee43015"))
+attachment_data(5): Some(("notiz.txt", "text/plain", "15 Bytes, f9942961df1cc640"))
+attachment_file: Rechnung März.pdf application/pdf 376 Bytes, debdf1ea52c6ee9c
+attachment_file: notiz.txt text/plain 20 Bytes, a0f381e6e426d8ee
+inline_image: bild1@x image/png 256 Bytes, 4242dc5249c33625
+
+===== 05-html-only-windows1252.eml
+message_id: Some("html@example.de")
+header: Some(
+    ParsedHeader {
+        from: Address {
+            name: None,
+            email: "shop@example.de",
+        },
+        to: [
+            Address {
+                name: None,
+                email: "tobi@example.net",
+            },
+        ],
+        subject: "Bestellung",
+        date: Some(
+            2026-11-29T09:00:00Z,
+        ),
+        has_attachments: false,
+    },
+)
+draft: DraftInfo {
+    id: None,
+    bcc: [],
+}
+body: Some(
+    ParsedBody {
+        to: [
+            Address {
+                name: None,
+                email: "tobi@example.net",
+            },
+        ],
+        cc: [],
+        reply_to: [],
+        text_body: Some(
+            "Preis: 10 € – „Danke“\nZweite Zeile",
+        ),
+        html_body: Some(
+            "<html><body><b>Preis: 10 € – „Danke“</b><br>Zweite Zeile</body></html>\r\n",
+        ),
+        preview: "Preis: 10 € – „Danke“ Zweite Zeile",
+        has_attachments: false,
+        message_id: Some(
+            "html@example.de",
+        ),
+        references: [],
+        attachments: [],
+        invites: [],
+    },
+)
+
+===== 06-invite.eml
+message_id: Some("inv@example.org")
+header: Some(
+    ParsedHeader {
+        from: Address {
+            name: Some(
+                "Anna",
+            ),
+            email: "anna@example.org",
+        },
+        to: [
+            Address {
+                name: None,
+                email: "tobi@example.net",
+            },
+        ],
+        subject: "Einladung: Besprechung",
+        date: Some(
+            2026-12-01T11:00:00Z,
+        ),
+        has_attachments: true,
+    },
+)
+draft: DraftInfo {
+    id: None,
+    bcc: [],
+}
+body: Some(
+    ParsedBody {
+        to: [
+            Address {
+                name: None,
+                email: "tobi@example.net",
+            },
+        ],
+        cc: [],
+        reply_to: [],
+        text_body: Some(
+            "Bitte zusagen.",
+        ),
+        html_body: None,
+        preview: "Bitte zusagen.",
+        has_attachments: true,
+        message_id: Some(
+            "inv@example.org",
+        ),
+        references: [],
+        attachments: [
+            Attachment {
+                part: 2,
+                name: "Anhang 1",
+                mime: "text/calendar",
+                size: 242,
+                inline: false,
+            },
+        ],
+        invites: [
+            CalEvent {
+                id: 0,
+                uid: "termin-1@example.org",
+                title: "Besprechung",
+                start: 1796893200,
+                end: 1796896800,
+                all_day: false,
+                location: "Raum 1",
+                description: "",
+                organizer: "Anna <anna@example.org>",
+                recurring: false,
+                cancelled: false,
+            },
+        ],
+    },
+)
+attachment_data(2): Some(("Anhang 1", "text/calendar", "242 Bytes, 448c0f5427969d89"))
+attachment_file: Anhang 1 text/calendar 324 Bytes, 5a4b1114df610a93
+
+===== 07-forwarded-rfc822.eml
+message_id: Some("fwd@example.com")
+header: Some(
+    ParsedHeader {
+        from: Address {
+            name: None,
+            email: "bob@example.com",
+        },
+        to: [
+            Address {
+                name: None,
+                email: "tobi@example.net",
+            },
+        ],
+        subject: "Fwd: Einfache Mail",
+        date: Some(
+            2026-12-01T12:00:00Z,
+        ),
+        has_attachments: true,
+    },
+)
+draft: DraftInfo {
+    id: None,
+    bcc: [],
+}
+body: Some(
+    ParsedBody {
+        to: [
+            Address {
+                name: None,
+                email: "tobi@example.net",
+            },
+        ],
+        cc: [],
+        reply_to: [],
+        text_body: Some(
+            "Siehe unten.",
+        ),
+        html_body: None,
+        preview: "Siehe unten.",
+        has_attachments: true,
+        message_id: Some(
+            "fwd@example.com",
+        ),
+        references: [],
+        attachments: [
+            Attachment {
+                part: 2,
+                name: "Anhang 1",
+                mime: "message/rfc822",
+                size: 148,
+                inline: false,
+            },
+        ],
+        invites: [],
+    },
+)
+attachment_data(2): Some(("Anhang 1", "message/rfc822", "148 Bytes, c040a96820476c3e"))
+attachment_file: Anhang 1 message/rfc822 200 Bytes, be6e8658fe4aba73
+
+===== 08-draft.eml
+message_id: None
+header: Some(
+    ParsedHeader {
+        from: Address {
+            name: None,
+            email: "tobi@example.net",
+        },
+        to: [
+            Address {
+                name: None,
+                email: "x@example.com",
+            },
+        ],
+        subject: "Entwurf",
+        date: Some(
+            2026-12-01T12:00:00Z,
+        ),
+        has_attachments: false,
+    },
+)
+draft: DraftInfo {
+    id: Some(
+        "1234-abcd",
+    ),
+    bcc: [
+        Address {
+            name: None,
+            email: "geheim@example.com",
+        },
+        Address {
+            name: Some(
+                "Zweiter",
+            ),
+            email: "z@example.com",
+        },
+    ],
+}
+body: Some(
+    ParsedBody {
+        to: [
+            Address {
+                name: None,
+                email: "x@example.com",
+            },
+        ],
+        cc: [],
+        reply_to: [],
+        text_body: Some(
+            "Entwurfstext\r\n",
+        ),
+        html_body: None,
+        preview: "Entwurfstext",
+        has_attachments: false,
+        message_id: None,
+        references: [],
+        attachments: [],
+        invites: [],
+    },
+)
+
+===== 09-broken.eml
+message_id: None
+header: Some(
+    ParsedHeader {
+        from: Address {
+            name: None,
+            email: "",
+        },
+        to: [],
+        subject: "Kaputte Kopfzeilen �{�",
+        date: None,
+        has_attachments: true,
+    },
+)
+draft: DraftInfo {
+    id: None,
+    bcc: [],
+}
+body: Some(
+    ParsedBody {
+        to: [],
+        cc: [],
+        reply_to: [],
+        text_body: None,
+        html_body: None,
+        preview: "",
+        has_attachments: true,
+        message_id: None,
+        references: [],
+        attachments: [
+            Attachment {
+                part: 0,
+                name: "Anhang 1",
+                mime: "multipart/mixed",
+                size: 60,
+                inline: false,
+            },
+        ],
+        invites: [],
+    },
+)
+attachment_data(0): Some(("Anhang 1", "multipart/mixed", "60 Bytes, b774a253d1a6f17f"))
+attachment_file: Anhang 1 multipart/mixed 80 Bytes, 7d30541f5d0665f1
+
+===== 10-group-and-long.eml
+message_id: Some("grp@example.org")
+header: Some(
+    ParsedHeader {
+        from: Address {
+            name: Some(
+                "Team",
+            ),
+            email: "team@example.org",
+        },
+        to: [],
+        subject: "Sehr langer Betreff der ueber mehrere Zeilen gefaltet wurde und weitergeht",
+        date: Some(
+            2026-11-27T07:30:00Z,
+        ),
+        has_attachments: false,
+    },
+)
+draft: DraftInfo {
+    id: None,
+    bcc: [],
+}
+body: Some(
+    ParsedBody {
+        to: [],
+        cc: [
+            Address {
+                name: None,
+                email: "a@example.org",
+            },
+            Address {
+                name: None,
+                email: "b@example.org",
+            },
+            Address {
+                name: None,
+                email: "c@example.org",
+            },
+        ],
+        reply_to: [],
+        text_body: Some(
+            "Zeile eins ist lang \nund wird fortgesetzt.\n\n> Zitat\nEnde äöü 😀\n",
+        ),
+        html_body: None,
+        preview: "Zeile eins ist lang und wird fortgesetzt. Ende äöü 😀",
+        has_attachments: false,
+        message_id: Some(
+            "grp@example.org",
+        ),
+        references: [],
+        attachments: [],
+        invites: [],
+    },
+)
+
+===== 11-latin1-8bit.eml
+message_id: None
+header: Some(
+    ParsedHeader {
+        from: Address {
+            name: Some(
+                "J�rg",
+            ),
+            email: "j@example.de",
+        },
+        to: [
+            Address {
+                name: None,
+                email: "t@example.net",
+            },
+        ],
+        subject: "Umlaute ohne Kodierung ���",
+        date: Some(
+            2026-12-01T12:00:00Z,
+        ),
+        has_attachments: false,
+    },
+)
+draft: DraftInfo {
+    id: None,
+    bcc: [],
+}
+body: Some(
+    ParsedBody {
+        to: [
+            Address {
+                name: None,
+                email: "t@example.net",
+            },
+        ],
+        cc: [],
+        reply_to: [],
+        text_body: Some(
+            "Preis 5 € und ß\r\n",
+        ),
+        html_body: None,
+        preview: "Preis 5 € und ß",
+        has_attachments: false,
+        message_id: None,
+        references: [],
+        attachments: [],
+        invites: [],
+    },
+)
+
+===== 12-no-headers-body.eml
+message_id: None
+header: Some(
+    ParsedHeader {
+        from: Address {
+            name: None,
+            email: "",
+        },
+        to: [],
+        subject: "Nur Betreff",
+        date: None,
+        has_attachments: false,
+    },
+)
+draft: DraftInfo {
+    id: None,
+    bcc: [],
+}
+body: Some(
+    ParsedBody {
+        to: [],
+        cc: [],
+        reply_to: [],
+        text_body: Some(
+            "Nur Text, kein Absender, kein Datum.\r\n",
+        ),
+        html_body: None,
+        preview: "Nur Text, kein Absender, kein Datum.",
+        has_attachments: false,
+        message_id: None,
+        references: [],
+        attachments: [],
+        invites: [],
+    },
+)
+
