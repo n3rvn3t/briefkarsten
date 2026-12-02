@@ -289,11 +289,9 @@
         </div>
         <span class="rowlbl">Textgröße</span>
         <div>
-          <div class="seg-lg" role="group" aria-label="Textgröße">
-            {#each TEXT_SCALES as p (p)}
-              <button aria-pressed={settings.textScale === p} onclick={() => { settings.textScale = p; update(); }}>{p} %</button>
-            {/each}
-          </div>
+          <select class="textscale" aria-label="Textgröße" value={settings.textScale} onchange={(e) => { settings.textScale = Number(e.currentTarget.value); update(); }}>
+            {#each TEXT_SCALES as p (p)}<option value={p}>{p} %{p === 100 ? " (Standard)" : ""}</option>{/each}
+          </select>
           <p class="hint">Vergrößert oder verkleinert die ganze Oberfläche. Den Mailtext allein zoomst du unten rechts in der Leseansicht.</p>
         </div>
       </section>
@@ -621,4 +619,5 @@
   .confirm button { padding: 5px 12px; border: 1px solid var(--border); border-radius: 6px; }
   .confirm .danger { background: #c50f1f; border-color: #c50f1f; color: #fff; }
   .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: 6px; font-size: 13px; margin-top: 8px; }
+  .textscale { width: auto; min-width: 140px; }
 </style>
