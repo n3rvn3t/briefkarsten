@@ -89,6 +89,7 @@
   import { printMessage } from "./lib/print";
   import { categoriesOf, hasCategory, type Category } from "./lib/categories";
   import Tag from "@lucide/svelte/icons/tag";
+  import { noticeDuration } from "./lib/notice";
   import type { Account, CalEvent, Folder, FolderRole, Message, MessageSummary, Status } from "./lib/types";
 
   let status = $state<Status | null>(null);
@@ -115,6 +116,15 @@
     if (r) searchHelp = { top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) };
   }
   let notice = $state<string | null>(null);
+  // Statusmeldungen erscheinen oben rechts und verschwinden nach ein paar Sekunden von selbst
+  // (beim Überfahren mit der Maus bleiben sie stehen).
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  function holdNotice(ms: number) {
+    clearTimeout(noticeTimer);
+    const n = notice;
+    if (n) noticeTimer = setTimeout(() => { if (notice === n) notice = null; }, ms);
+  }
+  $effect(() => { if (notice) holdNotice(noticeDuration(notice)); else clearTimeout(noticeTimer); });
   // Kurze Meldung unten nach Verschieben, Archivieren, Junk und Löschen, mit „Rückgängig“.
   let toast = $state<{ text: string; undo: api.UndoMove[]; id: number } | null>(null);
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1775,11 +1785,6 @@
       {:else if fullView}
         <div class="full">
           <button class="back" onclick={closeFull}><ArrowLeft size={16} /> Zurück zur Liste</button>
-          {#if notice}
-            <div class="notice" role="status">
-              <span>{notice}</span><button onclick={() => (notice = null)} aria-label="Schließen"><X size={14} /></button>
-            </div>
-          {/if}
           {@render reader()}
         </div>
       {:else}
@@ -1787,11 +1792,6 @@
           <section class="list" aria-label="Nachrichten"
             style:width={settings.readingPane === "right" ? `${settings.listWidth}px` : null}
             style:height={settings.readingPane === "bottom" ? `${settings.listHeight}px` : null}>
-            {#if notice}
-              <div class="notice" role="status">
-                <span>{notice}</span><button onclick={() => (notice = null)} aria-label="Schließen"><X size={14} /></button>
-              </div>
-            {/if}
             {#if results}
               <div class="searchbar" role="status">
                 <Search size={14} />
@@ -1975,6 +1975,14 @@
 
 {#if game}
   <Minigame onclose={() => (game = false)} />
+{/if}
+
+{#if notice}
+  {#key notice}
+    <div class="notice" role="status" onmouseenter={() => clearTimeout(noticeTimer)} onmouseleave={() => holdNotice(3000)}>
+      <span>{notice}</span><button onclick={() => (notice = null)} aria-label="Schließen"><X size={14} /></button>
+    </div>
+  {/key}
 {/if}
 
 {#if toast}
