@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { GROUND, PER_LEVEL, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, thiefComing } from "./minigame";
+import { GROUND, PER_LEVEL, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -24,15 +24,70 @@ describe("Minispiel", () => {
     expect(peak(false)).toBeGreaterThan(peak(true) + 60);
   });
 
-  it("Briefkasten berühren stellt zu, verpassen kostet ein Herz", () => {
+  it("Briefkasten berühren stellt zu, verpassen kostet kein Herz, beendet aber die Serie", () => {
     const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
     s.things.push({ kind: "box", x: 104, y: GROUND - 60, w: 30, h: 22, done: false, vx: 0 });
     s.y = GROUND - 80;
     step(s, 1 / 60);
     expect(s.delivered).toBe(1);
+    expect(s.streak).toBe(1);
     s.things.push({ kind: "box", x: 60, y: GROUND - 128, w: 30, h: 22, done: false, vx: 0 });
     step(s, 1 / 60);
+    expect(s.hearts).toBe(3);
+    expect(s.streak).toBe(0);
+  });
+
+  it("nach zehn Treffern in Folge zählt jede Zustellung doppelt, bis zum nächsten Fehler", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+    const box = () => { s.things.push({ kind: "box", x: 104, y: GROUND - 60, w: 30, h: 22, done: false, vx: 0 }); s.y = GROUND - 80; s.vy = 0; step(s, 1 / 60); };
+    for (let i = 0; i < BONUS_AFTER; i++) box();
+    expect(s.delivered).toBe(BONUS_AFTER);
+    expect(bonusActive(s)).toBe(true);
+    box();
+    expect(s.delivered).toBe(BONUS_AFTER + 2);
+    s.things.push({ kind: "parcel", x: 104, y: GROUND - 46, w: 38, h: 46, done: false, vx: 0 });
+    s.y = GROUND - 42; step(s, 1 / 60);
+    expect(s.delivered).toBe(BONUS_AFTER + 6);
+    // Treffer durch einen Hund beendet den Bonus.
+    s.y = GROUND - 42; s.vy = 0;
+    s.things.push({ kind: "dog", x: 110, y: GROUND - 22, w: 34, h: 22, done: false, vx: 0 });
+    step(s, 1 / 60);
     expect(s.hearts).toBe(2);
+    expect(bonusActive(s)).toBe(false);
+    box();
+    expect(s.delivered).toBe(BONUS_AFTER + 7);
+  });
+
+  it("Doppelsprung: einmal in der Luft nachspringen, nicht öfter", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+    jump(s); for (let i = 0; i < 20; i++) step(s, 1 / 60);
+    const before = s.vy;
+    jump(s);
+    expect(s.vy).toBeLessThan(before);
+    expect(s.doubled).toBe(true);
+    for (let i = 0; i < 10; i++) step(s, 1 / 60);
+    const v = s.vy; jump(s);
+    expect(s.vy).toBe(v);
+    run(s, 2);
+    expect(s.doubled).toBe(false);
+  });
+
+  it("wer auf Gegner springt, wirft sie um und nimmt keinen Schaden", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+    s.y = GROUND - 42 - 22 - 4; s.vy = 300; s.jumping = true;
+    s.things.push({ kind: "dog", x: 100, y: GROUND - 22, w: 34, h: 22, done: false, vx: 0 });
+    for (let i = 0; i < 5 && !s.things[0].done; i++) step(s, 1 / 60);
+    expect(s.hearts).toBe(3);
+    expect(s.things[0].knocked).toBeDefined();
+    expect(s.vy).toBeLessThan(0);
+  });
+
+  it("mit Postrüstung fallen berührte Gegner um", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.shield = 3;
+    s.things.push({ kind: "senior", x: 112, y: GROUND - 40, w: 44, h: 40, done: false, vx: 0 });
+    step(s, 1 / 60);
+    expect(s.hearts).toBe(3);
+    expect(s.things[0].knocked).toBeDefined();
   });
 
   it("drei Treffer beenden das Spiel und merken den Rekord", () => {
@@ -101,23 +156,25 @@ describe("Minispiel", () => {
 });
 
 describe("Minispiel: Warnung, Drohnen, Pinguin", () => {
-  it("Dieb startet außerhalb und wird vorher angekündigt", () => {
-    const s = newState(); s.phase = "run"; s.level = UNLOCK.thief; s.nextSpawn = 0;
-    // Zufall so wählen, dass der Dieb gezogen wird (letzter Eintrag vor Drohne/Pinguin ist egal: wir suchen ihn).
-    let r = 0;
-    for (; r < 1; r += 0.01) {
-      const t = newState(); t.phase = "run"; t.level = UNLOCK.thief; t.nextSpawn = 0;
-      step(t, 1 / 60, () => r);
-      if (t.things[0]?.kind === "thief") break;
-    }
-    step(s, 1 / 60, () => r);
-    expect(s.things[0].kind).toBe("thief");
-    expect(thiefComing(s)).toBe(true);
+  it("Ausrufezeichen kündigt Verfolger an, nicht Diebe", () => {
+    const find = (kind: string) => {
+      for (let r = 0; r < 1; r += 0.01) {
+        const t = newState(); t.phase = "run"; t.level = UNLOCK.thief; t.nextSpawn = 0;
+        step(t, 1 / 60, () => r);
+        if (t.things[0]?.kind === kind) return t;
+      }
+      throw new Error(kind);
+    };
+    const thief = find("thief");
+    expect(chaserComing(thief)).toBe(false);
+    expect(thief.things[0].x).toBeLessThanOrEqual(W + 20);
+    const s = find("chaser");
+    expect(chaserComing(s)).toBe(true);
     s.nextSpawn = 1e9;
     let seen = false;
-    for (let i = 0; i < 120 && !seen; i++) { step(s, 1 / 60); seen = s.things.some((t) => t.kind === "thief" && t.x <= W); }
+    for (let i = 0; i < 120 && !seen; i++) { step(s, 1 / 60); seen = s.things.some((t) => t.kind === "chaser" && t.x + t.w >= 0); }
     expect(seen).toBe(true);
-    expect(thiefComing(s)).toBe(false);
+    expect(chaserComing(s)).toBe(false);
   });
 
   it("Drohne wirft Elektroschrott ab, der auf dem Boden liegen bleibt", () => {

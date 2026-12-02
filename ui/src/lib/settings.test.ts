@@ -3,11 +3,16 @@ import { ACCENTS, DEFAULTS, accentColor, accountTint, addNewItems, folderColor, 
 
 describe("addNewItems", () => {
   it("fügt Archivieren einmal nach Löschen ein", () => {
-    const r = addNewItems(["new", "reply", "delete", "sync"], ["new", "reply", "replyAll", "forward", "delete", "flag", "unread", "sync"]);
+    const r = addNewItems(["new", "reply", "delete", "sync"], ["new", "reply", "replyAll", "forward", "delete", "flag", "unread", "category", "snooze", "print", "sync"]);
     expect(r).toEqual(["new", "reply", "delete", "archive", "sync"]);
   });
-  it("lässt entfernte, schon bekannte Knöpfe weg", () => {
+  it("fügt neue Knöpfe in Standardreihenfolge hinter ihren Vorgänger ein", () => {
     const seen = ["new", "reply", "replyAll", "forward", "delete", "archive", "flag", "unread", "sync"];
+    expect(addNewItems(["sync", "new", "delete", "unread"], seen)).toEqual(["sync", "new", "delete", "unread", "category", "snooze", "print"]);
+    expect(addNewItems(["new", "sync"], seen)).toEqual(["new", "category", "snooze", "print", "sync"]);
+  });
+  it("lässt entfernte, schon bekannte Knöpfe weg", () => {
+    const seen = ["new", "reply", "replyAll", "forward", "delete", "archive", "flag", "unread", "category", "snooze", "print", "sync"];
     expect(addNewItems(["new", "delete"], seen)).toEqual(["new", "delete"]);
   });
 });

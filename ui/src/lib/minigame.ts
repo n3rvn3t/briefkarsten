@@ -7,6 +7,10 @@ export const GROUND = 236;
 const GRAVITY = 2200;
 const JUMP = -760;
 const SHORT_HOP = -320;
+/** Zweiter Sprung in der Luft: etwas schwächer als der erste. */
+const DOUBLE_JUMP = -640;
+/** Rückstoß nach dem Draufspringen auf einen Gegner. */
+const STOMP_BOUNCE = -480;
 const PX = 110;
 const PW = 24;
 const PH = 42;
@@ -19,6 +23,8 @@ export interface Thing {
   vy?: number;
   /** Drohne: wirft ab, sobald sie diese x-Position erreicht. */
   dropAt?: number;
+  /** Umgeworfen (draufgesprungen oder mit Postrüstung erwischt): Sekunden seitdem. */
+  knocked?: number;
 }
 export interface State {
   phase: "start" | "run" | "pause" | "over";
@@ -27,10 +33,13 @@ export interface State {
   y: number;
   vy: number;
   jumping: boolean;
+  /** Doppelsprung in diesem Sprung schon verbraucht. */
+  doubled: boolean;
   holding: boolean;
   things: Thing[];
   nextSpawn: number;
   delivered: number;
+  /** Treffer in Folge; ab BONUS_AFTER zählt jede Zustellung doppelt. */
   streak: number;
   hearts: number;
   hurt: number;
@@ -52,14 +61,18 @@ export const MAX_LEVEL = 8;
 export const UNLOCK = { senior: 2, tux: 2, parcel: 3, chaser: 3, thief: 4, drone: 5 } as const;
 /** So lange schützt die Postrüstung. */
 export const SHIELD_SECS = 5;
-/** So lange vor seinem Auftauchen warnt ein Ausrufezeichen vor dem Dieb. */
-export const THIEF_WARN = 0.8;
+/** So lange vor seinem Auftauchen warnt ein Ausrufezeichen vor dem Verfolger. */
+export const CHASER_WARN = 0.9;
+/** Treffer in Folge, ab denen jede Zustellung doppelt zählt. */
+export const BONUS_AFTER = 10;
+/** Gegner, die beim Draufspringen umfallen. */
+const ENEMIES: Kind[] = ["dog", "senior", "chaser", "thief"];
 
 export const levelFor = (delivered: number) => Math.min(MAX_LEVEL, 1 + Math.floor(delivered / PER_LEVEL));
 
 export function newState(best = 0): State {
   return {
-    phase: "start", t: 0, speed: 260, y: GROUND - PH, vy: 0, jumping: false, holding: false,
+    phase: "start", t: 0, speed: 260, y: GROUND - PH, vy: 0, jumping: false, doubled: false, holding: false,
     things: [], nextSpawn: 300, delivered: 0, streak: 0, hearts: HEARTS, hurt: 0, dist: 0, pops: [], best,
     level: 1, banner: 9, shield: 0,
   };
@@ -73,8 +86,12 @@ const hit = (a: { x: number; y: number; w: number; h: number }, b: { x: number; 
 export function jump(s: State) {
   if (s.phase !== "run") return;
   if (!s.jumping) { s.vy = JUMP; s.jumping = true; }
+  else if (!s.doubled) { s.vy = Math.min(s.vy, DOUBLE_JUMP); s.doubled = true; }
   s.holding = true;
 }
+
+/** Bonus aktiv: jede Zustellung zählt doppelt. */
+export const bonusActive = (s: State) => s.streak >= BONUS_AFTER;
 
 export function release(s: State) {
   s.holding = false;
@@ -123,18 +140,17 @@ function spawn(s: State, rnd: () => number) {
       // Langsam mit Rollator unterwegs, breit: früh abspringen.
       thing = { kind, x, y: GROUND - 40, w: 44, h: 40, done: false, vx: -25 };
       break;
-    case "chaser":
-      // Kommt von hinten und überholt; rechtzeitig hochspringen, wenn er ankommt.
-      thing = { kind, x: -60, y: GROUND - 40, w: 26, h: 40, done: false, vx: -(s.speed + 150 + s.level * 10) };
-      s.pops.push({ x: 18, y: GROUND - 60, text: "Achtung, hinten!", t: 0 });
-      break;
-    case "thief": {
-      // Rennt entgegen und klaut bei Berührung Post, kostet aber kein Herz. Startet weiter rechts
-      // außerhalb, damit vorher ein Ausrufezeichen über dem Postboten warnen kann.
-      const vx = 140 + s.level * 15;
-      thing = { kind, x: x + (s.speed + vx) * THIEF_WARN, y: GROUND - 38, w: 24, h: 38, done: false, vx };
+    case "chaser": {
+      // Kommt von hinten und überholt; rechtzeitig hochspringen oder draufspringen. Startet weiter
+      // links außerhalb, damit vorher ein Ausrufezeichen über dem Postboten warnen kann.
+      const rel = 150 + s.level * 10;
+      thing = { kind, x: -26 - rel * CHASER_WARN, y: GROUND - 40, w: 26, h: 40, done: false, vx: -(s.speed + rel) };
       break;
     }
+    case "thief":
+      // Rennt entgegen und klaut bei Berührung Post, kostet aber kein Herz.
+      thing = { kind, x, y: GROUND - 38, w: 24, h: 38, done: false, vx: 140 + s.level * 15 };
+      break;
     case "drone":
       // Fliegt hoch über allem und wirft vor dem Postboten Elektroschrott ab.
       thing = { kind, x, y: 26, w: 40, h: 16, done: false, vx: -40, dropAt: PX + 300 + rnd() * 220 };
@@ -164,9 +180,10 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   const dx = s.speed * dt;
   s.dist += dx;
 
+  const prevBottom = s.y + PH;
   s.vy += GRAVITY * dt;
   s.y += s.vy * dt;
-  if (s.y >= GROUND - PH) { s.y = GROUND - PH; s.vy = 0; s.jumping = false; }
+  if (s.y >= GROUND - PH) { s.y = GROUND - PH; s.vy = 0; s.jumping = false; s.doubled = false; }
   if (s.hurt > 0) s.hurt -= dt;
   if (s.shield > 0) s.shield = Math.max(0, s.shield - dt);
 
@@ -176,6 +193,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   const me = player(s);
   const dropped: Thing[] = [];
   for (const th of s.things) {
+    if (th.knocked !== undefined) th.knocked += dt;
     th.x -= dx + th.vx * dt;
     if (th.vy !== undefined) {
       th.vy += GRAVITY * 0.6 * dt;
@@ -201,27 +219,38 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
     if (th.kind === "box" || th.kind === "parcel") {
       if (hit(me, th)) {
         th.done = true;
-        const n = th.kind === "parcel" ? 2 : 1;
+        const bonus = bonusActive(s);
+        const n = (th.kind === "parcel" ? 2 : 1) * (bonus ? 2 : 1);
         s.delivered += n;
         s.streak++;
-        s.pops.push({ x: th.x, y: th.y - 6, text: (s.streak > 1 ? `+${n} ×${s.streak}` : `+${n}`) + (n > 1 ? " Paket" : ""), t: 0 });
+        s.pops.push({ x: th.x, y: th.y - 6, text: `+${n}` + (bonus ? " Bonus" : th.kind === "parcel" ? " Paket" : ""), t: 0 });
+        if (s.streak === BONUS_AFTER) s.pops.push({ x: PX, y: s.y - 30, text: "+Bonus: doppelte Punkte!", t: 0 });
         levelUp(s);
       } else if (th.x + th.w < PX) {
+        // Verpasst: kostet kein Herz, beendet aber die Serie (und damit den Bonus).
         th.done = true;
-        s.streak = 0;
-        damage(s, th.x + 10, th.y - 6, "verpasst");
+        breakStreak(s);
+        s.pops.push({ x: th.x + 10, y: th.y - 6, text: "verpasst", t: 0 });
       }
     } else if (th.kind === "chaser" && th.x > PX + PW + 40) {
       // Überholt, ohne zu erwischen.
       th.done = true;
     } else if (hit(me, { x: th.x + 3, y: th.y + 3, w: th.w - 6, h: th.h - 3 })) {
       th.done = true;
-      if (s.shield > 0) {
-        s.pops.push({ x: PX, y: s.y - 8, text: "+Abgeprallt!", t: 0 });
+      // Von oben draufgesprungen: kein Schaden, Gegner fallen um, der Postbote federt ab.
+      const stomp = s.vy > 0 && prevBottom <= th.y + 10;
+      if (stomp) {
+        s.vy = STOMP_BOUNCE;
+        s.jumping = true;
+        s.doubled = false;
+      }
+      if (stomp || s.shield > 0) {
+        if (ENEMIES.includes(th.kind)) { th.knocked = 0; th.vx = 0; }
+        s.pops.push({ x: PX, y: s.y - 8, text: ENEMIES.includes(th.kind) ? "+Umgehauen!" : stomp ? "+Hopp!" : "+Abgeprallt!", t: 0 });
       } else if (th.kind === "thief") {
         const lost = Math.min(3, s.delivered);
         s.delivered -= lost;
-        s.streak = 0;
+        breakStreak(s);
         s.pops.push({ x: PX, y: s.y - 8, text: lost ? `Geklaut! −${lost}` : "Nichts zu holen!", t: 0 });
       } else {
         damage(s, PX, s.y - 8, OUCH[th.kind] ?? "Autsch");
@@ -229,11 +258,16 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
     }
   }
   s.things.push(...dropped);
-  s.things = s.things.filter((th) => th.x > -80 && th.x < (th.kind === "thief" && !th.done ? W + 1200 : W + 120));
+  s.things = s.things.filter((th) => (th.kind === "chaser" && !th.done ? true : th.x > -80) && th.x < W + 120);
 }
 
-/** Taucht gleich ein Dieb auf? Dann warnt ein Ausrufezeichen über dem Postboten. */
-export const thiefComing = (s: State) => s.things.some((th) => th.kind === "thief" && !th.done && th.x > W);
+/** Kommt gleich ein Verfolger von hinten? Dann warnt ein Ausrufezeichen über dem Postboten. */
+export const chaserComing = (s: State) => s.things.some((th) => th.kind === "chaser" && !th.done && th.x + th.w < 0);
+
+function breakStreak(s: State) {
+  if (bonusActive(s)) s.pops.push({ x: PX, y: s.y - 30, text: "Bonus vorbei", t: 0 });
+  s.streak = 0;
+}
 
 const OUCH: Partial<Record<Kind, string>> = {
   dog: "Wuff!", senior: "Na hören Sie mal!", chaser: "Erwischt!",
@@ -251,6 +285,7 @@ function damage(s: State, x: number, y: number, text: string) {
   if (s.shield > 0) return;
   s.pops.push({ x, y, text, t: 0 });
   if (s.hurt > 0) return;
+  breakStreak(s);
   s.hearts--;
   s.hurt = 1;
   if (s.hearts <= 0) {
@@ -338,6 +373,15 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   for (let x = -tiles; x < W; x += 48) ctx.fillRect(x, GROUND + 3, 2, H - GROUND);
 
   for (const th of s.things) {
+    // Umgeworfene Gegner kippen nach hinten um und bleiben liegen.
+    const fallen = th.knocked !== undefined;
+    if (fallen) {
+      const a = Math.min(1, th.knocked! * 5) * (Math.PI / 2);
+      ctx.save();
+      ctx.translate(th.x + th.w, th.y + th.h);
+      ctx.rotate(a);
+      ctx.translate(-(th.x + th.w), -(th.y + th.h));
+    }
     if (th.kind === "box") drawBox(ctx, th, pal);
     else if (th.kind === "parcel") drawParcel(ctx, th, pal);
     else if (th.kind === "dog") drawDog(ctx, th, s.t, dark);
@@ -349,6 +393,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     else if (th.kind === "bluescreen") drawBluescreen(ctx, th);
     else if (th.kind === "tux") { if (!th.done) drawPenguin(ctx, th, s.t); }
     else drawFence(ctx, th, dark);
+    if (fallen) ctx.restore();
   }
   // Warnpfeil, solange ein Verfolger noch links außerhalb ist.
   if (s.things.some((th) => th.kind === "chaser" && !th.done && th.x < 0) && Math.floor(s.t * 6) % 2) {
@@ -359,8 +404,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   }
 
   if (!(s.hurt > 0 && Math.floor(s.hurt * 12) % 2)) drawPostman(ctx, s, pal);
-  // Ausrufezeichen über dem Postboten, kurz bevor ein Dieb auftaucht.
-  if (s.phase === "run" && thiefComing(s)) {
+  // Ausrufezeichen über dem Postboten, kurz bevor ein Verfolger von hinten auftaucht.
+  if (s.phase === "run" && chaserComing(s)) {
     const bob = Math.sin(s.t * 14) * 2;
     ctx.fillStyle = "#d13438";
     ctx.beginPath(); ctx.arc(PX + 12, s.y - 22 + bob, 9, 0, Math.PI * 2); ctx.fill();
@@ -392,6 +437,14 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.fillText(`Rekord ${s.best}`, W - 14, 42);
   ctx.textAlign = "left";
   ctx.fillText(`Stufe ${s.level}`, 14, 42);
+  // Serie bis zum Bonus, danach „Bonus ×2“.
+  if (bonusActive(s)) {
+    ctx.fillStyle = pal.accent;
+    ctx.font = "bold 12px system-ui, sans-serif";
+    ctx.fillText(`Bonus ×2 · Serie ${s.streak}`, 74, 42);
+  } else if (s.streak > 0) {
+    ctx.fillText(`Serie ${s.streak}/${BONUS_AFTER}`, 74, 42);
+  }
 
   // Aufstieg: kurz einblenden, was neu dazukommt.
   if (s.phase === "run" && s.banner < 2.2 && s.level > 1) {
