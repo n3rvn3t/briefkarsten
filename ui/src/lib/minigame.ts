@@ -17,7 +17,7 @@ const PH = 42;
 const HEARTS = 3;
 
 export type Kind = "box" | "parcel" | "dog" | "fence" | "senior" | "chaser" | "thief" | "drone" | "monitor" | "bluescreen" | "tux"
-  | "rollator" | "pigeon" | "poison";
+  | "rollator" | "pigeon" | "poison" | "lava" | "comet";
 export interface Thing {
   kind: Kind; x: number; y: number; w: number; h: number; done: boolean; vx: number;
   /** Fallgeschwindigkeit (abgeworfener Elektroschrott). */
@@ -32,6 +32,10 @@ export interface Thing {
   angry?: number;
   /** Senior hat seinen Rollator geworfen. */
   thrown?: boolean;
+  /** Komet: Fallgeschwindigkeit (gleichmäßig, ohne Schwerkraft). */
+  fall?: number;
+  /** Komet eingeschlagen: Sekunden seitdem (Krater brennt kurz nach). */
+  impact?: number;
 }
 /** Spielfigur: Briefkarsten (Postbote) oder Briefkerstin (Postbotin). */
 export type Hero = "karsten" | "kerstin";
@@ -74,9 +78,9 @@ export interface State {
 
 /** Zustellungen bis zur nächsten Stufe. */
 export const PER_LEVEL = 8;
-export const MAX_LEVEL = 8;
+export const MAX_LEVEL = 10;
 /** Ab diesen Stufen kommen neue Gegner und Pakete dazu. */
-export const UNLOCK = { senior: 2, tux: 2, parcel: 3, chaser: 3, thief: 4, drone: 5, pigeon: 6 } as const;
+export const UNLOCK = { senior: 2, tux: 2, parcel: 3, chaser: 3, thief: 4, drone: 5, pigeon: 6, lava: 9, comet: 10 } as const;
 /** So lange schützt die Postrüstung. */
 export const SHIELD_SECS = 5;
 /** So lange vor seinem Auftauchen warnt ein Ausrufezeichen vor dem Verfolger. */
@@ -133,6 +137,8 @@ export function spawnTable(level: number): [Kind, number][] {
   if (level >= UNLOCK.drone) t.push(["drone", 6 + level * 2]);
   if (level >= UNLOCK.tux) t.push(["tux", 5]);
   if (level >= UNLOCK.pigeon) t.push(["pigeon", 4 + level]);
+  if (level >= UNLOCK.lava) t.push(["lava", 18]);
+  if (level >= UNLOCK.comet) t.push(["comet", 16]);
   return t;
 }
 
@@ -187,6 +193,23 @@ function spawn(s: State, rnd: () => number) {
       // Brieftaube: fliegt über allem und lässt vor dem Postboten einen Giftbrief fallen.
       thing = { kind, x, y: 34 + rnd() * 26, w: 30, h: 18, done: false, vx: -70, dropAt: PX + 180 + rnd() * 260 };
       break;
+    case "lava": {
+      // Lavagrube im Boden: drüberspringen. Wer hineintritt, verbrennt sich und wird hochgeschleudert.
+      const w = 46 + rnd() * 34;
+      thing = { kind, x, y: GROUND, w, h: H - GROUND, done: false, vx: 0 };
+      break;
+    }
+    case "comet": {
+      // Brennender Komet aus dem All: schlägt vor dem Postboten ein, eine Markierung am Boden warnt.
+      const h = 22;
+      const fall = 250 + rnd() * 60;
+      const vx = 110;
+      const target = PX + 140 + rnd() * 320;
+      const y = -40;
+      const secs = (GROUND - h - y) / fall;
+      thing = { kind, x: target + (s.speed + vx) * secs, y, w: 22, h, done: false, vx, fall };
+      break;
+    }
     case "tux":
       // Pinguin-Powerup: mal am Boden, mal nur mit Sprung erreichbar.
       thing = { kind, x, y: rnd() < 0.5 ? GROUND - 30 : GROUND - 110, w: 24, h: 28, done: false, vx: 0 };
@@ -228,6 +251,22 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   for (const th of s.things) {
     if (th.knocked !== undefined) th.knocked += dt;
     th.x -= dx + th.vx * dt;
+    if (th.kind === "comet") {
+      if (th.impact !== undefined) { th.impact += dt; continue; }
+      th.y += th.fall! * dt;
+      if (hit(me, { x: th.x + 3, y: th.y + 3, w: th.w - 6, h: th.h - 6 }) && !th.done) {
+        th.done = true;
+        damage(s, PX, s.y - 8, "Komet!");
+      }
+      if (th.y >= GROUND - th.h) {
+        // Einschlag: bleibt als brennender Krater liegen und zieht mit dem Boden vorbei.
+        th.y = GROUND - th.h;
+        th.impact = 0;
+        th.vx = 0;
+        th.done = true;
+      }
+      continue;
+    }
     if (th.vy !== undefined) {
       th.vy += GRAVITY * 0.6 * dt;
       th.y = Math.min(GROUND - th.h, th.y + th.vy * dt);
@@ -260,6 +299,18 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       }
     }
     if (th.done) continue;
+    if (th.kind === "lava") {
+      // Nur wer am Boden steht und mit den Füßen über der Grube ist, fällt hinein.
+      const feet = PX + PW / 2;
+      if (!s.jumping && th.x + 6 < feet && th.x + th.w - 6 > feet) {
+        th.done = true;
+        s.vy = JUMP * 0.85;
+        s.jumping = true;
+        s.doubled = true;
+        damage(s, PX, s.y - 8, "Heiß!");
+      }
+      continue;
+    }
     if (th.kind === "poison") {
       if (hit(me, th)) {
         th.done = true;
@@ -357,6 +408,12 @@ function damage(s: State, x: number, y: number, text: string) {
 
 // ---------- Zeichnen ----------
 
+/** Wo schlägt der Komet ein? (Für die Warnmarkierung am Boden.) */
+export function cometTarget(s: State, th: Thing): number {
+  const secs = Math.max(0, (GROUND - th.h - th.y) / (th.fall ?? 1));
+  return th.x - (s.speed + th.vx) * secs;
+}
+
 export interface Palette { accent: string; text: string; pane: string; muted: string }
 export interface Game {
   press(): void; release(): void; togglePause(): void; destroy(): void;
@@ -439,28 +496,34 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     ctx.scale(zoom + Math.sin(s.t * 3.1) * 0.025 * trip, zoom + Math.cos(s.t * 2.7) * 0.03 * trip);
     ctx.translate(-W / 2 + Math.sin(s.t * 1.7) * 10 * trip, -H / 2 + Math.cos(s.t * 2.1) * 5 * trip);
   }
-  // Himmel
+  // Himmel: ab dem Vulkan rauchig-rot, mit den Kometen nachtschwarz mit Sternen.
+  const volcano = s.level >= UNLOCK.lava;
+  const space = s.level >= UNLOCK.comet;
   const sky = ctx.createLinearGradient(0, 0, 0, GROUND);
-  sky.addColorStop(0, dark ? "#1d2533" : "#dcecff");
-  sky.addColorStop(1, dark ? "#2b3446" : "#f6fbff");
+  sky.addColorStop(0, space ? "#0b0d1c" : volcano ? (dark ? "#2a1418" : "#5a2a26") : dark ? "#1d2533" : "#dcecff");
+  sky.addColorStop(1, space ? "#3a1c1c" : volcano ? (dark ? "#5a2a18" : "#e08a4a") : dark ? "#2b3446" : "#f6fbff");
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
+  if (space) drawStars(ctx, s);
+  if (volcano) drawVolcano(ctx, s);
 
   // Häuser im Hintergrund (Parallaxe)
   const off = (s.dist * 0.35) % 180;
   for (let i = -1; i < 6; i++) {
     const x = i * 180 - off;
     const h = 70 + ((i + Math.floor(s.dist * 0.35 / 180)) % 3 + 3) % 3 * 22;
-    ctx.fillStyle = dark ? "#36405a" : "#c9d8ec";
+    ctx.fillStyle = volcano ? (dark ? "#3a2c30" : "#6e5354") : dark ? "#36405a" : "#c9d8ec";
     ctx.fillRect(x + 20, GROUND - h, 90, h);
     ctx.beginPath();
     ctx.moveTo(x + 12, GROUND - h);
     ctx.lineTo(x + 65, GROUND - h - 34);
     ctx.lineTo(x + 118, GROUND - h);
     ctx.fill();
-    ctx.fillStyle = dark ? "#e8c76a" : "#ffffff";
+    ctx.fillStyle = volcano ? "#ffb347" : dark ? "#e8c76a" : "#ffffff";
     ctx.fillRect(x + 38, GROUND - h + 16, 14, 14);
     ctx.fillRect(x + 78, GROUND - h + 16, 14, 14);
+    // Die Stadt brennt: Flammen auf jedem zweiten Dach.
+    if (volcano && (i + Math.floor(s.dist * 0.35 / 180)) % 2 === 0) drawFlames(ctx, x + 65, GROUND - h - 30, 26, s.t + i);
   }
 
   // Boden mit Gehweg-Fugen
@@ -494,6 +557,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     else if (th.kind === "rollator") drawRollator(ctx, th.x, th.y + 2, dark, th.vy !== undefined && th.y < GROUND - th.h ? s.t * 9 : 0);
     else if (th.kind === "pigeon") drawPigeon(ctx, th, s.t);
     else if (th.kind === "poison") { if (!th.done) drawPoison(ctx, th); }
+    else if (th.kind === "lava") drawLava(ctx, th, s.t);
+    else if (th.kind === "comet") drawComet(ctx, th, s);
     else drawFence(ctx, th, dark);
     if (fallen) ctx.restore();
   }
@@ -530,13 +595,13 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
 
   // Anzeige
   ctx.textAlign = "left";
-  ctx.fillStyle = dark ? "#f0f0f0" : "#242424";
+  ctx.fillStyle = dark || volcano ? "#f0f0f0" : "#242424";
   ctx.font = "600 15px system-ui, sans-serif";
   ctx.fillText(`✉ ${s.delivered} zugestellt`, 14, 24);
   ctx.textAlign = "right";
   ctx.fillStyle = "#d13438";
   ctx.fillText("♥".repeat(Math.max(0, s.hearts)) + "♡".repeat(HEARTS - Math.max(0, s.hearts)), W - 14, 24);
-  ctx.fillStyle = dark ? "#f0f0f0" : "#242424";
+  ctx.fillStyle = dark || volcano ? "#f0f0f0" : "#242424";
   ctx.font = "12px system-ui, sans-serif";
   ctx.fillText(`Rekord ${s.best}`, W - 14, 42);
   ctx.textAlign = "left";
@@ -547,7 +612,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     ctx.font = "bold 13px system-ui, sans-serif";
     ctx.fillText(`Vergiftet: kein Doppelsprung (${Math.ceil(s.poison)} s)`, W / 2, 24);
     ctx.textAlign = "left";
-    ctx.fillStyle = dark ? "#f0f0f0" : "#242424";
+    ctx.fillStyle = dark || volcano ? "#f0f0f0" : "#242424";
     ctx.font = "12px system-ui, sans-serif";
   }
   // Serie bis zum Bonus, danach „Bonus ×2“.
@@ -569,7 +634,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     const news = NEWS[s.level];
     if (news) {
       ctx.font = "14px system-ui, sans-serif";
-      ctx.fillStyle = dark ? "#f0f0f0" : "#242424";
+      ctx.fillStyle = dark || volcano ? "#f0f0f0" : "#242424";
       ctx.fillText(news, W / 2, 102);
     }
     ctx.globalAlpha = 1;
@@ -794,6 +859,8 @@ const NEWS: Record<number, string> = {
   [UNLOCK.thief]: "Diebe unterwegs: Achte auf das Ausrufezeichen und spring drüber, sonst ist Post weg",
   [UNLOCK.drone]: "Drohnen werfen Elektroschrott ab: kaputte Monitore und Bluescreens",
   [UNLOCK.pigeon]: "Brieftauben werfen Giftbriefe ab: nicht einsammeln, sonst wird dir schummrig",
+  [UNLOCK.lava]: "Der Vulkan bricht aus! Über die Lavagruben springen, die Stadt fängt an zu brennen",
+  [UNLOCK.comet]: "Brennende Kometen fallen vom Himmel: Achte auf die Markierung am Boden",
 };
 
 function drawParcel(ctx: CanvasRenderingContext2D, th: Thing, pal: Palette) {
@@ -1012,6 +1079,143 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
   ctx.fill();
+}
+
+function drawStars(ctx: CanvasRenderingContext2D, s: State) {
+  ctx.fillStyle = "#ffffff";
+  for (let i = 0; i < 60; i++) {
+    const x = (i * 97 + 13) % W - (s.dist * 0.03) % W;
+    const y = (i * 53) % (GROUND - 90);
+    ctx.globalAlpha = 0.4 + ((i * 7) % 5) / 10 + Math.sin(s.t * 3 + i) * 0.15;
+    ctx.fillRect((x + W) % W, y, i % 7 === 0 ? 2 : 1, i % 7 === 0 ? 2 : 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** Vulkan im Hintergrund mit Ausbruch: Glut, Lavaspritzer und Rauch. */
+function drawVolcano(ctx: CanvasRenderingContext2D, s: State) {
+  const cx = W - 170 - (s.dist * 0.08) % 40;
+  const top = GROUND - 150;
+  ctx.fillStyle = "#3b2a2a";
+  ctx.beginPath();
+  ctx.moveTo(cx - 230, GROUND);
+  ctx.lineTo(cx - 34, top);
+  ctx.lineTo(cx + 34, top);
+  ctx.lineTo(cx + 230, GROUND);
+  ctx.fill();
+  // Lavaströme an den Flanken
+  ctx.strokeStyle = "#ff6a1a";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(cx - 14, top + 2); ctx.lineTo(cx - 40, top + 50); ctx.lineTo(cx - 70, top + 110);
+  ctx.moveTo(cx + 12, top + 2); ctx.lineTo(cx + 34, top + 60); ctx.lineTo(cx + 52, top + 130);
+  ctx.stroke();
+  // Glut am Krater
+  const glow = ctx.createRadialGradient(cx, top, 4, cx, top, 70);
+  glow.addColorStop(0, "rgba(255,180,60,0.9)");
+  glow.addColorStop(1, "rgba(255,80,20,0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(cx - 80, top - 80, 160, 120);
+  // Rauchsäule
+  for (let i = 0; i < 6; i++) {
+    const k = (s.t * 0.4 + i / 6) % 1;
+    ctx.globalAlpha = 0.45 * (1 - k);
+    ctx.fillStyle = "#4a4040";
+    ctx.beginPath();
+    ctx.arc(cx + Math.sin(k * 5 + i) * 18 - k * 40, top - 20 - k * 110, 14 + k * 30, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // Lavabrocken fliegen aus dem Krater
+  for (let i = 0; i < 7; i++) {
+    const k = (s.t * 0.9 + i / 7) % 1;
+    const vx = ((i * 37) % 11 - 5) * 14;
+    const x = cx + vx * k * 1.6;
+    const y = top - 6 - (130 * k - 150 * k * k);
+    ctx.fillStyle = k < 0.6 ? "#ffcf4a" : "#ff6a1a";
+    ctx.fillRect(x - 2, y - 2, 4, 4);
+  }
+}
+
+function drawFlames(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, t: number) {
+  for (let i = 0; i < 3; i++) {
+    const fx = x - w / 2 + (i + 0.5) * (w / 3);
+    const fh = 14 + Math.sin(t * 9 + i * 2) * 5;
+    ctx.fillStyle = i === 1 ? "#ffcf4a" : "#ff6a1a";
+    ctx.beginPath();
+    ctx.moveTo(fx - 6, y + 4);
+    ctx.quadraticCurveTo(fx - 4, y - fh * 0.5, fx + Math.sin(t * 7 + i) * 3, y - fh);
+    ctx.quadraticCurveTo(fx + 5, y - fh * 0.4, fx + 6, y + 4);
+    ctx.fill();
+  }
+}
+
+function drawLava(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
+  // Grube mit dunklem Rand und brodelnder, glühender Lava.
+  ctx.fillStyle = "#2a1a14";
+  ctx.fillRect(th.x - 3, th.y, th.w + 6, H - th.y);
+  const g = ctx.createLinearGradient(0, th.y + 8, 0, H);
+  g.addColorStop(0, "#ffb02e");
+  g.addColorStop(1, "#d2361a");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(th.x, th.y + 10);
+  for (let x = 0; x <= th.w; x += 6) ctx.lineTo(th.x + x, th.y + 8 + Math.sin(t * 6 + x * 0.4) * 2.5);
+  ctx.lineTo(th.x + th.w, H);
+  ctx.lineTo(th.x, H);
+  ctx.fill();
+  // Blasen
+  ctx.fillStyle = "#ffe08a";
+  for (let i = 0; i < 3; i++) {
+    const k = (t * 1.3 + i / 3) % 1;
+    ctx.globalAlpha = 1 - k;
+    ctx.beginPath();
+    ctx.arc(th.x + ((i * 23) % Math.max(10, th.w - 8)) + 6, th.y + 10 - k * 14, 2 + k * 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawComet(ctx: CanvasRenderingContext2D, th: Thing, s: State) {
+  const cx = th.x + th.w / 2;
+  const cy = th.y + th.h / 2;
+  if (th.impact !== undefined) {
+    // Krater mit kurzem Nachbrennen.
+    ctx.fillStyle = "#2a1a14";
+    ctx.beginPath(); ctx.ellipse(cx, GROUND + 3, 20, 5, 0, 0, Math.PI * 2); ctx.fill();
+    if (th.impact < 1.6) drawFlames(ctx, cx, GROUND, 26, s.t * 1.3 + th.x);
+    if (th.impact < 0.3) {
+      ctx.globalAlpha = 1 - th.impact / 0.3;
+      ctx.fillStyle = "#ffcf4a";
+      ctx.beginPath(); ctx.arc(cx, GROUND - 6, 10 + th.impact * 120, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    return;
+  }
+  // Warnmarkierung am Einschlagort, blinkt schneller, je näher der Komet ist.
+  const mx = cometTarget(s, th) + th.w / 2;
+  const near = 1 - Math.min(1, Math.max(0, (GROUND - th.y) / GROUND));
+  if (Math.floor(s.t * (4 + near * 10)) % 2 === 0) {
+    ctx.strokeStyle = "#ff3b2f";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(mx, GROUND + 4, 14 + near * 6, 4, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  // Feuerschweif nach oben rechts
+  const tail = ctx.createLinearGradient(cx, cy, cx + 70, cy - 120);
+  tail.addColorStop(0, "rgba(255,160,40,0.95)");
+  tail.addColorStop(1, "rgba(255,60,20,0)");
+  ctx.fillStyle = tail;
+  ctx.beginPath();
+  ctx.moveTo(cx - 9, cy + 4);
+  ctx.lineTo(cx + 70, cy - 120);
+  ctx.lineTo(cx + 9, cy - 6);
+  ctx.fill();
+  // Gesteinsbrocken mit Glut
+  ctx.fillStyle = "#5a3a2a";
+  ctx.beginPath(); ctx.arc(cx, cy, th.w / 2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#ffb02e";
+  ctx.beginPath(); ctx.arc(cx - 3, cy + 2, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx + 4, cy - 4, 2.5, 0, Math.PI * 2); ctx.fill();
 }
 
 function isDark(color: string) {
