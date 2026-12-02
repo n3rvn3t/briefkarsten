@@ -272,10 +272,15 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 .ribbon button:disabled { opacity: 0.45; cursor: default; }
 .ribbon button:disabled:hover { background: none; }
+/* Statusmeldung als Toast oben rechts, verschwindet nach ein paar Sekunden. */
 .notice {
-  display: flex; justify-content: space-between; gap: 8px; align-items: flex-start;
-  padding: 8px 14px; background: var(--accent-soft); font-size: 13px; border-bottom: 1px solid var(--border);
+  position: fixed; top: 56px; right: 16px; z-index: 120; max-width: min(420px, calc(100vw - 32px));
+  display: flex; justify-content: space-between; gap: 10px; align-items: flex-start;
+  padding: 10px 10px 10px 14px; font-size: 13px; line-height: 1.4;
+  background: var(--pane); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); animation: notice-in 0.18s ease-out;
 }
+@keyframes notice-in { from { opacity: 0; transform: translateY(-8px); } }
 .fatal { padding: 40px; max-width: 720px; }
 .fatal h2 { font-size: 18px; }
 .hint { color: var(--muted); font-size: 13px; }
@@ -441,7 +446,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 [data-style="modern"] .att, [data-style="modern"] .saved, [data-style="modern"] .remote-bar { border-radius: 10px; }
 [data-style="modern"] .menu-list { border-radius: 10px; padding: 6px; }
 [data-style="modern"] .menu-list button { border-radius: 6px; }
-[data-style="modern"] .notice { border-radius: 10px; margin: 0 8px 8px 0; border-bottom: 0; }
+[data-style="modern"] .notice { border-radius: 10px; }
 [data-style="modern"] .row { position: relative; border-left: 0; padding-left: 16px; }
 [data-style="modern"] .row.unread::before {
   content: ""; position: absolute; left: 5px; top: 50%; width: 6px; height: 6px; margin-top: -3px;
