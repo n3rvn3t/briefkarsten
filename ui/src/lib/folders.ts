@@ -128,3 +128,10 @@ export function decodeUtf7(s: string): string {
     return out;
   });
 }
+
+/** Letzte Zeile des Teilbaums ab Zeile `i` (die Zeile selbst, wenn sie keine sichtbaren Unterordner hat). */
+export function collapseEnd(rows: { depth: number }[], i: number): number {
+  let j = i;
+  while (j + 1 < rows.length && rows[j + 1].depth > rows[i].depth) j++;
+  return j;
+}
