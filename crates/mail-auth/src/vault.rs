@@ -246,4 +246,22 @@ mod tests {
         assert!(matches!(Vault::unlock(&path, "erstes-passwort"), Err(AuthError::WrongPassword)));
         assert_eq!(Vault::unlock(&path, "zweites-passwort").unwrap().get("x").unwrap().as_deref(), Some("1"));
     }
+
+    /// Tresore, die mit Briefkarsten 0.3.0 (argon2 0.5, chacha20poly1305 0.10)
+    /// angelegt wurden, müssen sich nach jedem Modul-Update weiter öffnen lassen.
+    #[test]
+    fn opens_vaults_from_0_3() {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, raw) in [
+            ("fast", include_str!("../fixtures/vault-v1-fast.json")),
+            ("default", include_str!("../fixtures/vault-v1-default.json")),
+        ] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, raw).unwrap();
+            assert!(matches!(Vault::unlock(&path, "falsches-passwort"), Err(AuthError::WrongPassword)), "{name}");
+            let v = Vault::unlock(&path, "altes-passwort-0.3").unwrap();
+            assert_eq!(v.get("account:a1").unwrap().as_deref(), Some("Passwört mit Ümlaut €"), "{name}");
+            assert_eq!(v.get("cache:p").unwrap().as_deref(), Some("00112233445566778899aabbccddeeff"), "{name}");
+        }
+    }
 }
