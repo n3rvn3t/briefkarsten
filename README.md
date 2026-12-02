@@ -45,6 +45,8 @@ Fertige Pakete stehen unter [Releases](../../releases):
 
 POP3 ist erst als Grundgerüst vorhanden.
 
+![Dunkles Design](docs/modern-dark.png)
+
 ## Mails und Ordner verwalten
 
 Rechtsklick auf eine Mail öffnet ein Menü mit Antworten, Weiterleiten,
