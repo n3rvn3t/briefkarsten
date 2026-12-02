@@ -263,7 +263,6 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .reader .quick button.danger:hover { color: #c50f1f; }
 .reader .quick button.on { color: #c50f1f; }
 .reader .quick .sep { width: 1px; height: 18px; margin: 0 4px; background: var(--border); }
-.reader .quick .sep ~ button span { display: none; }
 .reader { container-type: inline-size; }
 @container (max-width: 520px) { .reader .quick button span { display: none; } }
 .reader h1 { font-size: 20px; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 16px; }
@@ -336,7 +335,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   background: var(--pane); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 2px 6px rgb(0 0 0 / 0.08);
 }
 .rowwrap:hover .actions, .rowwrap:focus-within .actions { display: flex; }
-.rowwrap .actions button { display: flex; padding: 4px; border-radius: 4px; color: var(--muted); }
+.rowwrap .actions button { display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 4px; color: var(--muted); font-size: 12px; }
 .rowwrap .actions button:hover { background: var(--hover); color: var(--text); }
 .rowwrap .actions button.on { color: #c50f1f; }
 .ribbon .customize { color: var(--muted); padding: 6px; }
@@ -575,3 +574,4 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .catchip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--cat); }
 .catchip svg { opacity: 0; color: var(--muted); }
 .catchip:hover svg, .catchip:focus-visible svg { opacity: 1; }
+.rowwrap .actions:not(:has(button)) { display: none !important; }

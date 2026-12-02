@@ -4,6 +4,7 @@
 import type { SortBy } from "./sort";
 import { isUpdateMode, type UpdateMode } from "./update.svelte";
 import { cleanCategories, DEFAULT_CATEGORIES, type Category } from "./categories";
+import type { MenuConf, MenuId } from "./menus";
 
 export type Theme = "system" | "light" | "dark";
 export type ReadingPane = "right" | "bottom" | "off";
@@ -114,6 +115,8 @@ export interface Settings {
   textScale: number;
   /** Vergrößerung des Mailtexts in der Leseansicht in Prozent. */
   mailZoom: number;
+  /** Anpassungen der übrigen Menüs (fehlt ein Menü, gilt sein Standard). */
+  menus: Partial<Record<MenuId, MenuConf>>;
 }
 
 export const TEXT_SCALES = [80, 90, 100, 110, 120, 130, 150] as const;
@@ -164,6 +167,7 @@ export const DEFAULTS: Settings = {
   updates: "notify",
   textScale: 100,
   mailZoom: 100,
+  menus: {},
 };
 
 const SORT_IDS = ["date", "from", "to", "subject", "unread", "flagged", "attachments"];
@@ -210,10 +214,11 @@ function load(): Settings {
     if (!isUpdateMode(raw.updates)) delete raw.updates;
     raw.textScale = clampPercent(raw.textScale, 50, 200);
     raw.mailZoom = clampPercent(raw.mailZoom, MAIL_ZOOM.min, MAIL_ZOOM.max);
+    if (!raw.menus || typeof raw.menus !== "object" || Array.isArray(raw.menus)) raw.menus = {};
     return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) }, replySignature: { ...(raw.replySignature ?? {}) },
       hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, folderColors: { ...(raw.folderColors ?? {}) }, moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], ribbon, ribbonText, trustedImages, categories: cleanCategories(raw.categories) };
   } catch {
-    return { ...DEFAULTS, rootFolder: {}, signatures: {}, replySignature: {}, hiddenFolders: {}, closedFolders: {}, accountColors: {}, folderColors: {}, moreOpen: [], ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [], categories: cleanCategories(undefined) };
+    return { ...DEFAULTS, menus: {}, rootFolder: {}, signatures: {}, replySignature: {}, hiddenFolders: {}, closedFolders: {}, accountColors: {}, folderColors: {}, moreOpen: [], ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [], categories: cleanCategories(undefined) };
   }
 }
 

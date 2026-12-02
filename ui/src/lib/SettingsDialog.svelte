@@ -27,6 +27,8 @@
   import CategoriesPane from "./CategoriesPane.svelte";
   import { checkForUpdate, update as updater, UPDATE_MODES } from "./update.svelte";
   import RulesPane from "./RulesPane.svelte";
+  import MenuEditor from "./MenuEditor.svelte";
+  import { MENUS, menuConf } from "./menus";
   import {
     ACCENTS, DEFAULT_RIBBON, accountTint, DEFAULT_RIBBON_TEXT, RIBBON_ITEMS, TEXT_SCALES, applyAppearance, save, settings, signsReplies, trustImages,
     type ReadingPane, type RibbonId, type Style, type Theme,
@@ -122,19 +124,6 @@
     save();
   }
 
-  const labelOf = (id: RibbonId) => RIBBON_ITEMS.find((i) => i.id === id)!.label;
-  const hidden = $derived(DEFAULT_RIBBON.filter((id) => !settings.ribbon.includes(id)));
-  function toggleItem(id: RibbonId) {
-    settings.ribbon = settings.ribbon.includes(id) ? settings.ribbon.filter((x) => x !== id) : [...settings.ribbon, id];
-    save();
-  }
-  function moveItem(i: number, by: number) {
-    const r = [...settings.ribbon];
-    [r[i], r[i + by]] = [r[i + by], r[i]];
-    settings.ribbon = r;
-    save();
-  }
-
   let confirmRemove = $state<string | null>(null);
   // Aufgeklapptes Konto in der Kontenliste.
   let openAcc = $state<string | null>(null);
@@ -142,7 +131,7 @@
   const TABS = [
     { id: "general", label: "Allgemein", icon: Settings2 },
     { id: "appearance", label: "Darstellung", icon: Palette },
-    { id: "ribbon", label: "Menüleiste", icon: PanelTop },
+    { id: "ribbon", label: "Menüs", icon: PanelTop },
     { id: "accounts", label: "Konten", icon: Users },
     { id: "rules", label: "Regeln", icon: ListFilter },
     { id: "categories", label: "Kategorien", icon: Tag },
@@ -151,10 +140,7 @@
   let newTrusted = $state("");
   let testResult = $state<string | null>(null);
 
-  function setText(id: RibbonId, on: boolean) {
-    settings.ribbonText = on ? [...new Set([...settings.ribbonText, id])] : settings.ribbonText.filter((x) => x !== id);
-    save();
-  }
+
   let error = $state<string | null>(null);
   async function remove(id: string) {
     try {
@@ -342,24 +328,16 @@
         <p class="hint">Ist im System „Bewegung reduzieren“ eingeschaltet, bleiben sie immer aus.</p>
       </section>
     {:else if tab === "ribbon"}
-      <p class="hint top">Welche Knöpfe in der Menüleiste stehen und in welcher Reihenfolge.</p>
-      <ul class="items">
-        {#each settings.ribbon as id, i (id)}
-          <li>
-            <label class="check"><input type="checkbox" checked onchange={() => toggleItem(id)} /> {labelOf(id)}</label>
-            <span class="seg" role="group" aria-label="Darstellung von {labelOf(id)}">
-              <button class:on={!settings.ribbonText.includes(id)} onclick={() => setText(id, false)} title="Nur Symbol">Symbol</button>
-              <button class:on={settings.ribbonText.includes(id)} onclick={() => setText(id, true)} title="Symbol und Text">+ Text</button>
-            </span>
-            <button class="icon" disabled={i === 0} onclick={() => moveItem(i, -1)} aria-label="{labelOf(id)} nach oben"><ChevronUp size={16} /></button>
-            <button class="icon" disabled={i === settings.ribbon.length - 1} onclick={() => moveItem(i, 1)} aria-label="{labelOf(id)} nach unten"><ChevronDown size={16} /></button>
-          </li>
-        {/each}
-        {#each hidden as id (id)}
-          <li class="off"><label class="check"><input type="checkbox" onchange={() => toggleItem(id)} /> {labelOf(id)}</label></li>
-        {/each}
-      </ul>
-      <button class="link" onclick={() => { settings.ribbon = [...DEFAULT_RIBBON]; settings.ribbonText = [...DEFAULT_RIBBON_TEXT]; save(); }}>Standard wiederherstellen</button>
+      <p class="hint top">Für jedes Menü: welche Einträge erscheinen, in welcher Reihenfolge und ob mit Text.</p>
+      <MenuEditor title="Menüleiste oben" hint="Die Knöpfe ganz oben im Fenster." all={RIBBON_ITEMS} items={settings.ribbon} text={settings.ribbonText}
+        onchange={(items, text) => { settings.ribbon = items as RibbonId[]; settings.ribbonText = text as RibbonId[]; save(); }}
+        ondefault={() => { settings.ribbon = [...DEFAULT_RIBBON]; settings.ribbonText = [...DEFAULT_RIBBON_TEXT]; save(); }} />
+      {#each MENUS as m (m.id)}
+        {@const conf = menuConf(settings.menus, m.id)}
+        <MenuEditor title={m.title} hint={m.hint} all={m.items} items={conf.items} text={m.defaultText ? conf.text : null}
+          onchange={(items, text) => { settings.menus = { ...settings.menus, [m.id]: { items, text } }; save(); }}
+          ondefault={() => { const { [m.id]: _, ...rest } = settings.menus; settings.menus = rest; save(); }} />
+      {/each}
     {:else if tab === "rules"}
       <RulesPane {accounts} {folders} />
     {:else if tab === "categories"}
@@ -608,10 +586,6 @@
   .msapp .save { padding: 5px 14px; border: 1px solid var(--border); border-radius: 6px; }
   .msapp .save:hover { background: var(--hover); }
   .msapp .ok { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
-  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; margin-right: 6px; }
-  .seg button { padding: 2px 8px; font-size: 12px; color: var(--muted); }
-  .seg button + button { border-left: 1px solid var(--border); }
-  .seg button.on { background: var(--accent-soft); color: var(--text); font-weight: 600; }
   .addform { display: flex; gap: 8px; margin-top: 10px; }
   .addform input {
     flex: 1; font: inherit; color: var(--text); background: var(--bg); padding: 5px 8px;
@@ -621,9 +595,7 @@
   .addform button:disabled { opacity: 0.5; cursor: default; }
   .items { list-style: none; margin: 0; padding: 0; }
   .items li { display: flex; align-items: center; gap: 4px; padding: 4px 0; border-bottom: 1px solid var(--border); }
-  .items li.off { color: var(--muted); }
   .check { flex: 1; flex-direction: row; align-items: center; gap: 8px; color: inherit; font-size: 13px; }
-  .check input { accent-color: var(--accent-base); }
   .accounts { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   .acc { border: 1px solid var(--border); border-radius: 8px; }
   .acc.open { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
