@@ -3,7 +3,7 @@
   export type MenuItem =
     | { label: string; icon?: Component<{ size?: number }>; action: () => void; disabled?: boolean; danger?: boolean; hint?: string }
     | { colors: { id: string; color: string; name: string }[]; value: string | null; label: string; pick: (id: string | null) => void }
-    | { label: string; icon?: Component<{ size?: number }>; submenu: { label: string; hint?: string; action: () => void }[]; disabled?: boolean }
+    | { label: string; icon?: Component<{ size?: number }>; submenu: { label: string; hint?: string; action: () => void; color?: string; checked?: boolean }[]; disabled?: boolean; swatches?: string[] }
     | "sep";
 </script>
 
@@ -120,12 +120,16 @@
           onclick={() => openSub(i, true)} onkeydown={(e) => e.key === "ArrowRight" && (e.preventDefault(), openSub(i, true))}>
           <span class="ic">{#if item.icon}<item.icon size={15} />{/if}</span>
           <span class="lbl">{item.label}</span>
+          {#each item.swatches ?? [] as c, k (k)}<span class="swatch" style:--c={c}></span>{/each}
           <ChevronRight size={14} />
         </button>
         {#if sub === i}
           <div class="flyout" class:flip role="menu" aria-label={item.label} bind:this={flyout} style:translate="0 {shift}px">
             {#each item.submenu as s, j (j)}
-              <button role="menuitem" onclick={() => { onclose(); s.action(); }}>
+              <button role={s.checked === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={s.checked}
+                onclick={() => { onclose(); s.action(); }}>
+                {#if s.color}<span class="dot" class:on={s.checked} style:--c={s.color}></span>
+                {:else if item.submenu.some((x) => x.color)}<span class="dot blank"></span>{/if}
                 <span class="lbl">{s.label}</span>{#if s.hint}<span class="hint">{s.hint}</span>{/if}
               </button>
             {/each}
@@ -178,6 +182,7 @@
   }
   .dot.none { background: var(--pane); box-shadow: inset 0 0 0 1px var(--border); position: relative; }
   .dot.none::after { content: ""; position: absolute; left: 2px; right: 2px; top: 6px; height: 1.5px; background: var(--muted); transform: rotate(-45deg); }
+  .dot.blank { background: none; box-shadow: none; }
   .dot.on { box-shadow: 0 0 0 2px var(--pane), 0 0 0 3px var(--c); }
   .sep { height: 1px; margin: 4px 6px; background: var(--border); }
 </style>
