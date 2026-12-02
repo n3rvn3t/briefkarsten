@@ -89,6 +89,7 @@
   import { printMessage } from "./lib/print";
   import { categoriesOf, hasCategory, type Category } from "./lib/categories";
   import Tag from "@lucide/svelte/icons/tag";
+  import { listDate } from "./lib/dates";
   import type { Account, CalEvent, Folder, FolderRole, Message, MessageSummary, Status } from "./lib/types";
 
   let status = $state<Status | null>(null);
@@ -393,10 +394,7 @@
   }
 
   function shortDate(iso: string): string {
-    const d = new Date(iso);
-    return group(d) === "Heute"
-      ? d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })
-      : d.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" });
+    return listDate(new Date(iso));
   }
 
   function show(e: unknown) {
