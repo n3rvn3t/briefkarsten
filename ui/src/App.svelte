@@ -45,6 +45,7 @@
   import X from "@lucide/svelte/icons/x";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import Mail from "@lucide/svelte/icons/mail";
+  import Mails from "@lucide/svelte/icons/mails";
   import Download from "@lucide/svelte/icons/download";
   import FolderOpen from "@lucide/svelte/icons/folder-open";
   import ImageIcon from "@lucide/svelte/icons/image";
@@ -1154,6 +1155,19 @@
     if (unified || (current?.account === account && current.folder === path)) await loadMessages().catch(show);
   }
 
+  function quickMenu(e: MouseEvent) {
+    e.preventDefault();
+    const set = (icons: boolean) => { settings.quickIcons = icons; save(); };
+    ctx = {
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        { label: "Filter als Text", icon: settings.quickIcons ? undefined : Check, action: () => set(false), checked: !settings.quickIcons },
+        { label: "Filter als Symbole", icon: settings.quickIcons ? Check : undefined, action: () => set(true), checked: settings.quickIcons },
+      ],
+    };
+  }
+
   function accountMenu(e: MouseEvent, a: Account) {
     e.preventDefault();
     // Oberste Ebene, nicht im Stammordner: Gmail erlaubt unter [Gmail] keine eigenen Ordner.
@@ -1811,9 +1825,12 @@
             {#if messages.length}
               {@const dl = directionLabels(settings.sortBy)}
               <div class="sortbar">
-                <div class="quick" role="radiogroup" aria-label="Schnellfilter">
+                <div class="quick" class:icons={settings.quickIcons} role="radiogroup" tabindex="-1" aria-label="Schnellfilter" oncontextmenu={quickMenu}>
                   {#each QUICK_FILTERS as q (q.id)}
-                    <button role="radio" aria-checked={quick === q.id} class:on={quick === q.id} onclick={() => (quick = q.id)}>{q.label}</button>
+                    {@const QIcon = q.id === "unread" ? Mail : q.id === "flagged" ? Flag : Mails}
+                    <button role="radio" aria-checked={quick === q.id} class:on={quick === q.id} onclick={() => (quick = q.id)}
+                      title={settings.quickIcons ? q.label : null} aria-label={q.label}>
+                      {#if settings.quickIcons}<QIcon size={15} />{:else}{q.label}{/if}</button>
                   {/each}
                 </div>
                 {#if settings.sortBy === "date"}

@@ -370,6 +370,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .sortbar .convtoggle { margin-left: auto; }
 .sortbar .quick { display: inline-flex; gap: 2px; min-width: 0; }
 .sortbar .quick button { padding: 3px 8px; border-radius: 12px; }
+.sortbar .quick.icons button { padding: 4px 7px; }
 .sortbar .quick button.on { color: var(--accent); background: color-mix(in srgb, var(--accent-base) 12%, transparent); font-weight: 600; }
 .sortmenu { position: relative; }
 .sortmenu.solo { margin-left: auto; }

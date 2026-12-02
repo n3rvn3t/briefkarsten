@@ -69,6 +69,8 @@ export interface Settings {
   linkCheck: boolean;
   /** Mails mit gleichem Betreff als Unterhaltung zusammenfassen (bei Sortierung nach Datum). */
   conversations: boolean;
+  /** Schnellfilter über der Mailliste nur als Symbole statt als Text. */
+  quickIcons: boolean;
   /** Eingeklappte Konten in der Ordnerleiste. */
   collapsed: string[];
   /** Signatur je Konto-ID als Klartext. */
@@ -125,6 +127,7 @@ export const DEFAULTS: Settings = {
   background: false,
   linkCheck: true,
   conversations: false,
+  quickIcons: false,
   trustedImages: [],
   collapsed: [],
   signatures: {},
