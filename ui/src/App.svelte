@@ -817,7 +817,10 @@
   }
 
   const categoryMenu = (m: MessageSummary) => [
-    ...settings.categories.map((c) => ({ label: c.name, hint: hasCategory(m.keywords, c) ? "✓" : "", action: () => toggleCategory(m, c) })),
+    ...settings.categories.map((c) => {
+      const on = hasCategory(m.keywords, c);
+      return { label: c.name, color: c.color, checked: on, hint: on ? "✓" : "", action: () => toggleCategory(m, c) };
+    }),
     { label: "Kategorien verwalten …", action: () => (settingsTab = "categories") },
   ];
 
@@ -966,7 +969,8 @@
         { label: m.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen", icon: Flag, action: () => toggleFlag(m) },
         { label: "Wiedervorlage", icon: AlarmClock, disabled: !isImap(m.account_id) || folderName(m.account_id, m.folder) === "Wiedervorlage",
           submenu: snoozeOptions().map((o) => ({ label: o.label, hint: o.hint, action: () => snooze(m, o.at) })) },
-        { label: "Kategorie", icon: Tag, disabled: !isImap(m.account_id), submenu: categoryMenu(m) },
+        { label: "Kategorie", icon: Tag, disabled: !isImap(m.account_id), submenu: categoryMenu(m),
+          swatches: categoriesOf(m.keywords, settings.categories).map((c) => c.color) },
         "sep",
         { label: "Archivieren", icon: Archive, action: () => archive(m), hint: "Rücktaste",
           disabled: m.folder === archivePath(m.account_id) },
