@@ -537,6 +537,8 @@
   const unifiedUnread = $derived(
     accounts.reduce((n, a) => n + (folders[a.id]?.find((f) => f.role === "inbox")?.unread ?? 0), 0),
   );
+  // Ungelesene in den Posteingängen: Brief-Symbol an der Taskleiste und Punkt am Tray-Symbol.
+  $effect(() => { api.setUnread(unifiedUnread).catch(() => {}); });
 
   async function selectFolder(account: string, folder: string) {
     view = "mail";
@@ -1434,6 +1436,7 @@
   async function init() {
     status = await api.appStatus();
     api.setNotifications(settings.notifications).catch(() => {});
+    api.setBackground(settings.background).catch(() => {});
     if (!status.ready) return;
     await reloadAll();
     if (accounts.length === 0) showDialog = true;

@@ -54,7 +54,8 @@ mit Link zum Download.
 - **Außerdem:** Drucken und als PDF speichern, Import von Outlook-Datendateien
   (.pst), lokaler Kalender mit Einladungen aus Mails, Adressbuch,
   Befehlspalette (Strg+K), helles und dunkles Design mit Akzentfarben,
-  anpassbare Menüleiste, Desktop-Benachrichtigungen per IMAP IDLE
+  anpassbare Menüleiste, Desktop-Benachrichtigungen per IMAP IDLE, Hinweis auf neue Mails
+  am Taskleisten-Symbol und auf Wunsch Weiterlaufen im Infobereich (Tray)
 - **Sicherheit:** Zugangsdaten im Schlüsselbund des Systems oder in einem Tresor
   mit Master-Passwort, Offline-Speicher vollständig verschlüsselt (SQLCipher),
   nur TLS-Verbindungen, siehe [Sicherheit](#sicherheit)

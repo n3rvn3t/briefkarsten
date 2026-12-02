@@ -2,6 +2,7 @@ mod accounts;
 mod cache;
 mod engine;
 mod paths;
+mod tray;
 mod update;
 mod winnotify;
 
@@ -1075,10 +1076,22 @@ async fn idle_loop(app: AppHandle, engine: Arc<Engine>, id: String, running: Arc
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Zweiter Start (etwa während die App im Infobereich läuft): vorhandenes Fenster zeigen.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main(app)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().pubkey(update::pubkey()).build())
+        .manage(tray::TrayState::default())
+        .on_window_event(|window, event| {
+            // Im Hintergrund weiterlaufen: Schließen versteckt nur das Fenster.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" && tray::keep_running(window.app_handle()) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .setup(|app| {
             let handle = app.handle().clone();
             let mut window = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
@@ -1178,6 +1191,8 @@ pub fn run() {
             reveal_file,
             open_link,
             set_notifications,
+            tray::set_background,
+            tray::set_unread,
             test_notification,
             delete_message,
             send_message,
