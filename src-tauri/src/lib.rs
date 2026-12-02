@@ -332,6 +332,12 @@ async fn snooze_message(state: State<'_, AppState>, account_id: String, folder: 
     state.engine()?.snooze(&account_id, &folder, &id, until).await
 }
 
+/// Zeitpunkte der Wiedervorlage für die Mails im Ordner „Wiedervorlage“ (Nachrichten-ID, Unix-Sekunden).
+#[tauri::command]
+async fn snooze_labels(state: State<'_, AppState>, account_id: String, folder: String) -> Result<Vec<(String, i64)>, String> {
+    state.engine()?.snooze_labels(&account_id, &folder).await
+}
+
 #[tauri::command]
 fn list_snoozed(state: State<'_, AppState>, account_id: String) -> Result<Vec<engine::snooze::Snoozed>, String> {
     state.engine()?.snoozed(&account_id)
@@ -1203,6 +1209,7 @@ pub fn run() {
             list_outbox,
             snooze_message,
             list_snoozed,
+            snooze_labels,
             get_rules,
             set_rules,
             run_rules,

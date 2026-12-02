@@ -64,6 +64,41 @@ impl Engine {
         Ok(target)
     }
 
+    /// Für die Liste im Ordner „Wiedervorlage“: Nachrichten-ID → Zeitpunkt der Wiedervorlage.
+    /// Die Message-ID kommt aus dem lokal gespeicherten Inhalt, sonst per Suche auf dem Server.
+    pub async fn snooze_labels(&self, account_id: &str, folder: &str) -> R<Vec<(String, i64)>> {
+        let list = self.snoozed(account_id)?;
+        if list.is_empty() || !self.folders(account_id)?.iter().any(|f| f.name == FOLDER && f.path == folder) {
+            return Ok(Vec::new());
+        }
+        let by_mid: std::collections::HashMap<&str, i64> = list.iter().map(|s| (s.message_id.as_str(), s.until)).collect();
+        let summaries = self.db(account_id)?.lock().unwrap().list(account_id, folder, 500, 0).map_err(err)?;
+        let mut out = Vec::new();
+        let mut found = std::collections::HashSet::new();
+        for m in &summaries {
+            let raw = self.db(account_id)?.lock().unwrap().body(account_id, folder, &m.id).ok().flatten();
+            if let Some(mid) = raw.as_deref().and_then(mail_core::parse::message_id) {
+                if let Some(&until) = by_mid.get(mid.as_str()) {
+                    out.push((m.id.clone(), until));
+                    found.insert(mid);
+                }
+            }
+        }
+        // Noch nicht geladene Inhalte: einzeln auf dem Server suchen (die Wiedervorlage ist meist klein).
+        for s in list.iter().filter(|s| !found.contains(&s.message_id)) {
+            let (f, mid) = (folder.to_string(), s.message_id.clone());
+            let ids = self
+                .with_backend(account_id, |b| {
+                    let (f, mid) = (f.clone(), mid.clone());
+                    Box::pin(async move { b.find_by_header(&f, "Message-ID", &mid).await })
+                })
+                .await
+                .unwrap_or_default();
+            out.extend(ids.into_iter().map(|id| (id, s.until)));
+        }
+        Ok(out)
+    }
+
     /// Holt fällige Mails zurück. Fehlt eine (von Hand verschoben), wird sie vergessen.
     pub async fn wake_snoozed(&self, account_id: &str, notify: &dyn Notify) -> R<usize> {
         let (due, mut waiting) = split_due(self.snoozed(account_id)?, chrono::Utc::now().timestamp());

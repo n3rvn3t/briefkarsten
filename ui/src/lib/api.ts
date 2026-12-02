@@ -145,6 +145,8 @@ export const listOutbox = () => call<OutboxEntry[]>("list_outbox");
 export const removeOutbox = (accountId: string, id: number) => call<void>("remove_outbox", { accountId, id });
 /** Sendet alles im Postausgang, soweit möglich; Anzahl gesendeter Mails. */
 export const sendOutbox = () => call<number>("send_outbox");
+/** Wiedervorlage-Zeitpunkte der Mails im Ordner „Wiedervorlage“: [Nachrichten-ID, Unix-Sekunden]. */
+export const snoozeLabels = (accountId: string, folder: string) => call<[string, number][]>("snooze_labels", { accountId, folder });
 /** Ordnername, unter dem der lokale Postausgang wie ein Mailordner erscheint. */
 export const OUTBOX = "\u0001outbox";
 export const getOutboxMessage = (accountId: string, id: number) => call<Message>("get_outbox_message", { accountId, id });

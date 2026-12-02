@@ -458,6 +458,29 @@
     }
     const list = await api.listMessages(account, folder, 0, listLimit);
     if (!results && current?.account === account && current.folder === folder) messages = list;
+    if (isSnoozeFolder(account, folder)) {
+      const labels = await api.snoozeLabels(account, folder).catch(() => []);
+      if (current?.account === account && current.folder === folder) snoozeAt = Object.fromEntries(labels.map(([id, t]) => [id, t * 1000]));
+    }
+  }
+
+  // Wiedervorlage: eigenes Uhrensymbol am Ordner, und jede Mail zeigt, wann sie zurückkommt.
+  const SNOOZE_FOLDER = "Wiedervorlage";
+  const isSnoozeFolder = (account: string, path: string) =>
+    folders[account]?.find((f) => f.path === path)?.name === SNOOZE_FOLDER;
+  /** Nachrichten-ID → Zeitpunkt (ms) der Wiedervorlage, für den angezeigten Ordner. */
+  let snoozeAt = $state<Record<string, number>>({});
+  function snoozeLabel(ms: number): string {
+    const d = new Date(ms);
+    const now = new Date();
+    const time = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const diff = Math.round((day - today) / 86_400_000);
+    if (diff === 0) return `Heute ${time}`;
+    if (diff === 1) return `Morgen ${time}`;
+    if (diff > 1 && diff < 7) return `${d.toLocaleDateString("de-DE", { weekday: "short" })} ${time}`;
+    return `${d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" })} ${time}`;
   }
 
   // Liste seitenweise: erst weitere lokal gespeicherte, danach ältere vom Server.
@@ -592,6 +615,7 @@
     olderDone = false;
     unified = false;
     current = { account, folder };
+    snoozeAt = {};
     fullView = false;
     selectedId = null;
     open = null;
@@ -1867,7 +1891,7 @@
           {@const moreOpen = settings.moreOpen.includes(a.id)}
           {@const sentAt = shown.findIndex((v) => v.depth === 0 && v.folder.role === "sent")}
           {#each moreOpen ? [...shown, ...hidden] : shown as v (v.folder.path)}
-            {@const Icon = icons[v.folder.role]}
+            {@const Icon = v.folder.name === SNOOZE_FOLDER && v.folder.role === "other" ? AlarmClock : icons[v.folder.role]}
             {#if moreOpen && hidden.length && v === hidden[0]}
               <button class="more-toggle" aria-expanded="true" onclick={() => toggleMore(a.id)}><ChevronDown size={14} /> Weniger</button>
             {/if}
@@ -2070,6 +2094,10 @@
                         {/if}{m.subject || "(kein Betreff)"}</span>
                       {#if results}<span class="where">{accounts.length > 1 ? `${accounts.find((a) => a.id === m.account_id)?.display_name ?? ""} · ` : ""}{folderName(m.account_id, m.folder)}</span>{/if}
                       <span class="preview">{m.preview}</span>
+                      {#if snoozeAt[m.id] && current && m.folder === current.folder}
+                        <span class="snoozechip" title="Kommt am {new Date(snoozeAt[m.id]).toLocaleString('de-DE')} zurück">
+                          <AlarmClock size={12} /> {snoozeLabel(snoozeAt[m.id])}</span>
+                      {/if}
                     </span>
                   </button>
                   <span class="actions">

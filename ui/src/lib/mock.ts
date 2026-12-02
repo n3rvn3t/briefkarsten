@@ -13,6 +13,7 @@ const folders: Folder[] = [
   ["Archive", "Archiv", "archive", 0, 240],
   ["Junk", "Junk-E-Mail", "junk", 0, 4],
   ["Trash", "Gelöschte Elemente", "trash", 0, 9],
+  ["Wiedervorlage", "Wiedervorlage", "other", 0, 2],
 ].map(([path, name, role, unread, total]) => ({ account_id: "demo", path, name, role, unread, total, delimiter: "/" }) as Folder);
 
 const work: Account = {
@@ -233,7 +234,10 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "list_folders":
       return args.accountId === "work" ? folders.map((f) => ({ ...f, account_id: "work", unread: 0 })) : folders;
     case "list_messages":
+      if (args.folder === "Wiedervorlage" && args.accountId !== "work") return messages.slice(1, 3).map((m) => ({ ...m, folder: "Wiedervorlage", id: `s${m.id}`, seen: true }));
       return args.folder === "INBOX" && args.accountId !== "work" ? messages : [];
+    case "snooze_labels":
+      return args.folder === "Wiedervorlage" ? [["s2", Math.floor(Date.now() / 1000) + 3600 * 16], ["s3", Math.floor(Date.now() / 1000) + 86400 * 4]] : [];
     case "search_messages": {
       const q = String(args.query).toLowerCase();
       return messages.filter((m) => `${m.subject} ${m.from.name ?? ""} ${m.from.email} ${m.preview}`.toLowerCase().includes(q));
