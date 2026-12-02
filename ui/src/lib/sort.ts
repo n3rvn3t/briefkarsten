@@ -8,7 +8,7 @@ export const SORT_OPTIONS: { id: SortBy; label: string }[] = [
   { id: "from", label: "Von" },
   { id: "subject", label: "Betreff" },
   { id: "unread", label: "Ungelesen" },
-  { id: "flagged", label: "Gekennzeichnet" },
+  { id: "flagged", label: "Markiert" },
   { id: "attachments", label: "Anhänge" },
 ];
 
@@ -19,7 +19,7 @@ export function directionLabels(by: SortBy): [string, string] {
     case "from":
     case "subject": return ["Z bis A", "A bis Z"];
     case "unread": return ["Ungelesene oben", "Gelesene oben"];
-    case "flagged": return ["Gekennzeichnete oben", "Andere oben"];
+    case "flagged": return ["Markierte oben", "Andere oben"];
     case "attachments": return ["Mit Anhang oben", "Ohne Anhang oben"];
   }
 }
@@ -89,7 +89,7 @@ function groupOf(m: MessageSummary, by: SortBy, dateLabel: (d: Date) => string):
       return [l, l];
     }
     case "unread": return m.seen ? ["0", "Gelesen"] : ["1", "Ungelesen"];
-    case "flagged": return m.flagged ? ["1", "Gekennzeichnet"] : ["0", "Nicht gekennzeichnet"];
+    case "flagged": return m.flagged ? ["1", "Markiert"] : ["0", "Nicht markiert"];
     case "attachments": return m.has_attachments ? ["1", "Mit Anhang"] : ["0", "Ohne Anhang"];
   }
 }
@@ -142,7 +142,7 @@ export type QuickFilter = "all" | "unread" | "flagged";
 export const QUICK_FILTERS: { id: QuickFilter; label: string }[] = [
   { id: "all", label: "Alle" },
   { id: "unread", label: "Ungelesen" },
-  { id: "flagged", label: "Gekennzeichnet" },
+  { id: "flagged", label: "Markiert" },
 ];
 
 export function quickFilter(list: MessageSummary[], f: QuickFilter): MessageSummary[] {

@@ -24,7 +24,7 @@ export const OPERATORS: { insert: string; label: string }[] = [
   { insert: "subject:", label: "Betreff" },
   { insert: "has:attachment", label: "mit Anhang" },
   { insert: "is:unread", label: "ungelesen" },
-  { insert: "is:flagged", label: "gekennzeichnet" },
+  { insert: "is:flagged", label: "markiert" },
   { insert: "after:", label: "ab Datum" },
   { insert: "before:", label: "vor Datum" },
 ];

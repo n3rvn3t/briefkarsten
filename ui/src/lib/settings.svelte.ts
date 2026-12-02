@@ -28,7 +28,7 @@ export const RIBBON_ITEMS = [
   { id: "forward", label: "Weiterleiten", group: 1 },
   { id: "delete", label: "Löschen", group: 2 },
   { id: "archive", label: "Archivieren", group: 2 },
-  { id: "flag", label: "Kennzeichnen", group: 2 },
+  { id: "flag", label: "Markieren", group: 2 },
   { id: "unread", label: "Gelesen/Ungelesen", group: 2 },
   { id: "category", label: "Kategorie", group: 3 },
   { id: "snooze", label: "Wiedervorlage", group: 3 },

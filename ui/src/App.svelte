@@ -774,7 +774,7 @@
       ...at,
       items: [
         { label: anyUnread ? "Als gelesen markieren" : "Als ungelesen markieren", icon: anyUnread ? MailOpen : Mail, action: () => bulkSeen(ms, anyUnread) },
-        { label: anyUnflagged ? "Kennzeichnen" : "Kennzeichnung entfernen", icon: Flag, action: () => bulkFlag(ms, anyUnflagged) },
+        { label: anyUnflagged ? "Markieren" : "Markierung entfernen", icon: Flag, action: () => bulkFlag(ms, anyUnflagged) },
         "sep",
         { label: "Archivieren", icon: Archive, action: () => bulkArchive(ms), hint: "Rücktaste",
           disabled: ms.every((m) => m.folder === archivePath(m.account_id)) },
@@ -981,7 +981,7 @@
         { label: "Weiterleiten", icon: Forward, action: reply("forward") },
         "sep",
         { label: m.seen ? "Als ungelesen markieren" : "Als gelesen markieren", icon: m.seen ? Mail : MailOpen, action: () => toggleSeen(m) },
-        { label: m.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen", icon: Flag, action: () => toggleFlag(m) },
+        { label: m.flagged ? "Markierung entfernen" : "Markieren", icon: Flag, action: () => toggleFlag(m) },
         { label: "Wiedervorlage", icon: AlarmClock, disabled: !isImap(m.account_id) || folderName(m.account_id, m.folder) === "Wiedervorlage",
           submenu: snoozeOptions().map((o) => ({ label: o.label, hint: o.hint, action: () => snooze(m, o.at) })) },
         { label: "Kategorie", icon: Tag, disabled: !isImap(m.account_id), submenu: categoryMenu(m),
@@ -1515,8 +1515,8 @@
         <div class="bulk-actions">
           <button onclick={() => bulkSeen(ms, true)} disabled={ms.every((m) => m.seen)}><MailOpen size={16} /> Gelesen</button>
           <button onclick={() => bulkSeen(ms, false)} disabled={ms.every((m) => !m.seen)}><Mail size={16} /> Ungelesen</button>
-          <button onclick={() => bulkFlag(ms, true)} disabled={ms.every((m) => m.flagged)}><Flag size={16} /> Kennzeichnen</button>
-          <button onclick={() => bulkFlag(ms, false)} disabled={ms.every((m) => !m.flagged)}><Flag size={16} /> Kennzeichnung entfernen</button>
+          <button onclick={() => bulkFlag(ms, true)} disabled={ms.every((m) => m.flagged)}><Flag size={16} /> Markieren</button>
+          <button onclick={() => bulkFlag(ms, false)} disabled={ms.every((m) => !m.flagged)}><Flag size={16} /> Markierung entfernen</button>
           <button onclick={() => bulkArchive(ms)} disabled={ms.every((m) => m.folder === archivePath(m.account_id))}><Archive size={16} /> Archivieren</button>
           <button onclick={() => bulkPick(ms, false)}><FolderInput size={16} /> Verschieben …</button>
           <button onclick={() => bulkPick(ms, true)}><Copy size={16} /> Kopieren …</button>
@@ -1540,8 +1540,8 @@
           <button onclick={() => archive(cur)} title="Archivieren" aria-label="Archivieren"><Archive size={15} /><span>Archivieren</span></button>
         {/if}
         <button class="danger" onclick={() => remove(cur)} title="Löschen" aria-label="Löschen"><Trash2 size={15} /><span>Löschen</span></button>
-        <button class:on={cur.flagged} onclick={() => toggleFlag(cur)} title={cur.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen"}
-          aria-pressed={cur.flagged}><Flag size={15} /><span>{cur.flagged ? "Gekennzeichnet" : "Kennzeichnen"}</span></button>
+        <button class:on={cur.flagged} onclick={() => toggleFlag(cur)} title={cur.flagged ? "Markierung entfernen" : "Markieren"}
+          aria-pressed={cur.flagged}><Flag size={15} /><span>{cur.flagged ? "Markiert" : "Markieren"}</span></button>
         <button onclick={() => toggleSeen(cur)} title={cur.seen ? "Als ungelesen markieren" : "Als gelesen markieren"}>
           {#if cur.seen}<Mail size={15} /><span>Ungelesen</span>{:else}<MailOpen size={15} /><span>Gelesen</span>{/if}</button>
         <button onclick={() => printMail(cur)} title="Drucken / als PDF speichern (Strg+P)" aria-label="Drucken"><Printer size={15} /><span>Drucken</span></button>
@@ -1667,7 +1667,7 @@
         {:else if id === "forward"}<Forward size={16} /><span class="lbl">Weiterleiten</span>
         {:else if id === "delete"}<Trash2 size={16} /><span class="lbl">Löschen</span>
         {:else if id === "archive"}<Archive size={16} /><span class="lbl">Archivieren</span>
-        {:else if id === "flag"}<Flag size={16} /><span class="lbl">{selected?.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen"}</span>
+        {:else if id === "flag"}<Flag size={16} /><span class="lbl">{selected?.flagged ? "Markierung entfernen" : "Markieren"}</span>
         {:else if id === "category"}<Tag size={16} /><span class="lbl">Kategorie</span>
         {:else if id === "snooze"}<AlarmClock size={16} /><span class="lbl">Wiedervorlage</span>
         {:else if id === "print"}<Printer size={16} /><span class="lbl">Drucken / PDF</span>
@@ -1878,7 +1878,7 @@
                         <span class="from">{rcpt ? recipientLine(m) : (m.from.name ?? m.from.email)}</span>
                         <span class="meta">
                           {#if m.has_attachments}<Paperclip size={13} aria-label="Anhang" />{/if}
-                          {#if m.flagged}<span class="flag"><Flag size={13} aria-label="Gekennzeichnet" /></span>{/if}
+                          {#if m.flagged}<span class="flag"><Flag size={13} aria-label="Markiert" /></span>{/if}
                           {#if m.keywords?.length}{@const cats = categoriesOf(m.keywords, settings.categories)}
                             {#if cats.length}<span class="catdots" title={cats.map((c) => c.name).join(", ")} aria-label="Kategorien: {cats.map((c) => c.name).join(', ')}">
                               {#each cats as c (c.keyword)}<span style:background={c.color}></span>{/each}</span>{/if}
@@ -1903,8 +1903,8 @@
                     <button onclick={() => toggleSeen(m)} title={m.seen ? "Als ungelesen markieren" : "Als gelesen markieren"}
                       aria-label={m.seen ? "Als ungelesen markieren" : "Als gelesen markieren"}>
                       {#if m.seen}<Mail size={15} />{:else}<MailOpen size={15} />{/if}</button>
-                    <button class:on={m.flagged} onclick={() => toggleFlag(m)} title={m.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen"}
-                      aria-label={m.flagged ? "Kennzeichnung entfernen" : "Kennzeichnen"}><Flag size={15} /></button>
+                    <button class:on={m.flagged} onclick={() => toggleFlag(m)} title={m.flagged ? "Markierung entfernen" : "Markieren"}
+                      aria-label={m.flagged ? "Markierung entfernen" : "Markieren"}><Flag size={15} /></button>
                     {#if m.folder !== archivePath(m.account_id)}
                       <button onclick={() => archive(m)} title="Archivieren (Rücktaste)" aria-label="Archivieren"><Archive size={15} /></button>
                     {/if}
