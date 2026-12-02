@@ -93,11 +93,15 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="wrap" onmouseleave={() => (tip = null)}>
+  <!-- WebKit (Linux/WebKitGTK) ruft ohne allow-scripts auch die Maus-Handler der Oberfläche im
+       Rahmen nicht auf; dann gäbe es keine Linkprüfung. Skripte aus der Mail laufen trotzdem nicht:
+       der Bereiniger entfernt sie, und die CSP im Dokument (default-src 'none') sowie die der App
+       blockieren jedes Skript, auch eingeschleuste Inline-Handler und javascript:-Links. -->
   <iframe
     bind:this={frame}
     class="mail-html"
     title="Nachrichteninhalt"
-    sandbox="allow-same-origin"
+    sandbox="allow-same-origin allow-scripts"
     referrerpolicy="no-referrer"
     srcdoc={html}
     style:height="{height}px"
