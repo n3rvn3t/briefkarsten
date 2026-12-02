@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Easteregg: Briefkarsten, der Postbote, stellt Briefe zu. Ein kleines Jump and Run auf einem Canvas.
+  // Easteregg: Briefkarsten (oder Briefkerstin) stellt Briefe zu. Ein kleines Jump and Run auf einem Canvas.
   import { onMount } from "svelte";
-  import { createGame, type Game } from "./minigame";
+  import { createGame, W, H, type Game } from "./minigame";
 
   let { onclose }: { onclose: () => void } = $props();
   let canvas: HTMLCanvasElement;
@@ -26,6 +26,7 @@
       e.preventDefault();
       if (!e.repeat) game?.press();
     } else if (e.key === "p" || e.key === "P") game?.togglePause();
+    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); game?.switchHero(); }
   }
   function keyup(e: KeyboardEvent) {
     if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") game?.release();
@@ -33,16 +34,22 @@
 </script>
 
 <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && onclose()}>
-  <div class="game" role="dialog" aria-modal="true" aria-label="Briefkarsten, der Postbote">
+  <div class="game" role="dialog" aria-modal="true" aria-label="Briefkarsten, das Postspiel">
     <header>
-      <strong>Briefkarsten, der Postbote</strong>
-      <span class="hint">Leertaste springen (gedrückt halten für höher, in der Luft nochmal für Doppelsprung) · P Pause · Esc schließen</span>
+      <strong>Briefkarsten &amp; Briefkerstin</strong>
+      <span class="hint">Leertaste springen (gedrückt halten für höher, in der Luft nochmal für Doppelsprung) · ← → Figur · P Pause · Esc schließen</span>
       <button class="close" onclick={onclose} aria-label="Schließen">×</button>
     </header>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <canvas bind:this={canvas} width="760" height="280" tabindex="0"
       onkeydown={keydown} onkeyup={keyup}
-      onpointerdown={(e) => { e.preventDefault(); canvas.focus(); game?.press(); }}
+      onpointerdown={(e) => {
+        e.preventDefault(); canvas.focus();
+        const r = canvas.getBoundingClientRect();
+        // Klick auf eine Figur der Auswahl wählt sie, statt das Spiel zu starten.
+        if (game?.pick(((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H)) return;
+        game?.press();
+      }}
       onpointerup={() => game?.release()}></canvas>
   </div>
 </div>
