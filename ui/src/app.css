@@ -600,21 +600,21 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   }
 }
 .shell { background: var(--bg); }
-/* Knöpfe, Symbole und Auswahlfelder nur leicht getönt. */
-.ribbon button:not(.primary) { color: color-mix(in srgb, var(--accent) 30%, var(--text)); }
-.ribbon button:not(.primary) svg { color: color-mix(in srgb, var(--accent) 40%, var(--muted)); }
+/* Knöpfe, Symbole und Auswahlfelder nur leicht getönt (Dezember: 40 % weniger). */
+.ribbon button:not(.primary) { color: color-mix(in srgb, var(--accent) 18%, var(--text)); }
+.ribbon button:not(.primary) svg { color: color-mix(in srgb, var(--accent) 24%, var(--muted)); }
 .ribbon button:not(.primary):hover:not(:disabled) { background: color-mix(in srgb, var(--accent-base) 14%, transparent); }
-.sortbar button { color: color-mix(in srgb, var(--accent) 35%, var(--muted)); }
+.sortbar button { color: color-mix(in srgb, var(--accent) 21%, var(--muted)); }
 .sortbar .catbtn, .sortbar .sortbtn {
-  background: color-mix(in srgb, var(--accent-base) 4%, transparent); border-color: color-mix(in srgb, var(--accent-base) 15%, var(--border));
+  background: color-mix(in srgb, var(--accent-base) 2.4%, transparent); border-color: color-mix(in srgb, var(--accent-base) 9%, var(--border));
 }
 .sortbar .quick button:not(.on):hover, .sortbar .catbtn:hover, .sortbar .sortbtn:hover { background: color-mix(in srgb, var(--accent-base) 14%, transparent); }
-.reader .quick button:not(.on):not(.danger) { color: color-mix(in srgb, var(--accent) 30%, var(--text)); }
-.reader .quick button svg { color: color-mix(in srgb, var(--accent) 40%, var(--muted)); }
+.reader .quick button:not(.on):not(.danger) { color: color-mix(in srgb, var(--accent) 18%, var(--text)); }
+.reader .quick button svg { color: color-mix(in srgb, var(--accent) 24%, var(--muted)); }
 .reader .quick button.on svg, .reader .quick button.danger:hover svg { color: inherit; }
 .reader .quick button:hover:not(:disabled) { background: color-mix(in srgb, var(--accent-base) 14%, transparent); }
-.modules button:not([aria-selected="true"]) { color: color-mix(in srgb, var(--accent) 30%, var(--muted)); }
-.folders .folder .icon { color: color-mix(in srgb, var(--accent) 35%, var(--muted)); }
+.modules button:not([aria-selected="true"]) { color: color-mix(in srgb, var(--accent) 18%, var(--muted)); }
+.folders .folder .icon { color: color-mix(in srgb, var(--accent) 21%, var(--muted)); }
 .folders .folder.active .icon { color: var(--accent); }
 .rowwrap .actions button:hover { background: color-mix(in srgb, var(--accent-base) 14%, transparent); }
 /* Einstellungen: dezent getönt. */

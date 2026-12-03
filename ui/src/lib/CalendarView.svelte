@@ -139,6 +139,15 @@
     else open(newEventRange(d.day, d.a, d.b));
   }
 
+  // Solange ein neuer Termin bearbeitet wird, bleibt sein Zeitraum im Raster markiert
+  // (und folgt geänderten Uhrzeiten im Formular).
+  const toMin = (t: string) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+  const pending = $derived(
+    form && !form.id && !form.allDay && form.endDate === form.startDate && /^\d\d:\d\d$/.test(form.startTime) && /^\d\d:\d\d$/.test(form.endTime)
+      ? { day: form.startDate, from: toMin(form.startTime), to: Math.max(toMin(form.endTime), toMin(form.startTime) + 15) }
+      : null,
+  );
+
   const fmtMin = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
   const weekdayShort = (d: Date) => WEEKDAYS[(d.getDay() + 6) % 7];
@@ -222,6 +231,10 @@
                 {@const to = Math.max(Math.max(drag.a, drag.b), from + 15)}
                 <div class="dragsel" style:top="{(from / 60) * HOUR}px" style:height="{((to - from) / 60) * HOUR}px" aria-hidden="true">
                   {fmtMin(from)}–{fmtMin(to)}
+                </div>
+              {:else if !drag && pending?.day === key}
+                <div class="dragsel" style:top="{(pending.from / 60) * HOUR}px" style:height="{((pending.to - pending.from) / 60) * HOUR}px" aria-hidden="true">
+                  {fmtMin(pending.from)}–{fmtMin(pending.to)}
                 </div>
               {/if}
               {#if key === today}<div class="nowline" style:top="{(nowMinutes / 60) * HOUR}px" aria-hidden="true"></div>{/if}

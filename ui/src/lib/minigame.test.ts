@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { GROUND, PER_LEVEL, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, type Thing, heroAt, heroTitle, W as GW } from "./minigame";
+import { describe, expect, it, test, vi } from "vitest";
+import { GROUND, PER_LEVEL, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, type Thing, heroAt, heroTitle, toHex, W as GW } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -303,4 +303,11 @@ describe("Minispiel: Warnung, Drohnen, Pinguin", () => {
     expect(heroAt(GW / 2 - 80, 20)).toBeNull();
     expect(heroTitle("kerstin")).toBe("Briefkerstin, die Postbotin");
   });
+});
+
+test("toHex wandelt berechnete Farben um", () => {
+  expect(toHex("rgb(34, 35, 38)")).toBe("#222326");
+  expect(toHex("color(srgb 0.133333 0.137255 0.14902)")).toBe("#222326");
+  expect(toHex("#FFFFFF")).toBe("#ffffff");
+  expect(toHex("color-mix(in srgb, red 50%, blue)")).toBeNull();
 });

@@ -1218,6 +1218,19 @@ function drawComet(ctx: CanvasRenderingContext2D, th: Thing, s: State) {
   ctx.beginPath(); ctx.arc(cx + 4, cy - 4, 2.5, 0, Math.PI * 2); ctx.fill();
 }
 
+/** Berechnete CSS-Farbe („rgb(…)“, „color(srgb …)“ oder „#rrggbb“) als „#rrggbb“. */
+export function toHex(color: string): string | null {
+  const c = color.trim();
+  if (/^#[0-9a-f]{6}$/i.test(c)) return c.toLowerCase();
+  let parts: number[] | null = null;
+  const rgb = c.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i);
+  if (rgb) parts = rgb.slice(1, 4).map(Number);
+  const srgb = c.match(/^color\(srgb\s+([\d.e-]+)\s+([\d.e-]+)\s+([\d.e-]+)/i);
+  if (srgb) parts = srgb.slice(1, 4).map((v) => Number(v) * 255);
+  if (!parts || parts.some((v) => !Number.isFinite(v))) return null;
+  return "#" + parts.map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, "0")).join("");
+}
+
 function isDark(color: string) {
   const m = color.match(/^#([0-9a-f]{6})$/i);
   if (!m) return false;
