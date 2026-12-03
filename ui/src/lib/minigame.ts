@@ -1269,12 +1269,12 @@ function drawBox(ctx: CanvasRenderingContext2D, th: Thing, pal: Palette) {
 
 /** Fellfarben: braun, schwarz, weiß, beige, gefleckt (weiß mit dunklen Flecken). Je [hell, dunkel]. */
 export const DOG_COATS: { fur: [string, string]; head?: [string, string]; ear?: DogEar }[] = [
-  { fur: ["#8d5a2b", "#c08a55"], ear: "floppy" },
+  { fur: ["#8d5a2b", "#c08a55"], ear: "pointy" },
   { fur: ["#2b2b2b", "#6a6a6a"], ear: "pointy" },
-  { fur: ["#e9e5dc", "#e6e2d8"], ear: "floppy" },
+  { fur: ["#e9e5dc", "#e6e2d8"], ear: "pointy" },
   { fur: ["#c9a46a", "#d9bc8a"], ear: "pointy" },
   // Gefleckt: heller Körper, dunkler Kopf.
-  { fur: ["#e9e5dc", "#e6e2d8"], head: ["#3a3a3a", "#6a6a6a"], ear: "floppy" },
+  { fur: ["#e9e5dc", "#e6e2d8"], head: ["#3a3a3a", "#6a6a6a"], ear: "pointy" },
 ];
 
 export type DogEar = "floppy" | "pointy";
@@ -1313,7 +1313,7 @@ function drawDog(ctx: CanvasRenderingContext2D, th: Thing, t: number, dark: bool
   ctx.fillStyle = head;
   ctx.beginPath(); ctx.arc(th.x + 5, th.y + 5, 7, 0, Math.PI * 2); ctx.fill();
   ctx.fillRect(th.x - 3, th.y + 4, 5, 4);
-  drawEar(ctx, th.x, th.y, head, coat.ear ?? "floppy");
+  drawEar(ctx, th.x, th.y, head, coat.ear ?? "pointy");
   // Auge: bei dunklem Kopf hell, sonst schwarz.
   ctx.fillStyle = th.coat === 1 || coat.head ? "#f2f2f2" : "#000";
   ctx.fillRect(th.x + 2, th.y + 2, 2, 2);
