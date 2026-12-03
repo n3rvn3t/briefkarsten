@@ -625,7 +625,8 @@ impl Engine {
 
     /// Tag (IMAP-Schlüsselwort) setzen oder entfernen: erst auf dem Server,
     /// damit eine Ablehnung (Server ohne Schlüsselwörter) nicht nur lokal gilt.
-    pub async fn set_keyword(&self, account_id: &str, folder: &str, id: &str, keyword: &str, on: bool) -> R<()> {
+    /// Gibt `true` zurück, wenn der Tag nur lokal gespeichert wurde (Server kann keine Tags).
+    pub async fn set_keyword(&self, account_id: &str, folder: &str, id: &str, keyword: &str, on: bool) -> R<bool> {
         if !mail_core::valid_keyword(keyword) {
             return Err(format!("Ungültiger Tag: {keyword}"));
         }
@@ -652,7 +653,7 @@ impl Engine {
         if !on_server || !on {
             db.set_local_tag(account_id, folder, id, keyword, on).map_err(err)?;
         }
-        Ok(())
+        Ok(!on_server)
     }
 
     /// Alle Nachrichten eines Ordners als gelesen markieren, lokal sofort und auf dem Server.

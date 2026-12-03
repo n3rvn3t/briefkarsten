@@ -68,6 +68,8 @@ export interface Settings {
   background: boolean;
   /** Links in Mails lokal einschätzen und vor auffälligen warnen. */
   linkCheck: boolean;
+  /** Konten, bei denen der Hinweis „Tags nur lokal“ schon kam. */
+  localTagsNoticed: string[];
   /** Mails mit gleichem Betreff als Unterhaltung zusammenfassen (bei Sortierung nach Datum). */
   conversations: boolean;
   /** Schnellfilter über der Mailliste nur als Symbole statt als Text. */
@@ -143,6 +145,7 @@ export const DEFAULTS: Settings = {
   notifications: true,
   background: false,
   linkCheck: true,
+  localTagsNoticed: [],
   conversations: false,
   quickIcons: false,
   trustedImages: [],
