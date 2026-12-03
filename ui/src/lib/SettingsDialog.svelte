@@ -267,6 +267,11 @@
             <button aria-pressed={settings.theme === t.id} onclick={() => { settings.theme = t.id; update(); }}><t.icon size={16} strokeWidth={1.75} />{t.label}</button>
           {/each}
         </div>
+        <span class="rowlbl">Mails</span>
+        <div>
+          <label class="check"><input type="checkbox" bind:checked={settings.mailWhite} onchange={save} /> Mails immer mit weißem Hintergrund darstellen</label>
+          <p class="hint">Ist die Option deaktiviert, werden HTML-Mails im dunklen Modus mit dunklem Hintergrund und hellem Text angezeigt. Bilder bleiben unverändert.</p>
+        </div>
         <span class="rowlbl">Stil</span>
         <div class="seg-lg" role="group" aria-label="Stil">
           {#each styles as t (t.id)}
