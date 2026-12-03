@@ -1268,14 +1268,35 @@ function drawBox(ctx: CanvasRenderingContext2D, th: Thing, pal: Palette) {
 }
 
 /** Fellfarben: braun, schwarz, weiß, beige, gefleckt (weiß mit dunklen Flecken). Je [hell, dunkel]. */
-export const DOG_COATS: { fur: [string, string]; head?: [string, string] }[] = [
-  { fur: ["#8d5a2b", "#c08a55"] },
-  { fur: ["#2b2b2b", "#6a6a6a"] },
-  { fur: ["#e9e5dc", "#e6e2d8"] },
-  { fur: ["#c9a46a", "#d9bc8a"] },
+export const DOG_COATS: { fur: [string, string]; head?: [string, string]; ear?: DogEar }[] = [
+  { fur: ["#8d5a2b", "#c08a55"], ear: "floppy" },
+  { fur: ["#2b2b2b", "#6a6a6a"], ear: "pointy" },
+  { fur: ["#e9e5dc", "#e6e2d8"], ear: "floppy" },
+  { fur: ["#c9a46a", "#d9bc8a"], ear: "pointy" },
   // Gefleckt: heller Körper, dunkler Kopf.
-  { fur: ["#e9e5dc", "#e6e2d8"], head: ["#3a3a3a", "#6a6a6a"] },
+  { fur: ["#e9e5dc", "#e6e2d8"], head: ["#3a3a3a", "#6a6a6a"], ear: "floppy" },
 ];
+
+export type DogEar = "floppy" | "pointy";
+/** Ohr am Hinterkopf: Schlappohr (hängt nach unten) oder Stehohr (spitz nach oben). */
+function drawEar(ctx: CanvasRenderingContext2D, x: number, y: number, head: string, ear: DogEar) {
+  const n = parseInt(head.slice(1), 16);
+  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  ctx.fillStyle = shade(head, lum < 0.3 ? 0.22 : -0.28);
+  if (ear === "floppy") {
+    ctx.beginPath(); ctx.roundRect(x + 7, y - 1, 5, 11, [2, 2, 3, 3]); ctx.fill();
+  } else {
+    ctx.beginPath(); ctx.moveTo(x + 4, y); ctx.lineTo(x + 8, y - 6); ctx.lineTo(x + 11, y + 1); ctx.closePath(); ctx.fill();
+  }
+}
+
+/** Farbe aufhellen (amount > 0) oder abdunkeln (amount < 0). */
+function shade(hex: string, amount: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (c: number) => Math.round(amount < 0 ? c * (1 + amount) : c + (255 - c) * amount);
+  const r = f(n >> 16), g = f((n >> 8) & 255), b = f(n & 255);
+  return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+}
 
 function drawDog(ctx: CanvasRenderingContext2D, th: Thing, t: number, dark: boolean) {
   // Bisheriger Hundestil, nur in verschiedenen Fellfarben.
@@ -1288,9 +1309,11 @@ function drawDog(ctx: CanvasRenderingContext2D, th: Thing, t: number, dark: bool
   ctx.fillRect(th.x + 26, th.y + 2, 8, 3);
   ctx.fillRect(th.x + 7 + legs, th.y + 14, 4, 8);
   ctx.fillRect(th.x + 21 - legs, th.y + 14, 4, 8);
-  ctx.fillStyle = coat.head ? coat.head[dark ? 1 : 0] : fur;
+  const head = coat.head ? coat.head[dark ? 1 : 0] : fur;
+  ctx.fillStyle = head;
   ctx.beginPath(); ctx.arc(th.x + 5, th.y + 5, 7, 0, Math.PI * 2); ctx.fill();
   ctx.fillRect(th.x - 3, th.y + 4, 5, 4);
+  drawEar(ctx, th.x, th.y, head, coat.ear ?? "floppy");
   // Auge: bei dunklem Kopf hell, sonst schwarz.
   ctx.fillStyle = th.coat === 1 || coat.head ? "#f2f2f2" : "#000";
   ctx.fillRect(th.x + 2, th.y + 2, 2, 2);
