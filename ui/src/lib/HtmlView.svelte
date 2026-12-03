@@ -12,8 +12,10 @@
   import { checkLink, type LinkCheck } from "./linkcheck";
   import { settings } from "./settings.svelte";
 
-  let { html, onlink, spam = false, zoom = 100 }: {
+  let { html, onlink, oncontext, spam = false, zoom = 100 }: {
     html: string; onlink: (href: string, text: string) => void; spam?: boolean;
+    /** Rechtsklick in die Mail (ohne Textauswahl), Koordinaten im App-Fenster. */
+    oncontext?: (x: number, y: number) => void;
     /** Vergrößerung des Mailtexts in Prozent. */
     zoom?: number;
   } = $props();
@@ -30,7 +32,19 @@
     // Vor dem eigentlichen Inhalt steht kurz ein leeres about:blank-Dokument.
     if (!doc || !doc.body || ready.has(doc) || doc.URL !== "about:srcdoc") return;
     ready.add(doc);
-    const measure = () => (height = Math.max(60, Math.ceil(doc.documentElement.getBoundingClientRect().height), doc.documentElement.scrollHeight));
+    // Höhe des Inhalts messen. Dafür den Rahmen kurz auf 0 setzen: Sonst ist scrollHeight nie
+    // kleiner als die aktuelle Rahmenhöhe (die Mail kann nicht mehr schrumpfen, z. B. nach dem
+    // Verbreitern), und Mails mit „height: 100%“ oder „100vh“ wachsen mit dem Rahmen mit.
+    // Passiert synchron vor dem nächsten Zeichnen, daher ohne Flackern.
+    const measure = () => {
+      const f = frame;
+      if (!f) return;
+      const prev = f.style.height;
+      f.style.height = "0px";
+      const h = Math.max(Math.ceil(doc.documentElement.getBoundingClientRect().height), doc.documentElement.scrollHeight, doc.body?.scrollHeight ?? 0);
+      f.style.height = prev;
+      height = Math.max(60, h);
+    };
     measureNow = measure;
     applyZoom(doc);
     applyDark(doc);
@@ -58,6 +72,14 @@
       if (!to?.closest?.("a")) tip = null;
     });
     doc.addEventListener("scroll", () => (tip = null));
+    // Rechtsklick: Mailmenü der App (u. a. Quellcode). Mit markiertem Text oder auf einem Link
+    // bleibt das normale Menü (Kopieren).
+    doc.addEventListener("contextmenu", (e) => {
+      if (!oncontext || doc.getSelection()?.toString() || (e.target as Element | null)?.closest?.("a")) return;
+      e.preventDefault();
+      const r = frame!.getBoundingClientRect();
+      oncontext(r.left + e.clientX, r.top + e.clientY);
+    });
   }
 
   // Dunkler Modus: Mail abdunkeln (Farben umkehren, Farbtöne erhalten), Bilder zurückdrehen,

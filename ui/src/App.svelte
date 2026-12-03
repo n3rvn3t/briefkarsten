@@ -58,6 +58,8 @@
   import ContextMenu, { type MenuItem } from "./lib/ContextMenu.svelte";
   import FolderPicker from "./lib/FolderPicker.svelte";
   import PromptDialog from "./lib/PromptDialog.svelte";
+  import SourceDialog from "./lib/SourceDialog.svelte";
+  import CodeXml from "@lucide/svelte/icons/code-xml";
   import PstImportDialog from "./lib/PstImportDialog.svelte";
   import OutboxIcon from "@lucide/svelte/icons/clock-arrow-up";
   import ListFilterIcon from "@lucide/svelte/icons/list-filter";
@@ -1046,6 +1048,9 @@
   let picker = $state<{
     title: string; account: string; exclude: string[]; allowTop: boolean; action: string; onpick: (p: string | null) => void;
   } | null>(null);
+  // Quelltext-Ansicht einer Mail (Kopfzeilen und Rohdaten).
+  let sourceOf = $state<MessageSummary | null>(null);
+
   let prompt = $state<{
     title: string; text?: string; value?: string; action: string; danger?: boolean; onsubmit: (v: string) => Promise<void>;
     alt?: { label: string; onclick: () => Promise<void> };
@@ -1098,6 +1103,7 @@
       move: { label: "Verschieben …", icon: FolderInput, action: () => pickFolder(m, false) },
       copy: { label: "Kopieren …", icon: Copy, action: () => pickFolder(m, true) },
       print: { label: "Drucken / als PDF …", icon: Printer, action: () => printMail(m), hint: "Strg+P" },
+      source: { label: "Quellcode anzeigen", icon: CodeXml, action: () => (sourceOf = m), hint: "Strg+U" },
       junk: { label: isJunk ? "Kein Junk" : "Junk", icon: Ban, action: () => junk(m), disabled: !junkPath(m.account_id) },
       delete: { label: "Löschen", icon: Trash2, action: () => remove(m), danger: true, hint: "Entf" },
     };
@@ -1358,6 +1364,8 @@
       }
       cmds.push({ id: "do:print", label: "Drucken / als PDF speichern …", group: "Befehle", shortcut: "Strg+P",
         keywords: "pdf exportieren ausdrucken", run: () => printMail(m) });
+      cmds.push({ id: "do:source", label: "Quellcode anzeigen", group: "Befehle", shortcut: "Strg+U",
+        keywords: "quelltext header kopfzeilen roh eml", run: () => (sourceOf = m) });
     }
     const multi = accounts.length > 1;
     if (multi) cmds.push({ id: "go:unified", label: "Alle Posteingänge", group: "Gehe zu", run: () => selectUnified() });
@@ -1413,6 +1421,11 @@
       // Nie den Druck der ganzen App-Oberfläche zulassen.
       e.preventDefault();
       if (selected && view === "mail" && !compose && !settingsTab && !showDialog) printMail(selected);
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "u") {
+      e.preventDefault();
+      if (selected && view === "mail" && !compose && !settingsTab && !showDialog && !isOutbox(selected)) sourceOf = selected;
       return;
     }
     if (!(e.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) secret(e);
@@ -1841,9 +1854,12 @@
       </div>
       <div class="mailbody">
       {#if open.html}
-        {#key open.html}<HtmlView html={open.html} spam={openIsSpam} onlink={followLink} zoom={settings.mailZoom} />{/key}
+        {#key open.html}<HtmlView html={open.html} spam={openIsSpam} onlink={followLink} zoom={settings.mailZoom}
+          oncontext={(x, y) => open && mailMenu({ preventDefault() {}, clientX: x, clientY: y } as MouseEvent, open.summary)} />{/key}
       {:else}
-        <pre class="body" style:font-size={settings.mailZoom === 100 ? null : `${settings.mailZoom}%`}>{open.text_body ?? ""}</pre>
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+        <pre class="body" style:font-size={settings.mailZoom === 100 ? null : `${settings.mailZoom}%`}
+          oncontextmenu={(e) => { if (open && !getSelection()?.toString()) mailMenu(e, open.summary); }}>{open.text_body ?? ""}</pre>
       {/if}
       </div>
       <!-- Zoom für den Mailtext, unten rechts wie in Outlook. Bei 100 % nur eine kleine Lupe,
@@ -2258,6 +2274,11 @@
   <FolderPicker title={picker.title} folders={folders[picker.account] ?? []} root={rootOf(picker.account)}
     exclude={picker.exclude} allowTop={picker.allowTop} action={picker.action}
     onpick={picker.onpick} onclose={() => (picker = null)} />
+{/if}
+
+{#if sourceOf}
+  {@const m = sourceOf}
+  <SourceDialog subject={m.subject} load={() => api.messageSource(m.account_id, m.folder, m.id)} onclose={() => (sourceOf = null)} />
 {/if}
 
 {#if prompt}

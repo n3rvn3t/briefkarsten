@@ -639,3 +639,20 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .dialog button:hover:not(:disabled):not([aria-pressed="true"]):not([aria-selected="true"]):not(.switch):not(.primary) {
   background: color-mix(in srgb, var(--accent-base) 14%, transparent) !important; color: var(--text) !important;
 }
+
+/* Auswahllisten einheitlich: Unter Linux (WebKitGTK) zeichnet GTK sonst eine graue
+   Systemschaltfläche, die nicht zum Rest passt. Eigener Pfeil statt Systemoptik. */
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 8px center !important;
+  background-size: 12px !important;
+  padding-right: 26px !important;
+  cursor: pointer;
+}
+select:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+select:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+select option { background: var(--pane); color: var(--text); }
+input[type="checkbox"]:not(.switch) { accent-color: var(--accent-base); }

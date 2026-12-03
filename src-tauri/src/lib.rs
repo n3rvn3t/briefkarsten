@@ -330,6 +330,13 @@ fn get_outbox_message(state: State<'_, AppState>, account_id: String, id: i64) -
     })
 }
 
+/// Quelltext einer Mail (Kopfzeilen und Rohdaten) zum Anzeigen. Nicht-UTF-8-Bytes werden ersetzt.
+#[tauri::command]
+async fn message_source(state: State<'_, AppState>, account_id: String, folder: String, id: String) -> Result<String, String> {
+    let raw = state.engine()?.raw(&account_id, &folder, &id).await?;
+    Ok(String::from_utf8_lossy(&raw).into_owned())
+}
+
 /// Echte Anhänge einer Mail (Entwurf oder Postausgang) für den Editor, Base64-kodiert.
 #[tauri::command]
 async fn attachment_files(state: State<'_, AppState>, account_id: String, folder: String, id: String) -> Result<Vec<mail_core::OutgoingAttachment>, String> {
@@ -1286,6 +1293,7 @@ pub fn run() {
             remove_outbox,
             get_outbox_message,
             attachment_files,
+            message_source,
             send_outbox_item,
             hold_outbox,
             open_compose_window,

@@ -28,7 +28,7 @@
   import { checkForUpdate, update as updater, UPDATE_MODES } from "./update.svelte";
   import RulesPane from "./RulesPane.svelte";
   import MenuEditor from "./MenuEditor.svelte";
-  import { MENUS, menuConf } from "./menus";
+  import { MENUS, menuConf, menuIds } from "./menus";
   import {
     ACCENTS, DEFAULT_RIBBON, accountTint, DEFAULT_RIBBON_TEXT, RIBBON_ITEMS, TEXT_SCALES, applyAppearance, save, settings, signsReplies, trustImages,
     type ReadingPane, type RibbonId, type Style, type Theme,
@@ -344,7 +344,7 @@
         {@const conf = menuConf(settings.menus, m.id)}
         <MenuEditor title={m.title} hint={m.hint} all={m.items} items={conf.items} text={m.defaultText ? conf.text : null}
           open={openMenu === m.id} ontoggle={() => toggleMenu(m.id)}
-          onchange={(items, text) => { settings.menus = { ...settings.menus, [m.id]: { items, text } }; save(); }}
+          onchange={(items, text) => { settings.menus = { ...settings.menus, [m.id]: { items, text, seen: menuIds(m.id) } }; save(); }}
           ondefault={() => { const { [m.id]: _, ...rest } = settings.menus; settings.menus = rest; save(); }} />
       {/each}
     {:else if tab === "rules"}
