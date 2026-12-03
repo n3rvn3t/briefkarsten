@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
+import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -597,10 +597,21 @@ describe("Minispiel: Gullis, Autos, lange Zäune", () => {
 });
 
 describe("Minispiel: Kristall-Echse", () => {
-  it("kommt ab Stufe 2 selten vor", () => {
-    const t = spawnTable(UNLOCK.lizard);
-    expect(t.find(([k]) => k === "lizard")?.[1]).toBeLessThan(5);
-    expect(spawnTable(1).some(([k]) => k === "lizard")).toBe(false);
+  it("erscheint je Punktebereich genau einmal, an zufälliger Stelle", () => {
+    for (let k = 0; k < 20; k++) {
+      const s = newState();
+      expect(s.lizards).toHaveLength(LIZARD_WINDOWS.length);
+      s.lizards.forEach((v, i) => { expect(v).toBeGreaterThanOrEqual(LIZARD_WINDOWS[i][0]); expect(v).toBeLessThanOrEqual(LIZARD_WINDOWS[i][1]); });
+    }
+    expect(spawnTable(10).some(([k]) => k === "lizard")).toBe(false);
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.lizards = [55, 105];
+    const count = () => s.things.filter((t) => t.kind === "lizard").length;
+    s.delivered = 54; step(s, 1 / 60); expect(count()).toBe(0);
+    s.delivered = 56; step(s, 1 / 60); expect(count()).toBe(1);
+    expect(s.pops.some((p) => p.text === "Crystal Lizard!")).toBe(true);
+    step(s, 1 / 60); expect(count()).toBe(1);
+    s.delivered = 104; step(s, 1 / 60); expect(count()).toBe(1);
+    s.delivered = 106; step(s, 1 / 60); expect(count()).toBe(2);
   });
 
   it("Erwischen ist harmlos und zeigt einen der Sprüche", () => {

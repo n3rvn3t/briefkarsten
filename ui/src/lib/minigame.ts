@@ -86,6 +86,8 @@ export interface State {
   shield: number;
   /** Restzeit der Vergiftung (Giftbrief) in Sekunden: kein Doppelsprung, alles schwankt. */
   poison: number;
+  /** Punktestände, bei denen die Kristall-Echse noch je einmal erscheint (aufsteigend). */
+  lizards: number[];
   /** In einen Gully gefallen: Sekunden seit dem Sturz (für das Versinken). */
   fell?: number;
 }
@@ -94,7 +96,7 @@ export interface State {
 export const LEVEL_SECS = 30;
 export const MAX_LEVEL = 10;
 /** Ab diesen Stufen kommen neue Gegner und Pakete dazu. */
-export const UNLOCK = { lizard: 2, senior: 2, tux: 2, car: 2, wideFence: 2, manhole: 3, longFence: 4, parcel: 3, thief: 3, chaser: 4, drone: 5, pigeon: 6, dogjump: 7, volcano: 8, lava: 9, comet: 10 } as const;
+export const UNLOCK = { senior: 2, tux: 2, car: 2, wideFence: 2, manhole: 3, longFence: 4, parcel: 3, thief: 3, chaser: 4, drone: 5, pigeon: 6, dogjump: 7, volcano: 8, lava: 9, comet: 10 } as const;
 /** So lange schützt die Postrüstung. */
 export const SHIELD_SECS = 5;
 /** So lange vor seinem Auftauchen warnt ein Ausrufezeichen vor dem Verfolger. */
@@ -125,6 +127,8 @@ export const fenceWidths = (level: number) =>
 /** Geparkte Autos: Kleinwagen, Limousine, Transporter. */
 export const CAR_SIZES = [{ w: 56, h: 28 }, { w: 74, h: 34 }, { w: 90, h: 46 }] as const;
 export const CAR_COLORS = ["#d13438", "#0f6cbd", "#2e8b57", "#f2c200", "#e8e8e8", "#3a3a3a", "#8a8f98", "#e07020"];
+/** Punktebereiche, in denen die Kristall-Echse je einmal an zufälliger Stelle auftaucht. */
+export const LIZARD_WINDOWS: readonly [number, number][] = [[50, 60], [100, 110], [150, 160], [200, 220], [250, 270], [300, 350], [400, 500]];
 /** Sprüche, wenn man die Kristall-Echse erwischt (zufällig einer). */
 export const LIZARD_SAYINGS = ["git gud", "praise the sun!", "you died!", "arise tarnished!"];
 /** So viele Pakete kann der Postbote gleichzeitig tragen. */
@@ -146,6 +150,7 @@ export function newState(best = 0, hero: Hero = "karsten"): State {
     phase: "start", hero, t: 0, speed: 260, y: GROUND - PH, vy: 0, jumping: false, doubled: false, holding: false,
     things: [], nextSpawn: 300, delivered: 0, carrying: 0, streak: 0, hearts: HEARTS, hurt: 0, dist: 0, pops: [], best,
     level: 1, banner: 9, shield: 0, poison: 0,
+    lizards: LIZARD_WINDOWS.map(([a, b]) => a + Math.floor(Math.random() * (b - a + 1))),
   };
 }
 
@@ -175,7 +180,6 @@ export function spawnTable(level: number): [Kind, number][] {
   const t: [Kind, number][] = [["box", 50], ["dog", 30], ["fence", 20]];
   if (level >= UNLOCK.senior) t.push(["senior", 24]);
   if (level >= UNLOCK.car) t.push(["car", 18]);
-  if (level >= UNLOCK.lizard) t.push(["lizard", 3]);
   if (level >= UNLOCK.manhole) t.push(["manhole", 10]);
   if (level >= UNLOCK.parcel) t.push(["parcel", 22], ["pickup", 16]);
   if (level >= UNLOCK.chaser) t.push(["chaser", 8 + level]);
@@ -288,11 +292,6 @@ function spawn(s: State, rnd: () => number) {
       thing.coat = Math.floor(rnd() * CAR_COLORS.length) % CAR_COLORS.length;
       break;
     }
-    case "lizard":
-      // Seltene Kristall-Echse: flitzt sehr schnell von rechts nach links durch. Erwischen ist harmlos.
-      thing = { kind, x, y: GROUND - 20, w: 42, h: 20, done: false, vx: 420 + rnd() * 120 };
-      s.pops.push({ x: W - 150, y: GROUND - 50, text: "Crystal Lizard!", t: 0 });
-      break;
     case "manhole":
       // Offener Gullideckel: wer hineinfällt, hat sofort Feierabend.
       thing = { kind, x, y: GROUND, w: 34, h: H - GROUND, done: false, vx: 0 };
@@ -332,6 +331,12 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
 
   s.nextSpawn -= dx;
   if (s.nextSpawn <= 0) spawn(s, rnd);
+  // Kristall-Echse: je Punktebereich einmal, sobald der ausgeloste Punktestand erreicht ist.
+  if (s.lizards.length && s.delivered >= s.lizards[0]) {
+    while (s.lizards.length && s.delivered >= s.lizards[0]) s.lizards.shift();
+    s.things.push({ kind: "lizard", x: W + 20, y: GROUND - 20, w: 42, h: 20, done: false, vx: 420 + rnd() * 120 });
+    s.pops.push({ x: W - 150, y: GROUND - 50, text: "Crystal Lizard!", t: 0 });
+  }
 
   const me = player(s);
   const dropped: Thing[] = [];
