@@ -33,6 +33,7 @@
     const measure = () => (height = Math.max(60, Math.ceil(doc.documentElement.getBoundingClientRect().height), doc.documentElement.scrollHeight));
     measureNow = measure;
     applyZoom(doc);
+    applyDark(doc);
     measure();
     // Bilder laden nach: Höhe nachziehen.
     new ResizeObserver(measure).observe(doc.body);
@@ -58,6 +59,35 @@
     });
     doc.addEventListener("scroll", () => (tip = null));
   }
+
+  // Dunkler Modus: Mail abdunkeln (Farben umkehren, Farbtöne erhalten), Bilder zurückdrehen,
+  // damit Fotos und Logos echt aussehen. Abschaltbar mit „Mails immer mit weißem Hintergrund“.
+  const media = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
+  let sysDark = $state(media?.matches ?? false);
+  $effect(() => {
+    if (!media) return;
+    const on = (e: MediaQueryListEvent) => (sysDark = e.matches);
+    media.addEventListener("change", on);
+    return () => media.removeEventListener("change", on);
+  });
+  const darkMail = $derived(!settings.mailWhite && (settings.theme === "dark" || (settings.theme === "system" && sysDark)));
+
+  const DARK_CSS = `html.bk-dark { filter: invert(1) hue-rotate(180deg) contrast(0.9); background: transparent; }
+html.bk-dark img, html.bk-dark video, html.bk-dark picture, html.bk-dark svg image, html.bk-dark [style*="background-image"] { filter: invert(1) hue-rotate(180deg); }`;
+  function applyDark(doc: Document) {
+    if (!doc.getElementById("bk-dark")) {
+      const st = doc.createElement("style");
+      st.id = "bk-dark";
+      st.textContent = DARK_CSS;
+      doc.head?.appendChild(st);
+    }
+    doc.documentElement.classList.toggle("bk-dark", darkMail);
+  }
+  $effect(() => {
+    void darkMail;
+    const doc = frame?.contentDocument;
+    if (doc && ready.has(doc)) applyDark(doc);
+  });
 
   let measureNow: (() => void) | null = null;
   function applyZoom(doc: Document) {
@@ -105,6 +135,7 @@
     referrerpolicy="no-referrer"
     srcdoc={html}
     style:height="{height}px"
+    class:dark={darkMail}
     onload={setup}
   ></iframe>
   {#if tip}
@@ -134,6 +165,8 @@
 <style>
   .wrap { position: relative; margin-top: 16px; }
   .mail-html { display: block; width: 100%; border: 0; background: #fff; color-scheme: light; border-radius: 6px; }
+  /* Bis das Abdunkeln greift, nicht weiß aufblitzen. */
+  .mail-html.dark { background: transparent; }
   .linktip {
     position: absolute; z-index: 5; max-width: min(480px, 90%); padding: 8px 10px; border-radius: 8px; pointer-events: none;
     background: var(--pane); color: var(--text); font-size: 12px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); border: 1px solid var(--border);

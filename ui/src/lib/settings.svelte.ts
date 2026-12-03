@@ -68,6 +68,8 @@ export interface Settings {
   background: boolean;
   /** Links in Mails lokal einschätzen und vor auffälligen warnen. */
   linkCheck: boolean;
+  /** Im dunklen Modus HTML-Mails trotzdem hell (weißer Hintergrund) zeigen. Aus: Mails werden abgedunkelt. */
+  mailWhite: boolean;
   /** Mails mit gleichem Betreff als Unterhaltung zusammenfassen (bei Sortierung nach Datum). */
   conversations: boolean;
   /** Schnellfilter über der Mailliste nur als Symbole statt als Text. */
@@ -143,6 +145,7 @@ export const DEFAULTS: Settings = {
   notifications: true,
   background: false,
   linkCheck: true,
+  mailWhite: false,
   conversations: false,
   quickIcons: false,
   trustedImages: [],

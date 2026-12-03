@@ -65,7 +65,8 @@ mit Link zum Download. Dort steht auch die installierte Version.
   (.pst), lokaler Kalender mit Einladungen aus Mails (neue Termine per Ziehen im
   Zeitraster, Termine per Drag and Drop verschieben, Klick ins Ganztägig-Feld
   legt einen ganztägigen Termin an), Adressbuch,
-  Befehlspalette (Strg+K), helles und dunkles Design mit Akzentfarben,
+  Befehlspalette (Strg+K), helles und dunkles Design mit Akzentfarben (Mails im
+  dunklen Modus abgedunkelt, abschaltbar),
   Textgröße in Prozent, alle Menüs anpassbar, Desktop-Benachrichtigungen per IMAP IDLE, Hinweis auf neue Mails
   am Taskleisten-Symbol und auf Wunsch Weiterlaufen im Infobereich (Tray)
 - **Sicherheit:** Zugangsdaten im Schlüsselbund des Systems oder in einem Tresor
