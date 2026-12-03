@@ -227,3 +227,29 @@ export function newEventAt(day: string, hour: number): CalEvent {
   ev.end = ev.start + 3600;
   return ev;
 }
+
+/** Neuer ganztägiger Termin an einem Tag (ganztägige Daten liegen in UTC, Ende exklusiv). */
+export function newAllDayEvent(day: string): CalEvent {
+  const ev = newEvent(day);
+  ev.start = Math.floor(Date.parse(`${day}T00:00:00Z`) / 1000);
+  ev.end = ev.start + 86400;
+  ev.all_day = true;
+  return ev;
+}
+
+/**
+ * Termin per Ziehen verschieben: auf `day` und, wenn angegeben, auf `minutes` seit Mitternacht.
+ * Ohne Minuten bleibt die Uhrzeit. Die Dauer bleibt immer gleich.
+ */
+export function moveEvent(ev: CalEvent, day: string, minutes: number | null): CalEvent {
+  const dur = ev.end - ev.start;
+  if (ev.all_day) {
+    const start = Math.floor(Date.parse(`${day}T00:00:00Z`) / 1000);
+    return { ...ev, start, end: start + dur };
+  }
+  const old = new Date(ev.start * 1000);
+  const m = Math.min(1425, Math.max(0, minutes ?? old.getHours() * 60 + old.getMinutes()));
+  const [y, mo, d] = day.split("-").map(Number);
+  const start = Math.floor(new Date(y, mo - 1, d, Math.floor(m / 60), m % 60).getTime() / 1000);
+  return { ...ev, start, end: start + dur };
+}

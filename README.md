@@ -63,7 +63,8 @@ mit Link zum Download. Dort steht auch die installierte Version.
   Operatoren wie `from:`, `has:attachment`, `after:`
 - **Außerdem:** Drucken und als PDF speichern, Import von Outlook-Datendateien
   (.pst), lokaler Kalender mit Einladungen aus Mails (neue Termine per Ziehen im
-  Zeitraster), Adressbuch,
+  Zeitraster, Termine per Drag and Drop verschieben, Klick ins Ganztägig-Feld
+  legt einen ganztägigen Termin an), Adressbuch,
   Befehlspalette (Strg+K), helles und dunkles Design mit Akzentfarben,
   Textgröße in Prozent, alle Menüs anpassbar, Desktop-Benachrichtigungen per IMAP IDLE, Hinweis auf neue Mails
   am Taskleisten-Symbol und auf Wunsch Weiterlaufen im Infobereich (Tray)

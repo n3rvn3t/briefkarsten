@@ -1,5 +1,5 @@
 import { describe as suite, expect, it } from "vitest";
-import { byDay, eventDays, fromForm, monthGrid, newEvent, newEventRange, snapMinutes, toForm, isoDate, viewDays, shiftAnchor, weekNumber, viewTitle, layoutDay } from "./calendar";
+import { byDay, eventDays, fromForm, monthGrid, newEvent, newEventRange, snapMinutes, toForm, isoDate, viewDays, shiftAnchor, weekNumber, viewTitle, layoutDay, moveEvent, newAllDayEvent, timeOf } from "./calendar";
 import type { CalEvent } from "./types";
 
 const ev = (p: Partial<CalEvent>): CalEvent => ({
@@ -109,4 +109,42 @@ suite("Termin durch Ziehen", () => {
     expect(late.end - late.start).toBe(15 * 60);
     expect(new Date(late.end * 1000).getHours()).toBe(0);
   });
+
+  it("Ganztägiger Termin per Klick: ein Tag, UTC, Ende exklusiv", () => {
+    const e = newAllDayEvent("2026-12-24");
+    expect(e.all_day).toBe(true);
+    expect(e.start).toBe(Date.parse("2026-12-24T00:00:00Z") / 1000);
+    expect(e.end - e.start).toBe(86400);
+    expect(eventDays(e)).toEqual(["2026-12-24"]);
+  });
+
+  it("Verschieben im Zeitraster: neuer Tag und neue Uhrzeit, gleiche Dauer", () => {
+    const start = new Date(2026, 11, 3, 10, 0).getTime() / 1000;
+    const e = ev({ id: 5, start, end: start + 5400 });
+    const m = moveEvent(e, "2026-12-05", 14 * 60 + 15);
+    expect(m.id).toBe(5);
+    expect(timeOf(m.start)).toBe("14:15");
+    expect(isoDate(new Date(m.start * 1000))).toBe("2026-12-05");
+    expect(m.end - m.start).toBe(5400);
+  });
+
+  it("Verschieben im Monat: Uhrzeit bleibt", () => {
+    const start = new Date(2026, 11, 3, 8, 30).getTime() / 1000;
+    const m = moveEvent(ev({ start, end: start + 3600 }), "2026-12-10", null);
+    expect(timeOf(m.start)).toBe("08:30");
+    expect(isoDate(new Date(m.start * 1000))).toBe("2026-12-10");
+  });
+
+  it("Ganztägiges verschieben behält die Anzahl der Tage", () => {
+    const start = Date.parse("2026-08-01T00:00:00Z") / 1000;
+    const m = moveEvent(ev({ all_day: true, start, end: start + 2 * 86400 }), "2026-08-10", 600);
+    expect(eventDays(m)).toEqual(["2026-08-10", "2026-08-11"]);
+  });
+
+  it("Spät abends bleibt der Beginn im selben Tag", () => {
+    const start = new Date(2026, 11, 3, 10, 0).getTime() / 1000;
+    const m = moveEvent(ev({ start, end: start + 3600 }), "2026-12-03", 1500);
+    expect(timeOf(m.start)).toBe("23:45");
+  });
 });
+
