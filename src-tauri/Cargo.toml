@@ -34,6 +34,7 @@ tauri-plugin-notification = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-single-instance = "2"
+fontdb = "0.24"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
