@@ -313,6 +313,9 @@ pub trait MailBackend: Send {
     /// Neue Zugangsdaten für die nächste Anmeldung (z. B. erneuertes OAuth-Token).
     fn set_credentials(&mut self, credentials: Credentials);
     async fn connect(&mut self) -> Result<()>;
+    /// Prüft eine länger unbenutzte Verbindung. Ist sie tot (z. B. vom Router still
+    /// gekappt), wird sie verworfen, damit `connect` neu aufbaut. Ohne Prüfung: nichts tun.
+    async fn ping(&mut self) {}
     async fn list_folders(&mut self) -> Result<Vec<Folder>>;
     /// Gleicht einen Ordner ab: neue Nachrichten, geänderte Flags, Löschungen.
     async fn sync_folder(&mut self, folder: &str, known: Option<FolderSyncState>) -> Result<FolderSync>;

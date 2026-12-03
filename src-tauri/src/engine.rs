@@ -14,6 +14,7 @@ use crate::cache::Stores;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex as StdMutex, RwLock};
+use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
 /// So viele neueste Nachrichten je Ordner werden für die Vorschau vorgeladen.
@@ -37,7 +38,15 @@ pub struct Engine {
     tokens: Mutex<HashMap<AccountId, TokenSet>>,
     /// Postausgang-Einträge, die gerade im Editor bearbeitet werden: nicht automatisch senden.
     held: StdMutex<HashSet<(AccountId, i64)>>,
+    /// Wann jede Verbindung zuletzt benutzt wurde. Nach längerer Pause wird sie vor dem
+    /// nächsten Befehl geprüft, weil Router ruhende Verbindungen oft still kappen.
+    last_used: StdMutex<HashMap<(AccountId, Lane), Instant>>,
 }
+
+/// Ab dieser Pause wird eine Verbindung vor dem nächsten Befehl geprüft.
+const STALE_AFTER: Duration = Duration::from_secs(60);
+/// Höchstdauer für das Ablegen in „Gesendete Elemente“ je Versuch.
+const APPEND_TIMEOUT: Duration = Duration::from_secs(45);
 
 /// Genug Angaben, um ein Verschieben rückgängig zu machen: Die Nachricht wird im
 /// Zielordner über ihre `Message-ID` wiedergefunden, weil sie dort eine neue UID hat.
@@ -130,6 +139,7 @@ impl Engine {
             connections: StdMutex::new(HashMap::new()),
             tokens: Mutex::new(HashMap::new()),
             held: StdMutex::new(HashSet::new()),
+            last_used: StdMutex::new(HashMap::new()),
         })
     }
 
@@ -452,22 +462,38 @@ impl Engine {
     where
         F: for<'a> FnMut(&'a mut Box<dyn MailBackend>) -> futures_like::BoxFut<'a, Result<T>>,
     {
-        self.with_backend_on(account_id, Lane::User, op).await
+        self.with_backend_on(account_id, Lane::User, None, op).await
     }
 
     /// Führt `op` auf der Verbindung der Spur aus; bei einem Verbindungsfehler wird einmal neu verbunden.
-    async fn with_backend_on<T, F>(&self, account_id: &str, lane: Lane, mut op: F) -> R<T>
+    /// Mit `limit` gilt ein Befehl nach dieser Zeit als hängend; die Verbindung wird dann
+    /// verworfen und der Befehl einmal auf einer neuen wiederholt.
+    async fn with_backend_on<T, F>(&self, account_id: &str, lane: Lane, limit: Option<Duration>, mut op: F) -> R<T>
     where
         F: for<'a> FnMut(&'a mut Box<dyn MailBackend>) -> futures_like::BoxFut<'a, Result<T>>,
     {
         let conn = self.connection(account_id, lane).await?;
         let account = self.account(account_id)?;
         let mut b = conn.lock().await;
+        let key = (account_id.to_string(), lane);
+        let idle = self.last_used.lock().unwrap().get(&key).map(|t| t.elapsed());
+        if idle.is_some_and(|d| d >= STALE_AFTER) {
+            b.ping().await;
+        }
+        let result = self.run_on(&account, &mut b, limit, &mut op).await;
+        self.last_used.lock().unwrap().insert(key, Instant::now());
+        result
+    }
+
+    async fn run_on<T, F>(&self, account: &Account, b: &mut Box<dyn MailBackend>, limit: Option<Duration>, op: &mut F) -> R<T>
+    where
+        F: for<'a> FnMut(&'a mut Box<dyn MailBackend>) -> futures_like::BoxFut<'a, Result<T>>,
+    {
         for attempt in 0..2 {
             // Für eine (Neu-)Anmeldung immer gültige Zugangsdaten setzen; bei OAuth
             // läuft das Zugriffstoken nach etwa einer Stunde ab.
             if matches!(account.auth, AuthMethod::OAuth2 { .. }) {
-                b.set_credentials(self.credentials(&account).await?);
+                b.set_credentials(self.credentials(account).await?);
             }
             if let Err(e) = b.connect().await {
                 if matches!(e, MailError::Auth(_)) || attempt == 1 {
@@ -475,7 +501,13 @@ impl Engine {
                 }
                 continue;
             }
-            match op(&mut b).await {
+            let done = match limit {
+                Some(d) => tokio::time::timeout(d, op(b))
+                    .await
+                    .unwrap_or_else(|_| Err(MailError::Connection("Server antwortet nicht (Zeitüberschreitung)".into()))),
+                None => op(b).await,
+            };
+            match done {
                 Ok(v) => return Ok(v),
                 Err(e @ MailError::NotImplemented(_)) => return Err(err(e)),
                 Err(e) if attempt == 1 => return Err(err(e)),
@@ -557,7 +589,7 @@ impl Engine {
     async fn download_body_on(&self, account_id: &str, folder: &str, id: &str, lane: Lane) -> R<Vec<u8>> {
         let (f, i) = (folder.to_string(), id.to_string());
         let raw = self
-            .with_backend_on(account_id, lane, |b| {
+            .with_backend_on(account_id, lane, None, |b| {
                 let (f, i) = (f.clone(), i.clone());
                 Box::pin(async move { b.fetch_raw(&f, &i).await })
             })
@@ -970,7 +1002,7 @@ impl Engine {
         };
         let raw = raw.to_vec();
         let result = self
-            .with_backend(account_id, |b| {
+            .with_backend_on(account_id, Lane::User, Some(APPEND_TIMEOUT), |b| {
                 let (p, r) = (sent.path.clone(), raw.clone());
                 Box::pin(async move { b.append(&p, &r, true).await })
             })
@@ -1066,7 +1098,7 @@ impl Engine {
             notify.error(account_id, &e);
         }
         let folders = self
-            .with_backend_on(account_id, Lane::Background, |b| Box::pin(async move { b.list_folders().await }))
+            .with_backend_on(account_id, Lane::Background, None, |b| Box::pin(async move { b.list_folders().await }))
             .await?;
         self.db(account_id)?.lock().unwrap().replace_folders(account_id, &folders).map_err(err)?;
         notify.changed(Changed { account_id: account_id.into(), folder: None });
@@ -1101,7 +1133,7 @@ impl Engine {
         let known = self.db(account_id)?.lock().unwrap().sync_state(account_id, &path).map_err(err)?;
         let had_state = known.is_some();
         let sync = self
-            .with_backend_on(account_id, lane, |b| {
+            .with_backend_on(account_id, lane, None, |b| {
                 let p = path.clone();
                 Box::pin(async move { b.sync_folder(&p, known).await })
             })
@@ -1148,7 +1180,7 @@ impl Engine {
             let batch: Vec<String> = chunk.iter().map(u32::to_string).collect();
             let p = path.to_string();
             let found = self
-                .with_backend_on(account_id, lane, |b| {
+                .with_backend_on(account_id, lane, None, |b| {
                     let (p, batch) = (p.clone(), batch.clone());
                     Box::pin(async move { b.fetch_summaries(&p, &batch).await })
                 })
@@ -1264,4 +1296,120 @@ fn new_id() -> String {
 
 pub mod futures_like {
     pub type BoxFut<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use async_trait::async_trait;
+    use mail_auth::secrets::MemoryStore;
+    use mail_core::{FolderSync, FolderSyncState};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// Verbindung, die beim ersten APPEND hängt wie eine still gekappte TCP-Verbindung.
+    #[derive(Default)]
+    struct Stalling {
+        appends: Arc<AtomicUsize>,
+        pings: Arc<AtomicUsize>,
+        connects: Arc<AtomicUsize>,
+    }
+
+    #[async_trait]
+    impl MailBackend for Stalling {
+        fn set_credentials(&mut self, _: Credentials) {}
+        async fn connect(&mut self) -> Result<()> {
+            self.connects.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+        async fn ping(&mut self) {
+            self.pings.fetch_add(1, Ordering::SeqCst);
+        }
+        async fn append(&mut self, _: &str, _: &[u8], _: bool) -> Result<()> {
+            if self.appends.fetch_add(1, Ordering::SeqCst) == 0 {
+                std::future::pending::<()>().await;
+            }
+            Ok(())
+        }
+        async fn disconnect(&mut self) -> Result<()> {
+            Ok(())
+        }
+        async fn list_folders(&mut self) -> Result<Vec<Folder>> { unimplemented!() }
+        async fn sync_folder(&mut self, _: &str, _: Option<FolderSyncState>) -> Result<FolderSync> { unimplemented!() }
+        async fn fetch_raw(&mut self, _: &str, _: &str) -> Result<Vec<u8>> { unimplemented!() }
+        async fn set_seen(&mut self, _: &str, _: &str, _: bool) -> Result<()> { unimplemented!() }
+        async fn set_flagged(&mut self, _: &str, _: &str, _: bool) -> Result<()> { unimplemented!() }
+        async fn search(&mut self, _: &str, _: &str, _: usize) -> Result<Vec<MessageSummary>> { unimplemented!() }
+        async fn delete(&mut self, _: &str, _: &str, _: Option<&str>) -> Result<()> { unimplemented!() }
+        async fn move_message(&mut self, _: &str, _: &str, _: &str) -> Result<()> { unimplemented!() }
+        async fn copy_message(&mut self, _: &str, _: &str, _: &str) -> Result<()> { unimplemented!() }
+        async fn create_folder(&mut self, _: &str) -> Result<()> { unimplemented!() }
+        async fn rename_folder(&mut self, _: &str, _: &str) -> Result<()> { unimplemented!() }
+        async fn delete_folder(&mut self, _: &str) -> Result<()> { unimplemented!() }
+        async fn message_id(&mut self, _: &str, _: &str) -> Result<Option<String>> { unimplemented!() }
+        async fn fetch_older(
+            &mut self,
+            _: &str,
+            _: chrono::DateTime<chrono::Utc>,
+            _: &HashSet<String>,
+            _: usize,
+        ) -> Result<Vec<MessageSummary>> {
+            unimplemented!()
+        }
+        async fn find_by_header(&mut self, _: &str, _: &str, _: &str) -> Result<Vec<String>> { unimplemented!() }
+        async fn store_draft(&mut self, _: &str, _: &[u8], _: &[String]) -> Result<()> { unimplemented!() }
+        async fn expunge(&mut self, _: &str, _: &[String]) -> Result<()> { unimplemented!() }
+    }
+
+    fn engine_with(backend: Stalling) -> Engine {
+        let dir = std::env::temp_dir().join(format!("bk-engine-{}-{:?}", std::process::id(), std::thread::current().id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let secrets: Arc<dyn SecretStore> = Arc::new(MemoryStore::default());
+        let stores = Stores::open(&dir, "p", secrets.clone()).unwrap();
+        let engine = Engine::new(stores, AccountFile::new(&dir), secrets).unwrap();
+        let server = ServerConfig { host: "imap.example.org".into(), port: 993, security: Security::Tls };
+        engine.accounts.write().unwrap().push(Account {
+            id: "a1".into(),
+            display_name: "T".into(),
+            email: "t@example.org".into(),
+            incoming: IncomingConfig::Imap(server.clone()),
+            outgoing: server,
+            auth: AuthMethod::Password { username: "t".into() },
+            offline_months: 0,
+        });
+        let b: Box<dyn MailBackend> = Box::new(backend);
+        engine.connections.lock().unwrap().insert(("a1".into(), Lane::User), Arc::new(Mutex::new(b)));
+        engine
+    }
+
+    #[test]
+    fn haengender_befehl_wird_abgebrochen_und_wiederholt() {
+        let b = Stalling::default();
+        let (appends, connects) = (b.appends.clone(), b.connects.clone());
+        let engine = engine_with(b);
+        let started = Instant::now();
+        let r = tauri::async_runtime::block_on(engine.with_backend_on("a1", Lane::User, Some(Duration::from_millis(200)), |b| {
+            Box::pin(async move { b.append("Sent", b"x", true).await })
+        }));
+        assert!(r.is_ok(), "{r:?}");
+        assert_eq!(appends.load(Ordering::SeqCst), 2, "einmal hängen, dann neu");
+        assert_eq!(connects.load(Ordering::SeqCst), 2, "nach dem Abbruch neu verbunden");
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn ruhende_verbindung_wird_vorher_geprueft() {
+        let b = Stalling { appends: Arc::new(AtomicUsize::new(1)), ..Default::default() };
+        let pings = b.pings.clone();
+        let engine = engine_with(b);
+        let run = || {
+            tauri::async_runtime::block_on(engine.with_backend("a1", |b| Box::pin(async move { b.append("Sent", b"x", true).await })))
+                .unwrap()
+        };
+        run();
+        assert_eq!(pings.load(Ordering::SeqCst), 0, "frisch benutzt: keine Prüfung");
+        let old = Instant::now().checked_sub(STALE_AFTER + Duration::from_secs(1)).unwrap();
+        engine.last_used.lock().unwrap().insert(("a1".into(), Lane::User), old);
+        run();
+        assert_eq!(pings.load(Ordering::SeqCst), 1, "nach einer Pause wird geprüft");
+    }
 }
