@@ -79,7 +79,7 @@ describe("Gruppen mit Unterhaltungen", () => {
   });
 });
 
-describe("Schnell- und Kategorienfilter", () => {
+describe("Schnell- und Tag-Filter", () => {
   const mk = (id: string, seen: boolean, flagged: boolean, keywords: string[] = []) =>
     ({ id, seen, flagged, keywords }) as unknown as MessageSummary;
   const list = [mk("a", true, false, ["$label1"]), mk("b", false, true, ["$Label2"]), mk("c", false, false)];
@@ -88,7 +88,7 @@ describe("Schnell- und Kategorienfilter", () => {
     expect(quickFilter(list, "unread").map((m) => m.id)).toEqual(["b", "c"]);
     expect(quickFilter(list, "flagged").map((m) => m.id)).toEqual(["b"]);
   });
-  it("zeigt Mails mit einer der gewählten Kategorien", () => {
+  it("zeigt Mails mit einem der gewählten Tags", () => {
     expect(categoryFilter(list, []).length).toBe(3);
     expect(categoryFilter(list, ["$label2"]).map((m) => m.id)).toEqual(["b"]);
     expect(categoryFilter(list, ["$label1", "$label2"]).map((m) => m.id)).toEqual(["a", "b"]);

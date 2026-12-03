@@ -1,4 +1,4 @@
-// Kategorien: farbige Markierungen, gespeichert als IMAP-Schlüsselwörter auf
+// Tags: farbige Markierungen, gespeichert als IMAP-Schlüsselwörter auf
 // dem Server. Die ersten fünf entsprechen den Schlagwörtern von Thunderbird
 // ($label1 … $label5), damit beide Programme dieselben Markierungen zeigen.
 // Name und Farbe liegen lokal in den Einstellungen.
@@ -37,7 +37,7 @@ export function keywordFor(name: string, taken: string[] = []): string {
   return k;
 }
 
-/** Kategorien einer Mail in der Reihenfolge der Einstellungen. */
+/** Tags einer Mail in der Reihenfolge der Einstellungen. */
 export function categoriesOf(keywords: string[] | undefined, cats: Category[]): Category[] {
   if (!keywords?.length) return [];
   const have = new Set(keywords.map((k) => k.toLowerCase()));

@@ -422,7 +422,7 @@
   let sortMenu = $state(false);
   let catFilter = $state<string[]>([]);
   let catMenu = $state(false);
-  // Gelöschte oder umbenannte Kategorien fallen aus der Auswahl heraus.
+  // Gelöschte oder umbenannte Tags fallen aus der Auswahl heraus.
   const activeCats = $derived(catFilter.filter((k) => settings.categories.some((c) => c.keyword === k)));
   const filtered = $derived(categoryFilter(quickFilter(visible, quick), activeCats));
   function toggleCat(k: string) {
@@ -906,7 +906,7 @@
     }
   }
 
-  // Kategorie umschalten: sofort anzeigen, bei Fehler (z. B. Server ohne
+  // Tag umschalten: sofort anzeigen, bei Fehler (z. B. Server ohne
   // Schlüsselwörter) zurücknehmen.
   async function toggleCategory(m: MessageSummary, c: Category) {
     if (isOutbox(m)) return;
@@ -931,7 +931,7 @@
       const on = hasCategory(m.keywords, c);
       return { label: c.name, color: c.color, checked: on, hint: on ? "✓" : "", action: () => toggleCategory(m, c) };
     }),
-    { label: "Kategorien verwalten …", action: () => (settingsTab = "categories") },
+    { label: "Tags verwalten …", action: () => (settingsTab = "categories") },
   ];
 
   const domainOf = (email: string) => email.slice(email.lastIndexOf("@")).toLowerCase();
@@ -1081,7 +1081,7 @@
       flag: { label: m.flagged ? "Markierung entfernen" : "Markieren", icon: Flag, action: () => toggleFlag(m) },
       snooze: { label: "Wiedervorlage", icon: AlarmClock, disabled: !isImap(m.account_id) || folderName(m.account_id, m.folder) === "Wiedervorlage",
         submenu: snoozeOptions().map((o) => ({ label: o.label, hint: o.hint, action: () => snooze(m, o.at) })) },
-      category: { label: "Kategorie", icon: Tag, disabled: !isImap(m.account_id), submenu: categoryMenu(m),
+      category: { label: "Tag", icon: Tag, disabled: !isImap(m.account_id), submenu: categoryMenu(m),
         swatches: categoriesOf(m.keywords, settings.categories).map((c) => c.color) },
       archive: { label: "Archivieren", icon: Archive, action: () => archive(m), hint: "Rücktaste",
         disabled: m.folder === archivePath(m.account_id) },
@@ -1342,8 +1342,8 @@
       cmds.push({ id: "do:copy", label: "Kopieren …", group: "Befehle", run: () => pickFolder(m, true) });
       if (isImap(m.account_id)) {
         for (const c of settings.categories) {
-          cmds.push({ id: `cat:${c.keyword}`, label: `${hasCategory(m.keywords, c) ? "Kategorie entfernen" : "Kategorie"}: ${c.name}`,
-            group: "Kategorien", keywords: "markierung farbe label schlagwort", run: () => toggleCategory(m, c) });
+          cmds.push({ id: `cat:${c.keyword}`, label: `${hasCategory(m.keywords, c) ? "Tag entfernen" : "Tag"}: ${c.name}`,
+            group: "Tags", keywords: "markierung farbe label schlagwort", run: () => toggleCategory(m, c) });
         }
       }
       cmds.push({ id: "do:print", label: "Drucken / als PDF speichern …", group: "Befehle", shortcut: "Strg+P",
@@ -1376,7 +1376,7 @@
       { id: "set:ribbon", label: "Menüs anpassen", group: "Einstellungen", run: () => (settingsTab = "ribbon") },
       { id: "set:privacy", label: "Datenschutz", group: "Einstellungen", keywords: "bilder", run: () => (settingsTab = "privacy") },
       { id: "set:accounts", label: "Konten verwalten", group: "Einstellungen", run: () => (settingsTab = "accounts") },
-      { id: "set:categories", label: "Kategorien verwalten", group: "Einstellungen", keywords: "farbe markierung label schlagwort", run: () => (settingsTab = "categories") },
+      { id: "set:categories", label: "Tags verwalten", group: "Einstellungen", keywords: "farbe markierung label schlagwort", run: () => (settingsTab = "categories") },
       { id: "set:rules", label: "Regeln verwalten", group: "Einstellungen", keywords: "filter sortieren automatisch verschieben", run: () => (settingsTab = "rules") },
       { id: "set:add", label: "Konto hinzufügen", group: "Einstellungen", disabled: !status?.ready, run: () => (showDialog = true) },
       { id: "do:pst", label: "PST-Datei importieren …", group: "Befehle", keywords: "outlook import datendatei archiv", disabled: !status?.ready, run: () => (pstDialog = {}) },
@@ -1749,7 +1749,7 @@
             aria-label={cur.flagged ? "Markierung entfernen" : "Markieren"} aria-pressed={cur.flagged}><Flag size={15} />{#if txt}<span>{cur.flagged ? "Markiert" : "Markieren"}</span>{/if}</button>
           {:else if id === "unread"}<button onclick={() => toggleSeen(cur)} title={cur.seen ? "Als ungelesen markieren" : "Als gelesen markieren"} aria-label={cur.seen ? "Als ungelesen markieren" : "Als gelesen markieren"}>
             {#if cur.seen}<Mail size={15} />{#if txt}<span>Ungelesen</span>{/if}{:else}<MailOpen size={15} />{#if txt}<span>Gelesen</span>{/if}{/if}</button>
-          {:else if id === "category"}<button onclick={(e) => categoryMenuFor(e, cur)} disabled={!isImap(cur.account_id)} title="Kategorie" aria-label="Kategorie"><Tag size={15} />{#if txt}<span>Kategorie</span>{/if}</button>
+          {:else if id === "category"}<button onclick={(e) => categoryMenuFor(e, cur)} disabled={!isImap(cur.account_id)} title="Tag" aria-label="Tag"><Tag size={15} />{#if txt}<span>Tag</span>{/if}</button>
           {:else if id === "snooze"}<button onclick={(e) => snoozeMenuFor(e, cur)} disabled={!isImap(cur.account_id) || isSnoozeFolder(cur.account_id, cur.folder)} title="Wiedervorlage" aria-label="Wiedervorlage"><AlarmClock size={15} />{#if txt}<span>Wiedervorlage</span>{/if}</button>
           {:else if id === "print"}<button onclick={() => printMail(cur)} title="Drucken / als PDF speichern (Strg+P)" aria-label="Drucken"><Printer size={15} />{#if txt}<span>Drucken</span>{/if}</button>
           {/if}
@@ -1759,9 +1759,9 @@
       <h1>{open.summary.subject || "(kein Betreff)"}</h1>
       {#if openCur}{@const cats = categoriesOf(open.summary.keywords, settings.categories)}
         {#if cats.length}
-          <div class="catchips" aria-label="Kategorien">
+          <div class="catchips" aria-label="Tags">
             {#each cats as c (c.keyword)}
-              <button class="catchip" style:--cat={c.color} title="Kategorie „{c.name}“ entfernen" onclick={() => openCur && toggleCategory(openCur, c)}>
+              <button class="catchip" style:--cat={c.color} title="Tag „{c.name}“ entfernen" onclick={() => openCur && toggleCategory(openCur, c)}>
                 <span class="dot"></span>{c.name}<X size={12} /></button>
             {/each}
           </div>
@@ -1868,7 +1868,7 @@
           <button role="menuitem" disabled={!status?.ready} onclick={() => { menuOpen = false; pstDialog = {}; }}>
             <FileUp size={16} /> PST-Datei importieren …</button>
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "categories"; }}>
-            <Tag size={16} /> Kategorien verwalten</button>
+            <Tag size={16} /> Tags verwalten</button>
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "rules"; }}>
             <ListFilterIcon size={16} /> Regeln verwalten</button>
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "general"; }}>
@@ -1892,7 +1892,7 @@
         {:else if id === "delete"}<Trash2 size={16} /><span class="lbl">Löschen</span>
         {:else if id === "archive"}<Archive size={16} /><span class="lbl">Archivieren</span>
         {:else if id === "flag"}<Flag size={16} /><span class="lbl">{selected?.flagged ? "Markierung entfernen" : "Markieren"}</span>
-        {:else if id === "category"}<Tag size={16} /><span class="lbl">Kategorie</span>
+        {:else if id === "category"}<Tag size={16} /><span class="lbl">Tag</span>
         {:else if id === "snooze"}<AlarmClock size={16} /><span class="lbl">Wiedervorlage</span>
         {:else if id === "print"}<Printer size={16} /><span class="lbl">Drucken / PDF</span>
         {:else if id === "unread"}{#if selected && !selected.seen}<MailOpen size={16} /><span class="lbl">Gelesen</span>{:else}<Mail size={16} /><span class="lbl">Ungelesen</span>{/if}
@@ -2046,7 +2046,7 @@
                 {#if settings.categories.length}
                   <div class="catfilter">
                     <button class="catbtn" class:on={activeCats.length > 0} aria-haspopup="menu" aria-expanded={catMenu}
-                      onclick={() => (catMenu = !catMenu)} title="Nach Kategorien filtern" aria-label="Nach Kategorien filtern">
+                      onclick={() => (catMenu = !catMenu)} title="Nach Tags filtern" aria-label="Nach Tags filtern">
                       <Tag size={14} />
                       {#if activeCats.length}
                         {#each settings.categories.filter((c) => activeCats.includes(c.keyword)).slice(0, 3) as c (c.keyword)}<span class="dot" style:background={c.color}></span>{/each}
@@ -2057,14 +2057,14 @@
                       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
                       <div class="sortmenu-backdrop" onclick={() => (catMenu = false)}></div>
                       <div class="sortmenu-list catlist" role="menu">
-                        <div class="head">Kategorien</div>
+                        <div class="head">Tags</div>
                         {#each settings.categories as c (c.keyword)}
                           <button role="menuitemcheckbox" aria-checked={activeCats.includes(c.keyword)} onclick={() => toggleCat(c.keyword)}>
                             <span class="tick">{#if activeCats.includes(c.keyword)}<Check size={14} />{/if}</span>
                             <span class="dot" style:background={c.color}></span>{c.name}</button>
                         {/each}
                         <button class="clear" disabled={!activeCats.length} onclick={() => { catFilter = []; catMenu = false; }}>
-                          <span class="tick"></span>Alle Kategorien zeigen</button>
+                          <span class="tick"></span>Alle Tags zeigen</button>
                       </div>
                     {/if}
                   </div>
@@ -2139,7 +2139,7 @@
                           {#if m.has_attachments}<Paperclip size={13} aria-label="Anhang" />{/if}
                           {#if m.flagged}<span class="flag"><Flag size={13} aria-label="Markiert" /></span>{/if}
                           {#if m.keywords?.length}{@const cats = categoriesOf(m.keywords, settings.categories)}
-                            {#if cats.length}<span class="catdots" title={cats.map((c) => c.name).join(", ")} aria-label="Kategorien: {cats.map((c) => c.name).join(', ')}">
+                            {#if cats.length}<span class="catdots" title={cats.map((c) => c.name).join(", ")} aria-label="Tags: {cats.map((c) => c.name).join(', ')}">
                               {#each cats as c (c.keyword)}<span style:background={c.color}></span>{/each}</span>{/if}
                           {/if}
                           {shortDate(m.date)}

@@ -123,7 +123,7 @@
               <option value="">Nicht verschieben</option>
               {#each targets as t (t.path)}<option value={t.path}>{t.label}</option>{/each}
             </select></label>
-          <label>Kategorie
+          <label>Tag
             <select bind:value={r.category} onchange={changed}>
               <option value="">Keine</option>
               {#each settings.categories as c (c.keyword)}<option value={c.keyword}>{c.name}</option>{/each}

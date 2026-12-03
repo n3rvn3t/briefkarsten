@@ -50,10 +50,10 @@ mit Link zum Download. Dort steht auch die installierte Version.
   Unterhaltungsansicht, Kopfbereich bleibt beim Scrollen stehen, Zoom für den
   Mailtext (unten rechts)
 - **Liste:** Sortieren und Anordnen in einem Menü wie in Outlook, Schnellfilter
-  Alle/Ungelesen/Markiert, Filter nach Kategorien (Mehrfachauswahl), Jahr bei
+  Alle/Ungelesen/Markiert, Filter nach Tags (Mehrfachauswahl), Jahr bei
   älteren Mails
 - **Ordnen:** Verschieben und Kopieren (auch per Drag & Drop), Archivieren mit
-  einem Klick, Mehrfachauswahl mit Rückgängig, farbige Kategorien (auf dem
+  einem Klick, Mehrfachauswahl mit Rückgängig, farbige Tags (auf dem
   Server gespeichert), Wiedervorlage, Regeln für neue Mails
 - **Schreiben:** Antworten, Allen antworten, Weiterleiten (mit Anhängen),
   Schriftart und -größe, Editor maximieren oder in eigenem Fenster, Anhänge
@@ -85,14 +85,14 @@ löschen. Externe Bilder lassen sich je Absender oder Domain immer erlauben
 (Einstellungen › Datenschutz).
 
 Die Menüleiste oben enthält Neue E-Mail, Antworten, Allen antworten,
-Weiterleiten, Löschen, Archivieren, Markieren, Gelesen/Ungelesen, Kategorie,
+Weiterleiten, Löschen, Archivieren, Markieren, Gelesen/Ungelesen, Tag,
 Wiedervorlage, Drucken/PDF und Senden/Empfangen. Unter Einstellungen › Menüs
 (oder über das Zahnrad daneben) lassen sich alle Menüs anpassen: die Menüleiste,
 die Leiste über der geöffneten Mail, die Schnellaktionen beim Überfahren einer
 Mail in der Liste und die Knöpfe der Mehrfachauswahl. Je Eintrag: ein- oder
 ausblenden, umsortieren, nur Symbol oder Symbol und Text. Beim Rechtsklickmenü
 lassen sich Einträge ein- und ausblenden und umsortieren. Das Hauptmenü (☰) führt zu Konten, PST-Import,
-Kategorien, Regeln und den Einstellungen. Fast alles geht auch über
+Tags, Regeln und den Einstellungen. Fast alles geht auch über
 die Befehlspalette (Strg+K).
 
 ![Rechtsklick-Menü](docs/context-menu.png)
@@ -101,7 +101,7 @@ die Befehlspalette (Strg+K).
 (Anordnen nach Datum, Von, An, Betreff …, auf- oder absteigend, Unterhaltungen).
 Links daneben filtern Alle, Ungelesen und Markiert die Liste sofort; ein
 Rechtsklick darauf schaltet zwischen Text und Symbolen um. Das Etikett-Symbol
-filtert nach einer oder mehreren Kategorien.
+filtert nach einem oder mehreren Tags.
 
 **Unterhaltungen:** „Als Unterhaltungen anzeigen“ im Sortiermenü fasst Mails mit gleichem Betreff (ohne „AW:“, „WG:“ usw.) im selben
 Ordner zu einer Zeile zusammen. Der Zähler vor dem Betreff klappt die übrigen
@@ -130,7 +130,7 @@ spätestens nach fünf Minuten) zurück in ihren Ordner. Der Ordner trägt ein
 Uhrensymbol, jede Mail darin zeigt, wann sie zurückkommt. Wird sie vorher von
 Hand verschoben, bleibt sie dort.
 
-**Lesen:** Aktionen, Betreff, Absender, Kategorien, Einladungen, Anhänge und
+**Lesen:** Aktionen, Betreff, Absender, Tags, Einladungen, Anhänge und
 Hinweise bleiben oben stehen, nur der Mailtext scrollt. Unten rechts vergrößert
 oder verkleinert ein Regler den Mailtext (50 bis 200 %), ein Klick auf die
 Prozentzahl setzt ihn zurück. Die Größe der ganzen Oberfläche stellst du unter
@@ -142,11 +142,11 @@ lassen sich vor dem Senden mit einem Klick öffnen oder in Downloads speichern.
 Ob die Signatur auch beim Antworten eingefügt wird, stellst du je Konto unter
 Einstellungen › Konten ein.
 
-**Kategorien:** Rechtsklick auf eine Mail › Kategorie. Kategorien sind farbige
+**Tags:** Rechtsklick auf eine Mail › Tag. Tags sind farbige
 Markierungen und liegen als IMAP-Schlüsselwörter auf dem Server, sind also auf
-allen Geräten gleich. Die fünf Standardkategorien entsprechen den Schlagwörtern
+allen Geräten gleich. Die fünf Standard-Tags entsprechen den Schlagwörtern
 von Thunderbird ($label1 bis $label5). Name und Farbe stellst du unter
-Einstellungen › Kategorien ein, Regeln können Kategorien automatisch setzen.
+Einstellungen › Tags ein, Regeln können Tags automatisch setzen.
 Server, die keine eigenen Schlüsselwörter speichern, melden das beim Setzen.
 
 **Drucken und PDF:** Strg+P, das Druckersymbol über der Mail oder Rechtsklick ›

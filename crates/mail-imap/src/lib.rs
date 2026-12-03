@@ -653,13 +653,13 @@ impl MailBackend for ImapBackend {
 
     async fn set_keyword(&mut self, folder: &str, id: &str, keyword: &str, on: bool) -> Result<()> {
         if !mail_core::valid_keyword(keyword) {
-            return Err(MailError::Protocol(format!("Ungültige Kategorie: {keyword}")));
+            return Err(MailError::Protocol(format!("Ungültiger Tag: {keyword}")));
         }
         let mailbox = self.select(folder).await?;
         let known = mailbox.permanent_flags.iter().any(|f| matches!(f, Flag::Custom(k) if k.eq_ignore_ascii_case(keyword)));
         // Ohne „\\*“ in PERMANENTFLAGS kann der Server keine neuen Schlüsselwörter speichern.
         if on && !mailbox.permanent_flags.is_empty() && !known && !mailbox.permanent_flags.contains(&Flag::MayCreate) {
-            return Err(MailError::Protocol("Dieser Server speichert keine Kategorien (IMAP-Schlüsselwörter).".into()));
+            return Err(MailError::Protocol("Dieser Server speichert keine Tags (IMAP-Schlüsselwörter).".into()));
         }
         let op = format!("{}FLAGS.SILENT ({keyword})", if on { "+" } else { "-" });
         let session = self.session()?;

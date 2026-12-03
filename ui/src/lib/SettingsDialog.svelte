@@ -134,7 +134,7 @@
     { id: "ribbon", label: "Menüs", icon: PanelTop },
     { id: "accounts", label: "Konten", icon: Users },
     { id: "rules", label: "Regeln", icon: ListFilter },
-    { id: "categories", label: "Kategorien", icon: Tag },
+    { id: "categories", label: "Tags", icon: Tag },
     { id: "privacy", label: "Datenschutz", icon: Shield },
   ] as const;
   let newTrusted = $state("");

@@ -156,7 +156,7 @@ export function quickFilter(list: MessageSummary[], f: QuickFilter): MessageSumm
   return list;
 }
 
-/** Nur Mails, die mindestens eine der gewählten Kategorien (IMAP-Schlüsselwörter) tragen. Leere Auswahl: alle. */
+/** Nur Mails, die mindestens einen der gewählten Tags (IMAP-Schlüsselwörter) tragen. Leere Auswahl: alle. */
 export function categoryFilter(list: MessageSummary[], keywords: string[]): MessageSummary[] {
   if (!keywords.length) return list;
   const want = new Set(keywords.map((k) => k.toLowerCase()));

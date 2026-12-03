@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Kategorien verwalten: Name und Farbe sind lokal, gespeichert wird auf dem
+  // Tags verwalten: Name und Farbe sind lokal, gespeichert wird auf dem
   // Server nur das Schlüsselwort an der Mail. Umbenennen ändert daher nichts
-  // an bereits markierten Mails; Entfernen blendet die Kategorie nur aus.
+  // an bereits markierten Mails; Entfernen blendet den Tag nur aus.
   import Plus from "@lucide/svelte/icons/plus";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
@@ -41,8 +41,8 @@
 </script>
 
 <section>
-  <h4>Kategorien</h4>
-  <p class="ct-note">Kategorien markieren Mails farbig. Sie werden auf dem IMAP-Server gespeichert und erscheinen so auf allen
+  <h4>Tags</h4>
+  <p class="ct-note">Tags markieren Mails farbig. Sie werden auf dem IMAP-Server gespeichert und erscheinen so auf allen
     Geräten, die ersten fünf auch in Thunderbird. Name und Farbe gelten nur hier.</p>
   <ul class="ct-list">
     {#each settings.categories as c, i (c.keyword)}
@@ -59,16 +59,16 @@
             </span>
           {/if}
         </span>
-        <input class="ct-name" bind:value={c.name} onchange={save} aria-label="Name der Kategorie" />
+        <input class="ct-name" bind:value={c.name} onchange={save} aria-label="Name des Tags" />
         <code class="ct-kw" title="Schlüsselwort auf dem Server">{c.keyword}</code>
         <button class="icon" onclick={() => remove(i)} aria-label="{c.name} entfernen" title="Entfernen (bereits markierte Mails behalten das Schlüsselwort)"><Trash2 size={16} /></button>
       </li>
     {/each}
   </ul>
   <form class="ct-add" onsubmit={(e) => { e.preventDefault(); add(); }}>
-    <input bind:value={newName} placeholder="Neue Kategorie, z. B. Projekt Müller" aria-label="Neue Kategorie" maxlength="60" />
+    <input bind:value={newName} placeholder="Neuer Tag, z. B. Projekt Müller" aria-label="Neuer Tag" maxlength="60" />
     <button type="submit" disabled={!newName.trim()}><Plus size={16} /> Hinzufügen</button>
-    <button type="button" class="link" onclick={reset}><RotateCcw size={14} /> Standardkategorien wiederherstellen</button>
+    <button type="button" class="link" onclick={reset}><RotateCcw size={14} /> Standard-Tags wiederherstellen</button>
   </form>
 </section>
 
