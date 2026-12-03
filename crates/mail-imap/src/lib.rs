@@ -661,8 +661,10 @@ impl MailBackend for ImapBackend {
         let mailbox = self.select(folder).await?;
         let known = mailbox.permanent_flags.iter().any(|f| matches!(f, Flag::Custom(k) if k.eq_ignore_ascii_case(keyword)));
         // Ohne „\\*“ in PERMANENTFLAGS kann der Server keine neuen Schlüsselwörter speichern.
-        if on && !mailbox.permanent_flags.is_empty() && !known && !mailbox.permanent_flags.contains(&Flag::MayCreate) {
-            return Err(MailError::Protocol("Dieser Server speichert keine Tags (IMAP-Schlüsselwörter).".into()));
+        if !mailbox.permanent_flags.is_empty() && !known && !mailbox.permanent_flags.contains(&Flag::MayCreate) {
+            // Setzen: Die Engine speichert den Tag dann lokal. Entfernen: Auf dem Server
+            // kann er nicht stehen, also nichts zu tun.
+            return if on { Err(MailError::NotImplemented("Tags")) } else { Ok(()) };
         }
         let op = format!("{}FLAGS.SILENT ({keyword})", if on { "+" } else { "-" });
         let session = self.session()?;

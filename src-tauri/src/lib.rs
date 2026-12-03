@@ -1048,7 +1048,7 @@ async fn set_flagged(state: State<'_, AppState>, account_id: String, folder: Str
 }
 
 #[tauri::command]
-async fn set_keyword(state: State<'_, AppState>, account_id: String, folder: String, id: String, keyword: String, on: bool) -> Result<(), String> {
+async fn set_keyword(state: State<'_, AppState>, account_id: String, folder: String, id: String, keyword: String, on: bool) -> Result<bool, String> {
     state.engine()?.set_keyword(&account_id, &folder, &id, &keyword, on).await
 }
 

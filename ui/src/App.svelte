@@ -923,7 +923,13 @@
     };
     apply(next);
     try {
-      await api.setKeyword(m.account_id, m.folder, m.id, c.keyword, on);
+      const local = await api.setKeyword(m.account_id, m.folder, m.id, c.keyword, on);
+      // Erster lokal gespeicherter Tag eines Kontos: einmal erklären, warum.
+      if (local && on && !settings.localTagsNoticed.includes(m.account_id)) {
+        settings.localTagsNoticed = [...settings.localTagsNoticed, m.account_id];
+        save();
+        notice = "Dieses Konto (z. B. Microsoft/Outlook.com) unterstützt keine Tags auf dem Server. Briefkarsten speichert Tags hier daher nur lokal auf diesem Gerät. Auf anderen Geräten und nach dem Verschieben in einen anderen Ordner sind sie nicht sichtbar.";
+      }
     } catch (e) {
       apply(before);
       show(e);

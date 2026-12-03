@@ -239,7 +239,8 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
         const rest = (m.keywords ?? []).filter((x) => x.toLowerCase() !== k.toLowerCase());
         m.keywords = args.on ? [...rest, k] : rest;
       }
-      return null;
+      // Das Arbeitskonto spielt einen Server ohne Tags (wie Outlook.com).
+      return args.accountId === "work";
     }
     case "mark_folder_seen":
       if (args.folder === "INBOX") for (const m of messages) m.seen = true;

@@ -84,9 +84,9 @@ export const emptyFolder = (accountId: string, folder: string) =>
   call<void>("empty_folder", { accountId, folder });
 export const setSeen = (accountId: string, folder: string, id: string, seen: boolean) =>
   call<void>("set_seen", { accountId, folder, id, seen });
-/** Tag (IMAP-Schlüsselwort) setzen oder entfernen. */
+/** Tag (IMAP-Schlüsselwort) setzen oder entfernen. `true`: nur lokal gespeichert (Server kann keine Tags). */
 export const setKeyword = (accountId: string, folder: string, id: string, keyword: string, on: boolean) =>
-  call<void>("set_keyword", { accountId, folder, id, keyword, on });
+  call<boolean>("set_keyword", { accountId, folder, id, keyword, on });
 export const setFlagged = (accountId: string, folder: string, id: string, flagged: boolean) =>
   call<void>("set_flagged", { accountId, folder, id, flagged });
 /** Angaben, um ein Verschieben rückgängig zu machen. */

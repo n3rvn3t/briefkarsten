@@ -68,6 +68,8 @@ export interface Settings {
   background: boolean;
   /** Links in Mails lokal einschätzen und vor auffälligen warnen. */
   linkCheck: boolean;
+  /** Konten, bei denen der Hinweis „Tags nur lokal“ schon kam. */
+  localTagsNoticed: string[];
   /** Im dunklen Modus HTML-Mails trotzdem hell (weißer Hintergrund) zeigen. Aus: Mails werden abgedunkelt. */
   mailWhite: boolean;
   /** Mails mit gleichem Betreff als Unterhaltung zusammenfassen (bei Sortierung nach Datum). */
@@ -145,6 +147,7 @@ export const DEFAULTS: Settings = {
   notifications: true,
   background: false,
   linkCheck: true,
+  localTagsNoticed: [],
   mailWhite: false,
   conversations: false,
   quickIcons: false,
