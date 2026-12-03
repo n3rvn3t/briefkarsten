@@ -2188,6 +2188,7 @@
                         {#if m.seen}<Mail size={15} />{#if txt}<span>Ungelesen</span>{/if}{:else}<MailOpen size={15} />{#if txt}<span>Gelesen</span>{/if}{/if}</button>
                       {:else if id === "flag"}<button class:on={m.flagged} onclick={() => toggleFlag(m)} title={m.flagged ? "Markierung entfernen" : "Markieren"}
                         aria-label={m.flagged ? "Markierung entfernen" : "Markieren"}><Flag size={15} />{#if txt}<span>Markieren</span>{/if}</button>
+                      {:else if id === "category"}{#if isImap(m.account_id)}<button class:on={settings.categories.some((c) => hasCategory(m.keywords, c))} onclick={(e) => categoryMenuFor(e, m)} title="Tag" aria-label="Tag" aria-haspopup="menu"><Tag size={15} />{#if txt}<span>Tag</span>{/if}</button>{/if}
                       {:else if id === "snooze"}{#if isImap(m.account_id) && !isSnoozeFolder(m.account_id, m.folder)}<button onclick={(e) => snoozeMenuFor(e, m)} title="Wiedervorlage" aria-label="Wiedervorlage"><AlarmClock size={15} />{#if txt}<span>Wiedervorlage</span>{/if}</button>{/if}
                       {:else if id === "archive"}{#if m.folder !== archivePath(m.account_id)}<button onclick={() => archive(m)} title="Archivieren (Rücktaste)" aria-label="Archivieren"><Archive size={15} />{#if txt}<span>Archivieren</span>{/if}</button>{/if}
                       {:else if id === "delete"}<button onclick={() => remove(m)} title="Löschen (Entf)" aria-label="Löschen"><Trash2 size={15} />{#if txt}<span>Löschen</span>{/if}</button>

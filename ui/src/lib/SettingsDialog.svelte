@@ -127,6 +127,9 @@
   let confirmRemove = $state<string | null>(null);
   // Aufgeklapptes Konto in der Kontenliste.
   let openAcc = $state<string | null>(null);
+  // Aufgeklapptes Menü im Reiter „Menüs“.
+  let openMenu = $state<string | null>(null);
+  const toggleMenu = (id: string) => (openMenu = openMenu === id ? null : id);
 
   const TABS = [
     { id: "general", label: "Allgemein", icon: Settings2 },
@@ -216,30 +219,30 @@
             </button>
           {/each}
         </div>
-        <p class="hint">Bei „Aus“ öffnet ein Klick die Nachricht in der Vollansicht. Ein Doppelklick öffnet sie immer in der Vollansicht.</p>
+        <p class="hint">Bei „Aus“ öffnet ein Klick die Mail in der Vollansicht. Mit einem Doppelklick wird sie immer in der Vollansicht geöffnet.</p>
       </section>
       <section>
         <label class="toggle"><span><strong>Unterhaltungen</strong>
-          <small>Mails mit gleichem Betreff (ohne „AW:“, „WG:“ usw.) im selben Ordner werden zu einer Zeile zusammengefasst und lassen sich aufklappen. Gilt bei Sortierung nach Datum.</small></span>
+          <small>Mails mit gleichem Betreff (ohne „AW:“, „WG:“ usw.) im selben Ordner werden in einer aufklappbaren Zeile zusammengefasst. Gilt bei Sortierung nach Datum.</small></span>
           <input type="checkbox" class="switch" bind:checked={settings.conversations} onchange={save} /></label>
       </section>
       <section>
         <label class="toggle"><span><strong>Links prüfen</strong>
-          <small>Beim Überfahren eines Links zeigt Briefkarsten das echte Ziel mit einer Einschätzung (grün, gelb, rot) und fragt bei auffälligen Links vor dem Öffnen nach. Alles lokal, ohne Online-Abfrage. Ausgeschaltet wird nur das Ziel angezeigt.</small></span>
+          <small>Beim Zeigen auf einen Link zeigt Briefkarsten das tatsächliche Ziel mit einer Bewertung (grün, gelb, rot) an und fragt bei auffälligen Links vor dem Öffnen nach. Die Prüfung erfolgt lokal, ohne Online-Abfrage. Ist die Option aus, wird nur das Ziel angezeigt.</small></span>
           <input type="checkbox" class="switch" bind:checked={settings.linkCheck} onchange={save} /></label>
       </section>
       <section>
         <label class="toggle"><span><strong>Desktop-Benachrichtigungen</strong>
-          <small>Bei neuer Mail, wenn Briefkarsten nicht im Vordergrund ist. Gezeigt werden Absender und Betreff.</small></span>
+          <small>Bei neuen Mails, während Briefkarsten im Hintergrund ist. Angezeigt werden Absender und Betreff.</small></span>
           <input type="checkbox" class="switch" bind:checked={settings.notifications}
             onchange={() => { save(); setNotifications(settings.notifications).catch(() => {}); }} /></label>
-        <button class="link" onclick={() => testNotification().then(() => (testResult = "Gesendet. Erscheint nichts, sind Benachrichtigungen für Briefkarsten in den Systemeinstellungen vermutlich aus.")).catch((e) => (testResult = `Fehler: ${e}`))}>
+        <button class="link" onclick={() => testNotification().then(() => (testResult = "Gesendet. Wird nichts angezeigt, sind Benachrichtigungen für Briefkarsten in den Systemeinstellungen vermutlich deaktiviert.")).catch((e) => (testResult = `Fehler: ${e}`))}>
           Probe-Benachrichtigung senden</button>
         {#if testResult}<p class="hint">{testResult}</p>{/if}
       </section>
       <section>
         <label class="toggle"><span><strong>Im Hintergrund weiterlaufen</strong>
-          <small>Briefkarsten zeigt ein Symbol im Infobereich der Taskleiste (Tray). Schließen versteckt dann nur das Fenster, neue Mails kommen weiter an und das Symbol bekommt einen roten Punkt. Ganz beenden über „Beenden“ im Menü des Symbols.</small></span>
+          <small>Briefkarsten zeigt ein Symbol im Infobereich der Taskleiste. Beim Schließen wird nur das Fenster ausgeblendet; neue Mails werden weiter abgerufen und am Symbol mit einem roten Punkt angezeigt. Vollständig beenden lässt sich Briefkarsten über „Beenden“ im Menü des Symbols.</small></span>
           <input type="checkbox" class="switch" bind:checked={settings.background}
             onchange={() => { save(); setBackground(settings.background).catch(() => {}); }} /></label>
       </section>
@@ -254,7 +257,7 @@
         <p class="hint">{settings.updates === "off" ? "Briefkarsten sucht nicht nach neuen Versionen."
           : settings.updates === "notify" ? "Briefkarsten prüft beim Start und alle 12 Stunden auf GitHub und zeigt einen Hinweis, wenn es eine neue Version gibt."
           : "Neue Versionen werden im Hintergrund geladen und auf ihre Signatur geprüft. Danach fragt Briefkarsten, ob es zum Installieren neu starten soll."}
-          Selbst aktualisieren können sich das Windows-Setup und das AppImage. Portable Version, .deb und Arch-Paket bekommen nur den Hinweis.</p>
+          Automatisch aktualisieren lassen sich das Windows-Setup und das AppImage. Bei der portablen Version, dem .deb- und dem Arch-Paket erscheint nur ein Hinweis.</p>
         <button class="link" disabled={updater.checking} onclick={() => checkForUpdate(true)}>
           {updater.checking ? "Suche läuft …" : "Jetzt nach Updates suchen"}</button>
         {#if updater.lastResult}<p class="hint">{updater.lastResult}</p>{/if}
@@ -291,14 +294,14 @@
               <button aria-pressed={(settings.density ?? "normal") === d.id} onclick={() => { settings.density = d.id; update(); }}><d.icon size={16} strokeWidth={1.75} />{d.label}</button>
             {/each}
           </div>
-          <p class="hint">„Kompakt“ blendet in der Mailliste die Vorschauzeile aus.</p>
+          <p class="hint">„Kompakt“ blendet die Vorschauzeile in der Mailliste aus.</p>
         </div>
         <span class="rowlbl">Textgröße</span>
         <div>
           <select class="textscale" aria-label="Textgröße" value={settings.textScale} onchange={(e) => { settings.textScale = Number(e.currentTarget.value); update(); }}>
             {#each TEXT_SCALES as p (p)}<option value={p}>{p} %{p === 100 ? " (Standard)" : ""}</option>{/each}
           </select>
-          <p class="hint">Vergrößert oder verkleinert die ganze Oberfläche. Den Mailtext allein zoomst du unten rechts in der Leseansicht.</p>
+          <p class="hint">Vergrößert oder verkleinert die gesamte Oberfläche. Den Text einer einzelnen Mail vergrößerst du über die Lupe unten rechts im Lesebereich.</p>
         </div>
       </section>
       <section>
@@ -321,7 +324,7 @@
           <button aria-pressed={settings.avatars !== "initials"} onclick={() => { settings.avatars = "logos"; save(); }}><Globe size={16} strokeWidth={1.75} />Logos der Absender</button>
           <button aria-pressed={settings.avatars === "initials"} onclick={() => { settings.avatars = "initials"; save(); }}><CaseUpper size={16} strokeWidth={1.75} />Initialen</button>
         </div>
-        <p class="hint">Logos sind die Favicons der Absender-Domain (nicht bei Freemail). Dafür wird die Website der Domain angefragt; „Initialen“ lädt nichts aus dem Internet.</p>
+        <p class="hint">Logos sind die Website-Symbole (Favicons) der Absender-Domain, außer bei Freemail-Anbietern. Dafür wird die Website der Domain abgefragt. „Initialen“ lädt nichts aus dem Internet.</p>
       </section>
       <section>
         <h4>Animationen</h4>
@@ -329,16 +332,18 @@
           <input type="checkbox" class="switch" bind:checked={settings.animMail} onchange={update} /></label>
         <label class="toggle"><span>Beim Ordnerwechsel</span>
           <input type="checkbox" class="switch" bind:checked={settings.animFolders} onchange={update} /></label>
-        <p class="hint">Ist im System „Bewegung reduzieren“ eingeschaltet, bleiben sie immer aus.</p>
+        <p class="hint">Ist im Betriebssystem „Bewegung reduzieren“ aktiviert, bleiben Animationen immer ausgeschaltet.</p>
       </section>
     {:else if tab === "ribbon"}
-      <p class="hint top">Für jedes Menü: welche Einträge erscheinen, in welcher Reihenfolge und ob mit Text.</p>
-      <MenuEditor title="Menüleiste oben" hint="Die Knöpfe ganz oben im Fenster." all={RIBBON_ITEMS} items={settings.ribbon} text={settings.ribbonText}
+      <p class="hint top">Lege für jedes Menü fest, welche Einträge in welcher Reihenfolge erscheinen und ob sie zusätzlich zum Symbol beschriftet sind.</p>
+      <MenuEditor title="Obere Menüleiste" hint="Die Schaltflächen in der oberen Menüleiste." all={RIBBON_ITEMS} items={settings.ribbon} text={settings.ribbonText}
+        open={openMenu === "ribbon"} ontoggle={() => toggleMenu("ribbon")}
         onchange={(items, text) => { settings.ribbon = items as RibbonId[]; settings.ribbonText = text as RibbonId[]; save(); }}
         ondefault={() => { settings.ribbon = [...DEFAULT_RIBBON]; settings.ribbonText = [...DEFAULT_RIBBON_TEXT]; save(); }} />
       {#each MENUS as m (m.id)}
         {@const conf = menuConf(settings.menus, m.id)}
         <MenuEditor title={m.title} hint={m.hint} all={m.items} items={conf.items} text={m.defaultText ? conf.text : null}
+          open={openMenu === m.id} ontoggle={() => toggleMenu(m.id)}
           onchange={(items, text) => { settings.menus = { ...settings.menus, [m.id]: { items, text } }; save(); }}
           ondefault={() => { const { [m.id]: _, ...rest } = settings.menus; settings.menus = rest; save(); }} />
       {/each}
@@ -349,7 +354,7 @@
     {:else if tab === "privacy"}
       <section>
         <h4>Externe Bilder</h4>
-        <p class="hint top">Bilder aus dem Internet werden nur geladen, wenn du es erlaubst. Absender verraten damit sonst, wann und wo du ihre Mail geöffnet hast.
+        <p class="hint top">Bilder aus dem Internet werden nur geladen, wenn du es erlaubst. Andernfalls können Absender erkennen, wann und wo du ihre Mail geöffnet hast.
           Für diese Absender und Domains werden sie immer geladen:</p>
         {#if settings.trustedImages.length}
           <ul class="items">
@@ -360,7 +365,7 @@
             {/each}
           </ul>
         {:else}
-          <p class="hint">Noch keine. Beim Lesen einer Mail mit blockierten Bildern lässt sich „Immer für …“ wählen.</p>
+          <p class="hint">Noch keine Einträge. Bei einer Mail mit blockierten Bildern kannst du „Immer für …“ wählen.</p>
         {/if}
         <form class="addform" onsubmit={(e) => { e.preventDefault(); trustImages(newTrusted); newTrusted = ""; }}>
           <input placeholder="name@firma.de oder @firma.de" aria-label="Absender oder Domain" bind:value={newTrusted} />
@@ -443,7 +448,7 @@
                   </label>
                 {/if}
               </div>
-              <p class="hint">Unterordner des Stammordners stehen direkt oben in der Ordnerliste. Offline gespeicherte Mails liegen verschlüsselt auf dem Rechner, ältere lassen sich nachladen.</p>
+              <p class="hint">Unterordner des Stammordners erscheinen direkt oben in der Ordnerliste. Offline gespeicherte Mails liegen verschlüsselt auf diesem Gerät; ältere Mails lassen sich bei Bedarf nachladen.</p>
               <label class="sig">Signatur
                 <textarea rows="3" placeholder="Viele Grüße&#10;{a.display_name}" value={settings.signatures[a.id] ?? ""}
                   oninput={(e) => { settings.signatures[a.id] = e.currentTarget.value; save(); }}></textarea>
@@ -474,7 +479,7 @@
       <details class="msapp">
         <summary>Eigene Microsoft-App (Outlook.com, Hotmail, Live)</summary>
         <p class="hint top">Für die Anmeldung mit Microsoft braucht Briefkarsten die Client-ID einer registrierten App.
-          Sie ist kein Geheimnis und wird nur in diesem Datenordner gespeichert. Anleitung: README, Abschnitt „Microsoft-App registrieren“.</p>
+          Sie ist nicht geheim und wird nur in diesem Datenordner gespeichert. Anleitung: README, Abschnitt „Microsoft-App registrieren“.</p>
         <label>Anwendungs-ID (Client-ID)
           <input bind:value={msApp.client_id} placeholder="00000000-0000-0000-0000-000000000000" spellcheck="false" oninput={() => (msSaved = false)} /></label>
         <label>Mandant (optional)

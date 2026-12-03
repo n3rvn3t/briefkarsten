@@ -86,14 +86,15 @@ Rechtsklick auf einen Ordner: Unterordner anlegen, umbenennen, verschieben,
 löschen. Externe Bilder lassen sich je Absender oder Domain immer erlauben
 (Einstellungen › Datenschutz).
 
-Die Menüleiste oben enthält Neue E-Mail, Antworten, Allen antworten,
+Die obere Menüleiste enthält Neue E-Mail, Antworten, Allen antworten,
 Weiterleiten, Löschen, Archivieren, Markieren, Gelesen/Ungelesen, Tag,
 Wiedervorlage, Drucken/PDF und Senden/Empfangen. Unter Einstellungen › Menüs
-(oder über das Zahnrad daneben) lassen sich alle Menüs anpassen: die Menüleiste,
-die Leiste über der geöffneten Mail, die Schnellaktionen beim Überfahren einer
-Mail in der Liste und die Knöpfe der Mehrfachauswahl. Je Eintrag: ein- oder
-ausblenden, umsortieren, nur Symbol oder Symbol und Text. Beim Rechtsklickmenü
-lassen sich Einträge ein- und ausblenden und umsortieren. Das Hauptmenü (☰) führt zu Konten, PST-Import,
+(oder über das Zahnrad daneben) lassen sich alle Menüs anpassen: die obere
+Menüleiste, die Symbolleiste im Lesebereich, die Schnellaktionen in der
+Mailliste (unter anderem Tag) und die Schaltflächen der Mehrfachauswahl. Jedes
+Menü lässt sich dort aufklappen. Je Eintrag: ein- oder ausblenden, umsortieren,
+nur Symbol oder Symbol und Text. Beim Kontextmenü lassen sich Einträge ein- und
+ausblenden und umsortieren. Das Hauptmenü (☰) führt zu Konten, PST-Import,
 Tags, Regeln und den Einstellungen. Fast alles geht auch über
 die Befehlspalette (Strg+K).
 
