@@ -32,6 +32,8 @@ export interface Thing {
   angry?: number;
   /** Senior hat seinen Rollator geworfen. */
   thrown?: boolean;
+  /** Hund springt den Postboten an, sobald er diese x-Position erreicht. */
+  leapAt?: number;
   /** Komet: Fallgeschwindigkeit (gleichmäßig, ohne Schwerkraft). */
   fall?: number;
   /** Komet eingeschlagen: Sekunden seitdem (Krater brennt kurz nach). */
@@ -80,7 +82,7 @@ export interface State {
 export const LEVEL_SECS = 40;
 export const MAX_LEVEL = 10;
 /** Ab diesen Stufen kommen neue Gegner und Pakete dazu. */
-export const UNLOCK = { senior: 2, tux: 2, parcel: 3, chaser: 3, thief: 4, drone: 5, pigeon: 6, lava: 9, comet: 10 } as const;
+export const UNLOCK = { senior: 2, tux: 2, parcel: 3, chaser: 3, thief: 4, drone: 5, pigeon: 6, dogjump: 7, volcano: 8, lava: 9, comet: 10 } as const;
 /** So lange schützt die Postrüstung. */
 export const SHIELD_SECS = 5;
 /** So lange vor seinem Auftauchen warnt ein Ausrufezeichen vor dem Verfolger. */
@@ -90,9 +92,13 @@ export const BONUS_AFTER = 10;
 /** Anteil der Senioren, die sich beschweren und den Rollator werfen. */
 export const SENIOR_THROW = 0.33;
 /** So lange schimpft ein Senior, bevor der Rollator fliegt. */
-export const SENIOR_FUME = 0.5;
+export const SENIOR_FUME = 0.3;
 /** So lange wirkt ein Giftbrief. */
 export const POISON_SECS = 5;
+/** Anteil der Hunde, die ab UNLOCK.dogjump den Postboten anspringen. */
+export const DOG_JUMP = 0.33;
+/** So viele Briefe nehmen Dieb und Verfolger bei einem Treffer mit (dazu ein Herz). */
+export const ROB = 5;
 /** Gegner, die beim Draufspringen umfallen. */
 const ENEMIES: Kind[] = ["dog", "senior", "chaser", "thief"];
 
@@ -167,12 +173,14 @@ function spawn(s: State, rnd: () => number) {
       break;
     case "dog":
       thing = { kind, x, y: GROUND - 22, w: 34, h: 22, done: false, vx: 40 + rnd() * 50 };
+      // Später springt jeder dritte Hund kurz vor dem Postboten hoch.
+      if (s.level >= UNLOCK.dogjump && rnd() < DOG_JUMP) thing.leapAt = PX + 150 + rnd() * 90;
       break;
     case "senior":
       // Langsam mit Rollator unterwegs, breit: früh abspringen. Jeder dritte beschwert sich
       // unterwegs (roter Kopf) und wirft dem Postboten den Rollator entgegen.
       thing = { kind, x, y: GROUND - 40, w: 44, h: 40, done: false, vx: -25 };
-      if (rnd() < SENIOR_THROW) thing.throwAt = PX + 230 + rnd() * 140;
+      if (rnd() < SENIOR_THROW) thing.throwAt = PX + 380 + rnd() * 160;
       break;
     case "chaser": {
       // Kommt von hinten und überholt; rechtzeitig hochspringen oder draufspringen. Startet weiter
@@ -299,6 +307,14 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
         }
       }
     }
+    if (th.kind === "dog" && th.knocked === undefined) {
+      if (th.leapAt !== undefined && th.vy === undefined && th.x <= th.leapAt) th.vy = -640;
+      if (th.vy !== undefined) {
+        th.vy += GRAVITY * dt;
+        th.y = Math.min(GROUND - th.h, th.y + th.vy * dt);
+        if (th.y >= GROUND - th.h && th.vy > 0) { th.vy = undefined; th.leapAt = undefined; }
+      }
+    }
     if (th.done) continue;
     if (th.kind === "lava") {
       // Nur wer am Boden steht und mit den Füßen über der Grube ist, fällt hinein.
@@ -359,11 +375,11 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       if (stomp || s.shield > 0) {
         if (ENEMIES.includes(th.kind)) { th.knocked = 0; th.vx = 0; }
         s.pops.push({ x: PX, y: s.y - 8, text: ENEMIES.includes(th.kind) ? "+Umgehauen!" : stomp ? "+Hopp!" : "+Abgeprallt!", t: 0 });
-      } else if (th.kind === "thief") {
-        const lost = Math.min(3, s.delivered);
+      } else if (th.kind === "thief" || th.kind === "chaser") {
+        // Dieb und Verfolger: Post weg und ein Herz.
+        const lost = Math.min(ROB, s.delivered);
         s.delivered -= lost;
-        breakStreak(s);
-        s.pops.push({ x: PX, y: s.y - 8, text: lost ? `Geklaut! −${lost}` : "Nichts zu holen!", t: 0 });
+        damage(s, PX, s.y - 8, th.kind === "thief" ? (lost ? `Geklaut! −${lost}` : "Nichts zu holen!") : lost ? `Erwischt! −${lost}` : "Erwischt!");
       } else {
         damage(s, PX, s.y - 8, OUCH[th.kind] ?? "Autsch");
       }
@@ -505,7 +521,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
   if (space) drawStars(ctx, s);
-  if (volcano) drawVolcano(ctx, s);
+  if (s.level >= UNLOCK.volcano) drawVolcano(ctx, s, volcano);
 
   // Häuser im Hintergrund (Parallaxe)
   const off = (s.dist * 0.35) % 180;
@@ -853,12 +869,14 @@ function drawPenguin(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
   ctx.beginPath(); ctx.ellipse(cx + 5, y + 28, 4, 1.8, 0, 0, Math.PI * 2); ctx.fill();
 }
 
-const NEWS: Record<number, string> = {
+export const NEWS: Record<number, string> = {
   [UNLOCK.senior]: "Vorsicht: Senioren mit Rollator, manche werfen ihn nach dir. Pinguine schenken dir eine Postrüstung",
   [UNLOCK.parcel]: "Pakete! In den Paketkasten laufen (doppelte Punkte). Und jemand ist hinter dir her …",
   [UNLOCK.thief]: "Diebe unterwegs: Achte auf das Ausrufezeichen und spring drüber, sonst ist Post weg",
   [UNLOCK.drone]: "Drohnen werfen Elektroschrott ab: kaputte Monitore und Bluescreens",
   [UNLOCK.pigeon]: "Brieftauben werfen Giftbriefe ab: nicht einsammeln, sonst wird dir schummrig",
+  [UNLOCK.dogjump]: "Die Hunde werden frecher: Jeder dritte springt dich an, also früh genug drüber",
+  [UNLOCK.volcano]: "Am Horizont raucht ein Vulkan. Noch ist es ruhig, aber es wird bald heiß …",
   [UNLOCK.lava]: "Der Vulkan bricht aus! Über die Lavagruben springen, die Stadt fängt an zu brennen",
   [UNLOCK.comet]: "Brennende Kometen fallen vom Himmel: Achte auf die Markierung am Boden",
 };
@@ -1093,7 +1111,7 @@ function drawStars(ctx: CanvasRenderingContext2D, s: State) {
 }
 
 /** Vulkan im Hintergrund mit Ausbruch: Glut, Lavaspritzer und Rauch. */
-function drawVolcano(ctx: CanvasRenderingContext2D, s: State) {
+function drawVolcano(ctx: CanvasRenderingContext2D, s: State, erupting: boolean) {
   // Weit hinten: steht fest am Horizont (früher sprang er per Modulo hin und her).
   const cx = W - 170;
   const top = GROUND - 150;
@@ -1104,19 +1122,6 @@ function drawVolcano(ctx: CanvasRenderingContext2D, s: State) {
   ctx.lineTo(cx + 34, top);
   ctx.lineTo(cx + 230, GROUND);
   ctx.fill();
-  // Lavaströme an den Flanken
-  ctx.strokeStyle = "#ff6a1a";
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(cx - 14, top + 2); ctx.lineTo(cx - 40, top + 50); ctx.lineTo(cx - 70, top + 110);
-  ctx.moveTo(cx + 12, top + 2); ctx.lineTo(cx + 34, top + 60); ctx.lineTo(cx + 52, top + 130);
-  ctx.stroke();
-  // Glut am Krater
-  const glow = ctx.createRadialGradient(cx, top, 4, cx, top, 70);
-  glow.addColorStop(0, "rgba(255,180,60,0.9)");
-  glow.addColorStop(1, "rgba(255,80,20,0)");
-  ctx.fillStyle = glow;
-  ctx.fillRect(cx - 80, top - 80, 160, 120);
   // Rauchsäule
   for (let i = 0; i < 6; i++) {
     const k = (s.t * 0.4 + i / 6) % 1;
@@ -1127,14 +1132,30 @@ function drawVolcano(ctx: CanvasRenderingContext2D, s: State) {
     ctx.fill();
   }
   ctx.globalAlpha = 1;
-  // Lavabrocken fliegen aus dem Krater
-  for (let i = 0; i < 7; i++) {
-    const k = (s.t * 0.9 + i / 7) % 1;
-    const vx = ((i * 37) % 11 - 5) * 14;
-    const x = cx + vx * k * 1.6;
-    const y = top - 6 - (130 * k - 150 * k * k);
-    ctx.fillStyle = k < 0.6 ? "#ffcf4a" : "#ff6a1a";
-    ctx.fillRect(x - 2, y - 2, 4, 4);
+  // Ausbruch erst ab der Lava-Stufe; vorher raucht er nur.
+  if (erupting) {
+    // Lavaströme an den Flanken
+    ctx.strokeStyle = "#ff6a1a";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(cx - 14, top + 2); ctx.lineTo(cx - 40, top + 50); ctx.lineTo(cx - 70, top + 110);
+    ctx.moveTo(cx + 12, top + 2); ctx.lineTo(cx + 34, top + 60); ctx.lineTo(cx + 52, top + 130);
+    ctx.stroke();
+    // Glut am Krater
+    const glow = ctx.createRadialGradient(cx, top, 4, cx, top, 70);
+    glow.addColorStop(0, "rgba(255,180,60,0.9)");
+    glow.addColorStop(1, "rgba(255,80,20,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(cx - 80, top - 80, 160, 120);
+    // Lavabrocken fliegen aus dem Krater
+    for (let i = 0; i < 7; i++) {
+      const k = (s.t * 0.9 + i / 7) % 1;
+      const vx = ((i * 37) % 11 - 5) * 14;
+      const x = cx + vx * k * 1.6;
+      const y = top - 6 - (130 * k - 150 * k * k);
+      ctx.fillStyle = k < 0.6 ? "#ffcf4a" : "#ff6a1a";
+      ctx.fillRect(x - 2, y - 2, 4, 4);
+    }
   }
 }
 

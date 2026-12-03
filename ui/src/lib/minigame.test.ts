@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, type Thing, heroAt, heroTitle, toHex, W as GW } from "./minigame";
+import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, DOG_JUMP, NEWS, MAX_LEVEL, type Thing, heroAt, heroTitle, toHex, W as GW } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -135,13 +135,6 @@ describe("Minispiel", () => {
     expect(s.level).toBe(4);
   });
 
-  it("Dieb klaut Post, kostet aber kein Herz", () => {
-    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.delivered = 5;
-    s.things.push({ kind: "thief", x: 110, y: GROUND - 38, w: 24, h: 38, done: false, vx: 0 });
-    step(s, 1 / 60);
-    expect(s.delivered).toBe(2);
-    expect(s.hearts).toBe(3);
-  });
 
   it("Verfolger kommt von hinten; wer hochspringt, wird überholt", () => {
     const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
@@ -319,4 +312,57 @@ test("toHex wandelt berechnete Farben um", () => {
   expect(toHex("color(srgb 0.133333 0.137255 0.14902)")).toBe("#222326");
   expect(toHex("#FFFFFF")).toBe("#ffffff");
   expect(toHex("color-mix(in srgb, red 50%, blue)")).toBeNull();
+});
+
+describe("Minispiel: Runde 2", () => {
+  it("Dieb und Verfolger nehmen fünf Briefe und ein Herz", () => {
+    for (const kind of ["thief", "chaser"] as const) {
+      const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.delivered = 12;
+      s.things.push({ kind, x: 110, y: GROUND - 38, w: 24, h: 38, done: false, vx: 0 });
+      step(s, 1 / 60);
+      expect(s.delivered).toBe(12 - ROB);
+      expect(s.hearts).toBe(2);
+    }
+  });
+
+  it("Dieb nimmt nicht mehr Briefe, als da sind", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.delivered = 2;
+    s.things.push({ kind: "thief", x: 110, y: GROUND - 38, w: 24, h: 38, done: false, vx: 0 });
+    step(s, 1 / 60);
+    expect(s.delivered).toBe(0);
+    expect(s.hearts).toBe(2);
+  });
+
+  it("Hunde springen erst ab ihrer Stufe, etwa jeder dritte", () => {
+    const dogs = (level: number) => {
+      let seed = 7;
+      const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+      let n = 0, leap = 0;
+      for (let i = 0; i < 3000; i++) {
+        const t = newState(); t.phase = "run"; t.level = level; t.nextSpawn = 0;
+        step(t, 1 / 60, rnd);
+        const d = t.things.find((x) => x.kind === "dog");
+        if (d) { n++; if (d.leapAt !== undefined) leap++; }
+      }
+      return { n, leap };
+    };
+    expect(dogs(UNLOCK.dogjump - 1).leap).toBe(0);
+    const late = dogs(UNLOCK.dogjump);
+    expect(late.n).toBeGreaterThan(0);
+    expect(late.leap / late.n).toBeGreaterThan(0.2);
+    expect(late.leap / late.n).toBeLessThan(0.5);
+    expect(DOG_JUMP).toBeCloseTo(0.33);
+  });
+
+  it("Springender Hund hebt ab und landet wieder", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+    s.things.push({ kind: "dog", x: 400, y: GROUND - 22, w: 34, h: 22, done: false, vx: 0, leapAt: 390 });
+    let top = GROUND;
+    for (let i = 0; i < 90; i++) { step(s, 1 / 60); const d = s.things.find((x) => x.kind === "dog"); if (d) top = Math.min(top, d.y); }
+    expect(top).toBeLessThan(GROUND - 22 - 40);
+  });
+
+  it("Jede Stufe ab 2 hat eine Ansage", () => {
+    for (let l = 2; l <= MAX_LEVEL; l++) expect(NEWS[l], `Stufe ${l}`).toBeTruthy();
+  });
 });

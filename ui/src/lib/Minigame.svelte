@@ -70,10 +70,12 @@
   }
   .game {
     background: var(--pane); color: var(--text); border-radius: 12px; overflow: hidden;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35); max-width: calc(100vw - 32px);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+    /* So breit wie das Spielfeld, sonst bleibt rechts ein grauer Streifen. */
+    width: min(760px, calc(100vw - 32px));
   }
   header { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
-  .hint { color: var(--muted); font-size: 12px; flex: 1; }
+  .hint { color: var(--muted); font-size: 12px; flex: 1; min-width: 0; }
   .close { border: 0; background: none; color: var(--text); font-size: 20px; cursor: pointer; line-height: 1; }
-  canvas { display: block; width: 760px; max-width: 100%; outline: none; cursor: pointer; touch-action: none; }
+  canvas { display: block; width: 100%; outline: none; cursor: pointer; touch-action: none; }
 </style>
