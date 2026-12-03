@@ -253,7 +253,7 @@
         </div>
         <p class="hint">{settings.updates === "off" ? "Briefkarsten sucht nicht nach neuen Versionen."
           : settings.updates === "notify" ? "Briefkarsten prüft beim Start und alle 12 Stunden auf GitHub und zeigt einen Hinweis, wenn es eine neue Version gibt."
-          : "Neue Versionen werden geladen, auf ihre Signatur geprüft und installiert; danach startet Briefkarsten neu. Nicht, während du eine Mail schreibst."}
+          : "Neue Versionen werden im Hintergrund geladen und auf ihre Signatur geprüft. Danach fragt Briefkarsten, ob es zum Installieren neu starten soll."}
           Selbst aktualisieren können sich das Windows-Setup und das AppImage. Portable Version, .deb und Arch-Paket bekommen nur den Hinweis.</p>
         <button class="link" disabled={updater.checking} onclick={() => checkForUpdate(true)}>
           {updater.checking ? "Suche läuft …" : "Jetzt nach Updates suchen"}</button>

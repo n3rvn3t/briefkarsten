@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { GROUND, PER_LEVEL, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, type Thing, heroAt, heroTitle, toHex, W as GW } from "./minigame";
+import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, type Thing, heroAt, heroTitle, toHex, W as GW } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -108,9 +108,10 @@ describe("Minispiel", () => {
     expect(found).toHaveBeenCalledOnce();
   });
 
-  it("Stufen steigen mit den Zustellungen und schalten Gegner frei", () => {
+  it("Stufen steigen nach Zeit und schalten Gegner frei", () => {
     expect(levelFor(0)).toBe(1);
-    expect(levelFor(PER_LEVEL)).toBe(2);
+    expect(levelFor(LEVEL_SECS - 0.1)).toBe(1);
+    expect(levelFor(LEVEL_SECS)).toBe(2);
     const kinds = (lv: number) => spawnTable(lv).map(([k]) => k);
     expect(kinds(1)).toEqual(["box", "dog", "fence"]);
     expect(kinds(UNLOCK.senior)).toContain("senior");
@@ -118,12 +119,20 @@ describe("Minispiel", () => {
     expect(kinds(UNLOCK.thief)).toContain("thief");
   });
 
-  it("Paket zählt doppelt und hebt die Stufe", () => {
-    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.delivered = PER_LEVEL - 1;
+  it("Paket zählt doppelt, hebt die Stufe aber nicht", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.delivered = 7;
     s.things.push({ kind: "parcel", x: 104, y: GROUND - 46, w: 38, h: 46, done: false, vx: 0 });
     step(s, 1 / 60);
-    expect(s.delivered).toBe(PER_LEVEL + 1);
-    expect(s.level).toBe(2);
+    expect(s.delivered).toBe(9);
+    expect(s.level).toBe(1);
+  });
+
+  it("jede Stufe dauert gleich lang, unabhängig von den Punkten", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.delivered = 500;
+    step(s, 1 / 60);
+    expect(s.level).toBe(1);
+    s.t = LEVEL_SECS * 3 - 0.01; step(s, 1 / 60);
+    expect(s.level).toBe(4);
   });
 
   it("Dieb klaut Post, kostet aber kein Herz", () => {
@@ -269,7 +278,7 @@ describe("Minispiel: Warnung, Drohnen, Pinguin", () => {
     expect(spawnTable(UNLOCK.lava).some(([k]) => k === "lava")).toBe(true);
     expect(spawnTable(UNLOCK.comet - 1).some(([k]) => k === "comet")).toBe(false);
     expect(spawnTable(UNLOCK.comet).some(([k]) => k === "comet")).toBe(true);
-    expect(levelFor(PER_LEVEL * 20)).toBe(UNLOCK.comet);
+    expect(levelFor(LEVEL_SECS * 20)).toBe(UNLOCK.comet);
   });
   it("in die Lavagrube treten kostet ein Herz und schleudert hoch, drüberspringen nicht", () => {
     const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;

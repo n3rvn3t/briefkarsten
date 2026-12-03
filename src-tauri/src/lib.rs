@@ -247,8 +247,12 @@ fn new_window(app: &AppHandle, label: &str, url: tauri::WebviewUrl, title: &str,
 }
 
 /// Den Mail-Editor in einem eigenen Fenster öffnen. Der Inhalt bleibt bis zur Übergabe im Speicher.
+///
+/// Muss `async` sein: Ein synchroner Befehl läuft unter Windows auf dem Hauptthread,
+/// und WebView2 braucht genau diesen zum Anlegen des Fensters. Sonst bleibt das neue
+/// Fenster weiß und die ganze App hängt (Tauri-Doku, „Create windows in commands“).
 #[tauri::command]
-fn open_compose_window(app: AppHandle, state: State<'_, AppState>, init: serde_json::Value, title: String) -> Result<(), String> {
+async fn open_compose_window(app: AppHandle, state: State<'_, AppState>, init: serde_json::Value, title: String) -> Result<(), String> {
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
     let label = format!("compose-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
     state.compose_inits.lock().unwrap().insert(label.clone(), init);
@@ -1264,7 +1268,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_status,
             update::check_update,
-            update::install_update,
+            update::download_update,
+            update::apply_update,
             data_location,
             choose_data_dir,
             set_data_dir,

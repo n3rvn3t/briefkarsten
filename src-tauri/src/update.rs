@@ -70,12 +70,18 @@ pub async fn check_update(app: AppHandle) -> Result<Option<UpdateInfo>, String> 
     }))
 }
 
-/// Lädt das Update, prüft die Signatur, installiert es und startet neu.
-/// Fortschritt kommt als Ereignis `update://progress`.
+/// Geladenes und geprüftes Update, bis der Nutzer dem Neustart zustimmt.
+static READY: std::sync::Mutex<Option<(tauri_plugin_updater::Update, Vec<u8>)>> = std::sync::Mutex::new(None);
+
+/// Lädt das Update und prüft die Signatur, installiert aber noch nicht.
+/// Fortschritt kommt als Ereignis `update://progress`. Gibt die geladene Version zurück.
 #[tauri::command]
-pub async fn install_update(app: AppHandle) -> Result<(), String> {
+pub async fn download_update(app: AppHandle) -> Result<String, String> {
     if !installable() {
         return Err("Diese Installation kann sich nicht selbst aktualisieren. Bitte das neue Paket von GitHub laden.".into());
+    }
+    if let Some((u, _)) = READY.lock().unwrap().as_ref() {
+        return Ok(u.version.clone());
     }
     let updater = app.updater().map_err(|e| e.to_string())?;
     let Some(update) = updater.check().await.map_err(|e| format!("Update-Prüfung fehlgeschlagen: {e}"))? else {
@@ -83,8 +89,9 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
     };
     let mut done = 0u64;
     let events = app.clone();
-    update
-        .download_and_install(
+    // `download` prüft die Signatur gegen `updater.pub`, bevor es die Bytes herausgibt.
+    let bytes = update
+        .download(
             move |chunk, total| {
                 done += chunk as u64;
                 let _ = events.emit("update://progress", Progress { done, total });
@@ -93,5 +100,17 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
         )
         .await
         .map_err(|e| format!("Update fehlgeschlagen: {e}"))?;
+    let version = update.version.clone();
+    *READY.lock().unwrap() = Some((update, bytes));
+    Ok(version)
+}
+
+/// Installiert das zuvor geladene Update und startet neu. Nur nach Zustimmung aufrufen.
+#[tauri::command]
+pub fn apply_update(app: AppHandle) -> Result<(), String> {
+    let Some((update, bytes)) = READY.lock().unwrap().take() else {
+        return Err("Kein geladenes Update vorhanden.".into());
+    };
+    update.install(bytes).map_err(|e| format!("Update fehlgeschlagen: {e}"))?;
     app.restart()
 }
