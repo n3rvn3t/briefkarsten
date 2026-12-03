@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
+import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -418,5 +418,38 @@ describe("Minispiel: Runde 3", () => {
     }
     expect(DOG_COATS.length).toBe(5);
     expect(coats.size).toBeGreaterThan(1);
+  });
+});
+
+describe("Minispiel: Herzen von Brieftauben", () => {
+  const drop = (hearts: number, r: number) => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.hearts = hearts;
+    s.things.push({ kind: "pigeon", x: 300, y: 40, w: 30, h: 18, done: false, vx: -70, dropAt: 299 });
+    step(s, 1 / 60, () => r);
+    return s;
+  };
+
+  it("wirft nur ein Herz ab, wenn schon Herzen fehlen", () => {
+    expect(drop(3, 0).things.some((t) => t.kind === "heart")).toBe(false);
+    expect(drop(3, 0).things.some((t) => t.kind === "poison")).toBe(true);
+    expect(drop(2, 0).things.some((t) => t.kind === "heart")).toBe(true);
+  });
+
+  it("Herz kommt mit 20 % Chance", () => {
+    expect(PIGEON_HEART).toBe(0.2);
+    expect(drop(1, 0.19).things.some((t) => t.kind === "heart")).toBe(true);
+    expect(drop(1, 0.21).things.some((t) => t.kind === "heart")).toBe(false);
+  });
+
+  it("Einsammeln füllt ein Herz auf, höchstens bis zum Maximum", () => {
+    const s = drop(2, 0);
+    const heart = s.things.find((t) => t.kind === "heart")!;
+    heart.x = 110; heart.y = s.y + 10; heart.vy = 0;
+    step(s, 1 / 60, () => 0.99);
+    expect(s.hearts).toBe(3);
+    expect(s.poison).toBe(0);
+    heart.done = false;
+    step(s, 1 / 60, () => 0.99);
+    expect(s.hearts).toBe(3);
   });
 });

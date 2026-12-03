@@ -15,9 +15,11 @@ const PX = 110;
 const PW = 24;
 const PH = 42;
 const HEARTS = 3;
+/** Chance, dass eine Brieftaube statt eines Giftbriefs ein Herz abwirft (nur wenn Herzen fehlen). */
+export const PIGEON_HEART = 0.2;
 
 export type Kind = "box" | "parcel" | "dog" | "fence" | "senior" | "chaser" | "thief" | "drone" | "monitor" | "bluescreen" | "tux"
-  | "rollator" | "pigeon" | "poison" | "lava" | "comet";
+  | "rollator" | "pigeon" | "poison" | "heart" | "lava" | "comet";
 export interface Thing {
   kind: Kind; x: number; y: number; w: number; h: number; done: boolean; vx: number;
   /** Fallgeschwindigkeit (abgeworfener Elektroschrott). */
@@ -309,7 +311,8 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
     if (th.kind === "pigeon") {
       if (!th.done && th.dropAt !== undefined && th.x <= th.dropAt) {
         th.done = true;
-        dropped.push({ kind: "poison", x: th.x + 6, y: th.y + th.h, w: 20, h: 14, done: false, vx: 0, vy: 0 });
+        const heart = s.hearts < HEARTS && rnd() < PIGEON_HEART;
+        dropped.push({ kind: heart ? "heart" : "poison", x: th.x + 6, y: th.y + th.h, w: 20, h: 14, done: false, vx: 0, vy: 0 });
       }
       continue;
     }
@@ -343,6 +346,14 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
         s.jumping = true;
         s.doubled = true;
         damage(s, PX, s.y - 8, "Heiß!");
+      }
+      continue;
+    }
+    if (th.kind === "heart") {
+      if (hit(me, th)) {
+        th.done = true;
+        s.hearts = Math.min(HEARTS, s.hearts + 1);
+        s.pops.push({ x: PX, y: s.y - 8, text: "+1 ♥", t: 0 });
       }
       continue;
     }
@@ -613,6 +624,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     else if (th.kind === "rollator") drawRollator(ctx, th.x, th.y + 2, dark, th.vy !== undefined && th.y < GROUND - th.h ? s.t * 9 : 0);
     else if (th.kind === "pigeon") drawPigeon(ctx, th, s.t);
     else if (th.kind === "poison") { if (!th.done) drawPoison(ctx, th); }
+    else if (th.kind === "heart") { if (!th.done) drawHeart(ctx, th); }
     else if (th.kind === "lava") drawLava(ctx, th, s.t);
     else if (th.kind === "comet") drawComet(ctx, th, s);
     else drawFence(ctx, th, dark);
@@ -978,7 +990,7 @@ export const NEWS: Record<number, string> = {
   [UNLOCK.parcel]: "Pakete! In den Paketkasten laufen (doppelte Punkte). Diebe kommen dir entgegen: drüberspringen, sonst ist Post weg",
   [UNLOCK.chaser]: "Jemand ist hinter dir her! Achte auf das Ausrufezeichen und spring rechtzeitig",
   [UNLOCK.drone]: "Drohnen werfen Elektroschrott ab: kaputte Monitore und Bluescreens",
-  [UNLOCK.pigeon]: "Brieftauben werfen Giftbriefe ab: nicht einsammeln, sonst wird dir schummrig",
+  [UNLOCK.pigeon]: "Brieftauben werfen Giftbriefe ab: nicht einsammeln, sonst wird dir schummrig. Manchmal ist es auch ein Herz, wenn dir eins fehlt",
   [UNLOCK.dogjump]: "Die Hunde werden immer frecher: Die meisten springen dich jetzt an, manche richtig hoch",
   [UNLOCK.volcano]: "Am Horizont raucht ein Vulkan. Noch ist es ruhig, aber es wird bald heiß …",
   [UNLOCK.lava]: "Der Vulkan bricht aus! Über die Lavagruben springen, die Stadt fängt an zu brennen",
@@ -1078,6 +1090,20 @@ function drawPigeon(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
   ctx.moveTo(x + 10, y + 7); ctx.lineTo(x + 22, y + 7); ctx.lineTo(x + 18, y + 7 - flap * 11); ctx.closePath();
   ctx.fill();
   if (!th.done) drawPoison(ctx, { ...th, x: x + 8, y: y + 14, w: 16, h: 11 });
+}
+
+/** Herz von der Brieftaube: füllt ein verlorenes Leben wieder auf. */
+function drawHeart(ctx: CanvasRenderingContext2D, th: Thing) {
+  const cx = th.x + th.w / 2, top = th.y + 2, r = th.w / 4;
+  ctx.fillStyle = "#e5484d";
+  ctx.beginPath();
+  ctx.arc(cx - r, top + r, r, Math.PI, 0);
+  ctx.arc(cx + r, top + r, r, Math.PI, 0);
+  ctx.lineTo(cx, th.y + th.h + 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.55)";
+  ctx.beginPath(); ctx.arc(cx - r * 1.2, top + r * 0.8, r * 0.35, 0, Math.PI * 2); ctx.fill();
 }
 
 /** Giftbrief: grünlicher Umschlag mit Totenkopf. */
