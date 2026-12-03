@@ -67,6 +67,8 @@
   import { imagesTrusted, MAIL_ZOOM, signsReplies, trustImages } from "./lib/settings.svelte";
   import { groupOf, menuConf, type MenuId } from "./lib/menus";
   import Minus from "@lucide/svelte/icons/minus";
+  import ZoomIn from "@lucide/svelte/icons/zoom-in";
+  import { fly } from "svelte/transition";
   import Plus from "@lucide/svelte/icons/plus";
   import FolderInput from "@lucide/svelte/icons/folder-input";
   import Copy from "@lucide/svelte/icons/copy";
@@ -232,6 +234,8 @@
     if (paneOff) fullView = true;
   }
 
+  // Sanfte Übergänge nur, wenn das System keine reduzierte Bewegung wünscht.
+  const calm = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   function setMailZoom(v: number) {
     settings.mailZoom = Math.min(MAIL_ZOOM.max, Math.max(MAIL_ZOOM.min, Math.round(v)));
     save();
@@ -1836,8 +1840,11 @@
         <pre class="body" style:font-size={settings.mailZoom === 100 ? null : `${settings.mailZoom}%`}>{open.text_body ?? ""}</pre>
       {/if}
       </div>
-      <!-- Zoom für den Mailtext, unten rechts wie in Outlook. -->
-      <div class="mailzoom" role="group" aria-label="Zoom für den Mailtext">
+      <!-- Zoom für den Mailtext, unten rechts wie in Outlook. Bei 100 % nur eine kleine Lupe,
+           der Regler klappt beim Überfahren (oder per Tab) auf. -->
+      <div class="mailzoom" class:compact={settings.mailZoom === 100} role="group" aria-label="Zoom für den Mailtext">
+        {#if settings.mailZoom === 100}<button class="lens" title="Zoom" aria-label="Zoom anpassen"><ZoomIn size={15} /></button>{/if}
+        <span class="ctl">
         <button onclick={() => setMailZoom(settings.mailZoom - MAIL_ZOOM.step)} disabled={settings.mailZoom <= MAIL_ZOOM.min}
           title="Verkleinern" aria-label="Verkleinern"><Minus size={14} /></button>
         <input type="range" min={MAIL_ZOOM.min} max={MAIL_ZOOM.max} step={MAIL_ZOOM.step} value={settings.mailZoom}
@@ -1845,6 +1852,7 @@
         <button onclick={() => setMailZoom(settings.mailZoom + MAIL_ZOOM.step)} disabled={settings.mailZoom >= MAIL_ZOOM.max}
           title="Vergrößern" aria-label="Vergrößern"><Plus size={14} /></button>
         <button class="pct" onclick={() => setMailZoom(100)} title="Auf 100 % zurücksetzen">{settings.mailZoom} %</button>
+        </span>
       </div>
       </div>
       {/key}
@@ -2272,7 +2280,7 @@
 {/if}
 
 {#if toast}
-  <div class="toast" role="status">
+  <div class="toast" role="status" transition:fly={{ y: 10, duration: calm() ? 0 : 220 }}>
     <span>{toast.text}</span>
     {#if toast.undo.length}<button onclick={undoLast} title="Strg+Z">Rückgängig</button>{/if}
     <button class="x" onclick={() => (toast = null)} aria-label="Schließen"><X size={14} /></button>
