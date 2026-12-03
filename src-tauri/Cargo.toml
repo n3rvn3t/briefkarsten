@@ -38,3 +38,6 @@ fontdb = "0.24"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
+
+[dev-dependencies]
+async-trait.workspace = true

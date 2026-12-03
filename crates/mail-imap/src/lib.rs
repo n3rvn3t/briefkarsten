@@ -17,6 +17,9 @@ use rustls_platform_verifier::BuilderVerifierExt;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpStream;
+
+/// Höchstens so lange auf NOOP oder LOGOUT warten.
+const PING_TIMEOUT: Duration = Duration::from_secs(8);
 use tokio_rustls::client::TlsStream;
 use tokio_rustls::rustls::{self, ClientConfig};
 use tokio_rustls::TlsConnector;
@@ -863,9 +866,20 @@ impl MailBackend for ImapBackend {
         self.session()?.append(folder, flags, None, raw).await.map_err(proto)
     }
 
+    async fn ping(&mut self) {
+        let Some(s) = self.session.as_mut() else { return };
+        // Eine still gekappte Verbindung würde sonst erst nach dem TCP-Timeout des Systems
+        // auffallen (unter Linux bis zu 15 Minuten).
+        if !matches!(tokio::time::timeout(PING_TIMEOUT, s.noop()).await, Ok(Ok(()))) {
+            self.session = None;
+            self.selected = None;
+        }
+    }
+
     async fn disconnect(&mut self) -> Result<()> {
         if let Some(mut s) = self.session.take() {
-            let _ = s.logout().await;
+            // Auf einer toten Verbindung käme nie eine Antwort: nicht ewig warten.
+            let _ = tokio::time::timeout(PING_TIMEOUT, s.logout()).await;
         }
         self.selected = None;
         Ok(())
