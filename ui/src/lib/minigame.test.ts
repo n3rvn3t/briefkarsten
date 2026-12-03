@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
+import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -593,5 +593,21 @@ describe("Minispiel: Gullis, Autos, lange Zäune", () => {
     step(b, 1 / 60);
     expect(b.hearts).toBe(3);
     expect(b.vy).toBeLessThan(0);
+  });
+});
+
+describe("Minispiel: Kristall-Echse", () => {
+  it("kommt ab Stufe 2 selten vor", () => {
+    const t = spawnTable(UNLOCK.lizard);
+    expect(t.find(([k]) => k === "lizard")?.[1]).toBeLessThan(5);
+    expect(spawnTable(1).some(([k]) => k === "lizard")).toBe(false);
+  });
+
+  it("Erwischen ist harmlos und zeigt einen der Sprüche", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+    s.things.push({ kind: "lizard", x: 112, y: GROUND - 20, w: 42, h: 20, done: false, vx: 0 });
+    s.y = GROUND - 42; step(s, 1 / 60, () => 0.4);
+    expect(s.hearts).toBe(3);
+    expect(s.pops.some((p) => LIZARD_SAYINGS.includes(p.text))).toBe(true);
   });
 });

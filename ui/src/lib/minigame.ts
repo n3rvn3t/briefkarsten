@@ -19,7 +19,7 @@ const HEARTS = 3;
 export const PIGEON_HEART = 0.2;
 
 export type Kind = "box" | "parcel" | "pickup" | "dog" | "fence" | "senior" | "chaser" | "thief" | "drone" | "monitor" | "bluescreen" | "tux"
-  | "rollator" | "pigeon" | "poison" | "heart" | "lava" | "comet" | "car" | "manhole";
+  | "rollator" | "pigeon" | "poison" | "heart" | "lava" | "comet" | "car" | "manhole" | "lizard";
 export interface Thing {
   kind: Kind; x: number; y: number; w: number; h: number; done: boolean; vx: number;
   /** Fallgeschwindigkeit (abgeworfener Elektroschrott). */
@@ -94,7 +94,7 @@ export interface State {
 export const LEVEL_SECS = 30;
 export const MAX_LEVEL = 10;
 /** Ab diesen Stufen kommen neue Gegner und Pakete dazu. */
-export const UNLOCK = { senior: 2, tux: 2, car: 2, wideFence: 2, manhole: 3, longFence: 4, parcel: 3, thief: 3, chaser: 4, drone: 5, pigeon: 6, dogjump: 7, volcano: 8, lava: 9, comet: 10 } as const;
+export const UNLOCK = { lizard: 2, senior: 2, tux: 2, car: 2, wideFence: 2, manhole: 3, longFence: 4, parcel: 3, thief: 3, chaser: 4, drone: 5, pigeon: 6, dogjump: 7, volcano: 8, lava: 9, comet: 10 } as const;
 /** So lange schützt die Postrüstung. */
 export const SHIELD_SECS = 5;
 /** So lange vor seinem Auftauchen warnt ein Ausrufezeichen vor dem Verfolger. */
@@ -125,6 +125,8 @@ export const fenceWidths = (level: number) =>
 /** Geparkte Autos: Kleinwagen, Limousine, Transporter. */
 export const CAR_SIZES = [{ w: 56, h: 28 }, { w: 74, h: 34 }, { w: 90, h: 46 }] as const;
 export const CAR_COLORS = ["#d13438", "#0f6cbd", "#2e8b57", "#f2c200", "#e8e8e8", "#3a3a3a", "#8a8f98", "#e07020"];
+/** Sprüche, wenn man die Kristall-Echse erwischt (zufällig einer). */
+export const LIZARD_SAYINGS = ["git gud", "praise the sun!", "you died!", "arise tarnished!"];
 /** So viele Pakete kann der Postbote gleichzeitig tragen. */
 export const PARCEL_MAX = 3;
 /** Höhen der Briefkästen (Oberkante über dem Boden) für einfachen Sprung. */
@@ -173,6 +175,7 @@ export function spawnTable(level: number): [Kind, number][] {
   const t: [Kind, number][] = [["box", 50], ["dog", 30], ["fence", 20]];
   if (level >= UNLOCK.senior) t.push(["senior", 24]);
   if (level >= UNLOCK.car) t.push(["car", 18]);
+  if (level >= UNLOCK.lizard) t.push(["lizard", 3]);
   if (level >= UNLOCK.manhole) t.push(["manhole", 10]);
   if (level >= UNLOCK.parcel) t.push(["parcel", 22], ["pickup", 16]);
   if (level >= UNLOCK.chaser) t.push(["chaser", 8 + level]);
@@ -285,6 +288,11 @@ function spawn(s: State, rnd: () => number) {
       thing.coat = Math.floor(rnd() * CAR_COLORS.length) % CAR_COLORS.length;
       break;
     }
+    case "lizard":
+      // Seltene Kristall-Echse: flitzt sehr schnell von rechts nach links durch. Erwischen ist harmlos.
+      thing = { kind, x, y: GROUND - 20, w: 42, h: 20, done: false, vx: 420 + rnd() * 120 };
+      s.pops.push({ x: W - 150, y: GROUND - 50, text: "Crystal Lizard!", t: 0 });
+      break;
     case "manhole":
       // Offener Gullideckel: wer hineinfällt, hat sofort Feierabend.
       thing = { kind, x, y: GROUND, w: 34, h: H - GROUND, done: false, vx: 0 };
@@ -396,6 +404,14 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       }
     }
     if (th.done) continue;
+    if (th.kind === "lizard") {
+      if (hit(me, th)) {
+        th.done = true;
+        const say = LIZARD_SAYINGS[Math.floor(rnd() * LIZARD_SAYINGS.length) % LIZARD_SAYINGS.length];
+        s.pops.push({ x: PX, y: s.y - 12, text: say, t: 0 });
+      }
+      continue;
+    }
     if (th.kind === "manhole") {
       // Füße über dem Loch und am Boden: hineingefallen, sofort vorbei (auch mit Postrüstung).
       const feet = PX + PW / 2;
@@ -720,6 +736,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     else if (th.kind === "comet") drawComet(ctx, th, s);
     else if (th.kind === "car") drawCar(ctx, th, dark);
     else if (th.kind === "manhole") drawManhole(ctx, th, dark);
+    else if (th.kind === "lizard") { if (!th.done) drawLizard(ctx, th, s.t); }
     else drawFence(ctx, th, dark);
     if (fallen) ctx.restore();
   }
@@ -764,7 +781,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.textAlign = "center";
   for (const p of s.pops) {
     ctx.globalAlpha = 1 - p.t / 0.9;
-    ctx.fillStyle = p.text.startsWith("+") ? pal.accent : "#d13438";
+    ctx.fillStyle = p.text === "Crystal Lizard!" || LIZARD_SAYINGS.includes(p.text) ? "#1fa8e0" : p.text.startsWith("+") ? pal.accent : "#d13438";
     ctx.fillText(p.text, p.x + 12, p.y - p.t * 30);
   }
   ctx.globalAlpha = 1;
@@ -1420,6 +1437,45 @@ function drawCar(ctx: CanvasRenderingContext2D, th: Thing, dark: boolean) {
     ctx.fillStyle = "#9e9e9e";
     ctx.beginPath(); ctx.arc(cx, GROUND - 7, 3, 0, Math.PI * 2); ctx.fill();
   }
+}
+
+/** Kristall-Echse: graue, schuppige Echse (Kopf links) mit blauen Kristallen auf dem Rücken. */
+export function drawLizard(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
+  const { x, y } = th;
+  const step = Math.sin(t * 40) * 2.5;
+  const stone = "#7d8088", dark = "#5b5e66", light = "#9a9da5";
+  // Beine (trippeln schnell)
+  ctx.fillStyle = dark;
+  for (const [lx, ph] of [[x + 10, 1], [x + 18, -1], [x + 26, 1], [x + 33, -1]] as const) {
+    ctx.fillRect(lx + step * ph, y + 13, 4, 7);
+  }
+  // Schwanz nach rechts
+  ctx.fillStyle = stone;
+  ctx.beginPath(); ctx.moveTo(x + 34, y + 8); ctx.lineTo(x + 48, y + 13 + step * 0.4); ctx.lineTo(x + 34, y + 15); ctx.closePath(); ctx.fill();
+  // Körper und Kopf
+  ctx.beginPath(); ctx.ellipse(x + 22, y + 10, 16, 8, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x + 6, y + 12, 7, 5, 0.1, 0, Math.PI * 2); ctx.fill();
+  // Schuppen
+  ctx.fillStyle = light;
+  for (const [sx, sy] of [[x + 14, y + 12], [x + 21, y + 14], [x + 28, y + 12], [x + 4, y + 10], [x + 33, y + 10]]) {
+    ctx.fillRect(sx, sy, 3, 2);
+  }
+  // Kristalle auf dem Rücken
+  const crystal = (pts: number[], c: string) => {
+    ctx.fillStyle = c;
+    ctx.beginPath(); ctx.moveTo(pts[0], pts[1]);
+    for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+    ctx.closePath(); ctx.fill();
+  };
+  // breiter Kristallblock wie ein Panzer, mit hellen Kanten
+  crystal([x + 11, y + 6, x + 14, y - 3, x + 22, y - 6, x + 31, y - 2, x + 34, y + 6], "#1fa8e0");
+  crystal([x + 15, y + 4, x + 18, y - 2, x + 24, y - 5, x + 27, y + 3], "#3cc8ff");
+  crystal([x + 24, y - 5, x + 26, y - 4, x + 22, y + 2], "#bff0ff");
+  crystal([x + 28, y + 5, x + 31, y - 1, x + 33, y + 5], "#3cc8ff");
+  // kleiner Kristall am Kopf und Auge
+  crystal([x + 5, y + 8, x + 7, y + 5, x + 9, y + 9], "#3cc8ff");
+  ctx.fillStyle = "#111";
+  ctx.fillRect(x + 2, y + 10, 2, 2);
 }
 
 /** Offener Gully: dunkles Loch im Gehweg, der Deckel liegt daneben. */
