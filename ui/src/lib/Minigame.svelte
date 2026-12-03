@@ -35,7 +35,7 @@
       e.preventDefault();
       if (!e.repeat) game?.press();
     } else if (e.key === "p" || e.key === "P") game?.togglePause();
-    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); game?.switchHero(); }
+    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); game?.switchHero(e.key === "ArrowLeft" ? -1 : 1); }
   }
   function keyup(e: KeyboardEvent) {
     if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") game?.release();

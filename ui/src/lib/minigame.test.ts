@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, DOG_JUMP, NEWS, MAX_LEVEL, type Thing, heroAt, heroTitle, toHex, W as GW } from "./minigame";
+import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, DOG_JUMP, NEWS, MAX_LEVEL, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -299,10 +299,15 @@ describe("Minispiel: Warnung, Drohnen, Pinguin", () => {
   it("Figurenauswahl: Briefkarsten links, Briefkerstin rechts", () => {
     expect(newState().hero).toBe("karsten");
     expect(newState(0, "kerstin").hero).toBe("kerstin");
-    expect(heroAt(GW / 2 - 80, 150)).toBe("karsten");
-    expect(heroAt(GW / 2 + 80, 150)).toBe("kerstin");
-    expect(heroAt(GW / 2, 150)).toBeNull();
-    expect(heroAt(GW / 2 - 80, 20)).toBeNull();
+    expect(heroAt(GW / 2 - 130, 150)).toBe("karsten");
+    expect(heroAt(GW / 2, 150)).toBe("kerstin");
+    expect(heroAt(GW / 2 + 130, 150)).toBe("bot");
+    expect(heroAt(GW / 2 - 65, 150)).toBeNull();
+    expect(heroAt(GW / 2 - 130, 20)).toBeNull();
+    expect(heroTitle("bot")).toBe("Briefbot, der Postroboter");
+    expect(nextHero("karsten")).toBe("kerstin");
+    expect(nextHero("bot")).toBe("karsten");
+    expect(nextHero("karsten", -1)).toBe("bot");
     expect(heroTitle("kerstin")).toBe("Briefkerstin, die Postbotin");
   });
 });
