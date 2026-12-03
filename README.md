@@ -136,7 +136,7 @@ oder verkleinert ein Regler den Mailtext (50 bis 200 %), ein Klick auf die
 Prozentzahl setzt ihn zurück. Die Größe der ganzen Oberfläche stellst du unter
 Einstellungen › Darstellung › Textgröße ein.
 
-**Schreiben:** Im Editor gibt es Schriftart und -größe, Maximieren (die Liste
+**Schreiben:** Im Editor gibt es Schriftart (alle installierten Systemschriften) und -größe, Maximieren (die Liste
 wird ausgeblendet) und ein eigenes Fenster für die Mail. Angehängte Dateien
 lassen sich vor dem Senden mit einem Klick öffnen oder in Downloads speichern.
 Ob die Signatur auch beim Antworten eingefügt wird, stellst du je Konto unter

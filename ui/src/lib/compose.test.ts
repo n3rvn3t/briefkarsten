@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { htmlToText, initCompose, parseAddresses, splitAddresses, suggestAddresses, swapSignature } from "./compose";
+import { htmlToText, initCompose, parseAddresses, splitAddresses, suggestAddresses, swapSignature, fontOptions, cssFamily, FALLBACK_FONTS } from "./compose";
 import type { Account, Message } from "./types";
 
 const me: Account = {
@@ -97,5 +97,19 @@ describe("Empfänger-Chips", () => {
     expect(suggestAddresses("max", pool, ["max@web.de"]).map((s) => s.email)).toEqual(["info@maxpower.de"]);
     expect(suggestAddresses("firma", pool).map((s) => s.email)).toEqual(["tom@firma.de"]);
     expect(suggestAddresses("  ", pool)).toEqual([]);
+  });
+});
+
+describe("Schriftart-Auswahl", () => {
+  it("zeigt Standard und dann die Systemschriften", () => {
+    const o = fontOptions(["Bahnschrift", "Segoe Print"]);
+    expect(o.map((x) => x.label)).toEqual(["Standard", "Bahnschrift", "Segoe Print"]);
+    expect(o[2].value).toBe('"Segoe Print"');
+  });
+  it("nimmt die Ersatzliste, wenn das System nichts liefert", () => {
+    expect(fontOptions([]).slice(1).map((x) => x.label)).toEqual(FALLBACK_FONTS);
+  });
+  it("entfernt Anführungszeichen aus Namen", () => {
+    expect(cssFamily('Bad"Font\\')).toBe('"BadFont"');
   });
 });

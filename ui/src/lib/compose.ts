@@ -228,3 +228,21 @@ export function suggestAddresses(query: string, pool: Suggestion[], exclude: str
   }
   return scored.sort((a, b) => b.score - a.score || b.s.count - a.s.count).slice(0, limit).map((x) => x.s);
 }
+
+/** Schriften, die die Auswahl zeigt, wenn das System keine Liste liefert. */
+export const FALLBACK_FONTS = ["Arial", "Calibri", "Courier New", "Georgia", "Tahoma", "Times New Roman", "Verdana"];
+export const STANDARD_FONT = "Segoe UI, Arial, sans-serif";
+
+/** Einträge der Schriftart-Auswahl: „Standard“ und dann die installierten Schriften. */
+export function fontOptions(system: string[]): { label: string; value: string }[] {
+  const names = system.length ? system : FALLBACK_FONTS;
+  return [
+    { label: "Standard", value: STANDARD_FONT },
+    ...names.map((n) => ({ label: n, value: cssFamily(n) })),
+  ];
+}
+
+/** Familienname als CSS-Wert: in Anführungszeichen, damit Leer- und Sonderzeichen passen. */
+export function cssFamily(name: string): string {
+  return `"${name.replace(/["\\]/g, "")}"`;
+}

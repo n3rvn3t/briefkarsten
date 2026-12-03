@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { discardDraft, frequentAddresses, holdOutbox, listContacts, openFile, removeOutbox, saveDraft, saveFile, sendMessage } from "./api";
+  import { discardDraft, frequentAddresses, holdOutbox, listContacts, openFile, removeOutbox, saveDraft, saveFile, sendMessage, systemFonts } from "./api";
   import { onDestroy } from "svelte";
   import Save from "@lucide/svelte/icons/save";
   import Bold from "@lucide/svelte/icons/bold";
@@ -16,7 +16,7 @@
   import Minimize2 from "@lucide/svelte/icons/minimize-2";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Download from "@lucide/svelte/icons/download";
-  import { buildDraft, swapSignature, type ComposeInit } from "./compose";
+  import { buildDraft, fontOptions, swapSignature, type ComposeInit } from "./compose";
   import ContactPicker from "./ContactPicker.svelte";
   import RecipientInput from "./RecipientInput.svelte";
   import type { Suggestion } from "./compose";
@@ -176,16 +176,9 @@
     document.execCommand(name, false, value);
     dirty = true;
   }
-  const FONTS = [
-    { label: "Standard", value: "Segoe UI, Arial, sans-serif" },
-    { label: "Arial", value: "Arial, Helvetica, sans-serif" },
-    { label: "Calibri", value: "Calibri, Carlito, sans-serif" },
-    { label: "Georgia", value: "Georgia, serif" },
-    { label: "Times New Roman", value: "Times New Roman, Times, serif" },
-    { label: "Verdana", value: "Verdana, sans-serif" },
-    { label: "Tahoma", value: "Tahoma, sans-serif" },
-    { label: "Courier New", value: "Courier New, monospace" },
-  ];
+  // Schriftart-Auswahl: installierte Systemschriften, bis sie geladen sind die Ersatzliste.
+  let FONTS = $state(fontOptions([]));
+  systemFonts().then((f) => { if (f.length) FONTS = fontOptions(f); });
   // execCommand kennt nur die Stufen 1–7; hier mit ihren üblichen Punktgrößen beschriftet.
   const SIZES = [
     { label: "8", value: "1" }, { label: "10", value: "2" }, { label: "12", value: "3" }, { label: "14", value: "4" },
@@ -404,7 +397,7 @@
     <button onclick={() => cmd("insertOrderedList")} title="Nummerierung" aria-label="Nummerierung"><ListOrdered size={16} /></button>
     <select class="fontsel" title="Schriftart" aria-label="Schriftart" onchange={(e) => { styled("fontName", e.currentTarget.value); e.currentTarget.selectedIndex = 0; }}>
       <option value="" disabled selected hidden>Schriftart</option>
-      {#each FONTS as f (f.label)}<option value={f.value} style:font-family={f.value}>{f.label}</option>{/each}
+      {#each FONTS as f (f.value)}<option value={f.value} style:font-family={f.value}>{f.label}</option>{/each}
     </select>
     <select class="sizesel" title="Schriftgröße (pt)" aria-label="Schriftgröße" onchange={(e) => { styled("fontSize", e.currentTarget.value); e.currentTarget.selectedIndex = 0; }}>
       <option value="" disabled selected hidden>Größe</option>

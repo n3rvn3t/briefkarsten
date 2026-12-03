@@ -84,6 +84,9 @@ const mockContacts = [
 
 export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
   switch (cmd) {
+    case "system_fonts":
+      return ["Arial", "Bahnschrift", "Calibri", "Cambria", "Candara", "Comic Sans MS", "Consolas", "Constantia", "Corbel",
+        "Courier New", "Georgia", "Segoe UI", "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana"];
     case "app_status":
       return { ready: true, error: null, portable: false, secrets: "keyring", pending: null };
     case "data_location":

@@ -37,6 +37,9 @@ export const checkUpdate = () => call<UpdateInfo | null>("check_update");
 /** Update laden, Signatur prüfen, installieren und neu starten. */
 export const downloadUpdate = () => call<string>("download_update");
 export const applyUpdate = () => call<void>("apply_update");
+/** Installierte Systemschriften (Familiennamen), einmal pro Sitzung geladen. */
+let fontsOnce: Promise<string[]> | null = null;
+export const systemFonts = () => (fontsOnce ??= call<string[]>("system_fonts").catch(() => { fontsOnce = null; return []; }));
 export const setupSecrets = (mode: "keyring" | "vault", password: string | null) =>
   call<void>("setup_secrets", { mode, password });
 export const unlockVault = (password: string) => call<void>("unlock_vault", { password });
