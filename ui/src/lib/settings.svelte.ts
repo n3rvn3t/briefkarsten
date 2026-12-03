@@ -31,7 +31,7 @@ export const RIBBON_ITEMS = [
   { id: "archive", label: "Archivieren", group: 2 },
   { id: "flag", label: "Markieren", group: 2 },
   { id: "unread", label: "Gelesen/Ungelesen", group: 2 },
-  { id: "category", label: "Kategorie", group: 3 },
+  { id: "category", label: "Tag", group: 3 },
   { id: "snooze", label: "Wiedervorlage", group: 3 },
   { id: "print", label: "Drucken / PDF", group: 3 },
   { id: "sync", label: "Senden/Empfangen", group: 4 },
@@ -107,7 +107,7 @@ export interface Settings {
   /** Sortierung der Mailliste. */
   sortBy: SortBy;
   sortAsc: boolean;
-  /** Kategorien (Name und Farbe je IMAP-Schlüsselwort). */
+  /** Tags (Name und Farbe je IMAP-Schlüsselwort). */
   categories: Category[];
   /** Updates: aus, nur Hinweis oder automatisch installieren. */
   updates: UpdateMode;

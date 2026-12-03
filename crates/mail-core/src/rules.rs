@@ -22,7 +22,7 @@ pub struct Rule {
     pub move_to: String,
     pub mark_read: bool,
     pub flag: bool,
-    /// Kategorie (IMAP-Schlüsselwort), leer = keine.
+    /// Tag (IMAP-Schlüsselwort), leer = keiner.
     pub category: String,
     /// Danach keine weiteren Regeln prüfen.
     pub stop: bool,

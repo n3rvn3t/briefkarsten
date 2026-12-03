@@ -24,7 +24,7 @@ impl Engine {
             }
             r.category = r.category.trim().to_string();
             if !r.category.is_empty() && !mail_core::valid_keyword(&r.category) {
-                return Err(format!("Regel „{}“: Ungültige Kategorie", r.name));
+                return Err(format!("Regel „{}“: Ungültiger Tag", r.name));
             }
         }
         let json = serde_json::to_string(&rules).map_err(err)?;

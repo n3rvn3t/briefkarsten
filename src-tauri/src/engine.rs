@@ -591,11 +591,11 @@ impl Engine {
         .await
     }
 
-    /// Kategorie (IMAP-Schlüsselwort) setzen oder entfernen: erst auf dem Server,
+    /// Tag (IMAP-Schlüsselwort) setzen oder entfernen: erst auf dem Server,
     /// damit eine Ablehnung (Server ohne Schlüsselwörter) nicht nur lokal gilt.
     pub async fn set_keyword(&self, account_id: &str, folder: &str, id: &str, keyword: &str, on: bool) -> R<()> {
         if !mail_core::valid_keyword(keyword) {
-            return Err(format!("Ungültige Kategorie: {keyword}"));
+            return Err(format!("Ungültiger Tag: {keyword}"));
         }
         let (f, i, k) = (folder.to_string(), id.to_string(), keyword.to_string());
         self.with_backend(account_id, |b| {

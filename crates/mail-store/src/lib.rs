@@ -233,7 +233,7 @@ impl Store {
             )?;
         }
         if (1..4).contains(&version) {
-            // Version 4: Kategorien (IMAP-Schlüsselwörter). Rein additiv; der nächste
+            // Version 4: Tags (IMAP-Schlüsselwörter). Rein additiv; der nächste
             // Abgleich liest die Flags ohnehin neu und füllt die Spalte.
             conn.execute_batch("ALTER TABLE messages ADD COLUMN keywords TEXT NOT NULL DEFAULT '';")?;
         }
@@ -576,7 +576,7 @@ impl Store {
         Ok(())
     }
 
-    /// Setzt oder entfernt ein Schlüsselwort (Kategorie) im Zwischenspeicher.
+    /// Setzt oder entfernt ein Schlüsselwort (Tag) im Zwischenspeicher.
     pub fn set_keyword(&mut self, account_id: &str, folder: &str, id: &str, keyword: &str, on: bool) -> Result<()> {
         let tx = self.conn.transaction()?;
         let cur: Option<String> = tx

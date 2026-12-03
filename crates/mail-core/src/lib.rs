@@ -172,7 +172,7 @@ pub struct MessageSummary {
     /// Die ersten Empfänger aus „An“ (höchstens fünf), für Gesendet und Entwürfe.
     #[serde(default)]
     pub to: Vec<Address>,
-    /// IMAP-Schlüsselwörter (Kategorien), ohne Systemflags.
+    /// IMAP-Schlüsselwörter (Tags), ohne Systemflags.
     #[serde(default)]
     pub keywords: Vec<String>,
 }
@@ -319,9 +319,9 @@ pub trait MailBackend: Send {
     async fn fetch_raw(&mut self, folder: &str, id: &str) -> Result<Vec<u8>>;
     async fn set_seen(&mut self, folder: &str, id: &str, seen: bool) -> Result<()>;
     async fn set_flagged(&mut self, folder: &str, id: &str, flagged: bool) -> Result<()>;
-    /// Setzt oder entfernt ein Schlüsselwort (Kategorie).
+    /// Setzt oder entfernt ein Schlüsselwort (Tag).
     async fn set_keyword(&mut self, _folder: &str, _id: &str, _keyword: &str, _on: bool) -> Result<()> {
-        Err(MailError::NotImplemented("Kategorien"))
+        Err(MailError::NotImplemented("Tags"))
     }
     /// Volltextsuche auf dem Server, neueste `limit` Treffer.
     async fn search(&mut self, folder: &str, query: &str, limit: usize) -> Result<Vec<MessageSummary>>;
