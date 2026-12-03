@@ -38,6 +38,8 @@ export interface Thing {
   leapAt?: number;
   /** Hund: Absprunggeschwindigkeit (negativ, unterschiedlich hoch) und Fellfarbe (Index in DOG_COATS). */
   leapV?: number;
+  /** Sekunden, die der Hund schon vor dem Sprung knurrt. */
+  growl?: number;
   coat?: number;
   /** Komet: Fallgeschwindigkeit (gleichmäßig, ohne Schwerkraft). */
   fall?: number;
@@ -103,6 +105,12 @@ export const SENIOR_FUME = 0.3;
 export const POISON_SECS = 5;
 /** Anteil der Hunde, die den Postboten anspringen: 10 % je Stufe, höchstens 75 %. */
 export const dogJumpChance = (level: number) => Math.min(0.75, 0.1 * level);
+/** Hund bleibt vor dem Sprung so lange stehen und knurrt (Sekunden). */
+export const DOG_GROWL = 0.5;
+/** Eigene, schwächere Schwerkraft für Hundesprünge: langsamer und flacher als der Postbote. */
+export const DOG_GRAVITY = 1150;
+/** Absprunggeschwindigkeit der Hunde (min/max); ergibt etwa 35 bis 75 px Sprunghöhe. */
+export const DOG_LEAP = [280, 410] as const;
 /** So viele Briefe nehmen Dieb und Verfolger bei einem Treffer mit (dazu ein Herz). */
 export const ROB = 5;
 /** Höhen der Briefkästen (Oberkante über dem Boden) für einfachen Sprung. */
@@ -191,9 +199,12 @@ function spawn(s: State, rnd: () => number) {
       thing = { kind, x, y: GROUND - 22, w: 34, h: 22, done: false, vx: 40 + rnd() * 50 };
       thing.coat = Math.floor(rnd() * DOG_COATS.length) % DOG_COATS.length;
       if (rnd() < dogJumpChance(s.level)) {
-        thing.leapAt = PX + 150 + rnd() * 90;
-        // Mal ein kleiner Hüpfer, mal ein richtig hoher Satz.
-        thing.leapV = -(420 + rnd() * 340);
+        // Mal ein kleiner Hüpfer, mal ein etwas höherer Satz.
+        const v = DOG_LEAP[0] + rnd() * (DOG_LEAP[1] - DOG_LEAP[0]);
+        thing.leapV = -v;
+        // Abgesprungen wird in der rechten Bildhälfte: Knurren beginnt so weit rechts,
+        // dass der Hund nach dem Stehenbleiben noch vor der Bildmitte abhebt.
+        thing.leapAt = Math.min(W - 20, W / 2 + s.speed * DOG_GROWL + rnd() * W * 0.25);
       }
       break;
     case "senior":
@@ -296,7 +307,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       }
       continue;
     }
-    if (th.vy !== undefined) {
+    if (th.vy !== undefined && th.kind !== "dog") {
       th.vy += GRAVITY * 0.6 * dt;
       th.y = Math.min(GROUND - th.h, th.y + th.vy * dt);
     }
@@ -329,9 +340,18 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       }
     }
     if (th.kind === "dog" && th.knocked === undefined) {
-      if (th.leapAt !== undefined && th.vy === undefined && th.x <= th.leapAt) th.vy = th.leapV ?? -640;
+      if (th.leapAt !== undefined && th.vy === undefined && th.growl === undefined && th.x <= th.leapAt) {
+        // Stehen bleiben und knurren, dann springen.
+        th.growl = 0;
+        th.vx = 0;
+        s.pops.push({ x: th.x - 4, y: th.y - 12, text: "Grrr!", t: 0 });
+      }
+      if (th.growl !== undefined && th.vy === undefined && th.leapAt !== undefined) {
+        th.growl += dt;
+        if (th.growl >= DOG_GROWL) th.vy = th.leapV ?? -DOG_LEAP[1];
+      }
       if (th.vy !== undefined) {
-        th.vy += GRAVITY * dt;
+        th.vy += DOG_GRAVITY * dt;
         th.y = Math.min(GROUND - th.h, th.y + th.vy * dt);
         if (th.y >= GROUND - th.h && th.vy > 0) { th.vy = undefined; th.leapAt = undefined; }
       }
@@ -991,7 +1011,7 @@ export const NEWS: Record<number, string> = {
   [UNLOCK.chaser]: "Jemand ist hinter dir her! Achte auf das Ausrufezeichen und spring rechtzeitig",
   [UNLOCK.drone]: "Drohnen werfen Elektroschrott ab: kaputte Monitore und Bluescreens",
   [UNLOCK.pigeon]: "Brieftauben werfen Giftbriefe ab: nicht einsammeln, sonst wird dir schummrig. Manchmal ist es auch ein Herz, wenn dir eins fehlt",
-  [UNLOCK.dogjump]: "Die Hunde werden immer frecher: Die meisten springen dich jetzt an, manche richtig hoch",
+  [UNLOCK.dogjump]: "Die Hunde werden immer frecher: Viele bleiben stehen, knurren und springen dann auf dich zu",
   [UNLOCK.volcano]: "Am Horizont raucht ein Vulkan. Noch ist es ruhig, aber es wird bald heiß …",
   [UNLOCK.lava]: "Der Vulkan bricht aus! Über die Lavagruben springen, die Stadt fängt an zu brennen",
   [UNLOCK.comet]: "Brennende Kometen fallen vom Himmel: Achte auf die Markierung am Boden",
@@ -1207,7 +1227,9 @@ export const DOG_COATS: { fur: [string, string]; spots?: string }[] = [
 ];
 
 function drawDog(ctx: CanvasRenderingContext2D, th: Thing, t: number, dark: boolean) {
-  const legs = th.vy !== undefined ? 2 : Math.sin(t * 22) * 3;
+  const growling = th.growl !== undefined && th.vy === undefined && th.leapAt !== undefined;
+  if (growling) th = { ...th, x: th.x + Math.sin(t * 70) * 1.2 };
+  const legs = th.vy !== undefined ? 2 : growling ? 0 : Math.sin(t * 22) * 3;
   const coat = DOG_COATS[th.coat ?? 0] ?? DOG_COATS[0];
   ctx.fillStyle = coat.fur[dark ? 1 : 0];
   roundRect(ctx, th.x + 4, th.y + 4, 24, 11, 5);

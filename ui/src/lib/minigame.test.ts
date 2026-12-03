@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
+import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -451,5 +451,42 @@ describe("Minispiel: Herzen von Brieftauben", () => {
     heart.done = false;
     step(s, 1 / 60, () => 0.99);
     expect(s.hearts).toBe(3);
+  });
+});
+
+describe("Minispiel: knurrende Hunde", () => {
+  it("bleibt vor dem Sprung stehen, knurrt und springt langsam und flach", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+    s.things.push({ kind: "dog", x: 600, y: GROUND - 22, w: 34, h: 22, done: false, vx: 80, leapAt: 595, leapV: -410 });
+    step(s, 1 / 60);
+    const d = s.things.find((x) => x.kind === "dog")!;
+    expect(d.growl).toBeDefined();
+    expect(d.vx).toBe(0);
+    expect(s.pops.some((p) => p.text === "Grrr!")).toBe(true);
+    // Während des Knurrens noch am Boden.
+    for (let i = 0; i < Math.floor(DOG_GROWL * 60) - 3; i++) step(s, 1 / 60);
+    expect(d.y).toBe(GROUND - 22);
+    let top = GROUND, air = 0;
+    for (let i = 0; i < 120; i++) { step(s, 1 / 60); top = Math.min(top, d.y); if (d.y < GROUND - 22) air++; }
+    expect(GROUND - 22 - top).toBeLessThan(80);
+    expect(GROUND - 22 - top).toBeGreaterThan(30);
+    // Langsamer als der Postbote: deutlich mehr als eine halbe Sekunde in der Luft.
+    expect(air / 60).toBeGreaterThan(0.55);
+  });
+
+  it("springt in der rechten Bildhälfte ab", () => {
+    let seed = 3;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    for (const speed of [260, 450, 720]) {
+      for (let i = 0; i < 200; i++) {
+        const t = newState(); t.phase = "run"; t.level = 10; t.nextSpawn = 0; t.speed = speed; t.t = (speed - 250) / 4;
+        step(t, 1 / 60, rnd);
+        const d = t.things.find((x) => x.kind === "dog" && x.leapAt !== undefined);
+        if (!d) continue;
+        // Absprungstelle = Beginn des Knurrens minus die Strecke, die die Welt währenddessen scrollt.
+        expect(d.leapAt! - t.speed * DOG_GROWL).toBeGreaterThanOrEqual(W / 2 - 1);
+        expect(d.leapAt!).toBeLessThanOrEqual(W);
+      }
+    }
   });
 });
