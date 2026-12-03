@@ -48,7 +48,7 @@ mit Link zum Download. Dort steht auch die installierte Version.
 - **Lesen:** sichere HTML-Ansicht ohne Skripte, externe Bilder nur auf Wunsch,
   Linkprüfung beim Überfahren, Lesebereich rechts, unten oder aus,
   Unterhaltungsansicht, Kopfbereich bleibt beim Scrollen stehen, Zoom für den
-  Mailtext (unten rechts)
+  Mailtext (unten rechts; bei 100 % nur eine kleine Lupe, der Regler kommt beim Überfahren)
 - **Liste:** Sortieren und Anordnen in einem Menü wie in Outlook, Schnellfilter
   Alle/Ungelesen/Markiert, Filter nach Tags (Mehrfachauswahl), Jahr bei
   älteren Mails

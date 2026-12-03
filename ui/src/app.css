@@ -309,6 +309,17 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .mailzoom button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .mailzoom button:disabled { opacity: 0.4; }
 .mailzoom input[type="range"] { width: 90px; accent-color: var(--accent); }
+.mailzoom .ctl { display: flex; align-items: center; gap: 2px; }
+.mailzoom .lens { display: none; }
+/* Bei 100 %: nur eine kleine, halb durchsichtige Lupe; Überfahren oder Fokus klappt den Regler auf. */
+.mailzoom.compact:not(:hover):not(:focus-within) {
+  padding: 2px; opacity: 0.5; background: transparent; border-color: transparent; box-shadow: none;
+}
+.mailzoom.compact .lens { display: flex; color: var(--muted); }
+.mailzoom.compact:not(:hover):not(:focus-within) .ctl { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .mailzoom.compact .ctl { animation: bk-fade 140ms ease-out; }
+}
 .mailzoom .pct { min-width: 44px; justify-content: center; border-radius: 10px; color: var(--text); font-variant-numeric: tabular-nums; }
 /* Viele Anhänge: Leiste begrenzen, sie scrollt dann für sich. */
 .reader .attachments { max-height: 84px; overflow-y: auto; }
@@ -510,12 +521,10 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 120;
   display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 10px;
   background: #2b2b2b; color: #fff; box-shadow: 0 8px 24px rgb(0 0 0 / 0.25); font-size: 13px;
-  animation: toast-in 0.18s ease-out;
 }
 .toast button { padding: 4px 10px; border-radius: 6px; color: color-mix(in srgb, var(--accent-base) 55%, #fff); font-weight: 600; }
 .toast button:hover { background: rgb(255 255 255 / 0.1); }
 .toast .x { display: flex; padding: 4px; color: #bbb; font-weight: 400; }
-@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
 
 /* „Ältere Nachrichten laden“ am Ende der Liste */
 .list .more {
