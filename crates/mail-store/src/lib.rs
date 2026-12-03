@@ -100,6 +100,13 @@ const OUTBOX: &str = "CREATE TABLE IF NOT EXISTS outbox (
     attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);";
 
+/// Tags, die der Server nicht speichern kann (z. B. Outlook.com, POP3): nur lokal.
+/// Der Abgleich überschreibt `messages.keywords`, diese Tabelle bleibt davon unberührt.
+/// Rein additiv.
+const LOCAL_TAGS: &str = "CREATE TABLE IF NOT EXISTS local_tags (
+    account_id TEXT NOT NULL, folder TEXT NOT NULL, id TEXT NOT NULL, keyword TEXT NOT NULL,
+    PRIMARY KEY (account_id, folder, id, keyword));";
+
 /// Eintrag im Postausgang (ohne Inhalt).
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct OutboxItem {
@@ -159,6 +166,11 @@ fn hex(key: &[u8; KEY_LEN]) -> String {
 const SUMMARY_COLS: &str =
     "account_id, folder, id, from_name, from_email, subject, preview, date, seen, flagged, attachments, recipients, keywords";
 
+/// Wie `SUMMARY_COLS`, aber zum Lesen: Tags vom Server und nur lokal gespeicherte zusammen.
+const READ_COLS: &str = "account_id, folder, id, from_name, from_email, subject, preview, date, seen, flagged, attachments, recipients,
+    keywords || ' ' || coalesce((SELECT group_concat(t.keyword, ' ') FROM local_tags t
+        WHERE t.account_id = messages.account_id AND t.folder = messages.folder AND t.id = messages.id), '')";
+
 /// Empfänger als Text: Einträge durch U+001E getrennt, Name und Adresse durch U+001F.
 fn encode_addrs(list: &[Address]) -> String {
     list.iter()
@@ -190,7 +202,16 @@ fn summary_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<MessageSummary> {
         flagged: r.get(9)?,
         has_attachments: r.get(10)?,
         to: decode_addrs(&r.get::<_, String>(11)?),
-        keywords: r.get::<_, String>(12)?.split(' ').filter(|k| !k.is_empty()).map(String::from).collect(),
+        keywords: {
+            // Server- und lokale Tags zusammen; doppelte (ohne Groß-/Kleinschreibung) nur einmal.
+            let mut out: Vec<String> = Vec::new();
+            for k in r.get::<_, String>(12)?.split(' ').filter(|k| !k.is_empty()) {
+                if !out.iter().any(|o| o.eq_ignore_ascii_case(k)) {
+                    out.push(k.to_string());
+                }
+            }
+            out
+        },
     })
 }
 
@@ -241,6 +262,7 @@ impl Store {
         // so fehlt auch nach einem Zwischenstand keine.
         conn.execute_batch(V3)?;
         conn.execute_batch(OUTBOX)?;
+        conn.execute_batch(LOCAL_TAGS)?;
         if version < SCHEMA_VERSION {
             conn.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
         }
@@ -517,7 +539,7 @@ impl Store {
 
     pub fn list(&self, account_id: &str, folder: &str, limit: u32, offset: u32) -> Result<Vec<MessageSummary>> {
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT {SUMMARY_COLS} FROM messages WHERE account_id=?1 AND folder=?2 ORDER BY date DESC LIMIT ?3 OFFSET ?4"
+            "SELECT {READ_COLS} FROM messages WHERE account_id=?1 AND folder=?2 ORDER BY date DESC LIMIT ?3 OFFSET ?4"
         ))?;
         let rows = stmt.query_map(params![account_id, folder, limit, offset], summary_row)?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
@@ -533,7 +555,7 @@ impl Store {
             return Ok(Vec::new());
         }
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT {SUMMARY_COLS} FROM messages WHERE account_id=?1 ORDER BY date DESC"
+            "SELECT {READ_COLS} FROM messages WHERE account_id=?1 ORDER BY date DESC"
         ))?;
         let rows = stmt.query_map(params![account_id], summary_row)?;
         let mut out = Vec::new();
@@ -553,7 +575,7 @@ impl Store {
         Ok(self
             .conn
             .query_row(
-                &format!("SELECT {SUMMARY_COLS} FROM messages WHERE account_id=?1 AND folder=?2 AND id=?3"),
+                &format!("SELECT {READ_COLS} FROM messages WHERE account_id=?1 AND folder=?2 AND id=?3"),
                 params![account_id, folder, id],
                 summary_row,
             )
@@ -591,6 +613,22 @@ impl Store {
             tx.execute("UPDATE messages SET keywords=?4 WHERE account_id=?1 AND folder=?2 AND id=?3", params![account_id, folder, id, list.join(" ")])?;
         }
         tx.commit()?;
+        Ok(())
+    }
+
+    /// Setzt oder entfernt einen nur lokal gespeicherten Tag.
+    pub fn set_local_tag(&mut self, account_id: &str, folder: &str, id: &str, keyword: &str, on: bool) -> Result<()> {
+        if on {
+            self.conn.execute(
+                "INSERT OR IGNORE INTO local_tags (account_id, folder, id, keyword) VALUES (?1, ?2, ?3, ?4)",
+                params![account_id, folder, id, keyword],
+            )?;
+        } else {
+            self.conn.execute(
+                "DELETE FROM local_tags WHERE account_id=?1 AND folder=?2 AND id=?3 AND lower(keyword)=lower(?4)",
+                params![account_id, folder, id, keyword],
+            )?;
+        }
         Ok(())
     }
 
@@ -928,6 +966,27 @@ mod tests {
         assert!(s.sync_state("a", "INBOX").unwrap().is_some());
         drop(s);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn local_tags_survive_sync() {
+        let mut s = Store::in_memory().unwrap();
+        s.replace_folders("a", &[inbox()]).unwrap();
+        let st = FolderSyncState { uid_validity: 9, last_uid: 1 };
+        let sync = |updates: Vec<FlagUpdate>| FolderSync {
+            state: Some(st), reset: false, new_messages: vec![], flag_updates: updates, present_ids: vec!["1".into()], fill_ids: vec![],
+        };
+        s.upsert(&[msg("1", 1, false)]).unwrap();
+        s.set_local_tag("a", "INBOX", "1", "projekt", true).unwrap();
+        s.set_local_tag("a", "INBOX", "1", "projekt", true).unwrap();
+        // Der Server kennt nur $label1; der Abgleich überschreibt dessen Tags, die lokalen bleiben.
+        s.apply_sync("a", "INBOX", &sync(vec![FlagUpdate { id: "1".into(), seen: false, flagged: false, keywords: vec!["$label1".into(), "Projekt".into()] }])).unwrap();
+        assert_eq!(s.summary("a", "INBOX", "1").unwrap().unwrap().keywords, ["$label1", "Projekt"]);
+        s.apply_sync("a", "INBOX", &sync(vec![FlagUpdate { id: "1".into(), seen: false, flagged: false, keywords: vec![] }])).unwrap();
+        assert_eq!(s.summary("a", "INBOX", "1").unwrap().unwrap().keywords, ["projekt"]);
+        assert_eq!(s.list("a", "INBOX", 10, 0).unwrap()[0].keywords, ["projekt"]);
+        s.set_local_tag("a", "INBOX", "1", "PROJEKT", false).unwrap();
+        assert!(s.summary("a", "INBOX", "1").unwrap().unwrap().keywords.is_empty());
     }
 
     #[test]

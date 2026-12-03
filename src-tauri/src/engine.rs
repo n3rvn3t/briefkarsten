@@ -630,12 +630,29 @@ impl Engine {
             return Err(format!("Ungültiger Tag: {keyword}"));
         }
         let (f, i, k) = (folder.to_string(), id.to_string(), keyword.to_string());
-        self.with_backend(account_id, |b| {
-            let (f, i, k) = (f.clone(), i.clone(), k.clone());
-            Box::pin(async move { b.set_keyword(&f, &i, &k, on).await })
-        })
-        .await?;
-        self.db(account_id)?.lock().unwrap().set_keyword(account_id, folder, id, keyword, on).map_err(err)
+        // Kann der Server keine Tags speichern (Outlook.com, POP3), bleibt der Tag lokal.
+        let on_server = self
+            .with_backend(account_id, |b| {
+                let (f, i, k) = (f.clone(), i.clone(), k.clone());
+                Box::pin(async move {
+                    match b.set_keyword(&f, &i, &k, on).await {
+                        Ok(()) => Ok(true),
+                        Err(MailError::NotImplemented(_)) => Ok(false),
+                        Err(e) => Err(e),
+                    }
+                })
+            })
+            .await?;
+        let db = self.db(account_id)?;
+        let mut db = db.lock().unwrap();
+        if on_server {
+            db.set_keyword(account_id, folder, id, keyword, on).map_err(err)?;
+        }
+        // Entfernen immer auch lokal, falls der Tag früher nur hier lag.
+        if !on_server || !on {
+            db.set_local_tag(account_id, folder, id, keyword, on).map_err(err)?;
+        }
+        Ok(())
     }
 
     /// Alle Nachrichten eines Ordners als gelesen markieren, lokal sofort und auf dem Server.
