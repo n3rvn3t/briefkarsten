@@ -2,12 +2,12 @@
   // Hinweisleiste für Updates und die regelmäßige Prüfung im Hintergrund.
   import { onDestroy } from "svelte";
   import { settings } from "./settings.svelte";
-  import { CHECK_EVERY, checkForUpdate, installUpdate, shouldAutoInstall, showBanner, update } from "./update.svelte";
+  import { CHECK_EVERY, checkForUpdate, downloadUpdate, restartForUpdate, shouldAutoDownload, showBanner, update } from "./update.svelte";
   import { openLink } from "./api";
   import Download from "@lucide/svelte/icons/download";
   import X from "@lucide/svelte/icons/x";
 
-  /** Wird gerade eine Mail geschrieben? Dann nicht automatisch neu starten. */
+  /** Wird gerade eine Mail geschrieben? Dann beim Neustart darauf hinweisen. */
   let { busy = false }: { busy?: boolean } = $props();
   let notes = $state(false);
 
@@ -23,10 +23,11 @@
   onDestroy(() => clearInterval(timer));
 
   $effect(() => {
-    if (shouldAutoInstall(settings.updates, update.info, busy) && !update.installing && !update.error) installUpdate();
+    if (shouldAutoDownload(settings.updates, update.info, update.ready) && !update.installing && !update.error) downloadUpdate();
   });
 
-  const visible = $derived(update.installing || showBanner(settings.updates, update.info, update.dismissed) || (!!update.error && !!update.info));
+  const readyNow = $derived(!!update.ready && update.ready === update.info?.version && update.dismissed !== update.ready);
+  const visible = $derived(update.installing || readyNow || showBanner(settings.updates, update.info, update.dismissed) || (!!update.error && !!update.info));
 </script>
 
 {#if visible && update.info}
@@ -35,9 +36,11 @@
     <Download size={16} />
     <div class="text">
       {#if update.installing}
-        <span>Update auf Version {info.version} wird geladen{update.percent !== null ? ` (${update.percent} %)` : ""} … Briefkarsten startet danach neu.</span>
+        <span>Update auf Version {info.version} wird geladen{update.percent !== null ? ` (${update.percent} %)` : ""} …</span>
       {:else if update.error}
         <span>{update.error}</span>
+      {:else if readyNow}
+        <span>Version {info.version} ist geladen und geprüft. Zum Installieren startet Briefkarsten neu{busy ? " (deine offene Mail geht dabei verloren, speichere sie vorher als Entwurf)" : ""}. Jetzt neu starten?</span>
       {:else if info.canInstall}
         <span>Version {info.version} ist verfügbar (installiert: {info.current}).</span>
       {:else}
@@ -46,8 +49,10 @@
       {#if notes && info.notes}<pre class="notes">{info.notes}</pre>{/if}
     </div>
     {#if !update.installing}
-      {#if info.canInstall}
-        <button class="primary" onclick={() => installUpdate()}>{update.error ? "Erneut versuchen" : "Jetzt aktualisieren"}</button>
+      {#if readyNow}
+        <button class="primary" onclick={() => restartForUpdate()}>Jetzt neu starten</button>
+      {:else if info.canInstall}
+        <button class="primary" onclick={() => downloadUpdate()}>{update.error ? "Erneut versuchen" : "Jetzt aktualisieren"}</button>
       {:else}
         <button class="primary" onclick={() => openLink(info.url)}>Zum Download</button>
       {/if}

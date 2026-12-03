@@ -1,5 +1,6 @@
 // Updates: Prüfung beim Start und alle 12 Stunden, je nach Einstellung
-// nur Hinweis oder automatische Installation. Die Signatur prüft das Backend.
+// nur Hinweis oder automatisches Laden. Die Signatur prüft das Backend.
+// Installiert und neu gestartet wird erst, wenn der Nutzer zustimmt.
 
 import * as api from "./api";
 import type { UpdateInfo } from "./types";
@@ -17,6 +18,8 @@ export const update = $state({
   info: null as UpdateInfo | null,
   checking: false,
   installing: false,
+  /** Geladene und geprüfte Version, die auf die Zustimmung zum Neustart wartet. */
+  ready: null as string | null,
   /** Heruntergeladen in Prozent, `null` = Größe unbekannt. */
   percent: null as number | null,
   error: null as string | null,
@@ -30,9 +33,9 @@ export function isUpdateMode(x: unknown): x is UpdateMode {
   return x === "off" || x === "notify" || x === "auto";
 }
 
-/** Soll jetzt ohne Nachfrage installiert werden? Nicht während eine Mail geschrieben wird. */
-export function shouldAutoInstall(mode: UpdateMode, info: UpdateInfo | null, busy: boolean): boolean {
-  return mode === "auto" && !!info?.canInstall && !busy;
+/** Soll das Update jetzt im Hintergrund geladen werden? Neu gestartet wird erst nach Nachfrage. */
+export function shouldAutoDownload(mode: UpdateMode, info: UpdateInfo | null, ready: string | null): boolean {
+  return mode === "auto" && !!info?.canInstall && ready !== info.version;
 }
 
 /** Hinweisleiste zeigen? Bei „Automatisch“ nur, wenn sich diese Installation nicht selbst aktualisieren kann. */
@@ -58,7 +61,8 @@ export async function checkForUpdate(manual = false) {
   }
 }
 
-export async function installUpdate() {
+/** Update laden und prüfen; danach fragt die Hinweisleiste nach dem Neustart. */
+export async function downloadUpdate() {
   if (update.installing) return;
   update.installing = true;
   update.error = null;
@@ -67,12 +71,23 @@ export async function installUpdate() {
     update.percent = p.total ? Math.min(100, Math.round((p.done / p.total) * 100)) : null;
   });
   try {
-    // Bei Erfolg startet die App neu, dieser Aufruf kehrt dann nicht zurück.
-    await api.installUpdate();
+    update.ready = await api.downloadUpdate();
+    update.dismissed = null;
   } catch (e) {
     update.error = String(e);
   } finally {
     stop();
     update.installing = false;
+  }
+}
+
+/** Nach Zustimmung: geladenes Update installieren und neu starten (kehrt bei Erfolg nicht zurück). */
+export async function restartForUpdate() {
+  update.error = null;
+  try {
+    await api.applyUpdate();
+  } catch (e) {
+    update.error = String(e);
+    update.ready = null;
   }
 }

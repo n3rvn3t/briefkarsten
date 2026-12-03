@@ -35,7 +35,8 @@ export const appStatus = () => call<Status>("app_status");
 /** Neueste Version auf GitHub, `null` = aktuell. */
 export const checkUpdate = () => call<UpdateInfo | null>("check_update");
 /** Update laden, Signatur prüfen, installieren und neu starten. */
-export const installUpdate = () => call<void>("install_update");
+export const downloadUpdate = () => call<string>("download_update");
+export const applyUpdate = () => call<void>("apply_update");
 export const setupSecrets = (mode: "keyring" | "vault", password: string | null) =>
   call<void>("setup_secrets", { mode, password });
 export const unlockVault = (password: string) => call<void>("unlock_vault", { password });

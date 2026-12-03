@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { isUpdateMode, shouldAutoInstall, showBanner } from "./update.svelte";
+import { isUpdateMode, shouldAutoDownload, showBanner } from "./update.svelte";
 import type { UpdateInfo } from "./types";
 
 const info = (canInstall: boolean): UpdateInfo => ({ version: "0.2.0", current: "0.1.0", notes: "", canInstall, url: "" });
 
 describe("Updates", () => {
-  it("installiert nur bei „Automatisch“, installierbar und ohne offene Mail", () => {
-    expect(shouldAutoInstall("auto", info(true), false)).toBe(true);
-    expect(shouldAutoInstall("auto", info(true), true)).toBe(false);
-    expect(shouldAutoInstall("auto", info(false), false)).toBe(false);
-    expect(shouldAutoInstall("notify", info(true), false)).toBe(false);
-    expect(shouldAutoInstall("auto", null, false)).toBe(false);
+  it("lädt nur bei „Automatisch“ und installierbar, und nur einmal je Version", () => {
+    expect(shouldAutoDownload("auto", info(true), null)).toBe(true);
+    expect(shouldAutoDownload("auto", info(true), "0.2.0")).toBe(false);
+    expect(shouldAutoDownload("auto", info(false), null)).toBe(false);
+    expect(shouldAutoDownload("notify", info(true), null)).toBe(false);
+    expect(shouldAutoDownload("auto", null, null)).toBe(false);
   });
 
   it("zeigt den Hinweis je nach Modus", () => {

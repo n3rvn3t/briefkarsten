@@ -32,9 +32,9 @@ Versionen an.
 
 Ab Version 0.2.0 sucht Briefkarsten selbst nach Updates. Unter
 Einstellungen › Allgemein › Updates lässt sich wählen: **Aus**, **Benachrichtigen**
-(Standard, Hinweis beim Start und alle 12 Stunden) oder **Automatisch** (laden,
-Signatur prüfen, installieren und neu starten, nie während eine Mail geschrieben
-wird). Selbst aktualisieren können sich das Windows-Setup (`…_x64-setup.exe`) und
+(Standard, Hinweis beim Start und alle 12 Stunden) oder **Automatisch** (im
+Hintergrund laden und Signatur prüfen; installiert und neu gestartet wird erst,
+wenn du in der Hinweisleiste „Jetzt neu starten“ wählst). Selbst aktualisieren können sich das Windows-Setup (`…_x64-setup.exe`) und
 das AppImage; MSI, portable ZIP, `.deb` und Arch-Paket bekommen nur den Hinweis
 mit Link zum Download. Dort steht auch die installierte Version.
 

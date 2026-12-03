@@ -66,7 +66,7 @@ export interface State {
   dist: number;
   pops: { x: number; y: number; text: string; t: number }[];
   best: number;
-  /** Schwierigkeitsstufe, steigt mit den Zustellungen. */
+  /** Schwierigkeitsstufe, steigt alle LEVEL_SECS Sekunden. */
   level: number;
   /** Einblendung „Stufe n“ (Sekunden seit dem Aufstieg). */
   banner: number;
@@ -76,8 +76,8 @@ export interface State {
   poison: number;
 }
 
-/** Zustellungen bis zur nächsten Stufe. */
-export const PER_LEVEL = 8;
+/** Jede Stufe dauert gleich lang (Sekunden Laufzeit), egal wie viele Punkte es gibt. */
+export const LEVEL_SECS = 40;
 export const MAX_LEVEL = 10;
 /** Ab diesen Stufen kommen neue Gegner und Pakete dazu. */
 export const UNLOCK = { senior: 2, tux: 2, parcel: 3, chaser: 3, thief: 4, drone: 5, pigeon: 6, lava: 9, comet: 10 } as const;
@@ -96,7 +96,7 @@ export const POISON_SECS = 5;
 /** Gegner, die beim Draufspringen umfallen. */
 const ENEMIES: Kind[] = ["dog", "senior", "chaser", "thief"];
 
-export const levelFor = (delivered: number) => Math.min(MAX_LEVEL, 1 + Math.floor(delivered / PER_LEVEL));
+export const levelFor = (seconds: number) => Math.min(MAX_LEVEL, 1 + Math.floor(seconds / LEVEL_SECS));
 
 export function newState(best = 0, hero: Hero = "karsten"): State {
   return {
@@ -231,6 +231,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   if (s.phase !== "run") return;
   s.t += dt;
   s.banner += dt;
+  levelUp(s);
   s.speed = Math.min(520 + s.level * 20, 250 + s.t * 4 + s.level * 18);
   const dx = s.speed * dt;
   s.dist += dx;
@@ -337,7 +338,6 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
         s.streak++;
         s.pops.push({ x: th.x, y: th.y - 6, text: `+${n}` + (bonus ? " Bonus" : th.kind === "parcel" ? " Paket" : ""), t: 0 });
         if (s.streak === BONUS_AFTER) s.pops.push({ x: PX, y: s.y - 30, text: "+Bonus: doppelte Punkte!", t: 0 });
-        levelUp(s);
       } else if (th.x + th.w < PX) {
         // Verpasst: kostet kein Herz, beendet aber die Serie (und damit den Bonus).
         th.done = true;
@@ -387,7 +387,7 @@ const OUCH: Partial<Record<Kind, string>> = {
 };
 
 function levelUp(s: State) {
-  const lv = levelFor(s.delivered);
+  const lv = levelFor(s.t);
   if (lv <= s.level) return;
   s.level = lv;
   s.banner = 0;
@@ -1094,7 +1094,8 @@ function drawStars(ctx: CanvasRenderingContext2D, s: State) {
 
 /** Vulkan im Hintergrund mit Ausbruch: Glut, Lavaspritzer und Rauch. */
 function drawVolcano(ctx: CanvasRenderingContext2D, s: State) {
-  const cx = W - 170 - (s.dist * 0.08) % 40;
+  // Weit hinten: steht fest am Horizont (früher sprang er per Modulo hin und her).
+  const cx = W - 170;
   const top = GROUND - 150;
   ctx.fillStyle = "#3b2a2a";
   ctx.beginPath();
