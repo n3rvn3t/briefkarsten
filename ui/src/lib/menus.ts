@@ -17,7 +17,7 @@ export interface MenuConf { items: string[]; text: string[] }
 
 export const MENUS: readonly MenuDef[] = [
   {
-    id: "reader", title: "Leiste über der geöffneten Mail", hint: "Direkt über dem Betreff der gelesenen Mail.",
+    id: "reader", title: "Symbolleiste im Lesebereich", hint: "Die Schaltflächen über der Mail im Lesebereich.",
     items: [
       { id: "reply", label: "Antworten", group: 1 }, { id: "replyAll", label: "Allen antworten", group: 1 },
       { id: "forward", label: "Weiterleiten", group: 1 }, { id: "archive", label: "Archivieren", group: 2 },
@@ -29,17 +29,17 @@ export const MENUS: readonly MenuDef[] = [
     defaultText: ["reply", "replyAll", "forward"],
   },
   {
-    id: "hover", title: "Schnellaktionen in der Liste", hint: "Erscheinen beim Überfahren einer Mail mit der Maus.",
+    id: "hover", title: "Schnellaktionen in der Mailliste", hint: "Die Schaltflächen, die beim Zeigen auf eine Mail in der Liste erscheinen.",
     items: [
       { id: "unread", label: "Gelesen/Ungelesen", group: 1 }, { id: "flag", label: "Markieren", group: 1 },
-      { id: "snooze", label: "Wiedervorlage", group: 1 }, { id: "archive", label: "Archivieren", group: 1 },
-      { id: "delete", label: "Löschen", group: 1 },
+      { id: "category", label: "Tag", group: 1 }, { id: "snooze", label: "Wiedervorlage", group: 1 },
+      { id: "archive", label: "Archivieren", group: 1 }, { id: "delete", label: "Löschen", group: 1 },
     ],
-    defaultItems: ["unread", "flag", "archive", "delete"],
+    defaultItems: ["unread", "flag", "category", "archive", "delete"],
     defaultText: [],
   },
   {
-    id: "bulk", title: "Mehrfachauswahl", hint: "Knöpfe, wenn mehrere Mails ausgewählt sind.",
+    id: "bulk", title: "Mehrfachauswahl", hint: "Die Schaltflächen, die bei mehreren ausgewählten Mails erscheinen.",
     items: [
       { id: "read", label: "Gelesen", group: 1 }, { id: "unread", label: "Ungelesen", group: 1 },
       { id: "flag", label: "Markieren", group: 1 }, { id: "unflag", label: "Markierung entfernen", group: 1 },
@@ -51,7 +51,7 @@ export const MENUS: readonly MenuDef[] = [
     defaultText: ["read", "unread", "flag", "unflag", "archive", "move", "copy", "junk", "delete"],
   },
   {
-    id: "context", title: "Rechtsklickmenü einer Mail", hint: "Nur ein- und ausblenden und sortieren.",
+    id: "context", title: "Kontextmenü einer Mail", hint: "Das Menü beim Rechtsklick auf eine Mail. Einträge lassen sich ein- und ausblenden und sortieren.",
     items: [
       { id: "reply", label: "Antworten", group: 1 }, { id: "replyAll", label: "Allen antworten", group: 1 },
       { id: "forward", label: "Weiterleiten", group: 1 }, { id: "unread", label: "Gelesen/Ungelesen", group: 2 },

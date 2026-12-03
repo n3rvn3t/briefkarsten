@@ -2,10 +2,14 @@
   // Einträge eines Menüs ein-/ausblenden, sortieren und (wo möglich) mit Text anzeigen.
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
 
-  let { title, hint, all, items, text, onchange, ondefault }: {
+  let { title, hint, all, items, text, open = true, ontoggle, onchange, ondefault }: {
     title: string;
     hint: string;
+    /** Aufgeklappt (wie die Konten in den Einstellungen). */
+    open?: boolean;
+    ontoggle?: () => void;
     all: readonly { id: string; label: string }[];
     items: readonly string[];
     /** `null`: keine Wahl zwischen Symbol und Symbol + Text. */
@@ -32,9 +36,14 @@
   }
 </script>
 
-<section class="menued">
-  <h4>{title}</h4>
-  <p class="hint">{hint}</p>
+<section class="menued" class:open>
+  <button class="head" onclick={() => ontoggle?.()} aria-expanded={open}>
+    <span class="chev" class:rot={open}><ChevronRight size={16} /></span>
+    <span class="txt"><strong>{title}</strong><span class="hint">{hint}</span></span>
+    <span class="count">{items.length} von {all.length}</span>
+  </button>
+  {#if open}
+  <div class="body">
   <ul class="items">
     {#each items as id, i (id)}
       <li>
@@ -54,12 +63,22 @@
     {/each}
   </ul>
   <button class="link" onclick={ondefault}>Standard wiederherstellen</button>
+  </div>
+  {/if}
 </section>
 
 <style>
-  .menued { margin-bottom: 18px; }
-  h4 { margin: 0 0 2px; font-size: 13px; font-weight: 600; }
-  .hint { margin: 0 0 6px; color: var(--muted); font-size: 12.5px; }
+  .menued { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; }
+  .menued.open { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+  .head { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 8px; text-align: left; border-radius: 8px; }
+  .head:hover { background: var(--hover); }
+  .chev { display: flex; color: var(--muted); transition: transform 0.15s; }
+  .chev.rot { transform: rotate(90deg); }
+  .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13px; }
+  .txt strong { font-weight: 600; }
+  .hint { color: var(--muted); font-size: 12.5px; }
+  .count { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .body { padding: 2px 14px 12px; border-top: 1px solid var(--border); }
   .items { list-style: none; margin: 0 0 6px; padding: 0; }
   .items li { display: flex; align-items: center; gap: 4px; padding: 4px 0; border-bottom: 1px solid var(--border); }
   .items li.off { color: var(--muted); }
