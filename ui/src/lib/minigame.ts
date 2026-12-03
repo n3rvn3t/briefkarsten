@@ -34,6 +34,9 @@ export interface Thing {
   thrown?: boolean;
   /** Hund springt den Postboten an, sobald er diese x-Position erreicht. */
   leapAt?: number;
+  /** Hund: Absprunggeschwindigkeit (negativ, unterschiedlich hoch) und Fellfarbe (Index in DOG_COATS). */
+  leapV?: number;
+  coat?: number;
   /** Komet: Fallgeschwindigkeit (gleichmäßig, ohne Schwerkraft). */
   fall?: number;
   /** Komet eingeschlagen: Sekunden seitdem (Krater brennt kurz nach). */
@@ -80,10 +83,10 @@ export interface State {
 }
 
 /** Jede Stufe dauert gleich lang (Sekunden Laufzeit), egal wie viele Punkte es gibt. */
-export const LEVEL_SECS = 40;
+export const LEVEL_SECS = 30;
 export const MAX_LEVEL = 10;
 /** Ab diesen Stufen kommen neue Gegner und Pakete dazu. */
-export const UNLOCK = { senior: 2, tux: 2, parcel: 3, chaser: 3, thief: 4, drone: 5, pigeon: 6, dogjump: 7, volcano: 8, lava: 9, comet: 10 } as const;
+export const UNLOCK = { senior: 2, tux: 2, parcel: 3, thief: 3, chaser: 4, drone: 5, pigeon: 6, dogjump: 7, volcano: 8, lava: 9, comet: 10 } as const;
 /** So lange schützt die Postrüstung. */
 export const SHIELD_SECS = 5;
 /** So lange vor seinem Auftauchen warnt ein Ausrufezeichen vor dem Verfolger. */
@@ -96,10 +99,17 @@ export const SENIOR_THROW = 0.33;
 export const SENIOR_FUME = 0.3;
 /** So lange wirkt ein Giftbrief. */
 export const POISON_SECS = 5;
-/** Anteil der Hunde, die ab UNLOCK.dogjump den Postboten anspringen. */
-export const DOG_JUMP = 0.33;
+/** Anteil der Hunde, die den Postboten anspringen: 10 % je Stufe, höchstens 75 %. */
+export const dogJumpChance = (level: number) => Math.min(0.75, 0.1 * level);
 /** So viele Briefe nehmen Dieb und Verfolger bei einem Treffer mit (dazu ein Herz). */
 export const ROB = 5;
+/** Höhen der Briefkästen (Oberkante über dem Boden) für einfachen Sprung. */
+export const BOX_HEIGHTS = [60, 84, 106, 128];
+/** So hoch, dass nur der Doppelsprung reicht (einfacher Sprung endet knapp darunter). */
+export const BOX_DOUBLE = 200;
+const BOX_DOUBLE_SHARE = 0.18;
+/** So viele Pixel vor dem Wurf erscheint über dem Senior ein Ausrufezeichen. */
+export const SENIOR_WARN = 160;
 /** Gegner, die beim Draufspringen umfallen. */
 const ENEMIES: Kind[] = ["dog", "senior", "chaser", "thief"];
 
@@ -137,7 +147,7 @@ export function release(s: State) {
 /** Gewichte der Dinge, die auf Stufe `level` erscheinen können. */
 export function spawnTable(level: number): [Kind, number][] {
   const t: [Kind, number][] = [["box", 50], ["dog", 30], ["fence", 20]];
-  if (level >= UNLOCK.senior) t.push(["senior", 12]);
+  if (level >= UNLOCK.senior) t.push(["senior", 24]);
   if (level >= UNLOCK.parcel) t.push(["parcel", 22]);
   if (level >= UNLOCK.chaser) t.push(["chaser", 8 + level]);
   if (level >= UNLOCK.thief) t.push(["thief", 8 + level]);
@@ -162,9 +172,12 @@ function spawn(s: State, rnd: () => number) {
   let thing: Thing;
   switch (kind) {
     case "box": {
-      // Briefkasten auf einem Pfahl: niedrig (kleiner Hüpfer) oder hoch (voller Sprung).
-      const high = rnd() < 0.45;
-      thing = { kind, x, y: GROUND - (high ? 128 : 68), w: 30, h: 22, done: false, vx: 0 };
+      // Briefkasten auf einem Pfahl in verschiedenen Höhen: niedrig (kleiner Hüpfer) bis hoch
+      // (voller Sprung). Ab Stufe 2 hängen manche so hoch, dass nur der Doppelsprung reicht.
+      const r = rnd();
+      const tall = s.level >= 2 ? BOX_DOUBLE_SHARE : 0;
+      const lift = r < tall ? BOX_DOUBLE : BOX_HEIGHTS[Math.floor(((r - tall) / (1 - tall)) * BOX_HEIGHTS.length) % BOX_HEIGHTS.length];
+      thing = { kind, x, y: GROUND - lift, w: 30, h: 22, done: false, vx: 0 };
       break;
     }
     case "parcel":
@@ -174,8 +187,12 @@ function spawn(s: State, rnd: () => number) {
       break;
     case "dog":
       thing = { kind, x, y: GROUND - 22, w: 34, h: 22, done: false, vx: 40 + rnd() * 50 };
-      // Später springt jeder dritte Hund kurz vor dem Postboten hoch.
-      if (s.level >= UNLOCK.dogjump && rnd() < DOG_JUMP) thing.leapAt = PX + 150 + rnd() * 90;
+      thing.coat = Math.floor(rnd() * DOG_COATS.length) % DOG_COATS.length;
+      if (rnd() < dogJumpChance(s.level)) {
+        thing.leapAt = PX + 150 + rnd() * 90;
+        // Mal ein kleiner Hüpfer, mal ein richtig hoher Satz.
+        thing.leapV = -(420 + rnd() * 340);
+      }
       break;
     case "senior":
       // Langsam mit Rollator unterwegs, breit: früh abspringen. Jeder dritte beschwert sich
@@ -191,7 +208,7 @@ function spawn(s: State, rnd: () => number) {
       break;
     }
     case "thief":
-      // Rennt entgegen und klaut bei Berührung Post, kostet aber kein Herz.
+      // Rennt entgegen und klaut bei Berührung Post und ein Herz. Kommt von vorn, daher ohne Warnung.
       thing = { kind, x, y: GROUND - 38, w: 24, h: 38, done: false, vx: 140 + s.level * 15 };
       break;
     case "drone":
@@ -309,7 +326,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       }
     }
     if (th.kind === "dog" && th.knocked === undefined) {
-      if (th.leapAt !== undefined && th.vy === undefined && th.x <= th.leapAt) th.vy = -640;
+      if (th.leapAt !== undefined && th.vy === undefined && th.x <= th.leapAt) th.vy = th.leapV ?? -640;
       if (th.vy !== undefined) {
         th.vy += GRAVITY * dt;
         th.y = Math.min(GROUND - th.h, th.y + th.vy * dt);
@@ -391,6 +408,20 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
 }
 
 /** Kommt gleich ein Verfolger von hinten? Dann warnt ein Ausrufezeichen über dem Postboten. */
+/** Senior, der gleich wirft: von SENIOR_WARN Pixeln vor dem Wurfpunkt bis zum Wurf. */
+export const seniorWarning = (th: Thing) =>
+  th.kind === "senior" && th.throwAt !== undefined && !th.thrown && !th.done && th.knocked === undefined && th.x <= th.throwAt + SENIOR_WARN;
+
+function drawAlert(ctx: CanvasRenderingContext2D, x: number, y: number, t: number) {
+  const bob = Math.sin(t * 14) * 2;
+  ctx.fillStyle = "#d13438";
+  ctx.beginPath(); ctx.arc(x, y + bob, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 13px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("!", x, y + 5 + bob);
+}
+
 export const chaserComing = (s: State) => s.things.some((th) => th.kind === "chaser" && !th.done && th.x + th.w < 0);
 
 function breakStreak(s: State) {
@@ -597,6 +628,10 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
 
   if (!(s.hurt > 0 && Math.floor(s.hurt * 12) % 2)) drawPostman(ctx, s, pal);
   // Ausrufezeichen über dem Postboten, kurz bevor ein Verfolger von hinten auftaucht.
+  // Wütender Senior: Ausrufezeichen kurz bevor er den Rollator wirft.
+  if (s.phase === "run") {
+    for (const th of s.things) if (seniorWarning(th)) drawAlert(ctx, th.x + th.w / 2, th.y - 18, s.t);
+  }
   if (s.phase === "run" && chaserComing(s)) {
     const bob = Math.sin(s.t * 14) * 2;
     ctx.fillStyle = "#d13438";
@@ -939,12 +974,12 @@ function drawPenguin(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
 }
 
 export const NEWS: Record<number, string> = {
-  [UNLOCK.senior]: "Vorsicht: Senioren mit Rollator, manche werfen ihn nach dir. Pinguine schenken dir eine Postrüstung",
-  [UNLOCK.parcel]: "Pakete! In den Paketkasten laufen (doppelte Punkte). Und jemand ist hinter dir her …",
-  [UNLOCK.thief]: "Diebe unterwegs: Achte auf das Ausrufezeichen und spring drüber, sonst ist Post weg",
+  [UNLOCK.senior]: "Senioren mit Rollator! Zeigt einer ein Ausrufezeichen, wirft er gleich. Pinguine schenken dir eine Postrüstung",
+  [UNLOCK.parcel]: "Pakete! In den Paketkasten laufen (doppelte Punkte). Diebe kommen dir entgegen: drüberspringen, sonst ist Post weg",
+  [UNLOCK.chaser]: "Jemand ist hinter dir her! Achte auf das Ausrufezeichen und spring rechtzeitig",
   [UNLOCK.drone]: "Drohnen werfen Elektroschrott ab: kaputte Monitore und Bluescreens",
   [UNLOCK.pigeon]: "Brieftauben werfen Giftbriefe ab: nicht einsammeln, sonst wird dir schummrig",
-  [UNLOCK.dogjump]: "Die Hunde werden frecher: Jeder dritte springt dich an, also früh genug drüber",
+  [UNLOCK.dogjump]: "Die Hunde werden immer frecher: Die meisten springen dich jetzt an, manche richtig hoch",
   [UNLOCK.volcano]: "Am Horizont raucht ein Vulkan. Noch ist es ruhig, aber es wird bald heiß …",
   [UNLOCK.lava]: "Der Vulkan bricht aus! Über die Lavagruben springen, die Stadt fängt an zu brennen",
   [UNLOCK.comet]: "Brennende Kometen fallen vom Himmel: Achte auf die Markierung am Boden",
@@ -1136,16 +1171,33 @@ function drawBox(ctx: CanvasRenderingContext2D, th: Thing, pal: Palette) {
   else ctx.fillRect(th.x + th.w - 2, th.y + 8, 4, 12);
 }
 
+/** Fellfarben: braun, schwarz, weiß, beige, gefleckt (weiß mit dunklen Flecken). Je [hell, dunkel]. */
+export const DOG_COATS: { fur: [string, string]; spots?: string }[] = [
+  { fur: ["#8d5a2b", "#c08a55"] },
+  { fur: ["#2b2b2b", "#5c5c5c"] },
+  { fur: ["#f2f2f2", "#e6e6e6"] },
+  { fur: ["#d8bd8f", "#d9c39b"] },
+  { fur: ["#f2f2f2", "#e6e6e6"], spots: "#2b2b2b" },
+];
+
 function drawDog(ctx: CanvasRenderingContext2D, th: Thing, t: number, dark: boolean) {
-  const legs = Math.sin(t * 22) * 3;
-  ctx.fillStyle = dark ? "#c08a55" : "#8d5a2b";
+  const legs = th.vy !== undefined ? 2 : Math.sin(t * 22) * 3;
+  const coat = DOG_COATS[th.coat ?? 0] ?? DOG_COATS[0];
+  ctx.fillStyle = coat.fur[dark ? 1 : 0];
   roundRect(ctx, th.x + 4, th.y + 4, 24, 11, 5);
   ctx.beginPath(); ctx.arc(th.x + 5, th.y + 5, 7, 0, Math.PI * 2); ctx.fill();
   ctx.fillRect(th.x - 3, th.y + 4, 5, 4);
   ctx.fillRect(th.x + 26, th.y + 2, 8, 3);
   ctx.fillRect(th.x + 7 + legs, th.y + 14, 4, 8);
   ctx.fillRect(th.x + 21 - legs, th.y + 14, 4, 8);
-  ctx.fillStyle = "#000";
+  if (coat.spots) {
+    ctx.fillStyle = coat.spots;
+    ctx.beginPath(); ctx.arc(th.x + 12, th.y + 8, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(th.x + 21, th.y + 10, 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(th.x + 2, th.y - 1, 4, 3);
+  }
+  // Auge: bei dunklem Fell hell, sonst schwarz.
+  ctx.fillStyle = th.coat === 1 ? "#f2f2f2" : "#000";
   ctx.fillRect(th.x + 2, th.y + 2, 2, 2);
 }
 

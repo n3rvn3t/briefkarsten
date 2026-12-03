@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, DOG_JUMP, NEWS, MAX_LEVEL, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
+import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -115,8 +115,8 @@ describe("Minispiel", () => {
     const kinds = (lv: number) => spawnTable(lv).map(([k]) => k);
     expect(kinds(1)).toEqual(["box", "dog", "fence"]);
     expect(kinds(UNLOCK.senior)).toContain("senior");
-    expect(kinds(UNLOCK.parcel)).toEqual(expect.arrayContaining(["parcel", "chaser"]));
-    expect(kinds(UNLOCK.thief)).toContain("thief");
+    expect(kinds(UNLOCK.parcel)).toEqual(expect.arrayContaining(["parcel", "thief"]));
+    expect(kinds(UNLOCK.chaser)).toContain("chaser");
   });
 
   it("Paket zählt doppelt, hebt die Stufe aber nicht", () => {
@@ -161,7 +161,7 @@ describe("Minispiel: Warnung, Drohnen, Pinguin", () => {
   it("Ausrufezeichen kündigt Verfolger an, nicht Diebe", () => {
     const find = (kind: string) => {
       for (let r = 0; r < 1; r += 0.01) {
-        const t = newState(); t.phase = "run"; t.level = UNLOCK.thief; t.nextSpawn = 0;
+        const t = newState(); t.phase = "run"; t.level = UNLOCK.chaser; t.nextSpawn = 0;
         step(t, 1 / 60, () => r);
         if (t.things[0]?.kind === kind) return t;
       }
@@ -338,7 +338,7 @@ describe("Minispiel: Runde 2", () => {
     expect(s.hearts).toBe(2);
   });
 
-  it("Hunde springen erst ab ihrer Stufe, etwa jeder dritte", () => {
+  it("Hunde springen je Stufe häufiger, höchstens zu 75 %", () => {
     const dogs = (level: number) => {
       let seed = 7;
       const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
@@ -351,12 +351,12 @@ describe("Minispiel: Runde 2", () => {
       }
       return { n, leap };
     };
-    expect(dogs(UNLOCK.dogjump - 1).leap).toBe(0);
-    const late = dogs(UNLOCK.dogjump);
-    expect(late.n).toBeGreaterThan(0);
-    expect(late.leap / late.n).toBeGreaterThan(0.2);
-    expect(late.leap / late.n).toBeLessThan(0.5);
-    expect(DOG_JUMP).toBeCloseTo(0.33);
+    expect([1, 2, 3, 7, 8, 10].map(dogJumpChance)).toEqual([0.1, 0.2, 0.30000000000000004, 0.7000000000000001, 0.75, 0.75]);
+    for (const level of [1, 3, 10]) {
+      const r = dogs(level);
+      expect(r.n).toBeGreaterThan(0);
+      expect(Math.abs(r.leap / r.n - dogJumpChance(level))).toBeLessThan(0.1);
+    }
   });
 
   it("Springender Hund hebt ab und landet wieder", () => {
@@ -369,5 +369,54 @@ describe("Minispiel: Runde 2", () => {
 
   it("Jede Stufe ab 2 hat eine Ansage", () => {
     for (let l = 2; l <= MAX_LEVEL; l++) expect(NEWS[l], `Stufe ${l}`).toBeTruthy();
+  });
+});
+
+describe("Minispiel: Runde 3", () => {
+  it("erst Diebe, eine Stufe später Verfolger", () => {
+    expect(UNLOCK.chaser).toBe(UNLOCK.thief + 1);
+    expect(spawnTable(UNLOCK.thief).some(([k]) => k === "chaser")).toBe(false);
+    expect(spawnTable(UNLOCK.chaser).some(([k]) => k === "chaser")).toBe(true);
+    expect(LEVEL_SECS).toBe(30);
+  });
+
+  it("Briefkästen: einfacher Sprung reicht für alle außer den ganz hohen", () => {
+    const reach = (double: boolean) => {
+      const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+      jump(s);
+      let top = s.y, used = false;
+      for (let i = 0; i < 120; i++) {
+        step(s, 1 / 120);
+        if (double && !used && s.vy >= 0) { jump(s); used = true; }
+        top = Math.min(top, s.y);
+      }
+      return top;
+    };
+    const single = reach(false), dbl = reach(true);
+    for (const h of BOX_HEIGHTS) expect(single).toBeLessThan(GROUND - h + 22);
+    expect(single).toBeGreaterThan(GROUND - BOX_DOUBLE + 22);
+    expect(dbl).toBeLessThan(GROUND - BOX_DOUBLE + 22);
+  });
+
+  it("Ausrufezeichen über dem Senior kurz vor dem Wurf", () => {
+    const th: Thing = { kind: "senior", x: 600, y: GROUND - 40, w: 44, h: 40, done: false, vx: -25, throwAt: 400 };
+    expect(seniorWarning(th)).toBe(false);
+    th.x = 400 + SENIOR_WARN;
+    expect(seniorWarning(th)).toBe(true);
+    th.thrown = true;
+    expect(seniorWarning(th)).toBe(false);
+    expect(seniorWarning({ ...th, thrown: false, throwAt: undefined })).toBe(false);
+  });
+
+  it("Hunde haben verschiedene Fellfarben", () => {
+    const coats = new Set<number>();
+    for (let r = 0; r < 1; r += 0.01) {
+      const t = newState(); t.phase = "run"; t.nextSpawn = 0;
+      step(t, 1 / 60, () => r);
+      const d = t.things.find((x) => x.kind === "dog");
+      if (d) coats.add(d.coat!);
+    }
+    expect(DOG_COATS.length).toBe(5);
+    expect(coats.size).toBeGreaterThan(1);
   });
 });
