@@ -1,19 +1,28 @@
 <script lang="ts">
   // Easteregg: Briefkarsten (oder Briefkerstin) stellt Briefe zu. Ein kleines Jump and Run auf einem Canvas.
   import { onMount } from "svelte";
-  import { createGame, W, H, type Game } from "./minigame";
+  import { createGame, toHex, W, H, type Game } from "./minigame";
 
   let { onclose }: { onclose: () => void } = $props();
   let canvas: HTMLCanvasElement;
   let game: Game | undefined;
 
+  // Die Farben sind teils `color-mix(…)`-Ausdrücke. Über ein Element auflösen
+  // und in „#rrggbb“ umwandeln, damit das Spiel hell und dunkel sicher erkennt.
+  function resolve(name: string, fallback: string): string {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${name}, ${fallback})`;
+    canvas.parentElement?.appendChild(probe);
+    const hex = toHex(getComputedStyle(probe).color);
+    probe.remove();
+    return hex ?? fallback;
+  }
   onMount(() => {
-    const css = getComputedStyle(canvas);
     game = createGame(canvas, {
-      accent: css.getPropertyValue("--accent").trim() || "#0f6cbd",
-      text: css.getPropertyValue("--text").trim() || "#242424",
-      pane: css.getPropertyValue("--pane").trim() || "#ffffff",
-      muted: css.getPropertyValue("--muted").trim() || "#616161",
+      accent: resolve("--accent", "#0f6cbd"),
+      text: resolve("--text", "#242424"),
+      pane: resolve("--pane", "#ffffff"),
+      muted: resolve("--muted", "#616161"),
     });
     canvas.focus();
     return () => game?.destroy();
