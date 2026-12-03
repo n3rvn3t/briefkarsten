@@ -36,7 +36,7 @@ Einstellungen › Allgemein › Updates lässt sich wählen: **Aus**, **Benachri
 Signatur prüfen, installieren und neu starten, nie während eine Mail geschrieben
 wird). Selbst aktualisieren können sich das Windows-Setup (`…_x64-setup.exe`) und
 das AppImage; MSI, portable ZIP, `.deb` und Arch-Paket bekommen nur den Hinweis
-mit Link zum Download.
+mit Link zum Download. Dort steht auch die installierte Version.
 
 ## Funktionen
 
@@ -62,7 +62,8 @@ mit Link zum Download.
 - **Suchen:** Sofortfilter, Volltext auf dem Server, Suche über alle Ordner,
   Operatoren wie `from:`, `has:attachment`, `after:`
 - **Außerdem:** Drucken und als PDF speichern, Import von Outlook-Datendateien
-  (.pst), lokaler Kalender mit Einladungen aus Mails, Adressbuch,
+  (.pst), lokaler Kalender mit Einladungen aus Mails (neue Termine per Ziehen im
+  Zeitraster), Adressbuch,
   Befehlspalette (Strg+K), helles und dunkles Design mit Akzentfarben,
   Textgröße in Prozent, alle Menüs anpassbar, Desktop-Benachrichtigungen per IMAP IDLE, Hinweis auf neue Mails
   am Taskleisten-Symbol und auf Wunsch Weiterlaufen im Infobereich (Tray)
@@ -90,7 +91,7 @@ Wiedervorlage, Drucken/PDF und Senden/Empfangen. Unter Einstellungen › Menüs
 die Leiste über der geöffneten Mail, die Schnellaktionen beim Überfahren einer
 Mail in der Liste und die Knöpfe der Mehrfachauswahl. Je Eintrag: ein- oder
 ausblenden, umsortieren, nur Symbol oder Symbol und Text. Beim Rechtsklickmenü
-lassen sich Einträge ein- und ausblenden und umsortieren. Das Hauptmenü (☰) führt zu Konten, PST-Import, Drucken,
+lassen sich Einträge ein- und ausblenden und umsortieren. Das Hauptmenü (☰) führt zu Konten, PST-Import,
 Kategorien, Regeln und den Einstellungen. Fast alles geht auch über
 die Befehlspalette (Strg+K).
 
