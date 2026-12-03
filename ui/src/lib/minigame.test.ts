@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, DOG_JUMP, NEWS, MAX_LEVEL, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
+import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -45,6 +45,7 @@ describe("Minispiel", () => {
     expect(bonusActive(s)).toBe(true);
     box();
     expect(s.delivered).toBe(BONUS_AFTER + 2);
+    s.carrying = 1;
     s.things.push({ kind: "parcel", x: 104, y: GROUND - 46, w: 38, h: 46, done: false, vx: 0 });
     s.y = GROUND - 42; step(s, 1 / 60);
     expect(s.delivered).toBe(BONUS_AFTER + 6);
@@ -115,12 +116,12 @@ describe("Minispiel", () => {
     const kinds = (lv: number) => spawnTable(lv).map(([k]) => k);
     expect(kinds(1)).toEqual(["box", "dog", "fence"]);
     expect(kinds(UNLOCK.senior)).toContain("senior");
-    expect(kinds(UNLOCK.parcel)).toEqual(expect.arrayContaining(["parcel", "chaser"]));
-    expect(kinds(UNLOCK.thief)).toContain("thief");
+    expect(kinds(UNLOCK.parcel)).toEqual(expect.arrayContaining(["parcel", "thief"]));
+    expect(kinds(UNLOCK.chaser)).toContain("chaser");
   });
 
   it("Paket zählt doppelt, hebt die Stufe aber nicht", () => {
-    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.delivered = 7;
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.delivered = 7; s.carrying = 1;
     s.things.push({ kind: "parcel", x: 104, y: GROUND - 46, w: 38, h: 46, done: false, vx: 0 });
     step(s, 1 / 60);
     expect(s.delivered).toBe(9);
@@ -161,7 +162,7 @@ describe("Minispiel: Warnung, Drohnen, Pinguin", () => {
   it("Ausrufezeichen kündigt Verfolger an, nicht Diebe", () => {
     const find = (kind: string) => {
       for (let r = 0; r < 1; r += 0.01) {
-        const t = newState(); t.phase = "run"; t.level = UNLOCK.thief; t.nextSpawn = 0;
+        const t = newState(); t.phase = "run"; t.level = UNLOCK.chaser; t.nextSpawn = 0;
         step(t, 1 / 60, () => r);
         if (t.things[0]?.kind === kind) return t;
       }
@@ -338,7 +339,7 @@ describe("Minispiel: Runde 2", () => {
     expect(s.hearts).toBe(2);
   });
 
-  it("Hunde springen erst ab ihrer Stufe, etwa jeder dritte", () => {
+  it("Hunde springen je Stufe häufiger, höchstens zu 75 %", () => {
     const dogs = (level: number) => {
       let seed = 7;
       const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
@@ -351,12 +352,12 @@ describe("Minispiel: Runde 2", () => {
       }
       return { n, leap };
     };
-    expect(dogs(UNLOCK.dogjump - 1).leap).toBe(0);
-    const late = dogs(UNLOCK.dogjump);
-    expect(late.n).toBeGreaterThan(0);
-    expect(late.leap / late.n).toBeGreaterThan(0.2);
-    expect(late.leap / late.n).toBeLessThan(0.5);
-    expect(DOG_JUMP).toBeCloseTo(0.33);
+    expect([1, 2, 3, 7, 8, 10].map(dogJumpChance)).toEqual([0.1, 0.2, 0.30000000000000004, 0.7000000000000001, 0.75, 0.75]);
+    for (const level of [1, 3, 10]) {
+      const r = dogs(level);
+      expect(r.n).toBeGreaterThan(0);
+      expect(Math.abs(r.leap / r.n - dogJumpChance(level))).toBeLessThan(0.1);
+    }
   });
 
   it("Springender Hund hebt ab und landet wieder", () => {
@@ -369,5 +370,275 @@ describe("Minispiel: Runde 2", () => {
 
   it("Jede Stufe ab 2 hat eine Ansage", () => {
     for (let l = 2; l <= MAX_LEVEL; l++) expect(NEWS[l], `Stufe ${l}`).toBeTruthy();
+  });
+});
+
+describe("Minispiel: Runde 3", () => {
+  it("erst Diebe, eine Stufe später Verfolger", () => {
+    expect(UNLOCK.chaser).toBe(UNLOCK.thief + 1);
+    expect(spawnTable(UNLOCK.thief).some(([k]) => k === "chaser")).toBe(false);
+    expect(spawnTable(UNLOCK.chaser).some(([k]) => k === "chaser")).toBe(true);
+    expect(LEVEL_SECS).toBe(30);
+  });
+
+  it("Briefkästen: einfacher Sprung reicht für alle außer den ganz hohen", () => {
+    const reach = (double: boolean) => {
+      const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+      jump(s);
+      let top = s.y, used = false;
+      for (let i = 0; i < 120; i++) {
+        step(s, 1 / 120);
+        if (double && !used && s.vy >= 0) { jump(s); used = true; }
+        top = Math.min(top, s.y);
+      }
+      return top;
+    };
+    const single = reach(false), dbl = reach(true);
+    for (const h of BOX_HEIGHTS) expect(single).toBeLessThan(GROUND - h + 22);
+    expect(single).toBeGreaterThan(GROUND - BOX_DOUBLE + 22);
+    expect(dbl).toBeLessThan(GROUND - BOX_DOUBLE + 22);
+  });
+
+  it("Ausrufezeichen über dem Senior kurz vor dem Wurf", () => {
+    const th: Thing = { kind: "senior", x: 600, y: GROUND - 40, w: 44, h: 40, done: false, vx: -25, throwAt: 400 };
+    expect(seniorWarning(th)).toBe(false);
+    th.x = 400 + SENIOR_WARN;
+    expect(seniorWarning(th)).toBe(true);
+    th.thrown = true;
+    expect(seniorWarning(th)).toBe(false);
+    expect(seniorWarning({ ...th, thrown: false, throwAt: undefined })).toBe(false);
+  });
+
+  it("Hunde haben verschiedene Fellfarben", () => {
+    const coats = new Set<number>();
+    for (let r = 0; r < 1; r += 0.01) {
+      const t = newState(); t.phase = "run"; t.nextSpawn = 0;
+      step(t, 1 / 60, () => r);
+      const d = t.things.find((x) => x.kind === "dog");
+      if (d) coats.add(d.coat!);
+    }
+    expect(DOG_COATS.length).toBe(5);
+    expect(coats.size).toBeGreaterThan(1);
+  });
+});
+
+describe("Minispiel: Herzen von Brieftauben", () => {
+  const drop = (hearts: number, r: number) => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.hearts = hearts;
+    s.things.push({ kind: "pigeon", x: 300, y: 40, w: 30, h: 18, done: false, vx: -70, dropAt: 299 });
+    step(s, 1 / 60, () => r);
+    return s;
+  };
+
+  it("wirft nur ein Herz ab, wenn schon Herzen fehlen", () => {
+    expect(drop(3, 0).things.some((t) => t.kind === "heart")).toBe(false);
+    expect(drop(3, 0).things.some((t) => t.kind === "poison")).toBe(true);
+    expect(drop(2, 0).things.some((t) => t.kind === "heart")).toBe(true);
+  });
+
+  it("Herz kommt mit 20 % Chance", () => {
+    expect(PIGEON_HEART).toBe(0.2);
+    expect(drop(1, 0.19).things.some((t) => t.kind === "heart")).toBe(true);
+    expect(drop(1, 0.21).things.some((t) => t.kind === "heart")).toBe(false);
+  });
+
+  it("Einsammeln füllt ein Herz auf, höchstens bis zum Maximum", () => {
+    const s = drop(2, 0);
+    const heart = s.things.find((t) => t.kind === "heart")!;
+    heart.x = 110; heart.y = s.y + 10; heart.vy = 0;
+    step(s, 1 / 60, () => 0.99);
+    expect(s.hearts).toBe(3);
+    expect(s.poison).toBe(0);
+    heart.done = false;
+    step(s, 1 / 60, () => 0.99);
+    expect(s.hearts).toBe(3);
+  });
+});
+
+describe("Minispiel: knurrende Hunde", () => {
+  it("bleibt vor dem Sprung stehen, knurrt und springt langsam und flach", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+    s.things.push({ kind: "dog", x: 600, y: GROUND - 22, w: 34, h: 22, done: false, vx: 80, leapAt: 595, leapV: -410 });
+    step(s, 1 / 60);
+    const d = s.things.find((x) => x.kind === "dog")!;
+    expect(d.growl).toBeDefined();
+    expect(d.vx).toBe(0);
+    expect(s.pops.some((p) => p.text === "Grrr!")).toBe(true);
+    // Während des Knurrens noch am Boden.
+    for (let i = 0; i < Math.floor(DOG_GROWL * 60) - 3; i++) step(s, 1 / 60);
+    expect(d.y).toBe(GROUND - 22);
+    let top = GROUND, air = 0;
+    for (let i = 0; i < 120; i++) { step(s, 1 / 60); top = Math.min(top, d.y); if (d.y < GROUND - 22) air++; }
+    expect(GROUND - 22 - top).toBeLessThan(80);
+    expect(GROUND - 22 - top).toBeGreaterThan(30);
+    // Langsamer als der Postbote: deutlich mehr als eine halbe Sekunde in der Luft.
+    expect(air / 60).toBeGreaterThan(0.55);
+  });
+
+  it("springt in der rechten Bildhälfte ab", () => {
+    let seed = 3;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    for (const speed of [260, 450, 720]) {
+      for (let i = 0; i < 200; i++) {
+        const t = newState(); t.phase = "run"; t.level = 10; t.nextSpawn = 0; t.speed = speed; t.t = (speed - 250) / 4;
+        step(t, 1 / 60, rnd);
+        const d = t.things.find((x) => x.kind === "dog" && x.leapAt !== undefined);
+        if (!d) continue;
+        // Absprungstelle = Beginn des Knurrens minus die Strecke, die die Welt währenddessen scrollt.
+        expect(d.leapAt! - t.speed * DOG_GROWL).toBeGreaterThanOrEqual(W / 2 - 1);
+        expect(d.leapAt!).toBeLessThanOrEqual(W);
+      }
+    }
+  });
+});
+
+describe("Minispiel: Pakete einsammeln", () => {
+  const run = () => { const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; return s; };
+  const pickup = (s: ReturnType<typeof newState>) => {
+    s.things.push({ kind: "pickup", x: 108, y: GROUND - 18, w: 22, h: 18, done: false, vx: 0 });
+    s.y = GROUND - 42; s.vy = 0; step(s, 1 / 60);
+  };
+  const box = (s: ReturnType<typeof newState>) => {
+    s.things.push({ kind: "parcel", x: 104, y: GROUND - 46, w: 38, h: 46, done: false, vx: 0 });
+    s.y = GROUND - 42; s.vy = 0; step(s, 1 / 60);
+  };
+
+  it("Pakete werden eingesammelt und am Paketkasten abgegeben (je 2 Punkte)", () => {
+    const s = run();
+    pickup(s); pickup(s);
+    expect(s.carrying).toBe(2);
+    expect(s.delivered).toBe(0);
+    box(s);
+    expect(s.carrying).toBe(0);
+    expect(s.delivered).toBe(4);
+  });
+
+  it("ohne Paket bringt der Kasten nichts und beendet keine Serie", () => {
+    const s = run(); s.streak = 3;
+    box(s);
+    expect(s.delivered).toBe(0);
+    expect(s.streak).toBe(3);
+  });
+
+  it("höchstens PARCEL_MAX Pakete auf einmal", () => {
+    const s = run();
+    for (let i = 0; i < PARCEL_MAX + 2; i++) pickup(s);
+    expect(s.carrying).toBe(PARCEL_MAX);
+  });
+
+  it("Dieb und Verfolger klauen getragene Pakete: 10 Punkte Abzug", () => {
+    for (const kind of ["thief", "chaser"] as const) {
+      const s = run(); s.delivered = 25; s.carrying = 2;
+      s.things.push({ kind, x: 110, y: GROUND - 38, w: 24, h: 38, done: false, vx: 0 });
+      s.y = GROUND - 42; step(s, 1 / 60);
+      expect(s.carrying).toBe(0);
+      expect(s.delivered).toBe(25 - ROB_PARCELS);
+    }
+  });
+
+  it("Paketkasten kommt erst mit Abstand nach dem Paket", () => {
+    let seed = 5;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const s = run(); s.nextSpawn = 0; s.level = UNLOCK.parcel; s.t = LEVEL_SECS * (UNLOCK.parcel - 1) + 0.1;
+    let lastPickup = -1, minGap = Infinity, boxes = 0;
+    const seen = new Set<object>();
+    for (let i = 0; i < 60 * 80; i++) {
+      step(s, 1 / 60, rnd);
+      for (const t of s.things) {
+        if (seen.has(t)) continue;
+        seen.add(t);
+        if (t.kind === "pickup") { if (lastPickup < 0) lastPickup = s.t; s.carrying = 1; }
+        if (t.kind === "parcel" && lastPickup >= 0) { boxes++; minGap = Math.min(minGap, s.t - lastPickup); lastPickup = -1; }
+      }
+      s.hearts = 3; s.phase = "run";
+    }
+    expect(boxes).toBeGreaterThan(0);
+    expect(minGap).toBeGreaterThanOrEqual(PARCEL_GAP[0] - 0.1);
+  });
+
+  it("Paketkasten erscheint erst, wenn es etwas abzugeben gibt", () => {
+    let seed = 11;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    for (let i = 0; i < 400; i++) {
+      const s = run(); s.level = UNLOCK.parcel; s.nextSpawn = 0;
+      step(s, 1 / 60, rnd);
+      expect(s.things.some((t) => t.kind === "parcel")).toBe(false);
+    }
+  });
+});
+
+describe("Minispiel: Gullis, Autos, lange Zäune", () => {
+  const run = () => { const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; return s; };
+
+  it("Zäune werden ab Stufe 2 breiter, ab Stufe 4 bis zur fünffachen Breite", () => {
+    expect(fenceWidths(1)).toEqual([1]);
+    expect(fenceWidths(UNLOCK.wideFence)).toEqual([1, 2, 3]);
+    expect(fenceWidths(UNLOCK.longFence)).toEqual([1, 2, 3, 5]);
+  });
+
+  it("Autos und Gullis kommen erst ab ihrer Stufe", () => {
+    const kinds = (lv: number) => spawnTable(lv).map(([k]) => k);
+    expect(kinds(1)).not.toContain("car");
+    expect(kinds(UNLOCK.car)).toContain("car");
+    expect(kinds(UNLOCK.manhole - 1)).not.toContain("manhole");
+    expect(kinds(UNLOCK.manhole)).toContain("manhole");
+  });
+
+  it("in den offenen Gully fallen ist sofort Game Over, auch mit Postrüstung", () => {
+    const s = run(); s.shield = 5;
+    s.things.push({ kind: "manhole", x: 104, y: GROUND, w: 34, h: 44, done: false, vx: 0 });
+    step(s, 1 / 60);
+    expect(s.phase).toBe("over");
+    expect(s.hearts).toBe(0);
+  });
+
+  it("über den Gully springen ist sicher", () => {
+    const s = run();
+    s.things.push({ kind: "manhole", x: 104, y: GROUND, w: 34, h: 44, done: false, vx: 0 });
+    s.jumping = true; s.y = GROUND - 120; s.vy = -100;
+    step(s, 1 / 60);
+    expect(s.phase).toBe("run");
+    expect(s.hearts).toBe(3);
+  });
+
+  it("gegen ein Auto laufen kostet ein Herz, aufs Dach springen nicht", () => {
+    const { w, h } = CAR_SIZES[1];
+    const a = run();
+    a.things.push({ kind: "car", x: 100, y: GROUND - h, w, h, done: false, vx: 0, coat: 0 });
+    step(a, 1 / 60);
+    expect(a.hearts).toBe(2);
+    const b = run();
+    b.things.push({ kind: "car", x: 100, y: GROUND - h, w, h, done: false, vx: 0, coat: 0 });
+    b.jumping = true; b.y = GROUND - h - 42 - 2; b.vy = 300;
+    step(b, 1 / 60);
+    expect(b.hearts).toBe(3);
+    expect(b.vy).toBeLessThan(0);
+  });
+});
+
+describe("Minispiel: Kristall-Echse", () => {
+  it("erscheint je Punktebereich genau einmal, an zufälliger Stelle", () => {
+    for (let k = 0; k < 20; k++) {
+      const s = newState();
+      expect(s.lizards).toHaveLength(LIZARD_WINDOWS.length);
+      s.lizards.forEach((v, i) => { expect(v).toBeGreaterThanOrEqual(LIZARD_WINDOWS[i][0]); expect(v).toBeLessThanOrEqual(LIZARD_WINDOWS[i][1]); });
+    }
+    expect(spawnTable(10).some(([k]) => k === "lizard")).toBe(false);
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.lizards = [55, 105];
+    const count = () => s.things.filter((t) => t.kind === "lizard").length;
+    s.delivered = 54; step(s, 1 / 60); expect(count()).toBe(0);
+    s.delivered = 56; step(s, 1 / 60); expect(count()).toBe(1);
+    expect(s.pops.some((p) => p.text === "Crystal Lizard!")).toBe(true);
+    step(s, 1 / 60); expect(count()).toBe(1);
+    s.delivered = 104; step(s, 1 / 60); expect(count()).toBe(1);
+    s.delivered = 106; step(s, 1 / 60); expect(count()).toBe(2);
+  });
+
+  it("Erwischen ist harmlos und zeigt einen der Sprüche", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+    s.things.push({ kind: "lizard", x: 112, y: GROUND - 20, w: 42, h: 20, done: false, vx: 0 });
+    s.y = GROUND - 42; step(s, 1 / 60, () => 0.4);
+    expect(s.hearts).toBe(3);
+    expect(s.pops.some((p) => LIZARD_SAYINGS.includes(p.text))).toBe(true);
   });
 });

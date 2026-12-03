@@ -15,9 +15,11 @@ const PX = 110;
 const PW = 24;
 const PH = 42;
 const HEARTS = 3;
+/** Chance, dass eine Brieftaube statt eines Giftbriefs ein Herz abwirft (nur wenn Herzen fehlen). */
+export const PIGEON_HEART = 0.2;
 
-export type Kind = "box" | "parcel" | "dog" | "fence" | "senior" | "chaser" | "thief" | "drone" | "monitor" | "bluescreen" | "tux"
-  | "rollator" | "pigeon" | "poison" | "lava" | "comet";
+export type Kind = "box" | "parcel" | "pickup" | "dog" | "fence" | "senior" | "chaser" | "thief" | "drone" | "monitor" | "bluescreen" | "tux"
+  | "rollator" | "pigeon" | "poison" | "heart" | "lava" | "comet" | "car" | "manhole" | "lizard";
 export interface Thing {
   kind: Kind; x: number; y: number; w: number; h: number; done: boolean; vx: number;
   /** Fallgeschwindigkeit (abgeworfener Elektroschrott). */
@@ -34,6 +36,11 @@ export interface Thing {
   thrown?: boolean;
   /** Hund springt den Postboten an, sobald er diese x-Position erreicht. */
   leapAt?: number;
+  /** Hund: Absprunggeschwindigkeit (negativ, unterschiedlich hoch) und Fellfarbe (Index in DOG_COATS). */
+  leapV?: number;
+  /** Sekunden, die der Hund schon vor dem Sprung knurrt. */
+  growl?: number;
+  coat?: number;
   /** Komet: Fallgeschwindigkeit (gleichmäßig, ohne Schwerkraft). */
   fall?: number;
   /** Komet eingeschlagen: Sekunden seitdem (Krater brennt kurz nach). */
@@ -62,6 +69,8 @@ export interface State {
   things: Thing[];
   nextSpawn: number;
   delivered: number;
+  /** Eingesammelte Pakete, die noch zum Paketkasten müssen. */
+  carrying: number;
   /** Treffer in Folge; ab BONUS_AFTER zählt jede Zustellung doppelt. */
   streak: number;
   hearts: number;
@@ -77,13 +86,19 @@ export interface State {
   shield: number;
   /** Restzeit der Vergiftung (Giftbrief) in Sekunden: kein Doppelsprung, alles schwankt. */
   poison: number;
+  /** Spielzeit (s), ab der wieder ein Paketkasten kommen darf (Abstand zum letzten Paket). */
+  parcelFrom?: number;
+  /** Punktestände, bei denen die Kristall-Echse noch je einmal erscheint (aufsteigend). */
+  lizards: number[];
+  /** In einen Gully gefallen: Sekunden seit dem Sturz (für das Versinken). */
+  fell?: number;
 }
 
 /** Jede Stufe dauert gleich lang (Sekunden Laufzeit), egal wie viele Punkte es gibt. */
-export const LEVEL_SECS = 40;
+export const LEVEL_SECS = 30;
 export const MAX_LEVEL = 10;
 /** Ab diesen Stufen kommen neue Gegner und Pakete dazu. */
-export const UNLOCK = { senior: 2, tux: 2, parcel: 3, chaser: 3, thief: 4, drone: 5, pigeon: 6, dogjump: 7, volcano: 8, lava: 9, comet: 10 } as const;
+export const UNLOCK = { senior: 2, tux: 2, car: 2, wideFence: 2, manhole: 3, longFence: 4, parcel: 3, thief: 3, chaser: 4, drone: 5, pigeon: 6, dogjump: 7, volcano: 8, lava: 9, comet: 10 } as const;
 /** So lange schützt die Postrüstung. */
 export const SHIELD_SECS = 5;
 /** So lange vor seinem Auftauchen warnt ein Ausrufezeichen vor dem Verfolger. */
@@ -96,10 +111,39 @@ export const SENIOR_THROW = 0.33;
 export const SENIOR_FUME = 0.3;
 /** So lange wirkt ein Giftbrief. */
 export const POISON_SECS = 5;
-/** Anteil der Hunde, die ab UNLOCK.dogjump den Postboten anspringen. */
-export const DOG_JUMP = 0.33;
+/** Anteil der Hunde, die den Postboten anspringen: 10 % je Stufe, höchstens 75 %. */
+export const dogJumpChance = (level: number) => Math.min(0.75, 0.1 * level);
+/** Hund bleibt vor dem Sprung so lange stehen und knurrt (Sekunden). */
+export const DOG_GROWL = 0.5;
+/** Eigene, schwächere Schwerkraft für Hundesprünge: langsamer und flacher als der Postbote. */
+export const DOG_GRAVITY = 1150;
+/** Absprunggeschwindigkeit der Hunde (min/max); ergibt etwa 35 bis 75 px Sprunghöhe. */
+export const DOG_LEAP = [280, 410] as const;
 /** So viele Briefe nehmen Dieb und Verfolger bei einem Treffer mit (dazu ein Herz). */
 export const ROB = 5;
+/** Punktabzug, wenn Dieb oder Verfolger die getragenen Pakete klauen. */
+export const ROB_PARCELS = 10;
+/** Zaunbreiten als Vielfaches eines einfachen Zauns (16 px), je nach Stufe. */
+export const fenceWidths = (level: number) =>
+  level >= UNLOCK.longFence ? [1, 2, 3, 5] : level >= UNLOCK.wideFence ? [1, 2, 3] : [1];
+/** Geparkte Autos: Kleinwagen, Limousine, Transporter. */
+export const CAR_SIZES = [{ w: 56, h: 28 }, { w: 74, h: 34 }, { w: 90, h: 46 }] as const;
+export const CAR_COLORS = ["#d13438", "#0f6cbd", "#2e8b57", "#f2c200", "#e8e8e8", "#3a3a3a", "#8a8f98", "#e07020"];
+/** Punktebereiche, in denen die Kristall-Echse je einmal an zufälliger Stelle auftaucht. */
+export const LIZARD_WINDOWS: readonly [number, number][] = [[50, 60], [100, 110], [150, 160], [200, 220], [250, 270], [300, 350], [400, 500]];
+/** Sprüche, wenn man die Kristall-Echse erwischt (zufällig einer). */
+export const LIZARD_SAYINGS = ["git gud", "praise the sun!", "you died!", "arise tarnished!"];
+/** Sekunden zwischen einem Paket und dem nächsten Paketkasten: mindestens/höchstens. */
+export const PARCEL_GAP = [10, 20] as const;
+/** So viele Pakete kann der Postbote gleichzeitig tragen. */
+export const PARCEL_MAX = 3;
+/** Höhen der Briefkästen (Oberkante über dem Boden) für einfachen Sprung. */
+export const BOX_HEIGHTS = [60, 84, 106, 128];
+/** So hoch, dass nur der Doppelsprung reicht (einfacher Sprung endet knapp darunter). */
+export const BOX_DOUBLE = 200;
+const BOX_DOUBLE_SHARE = 0.18;
+/** So viele Pixel vor dem Wurf erscheint über dem Senior ein Ausrufezeichen. */
+export const SENIOR_WARN = 160;
 /** Gegner, die beim Draufspringen umfallen. */
 const ENEMIES: Kind[] = ["dog", "senior", "chaser", "thief"];
 
@@ -108,8 +152,9 @@ export const levelFor = (seconds: number) => Math.min(MAX_LEVEL, 1 + Math.floor(
 export function newState(best = 0, hero: Hero = "karsten"): State {
   return {
     phase: "start", hero, t: 0, speed: 260, y: GROUND - PH, vy: 0, jumping: false, doubled: false, holding: false,
-    things: [], nextSpawn: 300, delivered: 0, streak: 0, hearts: HEARTS, hurt: 0, dist: 0, pops: [], best,
+    things: [], nextSpawn: 300, delivered: 0, carrying: 0, streak: 0, hearts: HEARTS, hurt: 0, dist: 0, pops: [], best,
     level: 1, banner: 9, shield: 0, poison: 0,
+    lizards: LIZARD_WINDOWS.map(([a, b]) => a + Math.floor(Math.random() * (b - a + 1))),
   };
 }
 
@@ -137,8 +182,10 @@ export function release(s: State) {
 /** Gewichte der Dinge, die auf Stufe `level` erscheinen können. */
 export function spawnTable(level: number): [Kind, number][] {
   const t: [Kind, number][] = [["box", 50], ["dog", 30], ["fence", 20]];
-  if (level >= UNLOCK.senior) t.push(["senior", 12]);
-  if (level >= UNLOCK.parcel) t.push(["parcel", 22]);
+  if (level >= UNLOCK.senior) t.push(["senior", 24]);
+  if (level >= UNLOCK.car) t.push(["car", 18]);
+  if (level >= UNLOCK.manhole) t.push(["manhole", 10]);
+  if (level >= UNLOCK.parcel) t.push(["parcel", 22], ["pickup", 16]);
   if (level >= UNLOCK.chaser) t.push(["chaser", 8 + level]);
   if (level >= UNLOCK.thief) t.push(["thief", 8 + level]);
   if (level >= UNLOCK.drone) t.push(["drone", 6 + level * 2]);
@@ -157,25 +204,48 @@ function pick(level: number, r: number): Kind {
 }
 
 function spawn(s: State, rnd: () => number) {
-  const kind = pick(s.level, rnd());
+  let kind = pick(s.level, rnd());
+  // Paketkasten nur, wenn es etwas abzugeben gibt; sonst erst ein Paket zum Einsammeln.
+  // Mit vollen Armen kommt statt eines weiteren Pakets der Kasten.
+  const pending = s.carrying + s.things.filter((th) => th.kind === "pickup" && !th.done).length;
+  if (kind === "parcel" && pending === 0) kind = "pickup";
+  else if (kind === "pickup" && s.carrying >= PARCEL_MAX) kind = "parcel";
+  // Der Kasten kommt nicht direkt hinter dem Paket, sondern erst nach einer zufälligen Strecke.
+  if (kind === "parcel" && s.t < (s.parcelFrom ?? 0)) kind = "box";
+  // Uhr läuft ab dem ersten Paket seit der letzten Abgabe.
+  if (kind === "pickup" && pending === 0) s.parcelFrom = s.t + PARCEL_GAP[0] + rnd() * (PARCEL_GAP[1] - PARCEL_GAP[0]);
   const x = W + 20;
   let thing: Thing;
   switch (kind) {
     case "box": {
-      // Briefkasten auf einem Pfahl: niedrig (kleiner Hüpfer) oder hoch (voller Sprung).
-      const high = rnd() < 0.45;
-      thing = { kind, x, y: GROUND - (high ? 128 : 68), w: 30, h: 22, done: false, vx: 0 };
+      // Briefkasten auf einem Pfahl in verschiedenen Höhen: niedrig (kleiner Hüpfer) bis hoch
+      // (voller Sprung). Ab Stufe 2 hängen manche so hoch, dass nur der Doppelsprung reicht.
+      const r = rnd();
+      const tall = s.level >= 2 ? BOX_DOUBLE_SHARE : 0;
+      const lift = r < tall ? BOX_DOUBLE : BOX_HEIGHTS[Math.floor(((r - tall) / (1 - tall)) * BOX_HEIGHTS.length) % BOX_HEIGHTS.length];
+      thing = { kind, x, y: GROUND - lift, w: 30, h: 22, done: false, vx: 0 };
       break;
     }
     case "parcel":
-      // Paketkasten: breiter, steht auf dem Boden, zählt doppelt. Man läuft hinein (kein Sprung nötig),
-      // springt man drüber, ist das Paket verpasst.
+      // Paketkasten: breiter, steht auf dem Boden. Hineinlaufen gibt alle getragenen Pakete ab
+      // (je 2 Punkte). Wer mit Paketen daran vorbeispringt, hat ihn verpasst.
       thing = { kind, x, y: GROUND - 46, w: 38, h: 46, done: false, vx: 0 };
+      break;
+    case "pickup":
+      // Herumliegendes Paket: mal am Boden, mal nur mit Sprung erreichbar.
+      thing = { kind, x, y: rnd() < 0.6 ? GROUND - 18 : GROUND - 96, w: 22, h: 18, done: false, vx: 0 };
       break;
     case "dog":
       thing = { kind, x, y: GROUND - 22, w: 34, h: 22, done: false, vx: 40 + rnd() * 50 };
-      // Später springt jeder dritte Hund kurz vor dem Postboten hoch.
-      if (s.level >= UNLOCK.dogjump && rnd() < DOG_JUMP) thing.leapAt = PX + 150 + rnd() * 90;
+      thing.coat = Math.floor(rnd() * DOG_COATS.length) % DOG_COATS.length;
+      if (rnd() < dogJumpChance(s.level)) {
+        // Mal ein kleiner Hüpfer, mal ein etwas höherer Satz.
+        const v = DOG_LEAP[0] + rnd() * (DOG_LEAP[1] - DOG_LEAP[0]);
+        thing.leapV = -v;
+        // Abgesprungen wird in der rechten Bildhälfte: Knurren beginnt so weit rechts,
+        // dass der Hund nach dem Stehenbleiben noch vor der Bildmitte abhebt.
+        thing.leapAt = Math.min(W - 20, W / 2 + s.speed * DOG_GROWL + rnd() * W * 0.25);
+      }
       break;
     case "senior":
       // Langsam mit Rollator unterwegs, breit: früh abspringen. Jeder dritte beschwert sich
@@ -191,7 +261,7 @@ function spawn(s: State, rnd: () => number) {
       break;
     }
     case "thief":
-      // Rennt entgegen und klaut bei Berührung Post, kostet aber kein Herz.
+      // Rennt entgegen und klaut bei Berührung Post und ein Herz. Kommt von vorn, daher ohne Warnung.
       thing = { kind, x, y: GROUND - 38, w: 24, h: 38, done: false, vx: 140 + s.level * 15 };
       break;
     case "drone":
@@ -223,8 +293,22 @@ function spawn(s: State, rnd: () => number) {
       // Pinguin-Powerup: mal am Boden, mal nur mit Sprung erreichbar.
       thing = { kind, x, y: rnd() < 0.5 ? GROUND - 30 : GROUND - 110, w: 24, h: 28, done: false, vx: 0 };
       break;
-    default:
-      thing = { kind: "fence", x, y: GROUND - 30, w: 16, h: 30, done: false, vx: 0 };
+    case "car": {
+      // Geparktes Auto: drüberspringen oder aufs Dach hüpfen.
+      const size = CAR_SIZES[Math.floor(rnd() * CAR_SIZES.length) % CAR_SIZES.length];
+      thing = { kind, x, y: GROUND - size.h, w: size.w, h: size.h, done: false, vx: 0 };
+      thing.coat = Math.floor(rnd() * CAR_COLORS.length) % CAR_COLORS.length;
+      break;
+    }
+    case "manhole":
+      // Offener Gullideckel: wer hineinfällt, hat sofort Feierabend.
+      thing = { kind, x, y: GROUND, w: 34, h: H - GROUND, done: false, vx: 0 };
+      break;
+    default: {
+      const widths = fenceWidths(s.level);
+      const n = widths[Math.floor(rnd() * widths.length) % widths.length];
+      thing = { kind: "fence", x, y: GROUND - 30, w: 16 * n, h: 30, done: false, vx: 0 };
+    }
   }
   s.things.push(thing);
   // Höhere Stufe: dichter. Nach einem Verfolger kurz Luft lassen.
@@ -255,6 +339,12 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
 
   s.nextSpawn -= dx;
   if (s.nextSpawn <= 0) spawn(s, rnd);
+  // Kristall-Echse: je Punktebereich einmal, sobald der ausgeloste Punktestand erreicht ist.
+  if (s.lizards.length && s.delivered >= s.lizards[0]) {
+    while (s.lizards.length && s.delivered >= s.lizards[0]) s.lizards.shift();
+    s.things.push({ kind: "lizard", x: W + 20, y: GROUND - 20, w: 42, h: 20, done: false, vx: 420 + rnd() * 120 });
+    s.pops.push({ x: W - 150, y: GROUND - 50, text: "Crystal Lizard!", t: 0 });
+  }
 
   const me = player(s);
   const dropped: Thing[] = [];
@@ -277,7 +367,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       }
       continue;
     }
-    if (th.vy !== undefined) {
+    if (th.vy !== undefined && th.kind !== "dog") {
       th.vy += GRAVITY * 0.6 * dt;
       th.y = Math.min(GROUND - th.h, th.y + th.vy * dt);
     }
@@ -292,7 +382,8 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
     if (th.kind === "pigeon") {
       if (!th.done && th.dropAt !== undefined && th.x <= th.dropAt) {
         th.done = true;
-        dropped.push({ kind: "poison", x: th.x + 6, y: th.y + th.h, w: 20, h: 14, done: false, vx: 0, vy: 0 });
+        const heart = s.hearts < HEARTS && rnd() < PIGEON_HEART;
+        dropped.push({ kind: heart ? "heart" : "poison", x: th.x + 6, y: th.y + th.h, w: 20, h: 14, done: false, vx: 0, vy: 0 });
       }
       continue;
     }
@@ -309,14 +400,44 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       }
     }
     if (th.kind === "dog" && th.knocked === undefined) {
-      if (th.leapAt !== undefined && th.vy === undefined && th.x <= th.leapAt) th.vy = -640;
+      if (th.leapAt !== undefined && th.vy === undefined && th.growl === undefined && th.x <= th.leapAt) {
+        // Stehen bleiben und knurren, dann springen.
+        th.growl = 0;
+        th.vx = 0;
+        s.pops.push({ x: th.x - 4, y: th.y - 12, text: "Grrr!", t: 0 });
+      }
+      if (th.growl !== undefined && th.vy === undefined && th.leapAt !== undefined) {
+        th.growl += dt;
+        if (th.growl >= DOG_GROWL) th.vy = th.leapV ?? -DOG_LEAP[1];
+      }
       if (th.vy !== undefined) {
-        th.vy += GRAVITY * dt;
+        th.vy += DOG_GRAVITY * dt;
         th.y = Math.min(GROUND - th.h, th.y + th.vy * dt);
         if (th.y >= GROUND - th.h && th.vy > 0) { th.vy = undefined; th.leapAt = undefined; }
       }
     }
     if (th.done) continue;
+    if (th.kind === "lizard") {
+      if (hit(me, th)) {
+        th.done = true;
+        const say = LIZARD_SAYINGS[Math.floor(rnd() * LIZARD_SAYINGS.length) % LIZARD_SAYINGS.length];
+        s.pops.push({ x: PX, y: s.y - 12, text: say, t: 0 });
+      }
+      continue;
+    }
+    if (th.kind === "manhole") {
+      // Füße über dem Loch und am Boden: hineingefallen, sofort vorbei (auch mit Postrüstung).
+      const feet = PX + PW / 2;
+      if (!s.jumping && th.x + 4 < feet && th.x + th.w - 4 > feet) {
+        th.done = true;
+        s.fell = 0;
+        s.hearts = 0;
+        s.phase = "over";
+        s.best = Math.max(s.best, s.delivered);
+        s.pops.push({ x: PX, y: s.y - 8, text: "In den Gully gefallen!", t: 0 });
+      }
+      continue;
+    }
     if (th.kind === "lava") {
       // Nur wer am Boden steht und mit den Füßen über der Grube ist, fällt hinein.
       const feet = PX + PW / 2;
@@ -326,6 +447,14 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
         s.jumping = true;
         s.doubled = true;
         damage(s, PX, s.y - 8, "Heiß!");
+      }
+      continue;
+    }
+    if (th.kind === "heart") {
+      if (hit(me, th)) {
+        th.done = true;
+        s.hearts = Math.min(HEARTS, s.hearts + 1);
+        s.pops.push({ x: PX, y: s.y - 8, text: "+1 ♥", t: 0 });
       }
       continue;
     }
@@ -346,14 +475,29 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       }
       continue;
     }
+    if (th.kind === "pickup") {
+      if (hit(me, th) && s.carrying < PARCEL_MAX) {
+        th.done = true;
+        s.carrying++;
+        s.pops.push({ x: th.x, y: th.y - 6, text: "+Paket eingesammelt", t: 0 });
+      }
+      continue;
+    }
+    if (th.kind === "parcel" && s.carrying === 0) {
+      // Nichts dabei: der Kasten ist nur Kulisse.
+      if (th.x + th.w < PX) th.done = true;
+      continue;
+    }
     if (th.kind === "box" || th.kind === "parcel") {
       if (hit(me, th)) {
         th.done = true;
         const bonus = bonusActive(s);
-        const n = (th.kind === "parcel" ? 2 : 1) * (bonus ? 2 : 1);
+        const count = th.kind === "parcel" ? s.carrying : 0;
+        const n = (th.kind === "parcel" ? 2 * count : 1) * (bonus ? 2 : 1);
+        if (th.kind === "parcel") s.carrying = 0;
         s.delivered += n;
         s.streak++;
-        s.pops.push({ x: th.x, y: th.y - 6, text: `+${n}` + (bonus ? " Bonus" : th.kind === "parcel" ? " Paket" : ""), t: 0 });
+        s.pops.push({ x: th.x, y: th.y - 6, text: `+${n}` + (bonus ? " Bonus" : th.kind === "parcel" ? (count > 1 ? " Pakete" : " Paket") : ""), t: 0 });
         if (s.streak === BONUS_AFTER) s.pops.push({ x: PX, y: s.y - 30, text: "+Bonus: doppelte Punkte!", t: 0 });
       } else if (th.x + th.w < PX) {
         // Verpasst: kostet kein Herz, beendet aber die Serie (und damit den Bonus).
@@ -377,20 +521,37 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
         if (ENEMIES.includes(th.kind)) { th.knocked = 0; th.vx = 0; }
         s.pops.push({ x: PX, y: s.y - 8, text: ENEMIES.includes(th.kind) ? "+Umgehauen!" : stomp ? "+Hopp!" : "+Abgeprallt!", t: 0 });
       } else if (th.kind === "thief" || th.kind === "chaser") {
-        // Dieb und Verfolger: Post weg und ein Herz.
-        const lost = Math.min(ROB, s.delivered);
+        // Dieb und Verfolger: Getragene Pakete sind weg (10 Punkte Abzug), sonst Briefe; dazu ein Herz.
+        const parcels = s.carrying > 0;
+        const lost = Math.min(parcels ? ROB_PARCELS : ROB, s.delivered);
         s.delivered -= lost;
-        damage(s, PX, s.y - 8, th.kind === "thief" ? (lost ? `Geklaut! −${lost}` : "Nichts zu holen!") : lost ? `Erwischt! −${lost}` : "Erwischt!");
+        s.carrying = 0;
+        const what = parcels ? "Pakete geklaut!" : th.kind === "thief" ? "Geklaut!" : "Erwischt!";
+        damage(s, PX, s.y - 8, lost ? `${what} −${lost}` : parcels ? what : th.kind === "thief" ? "Nichts zu holen!" : "Erwischt!");
       } else {
         damage(s, PX, s.y - 8, OUCH[th.kind] ?? "Autsch");
       }
     }
   }
   s.things.push(...dropped);
-  s.things = s.things.filter((th) => (th.kind === "chaser" && !th.done ? true : th.x > -80) && th.x < W + 120);
+  s.things = s.things.filter((th) => (th.kind === "chaser" && !th.done ? true : th.x + th.w > -20) && th.x < W + 120);
 }
 
 /** Kommt gleich ein Verfolger von hinten? Dann warnt ein Ausrufezeichen über dem Postboten. */
+/** Senior, der gleich wirft: von SENIOR_WARN Pixeln vor dem Wurfpunkt bis zum Wurf. */
+export const seniorWarning = (th: Thing) =>
+  th.kind === "senior" && th.throwAt !== undefined && !th.thrown && !th.done && th.knocked === undefined && th.x <= th.throwAt + SENIOR_WARN;
+
+function drawAlert(ctx: CanvasRenderingContext2D, x: number, y: number, t: number) {
+  const bob = Math.sin(t * 14) * 2;
+  ctx.fillStyle = "#d13438";
+  ctx.beginPath(); ctx.arc(x, y + bob, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 13px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("!", x, y + 5 + bob);
+}
+
 export const chaserComing = (s: State) => s.things.some((th) => th.kind === "chaser" && !th.done && th.x + th.w < 0);
 
 function breakStreak(s: State) {
@@ -400,7 +561,7 @@ function breakStreak(s: State) {
 
 const OUCH: Partial<Record<Kind, string>> = {
   dog: "Wuff!", senior: "Na hören Sie mal!", chaser: "Erwischt!", rollator: "Rollator!",
-  monitor: "Update fehlgeschlagen!", bluescreen: "Bluescreen!",
+  monitor: "Update fehlgeschlagen!", bluescreen: "Bluescreen!", car: "Blech!", fence: "Autsch, Zaun!",
 };
 
 function levelUp(s: State) {
@@ -570,7 +731,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
       ctx.translate(-(th.x + th.w), -(th.y + th.h));
     }
     if (th.kind === "box") drawBox(ctx, th, pal);
-    else if (th.kind === "parcel") drawParcel(ctx, th, pal);
+    else if (th.kind === "parcel") drawParcel(ctx, th, pal, s.carrying > 0);
+    else if (th.kind === "pickup") { if (!th.done) drawPackage(ctx, th.x, th.y, th.w, th.h); }
     else if (th.kind === "dog") drawDog(ctx, th, s.t, dark);
     else if (th.kind === "senior") drawSenior(ctx, th, s.t, dark);
     else if (th.kind === "chaser") drawRunner(ctx, th, s.t, "#5b6b7f", false, dark);
@@ -582,8 +744,12 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     else if (th.kind === "rollator") drawRollator(ctx, th.x, th.y + 2, dark, th.vy !== undefined && th.y < GROUND - th.h ? s.t * 9 : 0);
     else if (th.kind === "pigeon") drawPigeon(ctx, th, s.t);
     else if (th.kind === "poison") { if (!th.done) drawPoison(ctx, th); }
+    else if (th.kind === "heart") { if (!th.done) drawHeart(ctx, th); }
     else if (th.kind === "lava") drawLava(ctx, th, s.t);
     else if (th.kind === "comet") drawComet(ctx, th, s);
+    else if (th.kind === "car") drawCar(ctx, th, dark);
+    else if (th.kind === "manhole") drawManhole(ctx, th, dark);
+    else if (th.kind === "lizard") { if (!th.done) drawLizard(ctx, th, s.t); }
     else drawFence(ctx, th, dark);
     if (fallen) ctx.restore();
   }
@@ -595,8 +761,23 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     ctx.fill();
   }
 
-  if (!(s.hurt > 0 && Math.floor(s.hurt * 12) % 2)) drawPostman(ctx, s, pal);
+  if (!(s.hurt > 0 && Math.floor(s.hurt * 12) % 2)) {
+    if (s.fell !== undefined) {
+      // Halb im Gully versunken.
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, W, GROUND + 3); ctx.clip();
+      ctx.translate(0, 26);
+      drawPostman(ctx, s, pal);
+      ctx.restore();
+    } else drawPostman(ctx, s, pal);
+    // Getragene Pakete als Stapel vor dem Bauch.
+    for (let i = 0; i < s.carrying; i++) drawPackage(ctx, PX + PW - 4, s.y + 16 - i * 9, 14, 10);
+  }
   // Ausrufezeichen über dem Postboten, kurz bevor ein Verfolger von hinten auftaucht.
+  // Wütender Senior: Ausrufezeichen kurz bevor er den Rollator wirft.
+  if (s.phase === "run") {
+    for (const th of s.things) if (seniorWarning(th)) drawAlert(ctx, th.x + th.w / 2, th.y - 18, s.t);
+  }
   if (s.phase === "run" && chaserComing(s)) {
     const bob = Math.sin(s.t * 14) * 2;
     ctx.fillStyle = "#d13438";
@@ -613,7 +794,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.textAlign = "center";
   for (const p of s.pops) {
     ctx.globalAlpha = 1 - p.t / 0.9;
-    ctx.fillStyle = p.text.startsWith("+") ? pal.accent : "#d13438";
+    ctx.fillStyle = p.text === "Crystal Lizard!" || LIZARD_SAYINGS.includes(p.text) ? "#1fa8e0" : p.text.startsWith("+") ? pal.accent : "#d13438";
     ctx.fillText(p.text, p.x + 12, p.y - p.t * 30);
   }
   ctx.globalAlpha = 1;
@@ -622,7 +803,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.textAlign = "left";
   ctx.fillStyle = dark || volcano ? "#f0f0f0" : "#242424";
   ctx.font = "600 15px system-ui, sans-serif";
-  ctx.fillText(`✉ ${s.delivered} zugestellt`, 14, 24);
+  ctx.fillText(`✉ ${s.delivered} zugestellt` + (s.carrying ? `   📦 ${s.carrying}/${PARCEL_MAX}` : ""), 14, 24);
   ctx.textAlign = "right";
   ctx.fillStyle = "#d13438";
   ctx.fillText("♥".repeat(Math.max(0, s.hearts)) + "♡".repeat(HEARTS - Math.max(0, s.hearts)), W - 14, 24);
@@ -939,19 +1120,30 @@ function drawPenguin(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
 }
 
 export const NEWS: Record<number, string> = {
-  [UNLOCK.senior]: "Vorsicht: Senioren mit Rollator, manche werfen ihn nach dir. Pinguine schenken dir eine Postrüstung",
-  [UNLOCK.parcel]: "Pakete! In den Paketkasten laufen (doppelte Punkte). Und jemand ist hinter dir her …",
-  [UNLOCK.thief]: "Diebe unterwegs: Achte auf das Ausrufezeichen und spring drüber, sonst ist Post weg",
+  [UNLOCK.senior]: "Senioren mit Rollator! Zeigt einer ein Ausrufezeichen, wirft er gleich. Pinguine schenken dir eine Postrüstung. Außerdem stehen geparkte Autos und längere Zäune im Weg",
+  [UNLOCK.parcel]: "Vorsicht, offene Gullideckel: Wer hineinfällt, hat sofort Feierabend! Pakete! Sammle herumliegende Pakete ein und bring sie zum Paketkasten (je 2 Punkte). Diebe kommen dir entgegen: drüberspringen, sonst sind die Pakete weg und es gibt 10 Punkte Abzug",
+  [UNLOCK.chaser]: "Jemand ist hinter dir her! Achte auf das Ausrufezeichen und spring rechtzeitig. Manche Zäune sind jetzt richtig lang",
   [UNLOCK.drone]: "Drohnen werfen Elektroschrott ab: kaputte Monitore und Bluescreens",
-  [UNLOCK.pigeon]: "Brieftauben werfen Giftbriefe ab: nicht einsammeln, sonst wird dir schummrig",
-  [UNLOCK.dogjump]: "Die Hunde werden frecher: Jeder dritte springt dich an, also früh genug drüber",
+  [UNLOCK.pigeon]: "Brieftauben werfen Giftbriefe ab: nicht einsammeln, sonst wird dir schummrig. Manchmal ist es auch ein Herz, wenn dir eins fehlt",
+  [UNLOCK.dogjump]: "Die Hunde werden immer frecher: Viele bleiben stehen, knurren und springen dann auf dich zu",
   [UNLOCK.volcano]: "Am Horizont raucht ein Vulkan. Noch ist es ruhig, aber es wird bald heiß …",
   [UNLOCK.lava]: "Der Vulkan bricht aus! Über die Lavagruben springen, die Stadt fängt an zu brennen",
   [UNLOCK.comet]: "Brennende Kometen fallen vom Himmel: Achte auf die Markierung am Boden",
 };
 
-function drawParcel(ctx: CanvasRenderingContext2D, th: Thing, pal: Palette) {
-  // Paketkasten mit Paket-Symbol; nach dem Zustellen grau mit Häkchen.
+/** Braunes Paket mit Klebeband. */
+function drawPackage(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  ctx.fillStyle = "#b07a3f";
+  roundRect(ctx, x, y, w, h, 2);
+  ctx.fillStyle = "#e8c58a";
+  ctx.fillRect(x + w / 2 - 1.5, y, 3, h);
+  ctx.fillStyle = "#7a5228";
+  ctx.fillRect(x, y + h - 2, w, 2);
+}
+
+function drawParcel(ctx: CanvasRenderingContext2D, th: Thing, pal: Palette, active: boolean) {
+  // Paketkasten mit Paket-Symbol; nach dem Zustellen grau mit Häkchen. Ohne Pakete dabei blasser.
+  if (!active && !th.done) ctx.globalAlpha = 0.55;
   ctx.fillStyle = th.done ? "#9e9e9e" : "#ffcc00";
   roundRect(ctx, th.x, th.y, th.w, th.h, 4);
   ctx.fillStyle = "#2b2b3a";
@@ -960,6 +1152,7 @@ function drawParcel(ctx: CanvasRenderingContext2D, th: Thing, pal: Palette) {
   ctx.fillRect(th.x + 9, th.y + 14, th.w - 18, 18);
   ctx.fillStyle = th.done ? pal.accent : "#e8c58a";
   ctx.fillRect(th.x + th.w / 2 - 2, th.y + 14, 4, 18);
+  ctx.globalAlpha = 1;
 }
 
 function drawSenior(ctx: CanvasRenderingContext2D, th: Thing, t: number, dark: boolean) {
@@ -1043,6 +1236,20 @@ function drawPigeon(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
   ctx.moveTo(x + 10, y + 7); ctx.lineTo(x + 22, y + 7); ctx.lineTo(x + 18, y + 7 - flap * 11); ctx.closePath();
   ctx.fill();
   if (!th.done) drawPoison(ctx, { ...th, x: x + 8, y: y + 14, w: 16, h: 11 });
+}
+
+/** Herz von der Brieftaube: füllt ein verlorenes Leben wieder auf. */
+function drawHeart(ctx: CanvasRenderingContext2D, th: Thing) {
+  const cx = th.x + th.w / 2, top = th.y + 2, r = th.w / 4;
+  ctx.fillStyle = "#e5484d";
+  ctx.beginPath();
+  ctx.arc(cx - r, top + r, r, Math.PI, 0);
+  ctx.arc(cx + r, top + r, r, Math.PI, 0);
+  ctx.lineTo(cx, th.y + th.h + 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.55)";
+  ctx.beginPath(); ctx.arc(cx - r * 1.2, top + r * 0.8, r * 0.35, 0, Math.PI * 2); ctx.fill();
 }
 
 /** Giftbrief: grünlicher Umschlag mit Totenkopf. */
@@ -1136,16 +1343,55 @@ function drawBox(ctx: CanvasRenderingContext2D, th: Thing, pal: Palette) {
   else ctx.fillRect(th.x + th.w - 2, th.y + 8, 4, 12);
 }
 
+/** Fellfarben: braun, schwarz, weiß, beige, gefleckt (weiß mit dunklen Flecken). Je [hell, dunkel]. */
+export const DOG_COATS: { fur: [string, string]; head?: [string, string]; ear?: DogEar }[] = [
+  { fur: ["#8d5a2b", "#c08a55"], ear: "floppy" },
+  { fur: ["#2b2b2b", "#6a6a6a"], ear: "pointy" },
+  { fur: ["#e9e5dc", "#e6e2d8"], ear: "floppy" },
+  { fur: ["#c9a46a", "#d9bc8a"], ear: "pointy" },
+  // Gefleckt: heller Körper, dunkler Kopf.
+  { fur: ["#e9e5dc", "#e6e2d8"], head: ["#3a3a3a", "#6a6a6a"], ear: "floppy" },
+];
+
+export type DogEar = "floppy" | "pointy";
+/** Ohr am Hinterkopf: Schlappohr (hängt nach unten) oder Stehohr (spitz nach oben). */
+function drawEar(ctx: CanvasRenderingContext2D, x: number, y: number, head: string, ear: DogEar) {
+  const n = parseInt(head.slice(1), 16);
+  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  ctx.fillStyle = shade(head, lum < 0.3 ? 0.22 : -0.28);
+  if (ear === "floppy") {
+    ctx.beginPath(); ctx.roundRect(x + 7, y - 1, 5, 11, [2, 2, 3, 3]); ctx.fill();
+  } else {
+    ctx.beginPath(); ctx.moveTo(x + 4, y); ctx.lineTo(x + 8, y - 6); ctx.lineTo(x + 11, y + 1); ctx.closePath(); ctx.fill();
+  }
+}
+
+/** Farbe aufhellen (amount > 0) oder abdunkeln (amount < 0). */
+function shade(hex: string, amount: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (c: number) => Math.round(amount < 0 ? c * (1 + amount) : c + (255 - c) * amount);
+  const r = f(n >> 16), g = f((n >> 8) & 255), b = f(n & 255);
+  return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+}
+
 function drawDog(ctx: CanvasRenderingContext2D, th: Thing, t: number, dark: boolean) {
-  const legs = Math.sin(t * 22) * 3;
-  ctx.fillStyle = dark ? "#c08a55" : "#8d5a2b";
+  // Bisheriger Hundestil, nur in verschiedenen Fellfarben.
+  const growling = th.growl !== undefined && th.vy === undefined && th.leapAt !== undefined;
+  const legs = growling ? 0 : Math.sin(t * 22) * 3;
+  const coat = DOG_COATS[th.coat ?? 0] ?? DOG_COATS[0];
+  const fur = coat.fur[dark ? 1 : 0];
+  ctx.fillStyle = fur;
   roundRect(ctx, th.x + 4, th.y + 4, 24, 11, 5);
-  ctx.beginPath(); ctx.arc(th.x + 5, th.y + 5, 7, 0, Math.PI * 2); ctx.fill();
-  ctx.fillRect(th.x - 3, th.y + 4, 5, 4);
   ctx.fillRect(th.x + 26, th.y + 2, 8, 3);
   ctx.fillRect(th.x + 7 + legs, th.y + 14, 4, 8);
   ctx.fillRect(th.x + 21 - legs, th.y + 14, 4, 8);
-  ctx.fillStyle = "#000";
+  const head = coat.head ? coat.head[dark ? 1 : 0] : fur;
+  ctx.fillStyle = head;
+  ctx.beginPath(); ctx.arc(th.x + 5, th.y + 5, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillRect(th.x - 3, th.y + 4, 5, 4);
+  drawEar(ctx, th.x, th.y, head, coat.ear ?? "floppy");
+  // Auge: bei dunklem Kopf hell, sonst schwarz.
+  ctx.fillStyle = th.coat === 1 || coat.head ? "#f2f2f2" : "#000";
   ctx.fillRect(th.x + 2, th.y + 2, 2, 2);
 }
 
@@ -1153,13 +1399,118 @@ function drawFence(ctx: CanvasRenderingContext2D, th: Thing, dark: boolean) {
   ctx.fillStyle = dark ? "#d9d2c5" : "#ffffff";
   ctx.strokeStyle = dark ? "#9a917f" : "#9e9e9e";
   ctx.lineWidth = 1;
-  for (const dx of [0, 10]) {
+  for (let dx = 0; dx < th.w; dx += 10) {
     ctx.beginPath();
     ctx.moveTo(th.x + dx, th.y + 5); ctx.lineTo(th.x + dx + 3, th.y); ctx.lineTo(th.x + dx + 6, th.y + 5);
     ctx.lineTo(th.x + dx + 6, GROUND); ctx.lineTo(th.x + dx, GROUND); ctx.closePath();
     ctx.fill(); ctx.stroke();
   }
   ctx.fillRect(th.x - 2, th.y + 10, th.w + 4, 4);
+}
+
+/** Geparktes Auto (Front nach links) mit Fenstern und Rädern. */
+function drawCar(ctx: CanvasRenderingContext2D, th: Thing, dark: boolean) {
+  const { x, y, w, h } = th;
+  const color = CAR_COLORS[th.coat ?? 0] ?? CAR_COLORS[0];
+  const van = h >= 44;
+  const body = van ? h - 8 : h * 0.55;
+  const top = y + h - 8 - body;
+  // Kabine
+  ctx.fillStyle = color;
+  if (van) {
+    roundRect(ctx, x + 2, y, w - 4, h - 8, 5);
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.22, top + 1); ctx.lineTo(x + w * 0.34, y); ctx.lineTo(x + w * 0.78, y); ctx.lineTo(x + w * 0.9, top + 1);
+    ctx.closePath(); ctx.fill();
+    roundRect(ctx, x, top, w, body, 5);
+  }
+  // Fenster
+  ctx.fillStyle = dark ? "#9fc3e6" : "#cfe6fa";
+  if (van) {
+    ctx.fillRect(x + 6, y + 5, 14, 12);
+    for (let wx = x + 24; wx + 16 < x + w - 6; wx += 20) ctx.fillRect(wx, y + 5, 16, 12);
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.28, top + 1); ctx.lineTo(x + w * 0.37, y + 3); ctx.lineTo(x + w * 0.54, y + 3); ctx.lineTo(x + w * 0.54, top + 1);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.58, top + 1); ctx.lineTo(x + w * 0.58, y + 3); ctx.lineTo(x + w * 0.76, y + 3); ctx.lineTo(x + w * 0.84, top + 1);
+    ctx.closePath(); ctx.fill();
+  }
+  // Scheinwerfer und Rücklicht
+  ctx.fillStyle = "#fff3b0";
+  ctx.fillRect(x + 1, y + h - 8 - body * 0.6, 4, 3);
+  ctx.fillStyle = "#c4161c";
+  ctx.fillRect(x + w - 4, y + h - 8 - body * 0.6, 3, 4);
+  // Räder
+  for (const cx of [x + w * 0.2, x + w * 0.8]) {
+    ctx.fillStyle = "#1b1b1f";
+    ctx.beginPath(); ctx.arc(cx, GROUND - 7, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#9e9e9e";
+    ctx.beginPath(); ctx.arc(cx, GROUND - 7, 3, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+/** Kristall-Echse: graue, schuppige Echse (Kopf links) mit blauen Kristallen auf dem Rücken. */
+export function drawLizard(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
+  const { x, y } = th;
+  const step = Math.sin(t * 40) * 2.5;
+  const stone = "#7d8088", dark = "#5b5e66", light = "#9a9da5";
+  // Beine (trippeln schnell)
+  ctx.fillStyle = dark;
+  for (const [lx, ph] of [[x + 10, 1], [x + 18, -1], [x + 26, 1], [x + 33, -1]] as const) {
+    ctx.fillRect(lx + step * ph, y + 13, 4, 7);
+  }
+  // Schwanz nach rechts
+  ctx.fillStyle = stone;
+  ctx.beginPath(); ctx.moveTo(x + 34, y + 8); ctx.lineTo(x + 48, y + 13 + step * 0.4); ctx.lineTo(x + 34, y + 15); ctx.closePath(); ctx.fill();
+  // Körper und Kopf
+  ctx.beginPath(); ctx.ellipse(x + 22, y + 10, 16, 8, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x + 6, y + 12, 7, 5, 0.1, 0, Math.PI * 2); ctx.fill();
+  // Schuppen
+  ctx.fillStyle = light;
+  for (const [sx, sy] of [[x + 14, y + 12], [x + 21, y + 14], [x + 28, y + 12], [x + 4, y + 10], [x + 33, y + 10]]) {
+    ctx.fillRect(sx, sy, 3, 2);
+  }
+  // Kristalle auf dem Rücken
+  const crystal = (pts: number[], c: string) => {
+    ctx.fillStyle = c;
+    ctx.beginPath(); ctx.moveTo(pts[0], pts[1]);
+    for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+    ctx.closePath(); ctx.fill();
+  };
+  // breiter Kristallblock wie ein Panzer, mit hellen Kanten
+  crystal([x + 11, y + 6, x + 14, y - 3, x + 22, y - 6, x + 31, y - 2, x + 34, y + 6], "#1fa8e0");
+  crystal([x + 15, y + 4, x + 18, y - 2, x + 24, y - 5, x + 27, y + 3], "#3cc8ff");
+  crystal([x + 24, y - 5, x + 26, y - 4, x + 22, y + 2], "#bff0ff");
+  crystal([x + 28, y + 5, x + 31, y - 1, x + 33, y + 5], "#3cc8ff");
+  // kleiner Kristall am Kopf und Auge
+  crystal([x + 5, y + 8, x + 7, y + 5, x + 9, y + 9], "#3cc8ff");
+  ctx.fillStyle = "#111";
+  ctx.fillRect(x + 2, y + 10, 2, 2);
+}
+
+/** Offener Gully: dunkles Loch im Gehweg, der Deckel liegt daneben. */
+function drawManhole(ctx: CanvasRenderingContext2D, th: Thing, dark: boolean) {
+  const { x, w } = th;
+  ctx.fillStyle = "#111114";
+  ctx.beginPath(); ctx.ellipse(x + w / 2, GROUND + 4, w / 2, 7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillRect(x, GROUND + 4, w, H - GROUND - 4);
+  // Leiter
+  ctx.strokeStyle = "#555a63";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.35, GROUND + 6); ctx.lineTo(x + w * 0.35, H);
+  ctx.moveTo(x + w * 0.65, GROUND + 6); ctx.lineTo(x + w * 0.65, H);
+  for (let yy = GROUND + 12; yy < H; yy += 8) { ctx.moveTo(x + w * 0.35, yy); ctx.lineTo(x + w * 0.65, yy); }
+  ctx.stroke();
+  // Deckel schräg daneben
+  ctx.fillStyle = dark ? "#6b6f78" : "#7d828c";
+  ctx.beginPath(); ctx.ellipse(x + w + 10, GROUND - 3, 14, 4, -0.15, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = dark ? "#4d5159" : "#5d626b";
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x + w, GROUND - 2); ctx.lineTo(x + w + 20, GROUND - 5); ctx.stroke();
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
