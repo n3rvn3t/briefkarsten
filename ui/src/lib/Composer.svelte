@@ -342,46 +342,21 @@
     <button class="primary" onclick={send} disabled={busy} title="Senden (Strg+Enter)"><SendIcon size={16} /> {busy ? "Wird gesendet …" : "Senden"}</button>
     <button onclick={() => save()} disabled={busy || saving} title="Als Entwurf speichern (Strg+S)"><Save size={16} /> Speichern</button>
     <button onclick={discard} disabled={busy}>Verwerfen</button>
-    {#if saving}<span class="state">Speichert …</span>
-    {:else if savedAt}<span class="state" title="Wird beim Schreiben automatisch gespeichert">Entwurf gespeichert {savedAt.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</span>{/if}
-    <span class="sep"></span>
-    <button onclick={() => cmd("bold")} title="Fett (Strg+B)" aria-label="Fett"><Bold size={16} /></button>
-    <button onclick={() => cmd("italic")} title="Kursiv (Strg+I)" aria-label="Kursiv"><Italic size={16} /></button>
-    <button onclick={() => cmd("underline")} title="Unterstrichen (Strg+U)" aria-label="Unterstrichen"><Underline size={16} /></button>
-    <button onclick={() => cmd("insertUnorderedList")} title="Aufzählung" aria-label="Aufzählung"><List size={16} /></button>
-    <button onclick={() => cmd("insertOrderedList")} title="Nummerierung" aria-label="Nummerierung"><ListOrdered size={16} /></button>
-    <select class="fontsel" title="Schriftart" aria-label="Schriftart" onchange={(e) => { styled("fontName", e.currentTarget.value); e.currentTarget.selectedIndex = 0; }}>
-      <option value="" disabled selected hidden>Schriftart</option>
-      {#each FONTS as f (f.label)}<option value={f.value} style:font-family={f.value}>{f.label}</option>{/each}
-    </select>
-    <select class="sizesel" title="Schriftgröße (pt)" aria-label="Schriftgröße" onchange={(e) => { styled("fontSize", e.currentTarget.value); e.currentTarget.selectedIndex = 0; }}>
-      <option value="" disabled selected hidden>Größe</option>
-      {#each SIZES as z (z.value)}<option value={z.value}>{z.label}</option>{/each}
-    </select>
-    {#if linkUrl === null}
-      <button onclick={startLink} title="Link einfügen" aria-label="Link einfügen"><Link size={16} /></button>
-    {:else}
-      <form class="linkform" onsubmit={applyLink}>
-        <!-- svelte-ignore a11y_autofocus -->
-        <input bind:value={linkUrl} autofocus aria-label="Link-Adresse" />
-        <button type="submit">OK</button>
-        <button type="button" onclick={() => (linkUrl = null)} aria-label="Abbrechen"><X size={14} /></button>
-      </form>
-    {/if}
-    <button onclick={() => picker.click()} title="Datei anhängen" aria-label="Datei anhängen"><Paperclip size={16} /></button>
-    <input bind:this={picker} type="file" multiple hidden onchange={(e) => addFiles(e.currentTarget.files)} />
-    <button onclick={() => cmd("removeFormat")} title="Formatierung entfernen" aria-label="Formatierung entfernen"><RemoveFormatting size={16} /></button>
-    {#if onmaximize || ondetach}
-      <span class="winbtns">
-      {#if onmaximize}
-        <button onclick={onmaximize} title={maximized ? "Verkleinern" : "Maximieren (ganze Fläche)"} aria-label={maximized ? "Verkleinern" : "Maximieren"}>
-          {#if maximized}<Minimize2 size={16} />{:else}<Maximize2 size={16} />{/if}</button>
+    <span class="right">
+      {#if saving}<span class="state" role="status">Speichert …</span>
+      {:else if savedAt}<span class="state" title="Wird beim Schreiben automatisch gespeichert">Entwurf gespeichert {savedAt.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</span>{/if}
+      {#if onmaximize || ondetach}
+        <span class="winbtns">
+        {#if onmaximize}
+          <button onclick={onmaximize} title={maximized ? "Verkleinern" : "Maximieren (ganze Fläche)"} aria-label={maximized ? "Verkleinern" : "Maximieren"}>
+            {#if maximized}<Minimize2 size={16} />{:else}<Maximize2 size={16} />{/if}</button>
+        {/if}
+        {#if ondetach}
+          <button onclick={detach} disabled={busy} title="In eigenem Fenster öffnen" aria-label="In eigenem Fenster öffnen"><ExternalLink size={16} /></button>
+        {/if}
+        </span>
       {/if}
-      {#if ondetach}
-        <button onclick={detach} disabled={busy} title="In eigenem Fenster öffnen" aria-label="In eigenem Fenster öffnen"><ExternalLink size={16} /></button>
-      {/if}
-      </span>
-    {/if}
+    </span>
   </div>
 
   {#if error}<div class="error" role="alert">{error}</div>{/if}
@@ -421,6 +396,35 @@
     </div>
   {/if}
 
+  <div class="fmt" role="toolbar" aria-label="Formatierung">
+    <button onclick={() => cmd("bold")} title="Fett (Strg+B)" aria-label="Fett"><Bold size={16} /></button>
+    <button onclick={() => cmd("italic")} title="Kursiv (Strg+I)" aria-label="Kursiv"><Italic size={16} /></button>
+    <button onclick={() => cmd("underline")} title="Unterstrichen (Strg+U)" aria-label="Unterstrichen"><Underline size={16} /></button>
+    <button onclick={() => cmd("insertUnorderedList")} title="Aufzählung" aria-label="Aufzählung"><List size={16} /></button>
+    <button onclick={() => cmd("insertOrderedList")} title="Nummerierung" aria-label="Nummerierung"><ListOrdered size={16} /></button>
+    <select class="fontsel" title="Schriftart" aria-label="Schriftart" onchange={(e) => { styled("fontName", e.currentTarget.value); e.currentTarget.selectedIndex = 0; }}>
+      <option value="" disabled selected hidden>Schriftart</option>
+      {#each FONTS as f (f.label)}<option value={f.value} style:font-family={f.value}>{f.label}</option>{/each}
+    </select>
+    <select class="sizesel" title="Schriftgröße (pt)" aria-label="Schriftgröße" onchange={(e) => { styled("fontSize", e.currentTarget.value); e.currentTarget.selectedIndex = 0; }}>
+      <option value="" disabled selected hidden>Größe</option>
+      {#each SIZES as z (z.value)}<option value={z.value}>{z.label}</option>{/each}
+    </select>
+    {#if linkUrl === null}
+      <button onclick={startLink} title="Link einfügen" aria-label="Link einfügen"><Link size={16} /></button>
+    {:else}
+      <form class="linkform" onsubmit={applyLink}>
+        <!-- svelte-ignore a11y_autofocus -->
+        <input bind:value={linkUrl} autofocus aria-label="Link-Adresse" />
+        <button type="submit">OK</button>
+        <button type="button" onclick={() => (linkUrl = null)} aria-label="Abbrechen"><X size={14} /></button>
+      </form>
+    {/if}
+    <button onclick={() => picker.click()} title="Datei anhängen" aria-label="Datei anhängen"><Paperclip size={16} /></button>
+    <input bind:this={picker} type="file" multiple hidden onchange={(e) => addFiles(e.currentTarget.files)} />
+    <button onclick={() => cmd("removeFormat")} title="Formatierung entfernen" aria-label="Formatierung entfernen"><RemoveFormatting size={16} /></button>
+  </div>
+
   <div class="editor" ondragover={(e) => e.dataTransfer?.types.includes("Files") && e.preventDefault()} ondrop={drop} bind:this={editor} contenteditable="true" role="textbox" aria-multiline="true"
     aria-label="Nachrichtentext" tabindex="0" onpaste={paste}></div>
 </section>
@@ -437,13 +441,17 @@
   .file button:hover { background: var(--hover); color: var(--text); }
   .file .fname { display: inline-flex; align-items: center; gap: 6px; color: var(--text); border-radius: 4px; padding: 1px 4px; }
   .savedfile { color: var(--muted); font-size: 12.5px; align-self: center; }
-  .bar .winbtns { display: inline-flex; gap: 2px; margin-left: auto; }
-  .bar select {
+  .bar .right { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
+  .bar .winbtns { display: inline-flex; gap: 2px; margin-left: 6px; }
+  .fmt { display: flex; align-items: center; gap: 4px; padding: 6px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .fmt button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 6px; }
+  .fmt button:hover { background: var(--hover); }
+  .fmt select {
     font: inherit; font-size: 13px; color: var(--text); background: transparent; border: 1px solid var(--border);
     border-radius: 6px; padding: 3px 6px; cursor: pointer;
   }
-  .bar .fontsel { width: 118px; }
-  .bar .sizesel { width: 80px; }
+  .fmt .fontsel { width: 118px; }
+  .fmt .sizesel { width: 80px; }
   .toobig { color: #c50f1f; font-size: 13px; align-self: center; }
   .composer { display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .bar { display: flex; align-items: center; gap: 4px; padding: 8px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
@@ -451,8 +459,7 @@
   .bar button:hover { background: var(--hover); }
   .bar .primary { background: var(--accent-base); color: #fff; padding: 6px 16px; }
   .bar .primary:hover { background: var(--accent-base); filter: brightness(1.1); }
-  .bar .state { color: var(--muted); font-size: 12px; margin: 0 6px; }
-  .bar .sep { width: 1px; height: 20px; background: var(--border); margin: 0 6px; }
+  .bar .state { color: var(--muted); font-size: 12px; margin: 0 6px; white-space: nowrap; }
   button:disabled { opacity: 0.6; cursor: default; }
   .fields { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 6px 10px; padding: 12px 20px; border-bottom: 1px solid var(--border); }
   .fields label { color: var(--muted); font-size: 13px; }
