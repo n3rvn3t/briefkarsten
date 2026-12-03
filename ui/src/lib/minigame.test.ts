@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
+import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -45,6 +45,7 @@ describe("Minispiel", () => {
     expect(bonusActive(s)).toBe(true);
     box();
     expect(s.delivered).toBe(BONUS_AFTER + 2);
+    s.carrying = 1;
     s.things.push({ kind: "parcel", x: 104, y: GROUND - 46, w: 38, h: 46, done: false, vx: 0 });
     s.y = GROUND - 42; step(s, 1 / 60);
     expect(s.delivered).toBe(BONUS_AFTER + 6);
@@ -120,7 +121,7 @@ describe("Minispiel", () => {
   });
 
   it("Paket zählt doppelt, hebt die Stufe aber nicht", () => {
-    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.delivered = 7;
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.delivered = 7; s.carrying = 1;
     s.things.push({ kind: "parcel", x: 104, y: GROUND - 46, w: 38, h: 46, done: false, vx: 0 });
     step(s, 1 / 60);
     expect(s.delivered).toBe(9);
@@ -487,6 +488,61 @@ describe("Minispiel: knurrende Hunde", () => {
         expect(d.leapAt! - t.speed * DOG_GROWL).toBeGreaterThanOrEqual(W / 2 - 1);
         expect(d.leapAt!).toBeLessThanOrEqual(W);
       }
+    }
+  });
+});
+
+describe("Minispiel: Pakete einsammeln", () => {
+  const run = () => { const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; return s; };
+  const pickup = (s: ReturnType<typeof newState>) => {
+    s.things.push({ kind: "pickup", x: 108, y: GROUND - 18, w: 22, h: 18, done: false, vx: 0 });
+    s.y = GROUND - 42; s.vy = 0; step(s, 1 / 60);
+  };
+  const box = (s: ReturnType<typeof newState>) => {
+    s.things.push({ kind: "parcel", x: 104, y: GROUND - 46, w: 38, h: 46, done: false, vx: 0 });
+    s.y = GROUND - 42; s.vy = 0; step(s, 1 / 60);
+  };
+
+  it("Pakete werden eingesammelt und am Paketkasten abgegeben (je 2 Punkte)", () => {
+    const s = run();
+    pickup(s); pickup(s);
+    expect(s.carrying).toBe(2);
+    expect(s.delivered).toBe(0);
+    box(s);
+    expect(s.carrying).toBe(0);
+    expect(s.delivered).toBe(4);
+  });
+
+  it("ohne Paket bringt der Kasten nichts und beendet keine Serie", () => {
+    const s = run(); s.streak = 3;
+    box(s);
+    expect(s.delivered).toBe(0);
+    expect(s.streak).toBe(3);
+  });
+
+  it("höchstens PARCEL_MAX Pakete auf einmal", () => {
+    const s = run();
+    for (let i = 0; i < PARCEL_MAX + 2; i++) pickup(s);
+    expect(s.carrying).toBe(PARCEL_MAX);
+  });
+
+  it("Dieb und Verfolger klauen getragene Pakete: 10 Punkte Abzug", () => {
+    for (const kind of ["thief", "chaser"] as const) {
+      const s = run(); s.delivered = 25; s.carrying = 2;
+      s.things.push({ kind, x: 110, y: GROUND - 38, w: 24, h: 38, done: false, vx: 0 });
+      s.y = GROUND - 42; step(s, 1 / 60);
+      expect(s.carrying).toBe(0);
+      expect(s.delivered).toBe(25 - ROB_PARCELS);
+    }
+  });
+
+  it("Paketkasten erscheint erst, wenn es etwas abzugeben gibt", () => {
+    let seed = 11;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    for (let i = 0; i < 400; i++) {
+      const s = run(); s.level = UNLOCK.parcel; s.nextSpawn = 0;
+      step(s, 1 / 60, rnd);
+      expect(s.things.some((t) => t.kind === "parcel")).toBe(false);
     }
   });
 });

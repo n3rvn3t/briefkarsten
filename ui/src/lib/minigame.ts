@@ -18,7 +18,7 @@ const HEARTS = 3;
 /** Chance, dass eine Brieftaube statt eines Giftbriefs ein Herz abwirft (nur wenn Herzen fehlen). */
 export const PIGEON_HEART = 0.2;
 
-export type Kind = "box" | "parcel" | "dog" | "fence" | "senior" | "chaser" | "thief" | "drone" | "monitor" | "bluescreen" | "tux"
+export type Kind = "box" | "parcel" | "pickup" | "dog" | "fence" | "senior" | "chaser" | "thief" | "drone" | "monitor" | "bluescreen" | "tux"
   | "rollator" | "pigeon" | "poison" | "heart" | "lava" | "comet";
 export interface Thing {
   kind: Kind; x: number; y: number; w: number; h: number; done: boolean; vx: number;
@@ -69,6 +69,8 @@ export interface State {
   things: Thing[];
   nextSpawn: number;
   delivered: number;
+  /** Eingesammelte Pakete, die noch zum Paketkasten müssen. */
+  carrying: number;
   /** Treffer in Folge; ab BONUS_AFTER zählt jede Zustellung doppelt. */
   streak: number;
   hearts: number;
@@ -113,6 +115,10 @@ export const DOG_GRAVITY = 1150;
 export const DOG_LEAP = [280, 410] as const;
 /** So viele Briefe nehmen Dieb und Verfolger bei einem Treffer mit (dazu ein Herz). */
 export const ROB = 5;
+/** Punktabzug, wenn Dieb oder Verfolger die getragenen Pakete klauen. */
+export const ROB_PARCELS = 10;
+/** So viele Pakete kann der Postbote gleichzeitig tragen. */
+export const PARCEL_MAX = 3;
 /** Höhen der Briefkästen (Oberkante über dem Boden) für einfachen Sprung. */
 export const BOX_HEIGHTS = [60, 84, 106, 128];
 /** So hoch, dass nur der Doppelsprung reicht (einfacher Sprung endet knapp darunter). */
@@ -128,7 +134,7 @@ export const levelFor = (seconds: number) => Math.min(MAX_LEVEL, 1 + Math.floor(
 export function newState(best = 0, hero: Hero = "karsten"): State {
   return {
     phase: "start", hero, t: 0, speed: 260, y: GROUND - PH, vy: 0, jumping: false, doubled: false, holding: false,
-    things: [], nextSpawn: 300, delivered: 0, streak: 0, hearts: HEARTS, hurt: 0, dist: 0, pops: [], best,
+    things: [], nextSpawn: 300, delivered: 0, carrying: 0, streak: 0, hearts: HEARTS, hurt: 0, dist: 0, pops: [], best,
     level: 1, banner: 9, shield: 0, poison: 0,
   };
 }
@@ -158,7 +164,7 @@ export function release(s: State) {
 export function spawnTable(level: number): [Kind, number][] {
   const t: [Kind, number][] = [["box", 50], ["dog", 30], ["fence", 20]];
   if (level >= UNLOCK.senior) t.push(["senior", 24]);
-  if (level >= UNLOCK.parcel) t.push(["parcel", 22]);
+  if (level >= UNLOCK.parcel) t.push(["parcel", 22], ["pickup", 16]);
   if (level >= UNLOCK.chaser) t.push(["chaser", 8 + level]);
   if (level >= UNLOCK.thief) t.push(["thief", 8 + level]);
   if (level >= UNLOCK.drone) t.push(["drone", 6 + level * 2]);
@@ -177,7 +183,12 @@ function pick(level: number, r: number): Kind {
 }
 
 function spawn(s: State, rnd: () => number) {
-  const kind = pick(s.level, rnd());
+  let kind = pick(s.level, rnd());
+  // Paketkasten nur, wenn es etwas abzugeben gibt; sonst erst ein Paket zum Einsammeln.
+  // Mit vollen Armen kommt statt eines weiteren Pakets der Kasten.
+  const pending = s.carrying + s.things.filter((th) => th.kind === "pickup" && !th.done).length;
+  if (kind === "parcel" && pending === 0) kind = "pickup";
+  else if (kind === "pickup" && s.carrying >= PARCEL_MAX) kind = "parcel";
   const x = W + 20;
   let thing: Thing;
   switch (kind) {
@@ -191,9 +202,13 @@ function spawn(s: State, rnd: () => number) {
       break;
     }
     case "parcel":
-      // Paketkasten: breiter, steht auf dem Boden, zählt doppelt. Man läuft hinein (kein Sprung nötig),
-      // springt man drüber, ist das Paket verpasst.
+      // Paketkasten: breiter, steht auf dem Boden. Hineinlaufen gibt alle getragenen Pakete ab
+      // (je 2 Punkte). Wer mit Paketen daran vorbeispringt, hat ihn verpasst.
       thing = { kind, x, y: GROUND - 46, w: 38, h: 46, done: false, vx: 0 };
+      break;
+    case "pickup":
+      // Herumliegendes Paket: mal am Boden, mal nur mit Sprung erreichbar.
+      thing = { kind, x, y: rnd() < 0.6 ? GROUND - 18 : GROUND - 96, w: 22, h: 18, done: false, vx: 0 };
       break;
     case "dog":
       thing = { kind, x, y: GROUND - 22, w: 34, h: 22, done: false, vx: 40 + rnd() * 50 };
@@ -394,14 +409,29 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       }
       continue;
     }
+    if (th.kind === "pickup") {
+      if (hit(me, th) && s.carrying < PARCEL_MAX) {
+        th.done = true;
+        s.carrying++;
+        s.pops.push({ x: th.x, y: th.y - 6, text: "+Paket eingesammelt", t: 0 });
+      }
+      continue;
+    }
+    if (th.kind === "parcel" && s.carrying === 0) {
+      // Nichts dabei: der Kasten ist nur Kulisse.
+      if (th.x + th.w < PX) th.done = true;
+      continue;
+    }
     if (th.kind === "box" || th.kind === "parcel") {
       if (hit(me, th)) {
         th.done = true;
         const bonus = bonusActive(s);
-        const n = (th.kind === "parcel" ? 2 : 1) * (bonus ? 2 : 1);
+        const count = th.kind === "parcel" ? s.carrying : 0;
+        const n = (th.kind === "parcel" ? 2 * count : 1) * (bonus ? 2 : 1);
+        if (th.kind === "parcel") s.carrying = 0;
         s.delivered += n;
         s.streak++;
-        s.pops.push({ x: th.x, y: th.y - 6, text: `+${n}` + (bonus ? " Bonus" : th.kind === "parcel" ? " Paket" : ""), t: 0 });
+        s.pops.push({ x: th.x, y: th.y - 6, text: `+${n}` + (bonus ? " Bonus" : th.kind === "parcel" ? (count > 1 ? " Pakete" : " Paket") : ""), t: 0 });
         if (s.streak === BONUS_AFTER) s.pops.push({ x: PX, y: s.y - 30, text: "+Bonus: doppelte Punkte!", t: 0 });
       } else if (th.x + th.w < PX) {
         // Verpasst: kostet kein Herz, beendet aber die Serie (und damit den Bonus).
@@ -425,10 +455,13 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
         if (ENEMIES.includes(th.kind)) { th.knocked = 0; th.vx = 0; }
         s.pops.push({ x: PX, y: s.y - 8, text: ENEMIES.includes(th.kind) ? "+Umgehauen!" : stomp ? "+Hopp!" : "+Abgeprallt!", t: 0 });
       } else if (th.kind === "thief" || th.kind === "chaser") {
-        // Dieb und Verfolger: Post weg und ein Herz.
-        const lost = Math.min(ROB, s.delivered);
+        // Dieb und Verfolger: Getragene Pakete sind weg (10 Punkte Abzug), sonst Briefe; dazu ein Herz.
+        const parcels = s.carrying > 0;
+        const lost = Math.min(parcels ? ROB_PARCELS : ROB, s.delivered);
         s.delivered -= lost;
-        damage(s, PX, s.y - 8, th.kind === "thief" ? (lost ? `Geklaut! −${lost}` : "Nichts zu holen!") : lost ? `Erwischt! −${lost}` : "Erwischt!");
+        s.carrying = 0;
+        const what = parcels ? "Pakete geklaut!" : th.kind === "thief" ? "Geklaut!" : "Erwischt!";
+        damage(s, PX, s.y - 8, lost ? `${what} −${lost}` : parcels ? what : th.kind === "thief" ? "Nichts zu holen!" : "Erwischt!");
       } else {
         damage(s, PX, s.y - 8, OUCH[th.kind] ?? "Autsch");
       }
@@ -632,7 +665,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
       ctx.translate(-(th.x + th.w), -(th.y + th.h));
     }
     if (th.kind === "box") drawBox(ctx, th, pal);
-    else if (th.kind === "parcel") drawParcel(ctx, th, pal);
+    else if (th.kind === "parcel") drawParcel(ctx, th, pal, s.carrying > 0);
+    else if (th.kind === "pickup") { if (!th.done) drawPackage(ctx, th.x, th.y, th.w, th.h); }
     else if (th.kind === "dog") drawDog(ctx, th, s.t, dark);
     else if (th.kind === "senior") drawSenior(ctx, th, s.t, dark);
     else if (th.kind === "chaser") drawRunner(ctx, th, s.t, "#5b6b7f", false, dark);
@@ -658,7 +692,11 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     ctx.fill();
   }
 
-  if (!(s.hurt > 0 && Math.floor(s.hurt * 12) % 2)) drawPostman(ctx, s, pal);
+  if (!(s.hurt > 0 && Math.floor(s.hurt * 12) % 2)) {
+    drawPostman(ctx, s, pal);
+    // Getragene Pakete als Stapel vor dem Bauch.
+    for (let i = 0; i < s.carrying; i++) drawPackage(ctx, PX + PW - 4, s.y + 16 - i * 9, 14, 10);
+  }
   // Ausrufezeichen über dem Postboten, kurz bevor ein Verfolger von hinten auftaucht.
   // Wütender Senior: Ausrufezeichen kurz bevor er den Rollator wirft.
   if (s.phase === "run") {
@@ -689,7 +727,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.textAlign = "left";
   ctx.fillStyle = dark || volcano ? "#f0f0f0" : "#242424";
   ctx.font = "600 15px system-ui, sans-serif";
-  ctx.fillText(`✉ ${s.delivered} zugestellt`, 14, 24);
+  ctx.fillText(`✉ ${s.delivered} zugestellt` + (s.carrying ? `   📦 ${s.carrying}/${PARCEL_MAX}` : ""), 14, 24);
   ctx.textAlign = "right";
   ctx.fillStyle = "#d13438";
   ctx.fillText("♥".repeat(Math.max(0, s.hearts)) + "♡".repeat(HEARTS - Math.max(0, s.hearts)), W - 14, 24);
@@ -1007,7 +1045,7 @@ function drawPenguin(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
 
 export const NEWS: Record<number, string> = {
   [UNLOCK.senior]: "Senioren mit Rollator! Zeigt einer ein Ausrufezeichen, wirft er gleich. Pinguine schenken dir eine Postrüstung",
-  [UNLOCK.parcel]: "Pakete! In den Paketkasten laufen (doppelte Punkte). Diebe kommen dir entgegen: drüberspringen, sonst ist Post weg",
+  [UNLOCK.parcel]: "Pakete! Sammle herumliegende Pakete ein und bring sie zum Paketkasten (je 2 Punkte). Diebe kommen dir entgegen: drüberspringen, sonst sind die Pakete weg und es gibt 10 Punkte Abzug",
   [UNLOCK.chaser]: "Jemand ist hinter dir her! Achte auf das Ausrufezeichen und spring rechtzeitig",
   [UNLOCK.drone]: "Drohnen werfen Elektroschrott ab: kaputte Monitore und Bluescreens",
   [UNLOCK.pigeon]: "Brieftauben werfen Giftbriefe ab: nicht einsammeln, sonst wird dir schummrig. Manchmal ist es auch ein Herz, wenn dir eins fehlt",
@@ -1017,8 +1055,19 @@ export const NEWS: Record<number, string> = {
   [UNLOCK.comet]: "Brennende Kometen fallen vom Himmel: Achte auf die Markierung am Boden",
 };
 
-function drawParcel(ctx: CanvasRenderingContext2D, th: Thing, pal: Palette) {
-  // Paketkasten mit Paket-Symbol; nach dem Zustellen grau mit Häkchen.
+/** Braunes Paket mit Klebeband. */
+function drawPackage(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  ctx.fillStyle = "#b07a3f";
+  roundRect(ctx, x, y, w, h, 2);
+  ctx.fillStyle = "#e8c58a";
+  ctx.fillRect(x + w / 2 - 1.5, y, 3, h);
+  ctx.fillStyle = "#7a5228";
+  ctx.fillRect(x, y + h - 2, w, 2);
+}
+
+function drawParcel(ctx: CanvasRenderingContext2D, th: Thing, pal: Palette, active: boolean) {
+  // Paketkasten mit Paket-Symbol; nach dem Zustellen grau mit Häkchen. Ohne Pakete dabei blasser.
+  if (!active && !th.done) ctx.globalAlpha = 0.55;
   ctx.fillStyle = th.done ? "#9e9e9e" : "#ffcc00";
   roundRect(ctx, th.x, th.y, th.w, th.h, 4);
   ctx.fillStyle = "#2b2b3a";
@@ -1027,6 +1076,7 @@ function drawParcel(ctx: CanvasRenderingContext2D, th: Thing, pal: Palette) {
   ctx.fillRect(th.x + 9, th.y + 14, th.w - 18, 18);
   ctx.fillStyle = th.done ? pal.accent : "#e8c58a";
   ctx.fillRect(th.x + th.w / 2 - 2, th.y + 14, 4, 18);
+  ctx.globalAlpha = 1;
 }
 
 function drawSenior(ctx: CanvasRenderingContext2D, th: Thing, t: number, dark: boolean) {
@@ -1218,34 +1268,31 @@ function drawBox(ctx: CanvasRenderingContext2D, th: Thing, pal: Palette) {
 }
 
 /** Fellfarben: braun, schwarz, weiß, beige, gefleckt (weiß mit dunklen Flecken). Je [hell, dunkel]. */
-export const DOG_COATS: { fur: [string, string]; spots?: string }[] = [
+export const DOG_COATS: { fur: [string, string]; head?: [string, string] }[] = [
   { fur: ["#8d5a2b", "#c08a55"] },
-  { fur: ["#2b2b2b", "#5c5c5c"] },
-  { fur: ["#f2f2f2", "#e6e6e6"] },
-  { fur: ["#d8bd8f", "#d9c39b"] },
-  { fur: ["#f2f2f2", "#e6e6e6"], spots: "#2b2b2b" },
+  { fur: ["#2b2b2b", "#6a6a6a"] },
+  { fur: ["#e9e5dc", "#e6e2d8"] },
+  { fur: ["#c9a46a", "#d9bc8a"] },
+  // Gefleckt: heller Körper, dunkler Kopf.
+  { fur: ["#e9e5dc", "#e6e2d8"], head: ["#3a3a3a", "#6a6a6a"] },
 ];
 
 function drawDog(ctx: CanvasRenderingContext2D, th: Thing, t: number, dark: boolean) {
+  // Bisheriger Hundestil, nur in verschiedenen Fellfarben.
   const growling = th.growl !== undefined && th.vy === undefined && th.leapAt !== undefined;
-  if (growling) th = { ...th, x: th.x + Math.sin(t * 70) * 1.2 };
-  const legs = th.vy !== undefined ? 2 : growling ? 0 : Math.sin(t * 22) * 3;
+  const legs = growling ? 0 : Math.sin(t * 22) * 3;
   const coat = DOG_COATS[th.coat ?? 0] ?? DOG_COATS[0];
-  ctx.fillStyle = coat.fur[dark ? 1 : 0];
+  const fur = coat.fur[dark ? 1 : 0];
+  ctx.fillStyle = fur;
   roundRect(ctx, th.x + 4, th.y + 4, 24, 11, 5);
-  ctx.beginPath(); ctx.arc(th.x + 5, th.y + 5, 7, 0, Math.PI * 2); ctx.fill();
-  ctx.fillRect(th.x - 3, th.y + 4, 5, 4);
   ctx.fillRect(th.x + 26, th.y + 2, 8, 3);
   ctx.fillRect(th.x + 7 + legs, th.y + 14, 4, 8);
   ctx.fillRect(th.x + 21 - legs, th.y + 14, 4, 8);
-  if (coat.spots) {
-    ctx.fillStyle = coat.spots;
-    ctx.beginPath(); ctx.arc(th.x + 12, th.y + 8, 3, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(th.x + 21, th.y + 10, 2.5, 0, Math.PI * 2); ctx.fill();
-    ctx.fillRect(th.x + 2, th.y - 1, 4, 3);
-  }
-  // Auge: bei dunklem Fell hell, sonst schwarz.
-  ctx.fillStyle = th.coat === 1 ? "#f2f2f2" : "#000";
+  ctx.fillStyle = coat.head ? coat.head[dark ? 1 : 0] : fur;
+  ctx.beginPath(); ctx.arc(th.x + 5, th.y + 5, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillRect(th.x - 3, th.y + 4, 5, 4);
+  // Auge: bei dunklem Kopf hell, sonst schwarz.
+  ctx.fillStyle = th.coat === 1 || coat.head ? "#f2f2f2" : "#000";
   ctx.fillRect(th.x + 2, th.y + 2, 2, 2);
 }
 
