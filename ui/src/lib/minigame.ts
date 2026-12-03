@@ -86,6 +86,8 @@ export interface State {
   shield: number;
   /** Restzeit der Vergiftung (Giftbrief) in Sekunden: kein Doppelsprung, alles schwankt. */
   poison: number;
+  /** Spielzeit (s), ab der wieder ein Paketkasten kommen darf (Abstand zum letzten Paket). */
+  parcelFrom?: number;
   /** Punktestände, bei denen die Kristall-Echse noch je einmal erscheint (aufsteigend). */
   lizards: number[];
   /** In einen Gully gefallen: Sekunden seit dem Sturz (für das Versinken). */
@@ -131,6 +133,8 @@ export const CAR_COLORS = ["#d13438", "#0f6cbd", "#2e8b57", "#f2c200", "#e8e8e8"
 export const LIZARD_WINDOWS: readonly [number, number][] = [[50, 60], [100, 110], [150, 160], [200, 220], [250, 270], [300, 350], [400, 500]];
 /** Sprüche, wenn man die Kristall-Echse erwischt (zufällig einer). */
 export const LIZARD_SAYINGS = ["git gud", "praise the sun!", "you died!", "arise tarnished!"];
+/** Sekunden zwischen einem Paket und dem nächsten Paketkasten: mindestens/höchstens. */
+export const PARCEL_GAP = [10, 20] as const;
 /** So viele Pakete kann der Postbote gleichzeitig tragen. */
 export const PARCEL_MAX = 3;
 /** Höhen der Briefkästen (Oberkante über dem Boden) für einfachen Sprung. */
@@ -206,6 +210,10 @@ function spawn(s: State, rnd: () => number) {
   const pending = s.carrying + s.things.filter((th) => th.kind === "pickup" && !th.done).length;
   if (kind === "parcel" && pending === 0) kind = "pickup";
   else if (kind === "pickup" && s.carrying >= PARCEL_MAX) kind = "parcel";
+  // Der Kasten kommt nicht direkt hinter dem Paket, sondern erst nach einer zufälligen Strecke.
+  if (kind === "parcel" && s.t < (s.parcelFrom ?? 0)) kind = "box";
+  // Uhr läuft ab dem ersten Paket seit der letzten Abgabe.
+  if (kind === "pickup" && pending === 0) s.parcelFrom = s.t + PARCEL_GAP[0] + rnd() * (PARCEL_GAP[1] - PARCEL_GAP[0]);
   const x = W + 20;
   let thing: Thing;
   switch (kind) {

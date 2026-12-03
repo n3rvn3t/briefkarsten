@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
+import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -534,6 +534,26 @@ describe("Minispiel: Pakete einsammeln", () => {
       expect(s.carrying).toBe(0);
       expect(s.delivered).toBe(25 - ROB_PARCELS);
     }
+  });
+
+  it("Paketkasten kommt erst mit Abstand nach dem Paket", () => {
+    let seed = 5;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const s = run(); s.nextSpawn = 0; s.level = UNLOCK.parcel; s.t = LEVEL_SECS * (UNLOCK.parcel - 1) + 0.1;
+    let lastPickup = -1, minGap = Infinity, boxes = 0;
+    const seen = new Set<object>();
+    for (let i = 0; i < 60 * 80; i++) {
+      step(s, 1 / 60, rnd);
+      for (const t of s.things) {
+        if (seen.has(t)) continue;
+        seen.add(t);
+        if (t.kind === "pickup") { if (lastPickup < 0) lastPickup = s.t; s.carrying = 1; }
+        if (t.kind === "parcel" && lastPickup >= 0) { boxes++; minGap = Math.min(minGap, s.t - lastPickup); lastPickup = -1; }
+      }
+      s.hearts = 3; s.phase = "run";
+    }
+    expect(boxes).toBeGreaterThan(0);
+    expect(minGap).toBeGreaterThanOrEqual(PARCEL_GAP[0] - 0.1);
   });
 
   it("Paketkasten erscheint erst, wenn es etwas abzugeben gibt", () => {
