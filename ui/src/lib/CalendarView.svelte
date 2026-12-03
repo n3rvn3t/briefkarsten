@@ -7,7 +7,7 @@
   import MapPin from "@lucide/svelte/icons/map-pin";
   import { deleteEvent, listEvents, saveEvent } from "./api";
   import {
-    CAL_MODES, WEEKDAYS, byDay, fromForm, isoDate, layoutDay, newEvent, newEventAt, newEventRange, shiftAnchor, snapMinutes, timeOf, toForm,
+    CAL_MODES, WEEKDAYS, byDay, fromForm, isoDate, layoutDay, moveEvent, newAllDayEvent, newEvent, newEventAt, newEventRange, shiftAnchor, snapMinutes, timeOf, toForm,
     viewDays, viewTitle, type CalMode, type EventForm,
   } from "./calendar";
   import { save, settings } from "./settings.svelte";
@@ -148,6 +148,68 @@
       : null,
   );
 
+  // Termine verschieben: Termin anfassen und auf einen anderen Tag bzw. eine andere Uhrzeit ziehen.
+  // Ziele tragen data-day (und data-kind="time" im Zeitraster, dort zählt auch die Uhrzeit).
+  // Serientermine bleiben fest, weil sonst unklar wäre, ob nur dieser oder alle gemeint sind.
+  let mv = $state<{ ev: CalEvent; x0: number; y0: number; grab: number; moved: boolean; day: string | null; min: number | null } | null>(null);
+  let swallowClick = false;
+
+  function evDown(e: PointerEvent, ev: CalEvent) {
+    if (e.button !== 0 || ev.recurring) return;
+    e.stopPropagation();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    mv = { ev, x0: e.clientX, y0: e.clientY, grab: e.clientY - el.getBoundingClientRect().top, moved: false, day: null, min: null };
+  }
+
+  function evMove(e: PointerEvent) {
+    if (!mv) return;
+    if (!mv.moved && Math.hypot(e.clientX - mv.x0, e.clientY - mv.y0) < 5) return;
+    mv.moved = true;
+    const t = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-day]");
+    mv.day = t?.dataset.day ?? null;
+    mv.min = t && t.dataset.kind === "time" && !mv.ev.all_day
+      ? Math.min(1425, snapMinutes(e.clientY - t.getBoundingClientRect().top - mv.grab, HOUR))
+      : null;
+  }
+
+  async function evUp() {
+    const m = mv;
+    mv = null;
+    if (!m?.moved) return;
+    swallowClick = true;
+    setTimeout(() => (swallowClick = false), 50);
+    if (!m.day) return;
+    const moved = moveEvent(m.ev, m.day, m.min);
+    if (moved.start === m.ev.start && moved.end === m.ev.end) return;
+    events = events.map((x) => (x.id === moved.id ? moved : x));
+    if (form?.id === moved.id) form = toForm(moved);
+    try {
+      await saveEvent(moved);
+    } catch (err) {
+      error = String(err);
+    }
+    await load();
+  }
+
+  function evClick(ev: CalEvent) {
+    if (swallowClick) { swallowClick = false; return; }
+    open(ev);
+  }
+
+  /** Handler für alles, was sich ziehen lässt. */
+  const draggable = (ev: CalEvent) => ({
+    onpointerdown: (e: PointerEvent) => evDown(e, ev),
+    onpointermove: evMove,
+    onpointerup: evUp,
+    onpointercancel: () => (mv = null),
+    onclick: () => evClick(ev),
+  });
+  const dropHere = (key: string) => !!mv?.moved && mv.day === key && mv.min === null;
+
+  // Neuer ganztägiger Termin bleibt im Ganztägig-Feld markiert, solange er bearbeitet wird.
+  const pendingAllDay = (key: string) => !!form && !form.id && form.allDay && key >= form.startDate && key <= (form.endDate || form.startDate);
+
   const fmtMin = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
   const weekdayShort = (d: Date) => WEEKDAYS[(d.getDay() + 6) % 7];
@@ -176,10 +238,11 @@
         {#each days as d (d.getTime())}
           {@const key = isoDate(d)}
           {@const list = map.get(key) ?? []}
-          <div class="day" class:other={d.getMonth() !== anchor.getMonth()} class:today={key === today}>
+          <div class="day" class:other={d.getMonth() !== anchor.getMonth()} class:today={key === today} class:drop={dropHere(key)} data-day={key}>
             <button class="num" onclick={() => openDay(d)} ondblclick={() => open(newEvent(key))} title="Tagesansicht für {d.toLocaleDateString('de-DE')} (Doppelklick: neuer Termin)">{d.getDate()}</button>
             {#each list.slice(0, 3) as ev (ev.id)}
-              <button class="ev" class:allday={ev.all_day} class:sel={form?.id === ev.id} onclick={() => open(ev)} title={ev.title}>
+              <button class="ev" class:allday={ev.all_day} class:sel={form?.id === ev.id} class:dragging={mv?.moved && mv.ev.id === ev.id}
+                class:fixed={ev.recurring} {...draggable(ev)} title={ev.recurring ? `${ev.title} (Serientermin, im Formular ändern)` : ev.title}>
                 {#if !ev.all_day}<span class="t">{timeOf(ev.start)}</span>{/if}{ev.title}
               </button>
             {/each}
@@ -201,9 +264,13 @@
           <div class="gutter allday-label">ganztägig</div>
           {#each days as d (d.getTime())}
             {@const key = isoDate(d)}
-            <div class="alldaycol">
+            <!-- Klick auf eine freie Stelle legt einen ganztägigen Termin an. -->
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div class="alldaycol" class:drop={dropHere(key)} class:pending={pendingAllDay(key)} data-day={key} title="Klicken: ganztägiger Termin am {d.toLocaleDateString('de-DE')}"
+              onclick={(e) => e.target === e.currentTarget && open(newAllDayEvent(key))}>
               {#each (map.get(key) ?? []).filter((e) => e.all_day) as ev (ev.id)}
-                <button class="ev allday" class:sel={form?.id === ev.id} onclick={() => open(ev)} title={ev.title}>{ev.title}</button>
+                <button class="ev allday" class:sel={form?.id === ev.id} class:dragging={mv?.moved && mv.ev.id === ev.id} class:fixed={ev.recurring}
+                  {...draggable(ev)} title={ev.title}>{ev.title}</button>
               {/each}
             </div>
           {/each}
@@ -215,10 +282,11 @@
           {#each days as d (d.getTime())}
             {@const key = isoDate(d)}
             <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <div class="col" class:today={key === today} style:height="{24 * HOUR}px"
+            <div class="col" class:today={key === today} class:drop={dropHere(key)} data-day={key} data-kind="time" style:height="{24 * HOUR}px"
               onpointerdown={(e) => slotDown(e, key)} onpointermove={slotMove} onpointerup={slotUp} onpointercancel={() => (drag = null)}>
               {#each layoutDay(events, key) as p (p.ev.id)}
-                <button class="tev" class:sel={form?.id === p.ev.id} onclick={() => open(p.ev)} title="{timeOf(p.ev.start)}–{timeOf(p.ev.end)} {p.ev.title}"
+                <button class="tev" class:sel={form?.id === p.ev.id} class:dragging={mv?.moved && mv.ev.id === p.ev.id} class:fixed={p.ev.recurring}
+                  {...draggable(p.ev)} title="{timeOf(p.ev.start)}–{timeOf(p.ev.end)} {p.ev.title}"
                   style:top="{(p.top / 60) * HOUR}px" style:height="{Math.max(18, (p.height / 60) * HOUR - 2)}px"
                   style:left="calc({(p.col / p.cols) * 100}% + 2px)" style:width="calc({100 / p.cols}% - 4px)">
                   <span class="tt">{p.ev.title || "(ohne Titel)"}</span>
@@ -226,6 +294,12 @@
                   {#if p.height >= 75 && p.ev.location}<span class="t">{p.ev.location}</span>{/if}
                 </button>
               {/each}
+              {#if mv?.moved && mv.day === key && mv.min !== null}
+                {@const dur = Math.max(15, Math.round((mv.ev.end - mv.ev.start) / 60))}
+                <div class="dragsel" style:top="{(mv.min / 60) * HOUR}px" style:height="{(Math.min(dur, 1440 - mv.min) / 60) * HOUR}px" aria-hidden="true">
+                  {fmtMin(mv.min)}–{fmtMin(Math.min(1440, mv.min + dur))} {mv.ev.title}
+                </div>
+              {/if}
               {#if drag?.moved && drag.day === key}
                 {@const from = Math.min(drag.a, drag.b)}
                 {@const to = Math.max(Math.max(drag.a, drag.b), from + 15)}
@@ -311,6 +385,11 @@
     border-left: 3px solid var(--accent);
   }
   .ev.allday { background: var(--accent-base); color: #fff; border-left-color: transparent; }
+  .ev.dragging, .tev.dragging { opacity: 0.45; pointer-events: none; }
+  .ev:not(.fixed), .tev:not(.fixed) { cursor: grab; }
+  .day.drop, .alldaycol.drop, .col.drop { background-color: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .alldaycol { cursor: copy; }
+  .alldaycol.pending { background-color: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
   .ev.sel { outline: 2px solid var(--accent); outline-offset: -1px; }
   .ev .t { color: var(--muted); margin-right: 4px; font-variant-numeric: tabular-nums; }
   .more { align-self: flex-start; font-size: 11px; color: var(--muted); padding: 0 6px; border-radius: 4px; }
