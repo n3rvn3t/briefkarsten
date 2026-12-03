@@ -245,6 +245,7 @@
       </section>
       <section>
         <h4>Updates</h4>
+        <p class="version">Installierte Version: <strong>{__APP_VERSION__}</strong></p>
         <div class="seg-lg" role="group" aria-label="Updates">
           {#each UPDATE_MODES as m (m.id)}
             <button aria-pressed={settings.updates === m.id} onclick={() => { settings.updates = m.id; save(); }}>{m.label}</button>
@@ -620,4 +621,6 @@
   .confirm .danger { background: #c50f1f; border-color: #c50f1f; color: #fff; }
   .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: 6px; font-size: 13px; margin-top: 8px; }
   .textscale { width: auto; min-width: 140px; }
+  .version { margin: 0 0 8px; color: var(--muted); }
+  .version strong { color: var(--text); font-weight: 600; }
 </style>

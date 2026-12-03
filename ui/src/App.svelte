@@ -1867,8 +1867,6 @@
             <UserPlus size={16} /> Konto hinzufügen</button>
           <button role="menuitem" disabled={!status?.ready} onclick={() => { menuOpen = false; pstDialog = {}; }}>
             <FileUp size={16} /> PST-Datei importieren …</button>
-          <button role="menuitem" disabled={!selected} onclick={() => { menuOpen = false; if (selected) printMail(selected); }}>
-            <Printer size={16} /> Drucken / als PDF speichern …</button>
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "categories"; }}>
             <Tag size={16} /> Kategorien verwalten</button>
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "rules"; }}>
