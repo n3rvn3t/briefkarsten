@@ -106,14 +106,111 @@ pub fn set_unread(app: AppHandle, state: tauri::State<'_, TrayState>, count: u32
     // Windows: kleines Brief-Symbol auf dem Taskleistensymbol wie bei Outlook.
     #[cfg(windows)]
     let _ = w.set_overlay_icon(if count > 0 { Image::from_bytes(OVERLAY).ok() } else { None });
-    // Linux (KDE, Dash to Dock u. a.): Zähler am Starter.
-    #[cfg(not(windows))]
+    // macOS: Zähler am Dock-Symbol.
+    #[cfg(target_os = "macos")]
     let _ = w.set_badge_count(if count > 0 { Some(count as i64) } else { None });
+    // Linux: Tauri setzt den Zähler nur über libunity, die es etwa unter Arch/KDE nicht gibt.
+    // Deshalb das Signal selbst senden; KDE Plasma, Dash to Dock und Plank werten es aus.
+    // Zusätzlich bekommt das Fenstersymbol einen roten Punkt (Taskleisten, die das Fenstersymbol zeigen).
+    #[cfg(target_os = "linux")]
+    {
+        launcher::set_count(count);
+        if let Some(icon) = app.default_window_icon() {
+            let _ = w.set_icon(if count > 0 { with_dot(icon) } else { icon.clone() });
+        }
+    }
+}
+
+/// Kopie des Symbols mit rotem Punkt oben rechts (wie der Punkt am Tray-Symbol).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn with_dot(icon: &Image<'_>) -> Image<'static> {
+    let (w, h) = (icon.width() as i64, icon.height() as i64);
+    let mut px = icon.rgba().to_vec();
+    let r = (w.min(h) as f64 * 0.2).max(3.0);
+    let (cx, cy) = (w as f64 - r - 1.0, r + 1.0);
+    for y in 0..h {
+        for x in 0..w {
+            let d = ((x as f64 + 0.5 - cx).powi(2) + (y as f64 + 0.5 - cy).powi(2)).sqrt();
+            let i = ((y * w + x) * 4) as usize;
+            if d <= r + 1.2 && d > r {
+                px[i..i + 4].copy_from_slice(&[255, 255, 255, 255]); // weißer Rand
+            } else if d <= r {
+                px[i..i + 4].copy_from_slice(&[209, 52, 56, 255]);
+            }
+        }
+    }
+    Image::new_owned(px, w as u32, h as u32)
+}
+
+#[cfg(target_os = "linux")]
+mod launcher {
+    //! Zähler am Starter per D-Bus-Signal `com.canonical.Unity.LauncherEntry.Update`.
+    use std::collections::HashMap;
+    use std::sync::mpsc::{channel, Sender};
+    use std::sync::{Mutex, OnceLock};
+    use zbus::zvariant::Value;
+
+    /// Je nach Paket heißt die Desktop-Datei anders (Arch, .deb/AppImage, Flatpak-Stil).
+    const URIS: [&str; 3] = [
+        "application://briefkarsten.desktop",
+        "application://Briefkarsten.desktop",
+        "application://org.briefkarsten.app.desktop",
+    ];
+
+    /// Ein eigener Thread sendet die Signale der Reihe nach, damit der Aufrufer nie auf D-Bus wartet.
+    static TX: OnceLock<Mutex<Sender<u32>>> = OnceLock::new();
+
+    pub fn set_count(count: u32) {
+        let tx = TX.get_or_init(|| {
+            let (tx, rx) = channel::<u32>();
+            std::thread::spawn(move || {
+                let Ok(conn) = zbus::blocking::Connection::session() else { return };
+                while let Ok(mut n) = rx.recv() {
+                    // Nur den neuesten Stand senden.
+                    while let Ok(m) = rx.try_recv() {
+                        n = m;
+                    }
+                    let mut props: HashMap<&str, Value> = HashMap::new();
+                    props.insert("count", Value::I64(n as i64));
+                    props.insert("count-visible", Value::Bool(n > 0));
+                    for uri in URIS {
+                        let _ = conn.emit_signal(
+                            None::<&str>,
+                            "/com/canonical/unity/launcherentry/briefkarsten",
+                            "com.canonical.Unity.LauncherEntry",
+                            "Update",
+                            &(uri, &props),
+                        );
+                    }
+                }
+            });
+            Mutex::new(tx)
+        });
+        let _ = tx.lock().unwrap().send(count);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn punkt_oben_rechts() {
+        let icon = Image::new_owned(vec![0; 32 * 32 * 4], 32, 32);
+        let dot = with_dot(&icon);
+        let at = |x: usize, y: usize| &dot.rgba()[(y * 32 + x) * 4..(y * 32 + x) * 4 + 4];
+        assert_eq!(at(25, 7), &[209, 52, 56, 255]);
+        assert_eq!(at(3, 28), &[0, 0, 0, 0]);
+    }
+
+    /// Manuell: `dbus-run-session -- sh -c 'dbus-monitor & cargo test -p briefkarsten launcher -- --ignored'`
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore]
+    fn launcher_signal() {
+        launcher::set_count(3);
+        std::thread::sleep(std::time::Duration::from_millis(800));
+    }
 
     #[test]
     fn tooltip_nennt_die_anzahl() {

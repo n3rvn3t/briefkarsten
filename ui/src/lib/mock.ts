@@ -133,6 +133,27 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return null;
     case "attachment_files":
       return [];
+    case "message_source":
+      return [
+        "Return-Path: <anna.mueller@gmail.com>",
+        "Received: from mail.example.org (mail.example.org [203.0.113.5])\r\n\tby mx.example.org with ESMTPS id 4F2a; Thu, 3 Dec 2026 16:37:12 +0100",
+        "DKIM-Signature: v=1; a=rsa-sha256; d=gmail.com; s=20230601; h=from:to:subject:date; bh=abc=; b=xyz=",
+        "From: Anna Müller <anna.mueller@gmail.com>",
+        "To: Tobi <tobi@example.org>",
+        "Subject: Treffen am Donnerstag",
+        "Date: Thu, 3 Dec 2026 16:37:00 +0100",
+        "Message-ID: <abc123@mail.gmail.com>",
+        "MIME-Version: 1.0",
+        "Content-Type: text/plain; charset=UTF-8",
+        "Content-Transfer-Encoding: 8bit",
+        "",
+        "Hallo Tobi,",
+        "",
+        "passt dir Donnerstag um 10 Uhr im Café am Markt?",
+        "",
+        "Viele Grüße",
+        "Anna",
+      ].join("\r\n");
     case "get_outbox_message": {
       const now = new Date().toISOString();
       const subject = args.id === 1 ? "Angebot für Projekt Nord" : "AW: Treffen am Donnerstag";

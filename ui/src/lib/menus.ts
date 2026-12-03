@@ -12,8 +12,15 @@ export interface MenuDef {
   defaultItems: readonly string[];
   /** `null`: das Menü kennt nur Ein/Aus und Reihenfolge (Rechtsklickmenü). */
   defaultText: readonly string[] | null;
+  /** Später hinzugekommene Einträge: erscheinen auch in schon angepassten Menüs (wenn im Standard). */
+  added?: readonly string[];
 }
-export interface MenuConf { items: string[]; text: string[] }
+export interface MenuConf {
+  items: string[];
+  text: string[];
+  /** Einträge, die es beim Speichern schon gab. Fehlt bei älteren Einstellungen. */
+  seen?: string[];
+}
 
 export const MENUS: readonly MenuDef[] = [
   {
@@ -37,6 +44,7 @@ export const MENUS: readonly MenuDef[] = [
     ],
     defaultItems: ["unread", "flag", "category", "archive", "delete"],
     defaultText: [],
+    added: ["category"],
   },
   {
     id: "bulk", title: "Mehrfachauswahl", hint: "Die Schaltflächen, die bei mehreren ausgewählten Mails erscheinen.",
@@ -58,15 +66,19 @@ export const MENUS: readonly MenuDef[] = [
       { id: "flag", label: "Markieren", group: 2 }, { id: "snooze", label: "Wiedervorlage", group: 2 },
       { id: "category", label: "Tag", group: 2 }, { id: "archive", label: "Archivieren", group: 3 },
       { id: "move", label: "Verschieben …", group: 3 }, { id: "copy", label: "Kopieren …", group: 3 },
-      { id: "print", label: "Drucken / als PDF …", group: 3 }, { id: "junk", label: "Junk", group: 3 },
-      { id: "delete", label: "Löschen", group: 4 },
+      { id: "print", label: "Drucken / als PDF …", group: 3 }, { id: "source", label: "Quellcode anzeigen", group: 3 },
+      { id: "junk", label: "Junk", group: 3 }, { id: "delete", label: "Löschen", group: 4 },
     ],
-    defaultItems: ["reply", "replyAll", "forward", "unread", "flag", "snooze", "category", "archive", "move", "copy", "print", "junk", "delete"],
+    defaultItems: ["reply", "replyAll", "forward", "unread", "flag", "snooze", "category", "archive", "move", "copy", "print", "source", "junk", "delete"],
     defaultText: null,
+    added: ["source"],
   },
 ];
 
 export const menuDef = (id: MenuId) => MENUS.find((m) => m.id === id)!;
+
+/** Alle Eintrags-IDs eines Menüs (zum Speichern als `seen`). */
+export const menuIds = (id: MenuId) => menuDef(id).items.map((i) => i.id);
 
 /** Gespeicherte Einstellung eines Menüs, bereinigt; ohne Eintrag der Standard. */
 export function menuConf(saved: Partial<Record<MenuId, MenuConf>> | undefined, id: MenuId): MenuConf {
@@ -76,6 +88,13 @@ export function menuConf(saved: Partial<Record<MenuId, MenuConf>> | undefined, i
   if (!s || !Array.isArray(s.items)) return { items: [...def.defaultItems], text: [...(def.defaultText ?? [])] };
   const items = [...new Set(s.items.filter((x) => known.has(x)))];
   const text = Array.isArray(s.text) ? s.text.filter((x) => known.has(x)) : [...(def.defaultText ?? [])];
+  // Neue Standardeinträge, die der Nutzer noch nie gesehen hat, hinter ihrem Vorgänger einfügen.
+  const seen = new Set(Array.isArray(s.seen) ? s.seen : def.items.map((i) => i.id).filter((x) => !def.added?.includes(x)));
+  def.defaultItems.forEach((id, i) => {
+    if (seen.has(id) || items.includes(id)) return;
+    const prev = def.defaultItems.slice(0, i).reverse().find((x) => items.includes(x));
+    items.splice(prev ? items.indexOf(prev) + 1 : 0, 0, id);
+  });
   return { items, text };
 }
 

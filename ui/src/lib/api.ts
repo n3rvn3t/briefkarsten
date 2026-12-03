@@ -164,6 +164,9 @@ export const getOutboxMessage = (accountId: string, id: number) => call<Message>
 export const sendOutboxItem = (accountId: string, id: number) => call<string | null>("send_outbox_item", { accountId, id });
 export const holdOutbox = (accountId: string, id: number, hold: boolean) => call<void>("hold_outbox", { accountId, id, hold });
 /** Echte Anhänge einer Mail (Entwurf, Postausgang) zum Weiterbearbeiten im Editor. */
+/** Quelltext einer Mail (Kopfzeilen und Rohdaten). */
+export const messageSource = (accountId: string, folder: string, id: string) =>
+  call<string>("message_source", { accountId, folder, id });
 export const attachmentFiles = (accountId: string, folder: string, id: string) =>
   call<OutgoingAttachment[]>("attachment_files", { accountId, folder, id });
 export type Rule = {
