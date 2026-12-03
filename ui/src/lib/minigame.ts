@@ -19,7 +19,7 @@ const HEARTS = 3;
 export const PIGEON_HEART = 0.2;
 
 export type Kind = "box" | "parcel" | "pickup" | "dog" | "fence" | "senior" | "chaser" | "thief" | "drone" | "monitor" | "bluescreen" | "tux"
-  | "rollator" | "pigeon" | "poison" | "heart" | "lava" | "comet";
+  | "rollator" | "pigeon" | "poison" | "heart" | "lava" | "comet" | "car" | "manhole";
 export interface Thing {
   kind: Kind; x: number; y: number; w: number; h: number; done: boolean; vx: number;
   /** Fallgeschwindigkeit (abgeworfener Elektroschrott). */
@@ -86,13 +86,15 @@ export interface State {
   shield: number;
   /** Restzeit der Vergiftung (Giftbrief) in Sekunden: kein Doppelsprung, alles schwankt. */
   poison: number;
+  /** In einen Gully gefallen: Sekunden seit dem Sturz (für das Versinken). */
+  fell?: number;
 }
 
 /** Jede Stufe dauert gleich lang (Sekunden Laufzeit), egal wie viele Punkte es gibt. */
 export const LEVEL_SECS = 30;
 export const MAX_LEVEL = 10;
 /** Ab diesen Stufen kommen neue Gegner und Pakete dazu. */
-export const UNLOCK = { senior: 2, tux: 2, parcel: 3, thief: 3, chaser: 4, drone: 5, pigeon: 6, dogjump: 7, volcano: 8, lava: 9, comet: 10 } as const;
+export const UNLOCK = { senior: 2, tux: 2, car: 2, wideFence: 2, manhole: 3, longFence: 4, parcel: 3, thief: 3, chaser: 4, drone: 5, pigeon: 6, dogjump: 7, volcano: 8, lava: 9, comet: 10 } as const;
 /** So lange schützt die Postrüstung. */
 export const SHIELD_SECS = 5;
 /** So lange vor seinem Auftauchen warnt ein Ausrufezeichen vor dem Verfolger. */
@@ -117,6 +119,12 @@ export const DOG_LEAP = [280, 410] as const;
 export const ROB = 5;
 /** Punktabzug, wenn Dieb oder Verfolger die getragenen Pakete klauen. */
 export const ROB_PARCELS = 10;
+/** Zaunbreiten als Vielfaches eines einfachen Zauns (16 px), je nach Stufe. */
+export const fenceWidths = (level: number) =>
+  level >= UNLOCK.longFence ? [1, 2, 3, 5] : level >= UNLOCK.wideFence ? [1, 2, 3] : [1];
+/** Geparkte Autos: Kleinwagen, Limousine, Transporter. */
+export const CAR_SIZES = [{ w: 56, h: 28 }, { w: 74, h: 34 }, { w: 90, h: 46 }] as const;
+export const CAR_COLORS = ["#d13438", "#0f6cbd", "#2e8b57", "#f2c200", "#e8e8e8", "#3a3a3a", "#8a8f98", "#e07020"];
 /** So viele Pakete kann der Postbote gleichzeitig tragen. */
 export const PARCEL_MAX = 3;
 /** Höhen der Briefkästen (Oberkante über dem Boden) für einfachen Sprung. */
@@ -164,6 +172,8 @@ export function release(s: State) {
 export function spawnTable(level: number): [Kind, number][] {
   const t: [Kind, number][] = [["box", 50], ["dog", 30], ["fence", 20]];
   if (level >= UNLOCK.senior) t.push(["senior", 24]);
+  if (level >= UNLOCK.car) t.push(["car", 18]);
+  if (level >= UNLOCK.manhole) t.push(["manhole", 10]);
   if (level >= UNLOCK.parcel) t.push(["parcel", 22], ["pickup", 16]);
   if (level >= UNLOCK.chaser) t.push(["chaser", 8 + level]);
   if (level >= UNLOCK.thief) t.push(["thief", 8 + level]);
@@ -268,8 +278,22 @@ function spawn(s: State, rnd: () => number) {
       // Pinguin-Powerup: mal am Boden, mal nur mit Sprung erreichbar.
       thing = { kind, x, y: rnd() < 0.5 ? GROUND - 30 : GROUND - 110, w: 24, h: 28, done: false, vx: 0 };
       break;
-    default:
-      thing = { kind: "fence", x, y: GROUND - 30, w: 16, h: 30, done: false, vx: 0 };
+    case "car": {
+      // Geparktes Auto: drüberspringen oder aufs Dach hüpfen.
+      const size = CAR_SIZES[Math.floor(rnd() * CAR_SIZES.length) % CAR_SIZES.length];
+      thing = { kind, x, y: GROUND - size.h, w: size.w, h: size.h, done: false, vx: 0 };
+      thing.coat = Math.floor(rnd() * CAR_COLORS.length) % CAR_COLORS.length;
+      break;
+    }
+    case "manhole":
+      // Offener Gullideckel: wer hineinfällt, hat sofort Feierabend.
+      thing = { kind, x, y: GROUND, w: 34, h: H - GROUND, done: false, vx: 0 };
+      break;
+    default: {
+      const widths = fenceWidths(s.level);
+      const n = widths[Math.floor(rnd() * widths.length) % widths.length];
+      thing = { kind: "fence", x, y: GROUND - 30, w: 16 * n, h: 30, done: false, vx: 0 };
+    }
   }
   s.things.push(thing);
   // Höhere Stufe: dichter. Nach einem Verfolger kurz Luft lassen.
@@ -372,6 +396,19 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       }
     }
     if (th.done) continue;
+    if (th.kind === "manhole") {
+      // Füße über dem Loch und am Boden: hineingefallen, sofort vorbei (auch mit Postrüstung).
+      const feet = PX + PW / 2;
+      if (!s.jumping && th.x + 4 < feet && th.x + th.w - 4 > feet) {
+        th.done = true;
+        s.fell = 0;
+        s.hearts = 0;
+        s.phase = "over";
+        s.best = Math.max(s.best, s.delivered);
+        s.pops.push({ x: PX, y: s.y - 8, text: "In den Gully gefallen!", t: 0 });
+      }
+      continue;
+    }
     if (th.kind === "lava") {
       // Nur wer am Boden steht und mit den Füßen über der Grube ist, fällt hinein.
       const feet = PX + PW / 2;
@@ -468,7 +505,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
     }
   }
   s.things.push(...dropped);
-  s.things = s.things.filter((th) => (th.kind === "chaser" && !th.done ? true : th.x > -80) && th.x < W + 120);
+  s.things = s.things.filter((th) => (th.kind === "chaser" && !th.done ? true : th.x + th.w > -20) && th.x < W + 120);
 }
 
 /** Kommt gleich ein Verfolger von hinten? Dann warnt ein Ausrufezeichen über dem Postboten. */
@@ -495,7 +532,7 @@ function breakStreak(s: State) {
 
 const OUCH: Partial<Record<Kind, string>> = {
   dog: "Wuff!", senior: "Na hören Sie mal!", chaser: "Erwischt!", rollator: "Rollator!",
-  monitor: "Update fehlgeschlagen!", bluescreen: "Bluescreen!",
+  monitor: "Update fehlgeschlagen!", bluescreen: "Bluescreen!", car: "Blech!", fence: "Autsch, Zaun!",
 };
 
 function levelUp(s: State) {
@@ -681,6 +718,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     else if (th.kind === "heart") { if (!th.done) drawHeart(ctx, th); }
     else if (th.kind === "lava") drawLava(ctx, th, s.t);
     else if (th.kind === "comet") drawComet(ctx, th, s);
+    else if (th.kind === "car") drawCar(ctx, th, dark);
+    else if (th.kind === "manhole") drawManhole(ctx, th, dark);
     else drawFence(ctx, th, dark);
     if (fallen) ctx.restore();
   }
@@ -693,7 +732,14 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   }
 
   if (!(s.hurt > 0 && Math.floor(s.hurt * 12) % 2)) {
-    drawPostman(ctx, s, pal);
+    if (s.fell !== undefined) {
+      // Halb im Gully versunken.
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, W, GROUND + 3); ctx.clip();
+      ctx.translate(0, 26);
+      drawPostman(ctx, s, pal);
+      ctx.restore();
+    } else drawPostman(ctx, s, pal);
     // Getragene Pakete als Stapel vor dem Bauch.
     for (let i = 0; i < s.carrying; i++) drawPackage(ctx, PX + PW - 4, s.y + 16 - i * 9, 14, 10);
   }
@@ -1044,9 +1090,9 @@ function drawPenguin(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
 }
 
 export const NEWS: Record<number, string> = {
-  [UNLOCK.senior]: "Senioren mit Rollator! Zeigt einer ein Ausrufezeichen, wirft er gleich. Pinguine schenken dir eine Postrüstung",
-  [UNLOCK.parcel]: "Pakete! Sammle herumliegende Pakete ein und bring sie zum Paketkasten (je 2 Punkte). Diebe kommen dir entgegen: drüberspringen, sonst sind die Pakete weg und es gibt 10 Punkte Abzug",
-  [UNLOCK.chaser]: "Jemand ist hinter dir her! Achte auf das Ausrufezeichen und spring rechtzeitig",
+  [UNLOCK.senior]: "Senioren mit Rollator! Zeigt einer ein Ausrufezeichen, wirft er gleich. Pinguine schenken dir eine Postrüstung. Außerdem stehen geparkte Autos und längere Zäune im Weg",
+  [UNLOCK.parcel]: "Vorsicht, offene Gullideckel: Wer hineinfällt, hat sofort Feierabend! Pakete! Sammle herumliegende Pakete ein und bring sie zum Paketkasten (je 2 Punkte). Diebe kommen dir entgegen: drüberspringen, sonst sind die Pakete weg und es gibt 10 Punkte Abzug",
+  [UNLOCK.chaser]: "Jemand ist hinter dir her! Achte auf das Ausrufezeichen und spring rechtzeitig. Manche Zäune sind jetzt richtig lang",
   [UNLOCK.drone]: "Drohnen werfen Elektroschrott ab: kaputte Monitore und Bluescreens",
   [UNLOCK.pigeon]: "Brieftauben werfen Giftbriefe ab: nicht einsammeln, sonst wird dir schummrig. Manchmal ist es auch ein Herz, wenn dir eins fehlt",
   [UNLOCK.dogjump]: "Die Hunde werden immer frecher: Viele bleiben stehen, knurren und springen dann auf dich zu",
@@ -1323,13 +1369,79 @@ function drawFence(ctx: CanvasRenderingContext2D, th: Thing, dark: boolean) {
   ctx.fillStyle = dark ? "#d9d2c5" : "#ffffff";
   ctx.strokeStyle = dark ? "#9a917f" : "#9e9e9e";
   ctx.lineWidth = 1;
-  for (const dx of [0, 10]) {
+  for (let dx = 0; dx < th.w; dx += 10) {
     ctx.beginPath();
     ctx.moveTo(th.x + dx, th.y + 5); ctx.lineTo(th.x + dx + 3, th.y); ctx.lineTo(th.x + dx + 6, th.y + 5);
     ctx.lineTo(th.x + dx + 6, GROUND); ctx.lineTo(th.x + dx, GROUND); ctx.closePath();
     ctx.fill(); ctx.stroke();
   }
   ctx.fillRect(th.x - 2, th.y + 10, th.w + 4, 4);
+}
+
+/** Geparktes Auto (Front nach links) mit Fenstern und Rädern. */
+function drawCar(ctx: CanvasRenderingContext2D, th: Thing, dark: boolean) {
+  const { x, y, w, h } = th;
+  const color = CAR_COLORS[th.coat ?? 0] ?? CAR_COLORS[0];
+  const van = h >= 44;
+  const body = van ? h - 8 : h * 0.55;
+  const top = y + h - 8 - body;
+  // Kabine
+  ctx.fillStyle = color;
+  if (van) {
+    roundRect(ctx, x + 2, y, w - 4, h - 8, 5);
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.22, top + 1); ctx.lineTo(x + w * 0.34, y); ctx.lineTo(x + w * 0.78, y); ctx.lineTo(x + w * 0.9, top + 1);
+    ctx.closePath(); ctx.fill();
+    roundRect(ctx, x, top, w, body, 5);
+  }
+  // Fenster
+  ctx.fillStyle = dark ? "#9fc3e6" : "#cfe6fa";
+  if (van) {
+    ctx.fillRect(x + 6, y + 5, 14, 12);
+    for (let wx = x + 24; wx + 16 < x + w - 6; wx += 20) ctx.fillRect(wx, y + 5, 16, 12);
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.28, top + 1); ctx.lineTo(x + w * 0.37, y + 3); ctx.lineTo(x + w * 0.54, y + 3); ctx.lineTo(x + w * 0.54, top + 1);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.58, top + 1); ctx.lineTo(x + w * 0.58, y + 3); ctx.lineTo(x + w * 0.76, y + 3); ctx.lineTo(x + w * 0.84, top + 1);
+    ctx.closePath(); ctx.fill();
+  }
+  // Scheinwerfer und Rücklicht
+  ctx.fillStyle = "#fff3b0";
+  ctx.fillRect(x + 1, y + h - 8 - body * 0.6, 4, 3);
+  ctx.fillStyle = "#c4161c";
+  ctx.fillRect(x + w - 4, y + h - 8 - body * 0.6, 3, 4);
+  // Räder
+  for (const cx of [x + w * 0.2, x + w * 0.8]) {
+    ctx.fillStyle = "#1b1b1f";
+    ctx.beginPath(); ctx.arc(cx, GROUND - 7, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#9e9e9e";
+    ctx.beginPath(); ctx.arc(cx, GROUND - 7, 3, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+/** Offener Gully: dunkles Loch im Gehweg, der Deckel liegt daneben. */
+function drawManhole(ctx: CanvasRenderingContext2D, th: Thing, dark: boolean) {
+  const { x, w } = th;
+  ctx.fillStyle = "#111114";
+  ctx.beginPath(); ctx.ellipse(x + w / 2, GROUND + 4, w / 2, 7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillRect(x, GROUND + 4, w, H - GROUND - 4);
+  // Leiter
+  ctx.strokeStyle = "#555a63";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.35, GROUND + 6); ctx.lineTo(x + w * 0.35, H);
+  ctx.moveTo(x + w * 0.65, GROUND + 6); ctx.lineTo(x + w * 0.65, H);
+  for (let yy = GROUND + 12; yy < H; yy += 8) { ctx.moveTo(x + w * 0.35, yy); ctx.lineTo(x + w * 0.65, yy); }
+  ctx.stroke();
+  // Deckel schräg daneben
+  ctx.fillStyle = dark ? "#6b6f78" : "#7d828c";
+  ctx.beginPath(); ctx.ellipse(x + w + 10, GROUND - 3, 14, 4, -0.15, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = dark ? "#4d5159" : "#5d626b";
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x + w, GROUND - 2); ctx.lineTo(x + w + 20, GROUND - 5); ctx.stroke();
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {

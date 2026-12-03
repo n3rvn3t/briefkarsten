@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
+import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -544,5 +544,54 @@ describe("Minispiel: Pakete einsammeln", () => {
       step(s, 1 / 60, rnd);
       expect(s.things.some((t) => t.kind === "parcel")).toBe(false);
     }
+  });
+});
+
+describe("Minispiel: Gullis, Autos, lange Zäune", () => {
+  const run = () => { const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; return s; };
+
+  it("Zäune werden ab Stufe 2 breiter, ab Stufe 4 bis zur fünffachen Breite", () => {
+    expect(fenceWidths(1)).toEqual([1]);
+    expect(fenceWidths(UNLOCK.wideFence)).toEqual([1, 2, 3]);
+    expect(fenceWidths(UNLOCK.longFence)).toEqual([1, 2, 3, 5]);
+  });
+
+  it("Autos und Gullis kommen erst ab ihrer Stufe", () => {
+    const kinds = (lv: number) => spawnTable(lv).map(([k]) => k);
+    expect(kinds(1)).not.toContain("car");
+    expect(kinds(UNLOCK.car)).toContain("car");
+    expect(kinds(UNLOCK.manhole - 1)).not.toContain("manhole");
+    expect(kinds(UNLOCK.manhole)).toContain("manhole");
+  });
+
+  it("in den offenen Gully fallen ist sofort Game Over, auch mit Postrüstung", () => {
+    const s = run(); s.shield = 5;
+    s.things.push({ kind: "manhole", x: 104, y: GROUND, w: 34, h: 44, done: false, vx: 0 });
+    step(s, 1 / 60);
+    expect(s.phase).toBe("over");
+    expect(s.hearts).toBe(0);
+  });
+
+  it("über den Gully springen ist sicher", () => {
+    const s = run();
+    s.things.push({ kind: "manhole", x: 104, y: GROUND, w: 34, h: 44, done: false, vx: 0 });
+    s.jumping = true; s.y = GROUND - 120; s.vy = -100;
+    step(s, 1 / 60);
+    expect(s.phase).toBe("run");
+    expect(s.hearts).toBe(3);
+  });
+
+  it("gegen ein Auto laufen kostet ein Herz, aufs Dach springen nicht", () => {
+    const { w, h } = CAR_SIZES[1];
+    const a = run();
+    a.things.push({ kind: "car", x: 100, y: GROUND - h, w, h, done: false, vx: 0, coat: 0 });
+    step(a, 1 / 60);
+    expect(a.hearts).toBe(2);
+    const b = run();
+    b.things.push({ kind: "car", x: 100, y: GROUND - h, w, h, done: false, vx: 0, coat: 0 });
+    b.jumping = true; b.y = GROUND - h - 42 - 2; b.vy = 300;
+    step(b, 1 / 60);
+    expect(b.hearts).toBe(3);
+    expect(b.vy).toBeLessThan(0);
   });
 });
