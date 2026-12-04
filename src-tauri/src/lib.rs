@@ -98,6 +98,9 @@ impl Notify for Events {
     fn outbox(&self, account_id: &str) {
         let _ = self.0.emit("mail://outbox", serde_json::json!({ "account_id": account_id }));
     }
+    fn sync(&self, account_id: &str, running: bool) {
+        let _ = self.0.emit("mail://sync", serde_json::json!({ "account_id": account_id, "running": running }));
+    }
     fn error(&self, account_id: &str, message: &str) {
         let _ = self.0.emit("mail://error", serde_json::json!({ "account_id": account_id, "message": message }));
     }

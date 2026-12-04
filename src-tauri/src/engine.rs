@@ -82,6 +82,8 @@ pub trait Notify: Send + Sync {
     fn progress(&self, _p: Progress) {}
     /// Der Postausgang eines Kontos hat sich geändert.
     fn outbox(&self, _account_id: &str) {}
+    /// Abgleich eines Kontos beginnt (`running`) oder ist fertig (für die Statusanzeige).
+    fn sync(&self, _account_id: &str, _running: bool) {}
 }
 
 /// Ausgang eines Versandversuchs.
@@ -1157,6 +1159,13 @@ impl Engine {
     /// Gleicht ein Konto komplett ab: Ordnerliste, dann jeden Ordner, Posteingang zuerst.
     /// Vorher wird der Postausgang gesendet, falls dort etwas wartet.
     pub async fn sync_account(&self, account_id: &str, notify: &dyn Notify) -> R<()> {
+        notify.sync(account_id, true);
+        let r = self.sync_account_inner(account_id, notify).await;
+        notify.sync(account_id, false);
+        r
+    }
+
+    async fn sync_account_inner(&self, account_id: &str, notify: &dyn Notify) -> R<()> {
         if let Err(e) = self.flush_outbox(account_id, notify, false).await {
             notify.error(account_id, &e);
         }

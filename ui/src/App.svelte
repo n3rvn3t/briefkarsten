@@ -11,6 +11,8 @@
   import { initCompose, initFromDraft, type ComposeInit, type ComposeMode } from "./lib/compose";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
   import UpdateBar from "./lib/UpdateBar.svelte";
+  import SyncStatus from "./lib/SyncStatus.svelte";
+  import { onSync, onError as onSyncError, type AcctSync, type LoadProgress } from "./lib/syncstatus";
   import Splitter from "./lib/Splitter.svelte";
   import { arrange, autoRoot, collapseEnd, collapseTree, decodeUtf7, ROLE_NAMES } from "./lib/folders";
   import {
@@ -178,7 +180,7 @@
   async function startPstImport(accountId: string, file: api.PstChosen) {
     pstDialog = null;
     pstRunning++;
-    notice = `Import von „${file.name}“ läuft. Den Fortschritt siehst du unten in der Statusleiste.`;
+    notice = `Import von „${file.name}“ läuft. Den Fortschritt zeigt der Kringel oben rechts neben der Suche.`;
     try {
       const r = await api.importPst(accountId);
       const where = folderName(accountId, r.folder);
@@ -1671,9 +1673,10 @@
     if (accounts.length === 0) showDialog = true;
   }
 
-  // Statusleiste: Ordner, deren Mails gerade in Paketen nachgeladen werden.
-  interface LoadProgress { account_id: string; folder: string; done: number; total: number }
+  // Statusanzeige neben der Suche: Ordner, deren Mails gerade in Paketen nachgeladen werden,
+  // und je Konto, ob ein Abgleich läuft oder zuletzt ein Fehler kam.
   let loading = $state<LoadProgress[]>([]);
+  let syncInfo = $state<Record<string, AcctSync>>({});
 
   // Ereignisse sofort abonnieren; vor dem Entsperren kommen einfach keine.
   $effect(() => {
@@ -1684,7 +1687,8 @@
         if (current?.account === c.account_id && (c.folder === null || c.folder === current.folder)) await loadMessages();
         else if (unified) await loadMessages();
       }),
-      api.on<{ account_id: string; message: string }>("mail://error", (e) => show(e.message)),
+      api.on<{ account_id: string; message: string }>("mail://error", (e) => { syncInfo = onSyncError(syncInfo, e.account_id, e.message); show(e.message); }),
+      api.on<{ account_id: string; running: boolean }>("mail://sync", (e) => { syncInfo = onSync(syncInfo, e.account_id, e.running); }),
       api.on<{ account_id: string }>("mail://outbox", () => { if (status?.ready) loadOutbox(); }),
       api.on<LoadProgress>("mail://progress", (p) => {
         const i = loading.findIndex((x) => x.account_id === p.account_id && x.folder === p.folder);
@@ -1898,10 +1902,6 @@
             <UserPlus size={16} /> Konto hinzufügen</button>
           <button role="menuitem" disabled={!status?.ready} onclick={() => { menuOpen = false; pstDialog = {}; }}>
             <FileUp size={16} /> PST-Datei importieren …</button>
-          <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "categories"; }}>
-            <Tag size={16} /> Tags verwalten</button>
-          <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "rules"; }}>
-            <ListFilterIcon size={16} /> Regeln verwalten</button>
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "general"; }}>
             <SettingsIcon size={16} /> Einstellungen</button>
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "appearance"; }}>
@@ -1934,7 +1934,7 @@
       </button>
     {/each}
     <button class="customize" onclick={() => (settingsTab = "ribbon")} title="Menüleiste anpassen" aria-label="Menüleiste anpassen"><SettingsIcon size={15} /></button>
-    <label class="searchbox"><Search size={15} />
+    <label class="searchbox" class:filled={!!filter}><Search size={15} />
       <input class="search" type="search" bind:this={searchField} placeholder="Suchen (Strg+K: Befehle)" aria-label="Suchen" bind:value={filter}
         oninput={searchInput} onfocus={openSearchHelp} onblur={() => (searchHelp = null)}
         onkeydown={(e) => { if (e.key === "Enter") { searchHelp = null; search(!e.shiftKey); } else if (e.key === "Escape") { if (results) { filter = ""; endSearch(); } else searchHelp = null; } }}
@@ -1949,6 +1949,7 @@
           <p>Eingabe: auf dem Server · Umschalt+Eingabe: alle Ordner · <code>-wort</code> schließt aus · Datum als 31.03.2024</p>
         </div>
       {/if}</label>
+    <SyncStatus {accounts} info={syncInfo} {loading} {folderName} onretry={sync} />
   </header>
 
   <UpdateBar busy={!!compose} />
@@ -2240,17 +2241,6 @@
         </div>
       {/if}
     </div>
-    {#if loading.length}
-      {@const p = loading[0]}
-      {@const acct = accounts.find((a) => a.id === p.account_id)}
-      <div class="statusbar" role="status" aria-live="polite">
-        <RotateCw size={13} class="spin" />
-        <span>{decodeUtf7(p.folder).includes("PST-Import") ? "Importiere nach" : "Lade Mails:"} „{folderName(p.account_id, p.folder)}“{accounts.length > 1 && acct ? ` (${acct.email})` : ""}</span>
-        <progress max={p.total} value={p.done}></progress>
-        <span class="num">{p.done.toLocaleString("de-DE")} von {p.total.toLocaleString("de-DE")}</span>
-        {#if loading.length > 1}<span class="more">und {loading.length - 1} weitere Ordner</span>{/if}
-      </div>
-    {/if}
   {/if}
 </div>
 

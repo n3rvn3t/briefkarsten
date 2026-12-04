@@ -6,6 +6,7 @@
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { getRules, runRules, setRules, type Rule } from "./api";
   import { decodeUtf7 } from "./folders";
   import type { Account, Folder } from "./types";
@@ -20,12 +21,16 @@
   let busy = $state(false);
   let error = $state<string | null>(null);
   let note = $state<string | null>(null);
+  // Aufgeklappte Regeln (Index); zugeklappt zeigt eine Regel nur Name und Kurzfassung.
+  let opened = $state<number[]>([]);
+  const toggle = (i: number) => (opened = opened.includes(i) ? opened.filter((j) => j !== i) : [...opened, i]);
 
   $effect(() => {
     const id = account;
     if (!id) return;
     dirty = false;
     note = error = null;
+    opened = [];
     getRules(id).then((r) => { if (account === id) rules = r; }).catch((e) => (error = String(e)));
   });
 
@@ -40,18 +45,39 @@
   const hasAction = (r: Rule) => !!(r.move_to || r.mark_read || r.flag || r.category);
   const changed = () => { dirty = true; note = null; };
 
+  /** Kurzfassung für zugeklappte Regeln, z. B. „Absender: @amazon.de → Einkäufe“. */
+  function summary(r: Rule): string {
+    const when = [
+      r.from.trim() && `Absender: ${r.from.trim()}`,
+      r.to.trim() && `Empfänger: ${r.to.trim()}`,
+      r.subject.trim() && `Betreff: ${r.subject.trim()}`,
+      r.has_attachment && "mit Anhang",
+    ].filter(Boolean).join(", ");
+    const then = [
+      r.move_to && (targets.find((t) => t.path === r.move_to)?.label ?? decodeUtf7(r.move_to)),
+      r.category && `Tag ${settings.categories.find((c) => c.keyword === r.category)?.name ?? r.category}`,
+      r.mark_read && "gelesen",
+      r.flag && "markiert",
+    ].filter(Boolean).join(", ");
+    if (!when) return "Ohne Bedingung";
+    return then ? `${when} → ${then}` : when;
+  }
+
   function add() {
     rules = [...rules, blank()];
+    opened = [...opened, rules.length - 1];
     changed();
   }
   function move(i: number, d: -1 | 1) {
     const next = [...rules];
     [next[i], next[i + d]] = [next[i + d], next[i]];
     rules = next;
+    opened = opened.map((j) => (j === i ? i + d : j === i + d ? i : j));
     changed();
   }
   function remove(i: number) {
     rules = rules.filter((_, j) => j !== i);
+    opened = opened.filter((j) => j !== i).map((j) => (j > i ? j - 1 : j));
     changed();
   }
 
@@ -61,6 +87,7 @@
     try {
       await setRules(account, rules.map((r, i) => ({ ...r, name: r.name.trim() || `Regel ${i + 1}` })));
       rules = await getRules(account);
+      opened = [];
       dirty = false;
       note = "Gespeichert. Die Regeln gelten ab jetzt für neue Mails im Posteingang.";
     } catch (e) {
@@ -100,14 +127,23 @@
   </section>
 
   {#each rules as r, i (i)}
-    <section class="rl-card" class:off={!r.enabled}>
+    {@const isOpen = opened.includes(i)}
+    <section class="rl-card" class:off={!r.enabled} class:closed={!isOpen}>
       <div class="rl-head">
-        <input class="rl-name" bind:value={r.name} oninput={changed} placeholder="Regel {i + 1}" aria-label="Name der Regel" />
+        <button class="icon rl-toggle" onclick={() => toggle(i)} aria-expanded={isOpen}
+          aria-label={isOpen ? "Regel zuklappen" : "Regel aufklappen"} title={isOpen ? "Zuklappen" : "Aufklappen"}>
+          {#if isOpen}<ChevronDown size={16} />{:else}<ChevronRight size={16} />{/if}</button>
+        {#if isOpen}<input class="rl-name" bind:value={r.name} oninput={changed} placeholder="Regel {i + 1}" aria-label="Name der Regel" />
+        {:else}
+          <button class="rl-sum" onclick={() => toggle(i)} title="Aufklappen">
+            <b>{r.name.trim() || `Regel ${i + 1}`}</b><span>{summary(r)}</span></button>
+        {/if}
         <label class="rl-on"><input type="checkbox" bind:checked={r.enabled} onchange={changed} /> aktiv</label>
         <button class="icon" disabled={i === 0} onclick={() => move(i, -1)} aria-label="Nach oben" title="Nach oben"><ChevronUp size={16} /></button>
         <button class="icon" disabled={i === rules.length - 1} onclick={() => move(i, 1)} aria-label="Nach unten" title="Nach unten"><ChevronDown size={16} /></button>
         <button class="icon" onclick={() => remove(i)} aria-label="Regel löschen" title="Regel löschen"><Trash2 size={16} /></button>
       </div>
+      {#if isOpen}
       <div class="rl-grid">
         <span class="rl-label">Wenn</span>
         <div class="rl-fields">
@@ -136,6 +172,7 @@
       </div>
       {#if !hasCondition(r)}<p class="rl-warn">Ohne Bedingung greift die Regel nie.</p>
       {:else if !hasAction(r)}<p class="rl-warn">Wähle mindestens eine Aktion.</p>{/if}
+      {/if}
     </section>
   {/each}
 
@@ -153,6 +190,11 @@
   .rl-acc { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); max-width: 360px; }
   .rl-card { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
   .rl-card.off { opacity: 0.65; }
+  .rl-card.closed { padding: 6px 12px; }
+  .rl-sum { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; padding: 4px 6px; border-radius: 4px; text-align: left; overflow: hidden; }
+  .rl-sum:hover { background: var(--hover); }
+  .rl-sum b { font-weight: 600; white-space: nowrap; }
+  .rl-sum span { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .rl-head { display: flex; align-items: center; gap: 4px; }
   .rl-name { flex: 1; min-width: 0; font: inherit; font-weight: 600; padding: 4px 6px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--text); }
   .rl-name:hover, .rl-name:focus { border-color: var(--border); background: var(--bg); }
