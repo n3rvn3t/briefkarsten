@@ -21,7 +21,8 @@ Menü lässt sich dort aufklappen. Je Eintrag: ein- oder ausblenden, umsortieren
 nur Symbol oder Symbol und Text. Beim Kontextmenü lassen sich Einträge ein- und
 ausblenden und umsortieren. Das Hauptmenü (☰) führt zu Konten, PST-Import,
 Einstellungen und Darstellung (Tags und Regeln liegen in den Einstellungen); „Beenden“ schließt Briefkarsten ganz, auch im Infobereich (Tray). Fast alles geht auch über
-die Befehlspalette (Strg+K).
+die Befehlspalette (Strg+K). Strg+K, Strg+P, Strg+U und Esc wirken auch, wenn
+du vorher in den Mailtext geklickt hast; Strg+K schließt die Palette wieder.
 
 ![Rechtsklick-Menü](context-menu.png)
 

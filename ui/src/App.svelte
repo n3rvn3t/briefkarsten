@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import CommandPalette from "./lib/CommandPalette.svelte";
+  import { isPaletteKey } from "./lib/shortcuts";
   import type { Command } from "./lib/palette";
   import Minigame from "./lib/Minigame.svelte";
   import { secretWatcher } from "./lib/minigame";
@@ -1425,7 +1426,7 @@
   // Befehle für die Palette (Strg+K), jedes Mal frisch aus dem aktuellen Zustand gebaut.
   function paletteCommands(): Command[] {
     const cmds: Command[] = [];
-    const shortcuts: Partial<Record<RibbonId, string>> = { delete: "Entf", archive: "Rücktaste" };
+    const shortcuts: Partial<Record<RibbonId, string>> = { delete: "Entf", archive: "Rücktaste", print: "Strg+P" };
     for (const item of RIBBON_ITEMS) {
       cmds.push({ id: `do:${item.id}`, label: item.label, group: "Befehle", shortcut: shortcuts[item.id],
         disabled: ribbonDisabled(item.id), run: () => ribbonAction(item.id) });
@@ -1444,8 +1445,6 @@
             group: "Tags", keywords: "markierung farbe label schlagwort", run: () => toggleCategory(m, c) });
         }
       }
-      cmds.push({ id: "do:print", label: "Drucken / als PDF speichern …", group: "Befehle", shortcut: "Strg+P",
-        keywords: "pdf exportieren ausdrucken", run: () => printMail(m) });
       cmds.push({ id: "do:source", label: "Quellcode anzeigen", group: "Befehle", shortcut: "Strg+U",
         keywords: "quelltext header kopfzeilen roh eml", run: () => (sourceOf = m) });
     }
@@ -1493,7 +1492,7 @@
       return;
     }
     if (game) return;
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+    if (isPaletteKey(e)) {
       e.preventDefault();
       if (!compose && !showDialog && !editAccount && !prompt && !picker) palette = !palette;
       return;

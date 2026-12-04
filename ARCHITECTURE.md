@@ -113,7 +113,10 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
 - **Anpassbar** unter Einstellungen › Menüs: obere Menüleiste, Symbolleiste im
   Lesebereich, Schnellaktionen der Mailliste, Mehrfachauswahl und Kontextmenü.
   Einträge ein- und ausblenden, sortieren, mit oder ohne Text.
-- **Befehlspalette** (Strg+K) für fast alle Befehle.
+- **Befehlspalette** (Strg+K) für fast alle Befehle. Der Mailrahmen (iframe) reicht
+  Kürzel mit Strg/Cmd und Esc an die App weiter (`ui/src/lib/shortcuts.ts`), sonst
+  gingen sie verloren, sobald die Mail den Fokus hat. Doppelte Befehlskennungen
+  filtert die Palette heraus.
 
 ## Datenfluss
 

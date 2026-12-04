@@ -10,6 +10,7 @@
   import ShieldAlert from "@lucide/svelte/icons/shield-x";
   import Link2 from "@lucide/svelte/icons/link-2";
   import { checkLink, type LinkCheck } from "./linkcheck";
+  import { forwardKey } from "./shortcuts";
   import { settings } from "./settings.svelte";
 
   let { html, onlink, oncontext, spam = false, zoom = 100 }: {
@@ -72,6 +73,19 @@
       if (!to?.closest?.("a")) tip = null;
     });
     doc.addEventListener("scroll", () => (tip = null));
+    // Tastendrücke im Rahmen erreichen das App-Fenster sonst nicht: Hat die Mail den Fokus
+    // (z. B. nach einem Klick in den Text), gingen Strg+K, Strg+P, Strg+U und Esc verloren.
+    // Deshalb Kürzel mit Strg/Cmd sowie Esc an den Rahmen weiterreichen, wo sie zum Fenster
+    // aufsteigen. Verhindert die App die Standardaktion, gilt das auch im Rahmen.
+    doc.addEventListener("keydown", (e) => {
+      if (!forwardKey(e) || !frame) return;
+      const copy = new KeyboardEvent("keydown", {
+        key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey,
+        shiftKey: e.shiftKey, repeat: e.repeat, bubbles: true, cancelable: true,
+      });
+      frame.dispatchEvent(copy);
+      if (copy.defaultPrevented) e.preventDefault();
+    });
     // Rechtsklick: Mailmenü der App (u. a. Quellcode). Mit markiertem Text oder auf einem Link
     // bleibt das normale Menü (Kopieren).
     doc.addEventListener("contextmenu", (e) => {

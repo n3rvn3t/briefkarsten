@@ -4,7 +4,7 @@ Was schon da ist und was noch kommt. Die Reihenfolge der offenen Punkte kann sic
 
 Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 
-## Stand (Dezember 2026, Version 0.3.3-RC2)
+## Stand (Dezember 2026, Version 0.3.3)
 
 | Bereich | Stand |
 |---|---|
