@@ -1,6 +1,7 @@
 mod accounts;
 mod cache;
 mod engine;
+mod favicons;
 mod fonts;
 mod paths;
 mod tray;
@@ -1286,6 +1287,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_status,
+            favicons::favicon,
             fonts::system_fonts,
             update::check_update,
             update::download_update,

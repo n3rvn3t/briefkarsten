@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
+import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -366,6 +366,42 @@ describe("Minispiel: Runde 2", () => {
     let top = GROUND;
     for (let i = 0; i < 90; i++) { step(s, 1 / 60); const d = s.things.find((x) => x.kind === "dog"); if (d) top = Math.min(top, d.y); }
     expect(top).toBeLessThan(GROUND - 22 - 40);
+  });
+
+  it("Springender Hund hechtet im Bogen auf den Postboten zu", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.speed = 0;
+    s.things.push({ kind: "dog", x: 500, y: GROUND - 22, w: 34, h: 22, done: false, vx: 0, leapAt: 495, leapV: -400 });
+    const d = s.things.find((x) => x.kind === "dog")!;
+    while (d.vy === undefined) step(s, 1 / 60);
+    const x0 = d.x;
+    for (let i = 0; i < 20; i++) step(s, 1 / 60);
+    expect(d.y).toBeLessThan(GROUND - 22);
+    expect(x0 - d.x).toBeGreaterThan(DOG_LUNGE * 20 / 60 - 2);
+  });
+
+  it("Autos fahren erst ab ihrer Stufe entgegen, unterschiedlich schnell", () => {
+    const cars = (level: number) => {
+      let seed = 11;
+      const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+      const out: number[] = [];
+      for (let i = 0; i < 3000; i++) {
+        const t = newState(); t.phase = "run"; t.level = level; t.nextSpawn = 0;
+        step(t, 1 / 60, rnd);
+        const c = t.things.find((x) => x.kind === "car");
+        if (c) out.push(c.vx);
+      }
+      return out;
+    };
+    const early = cars(UNLOCK.carDrive - 1);
+    expect(early.length).toBeGreaterThan(0);
+    expect(early.every((v) => v === 0)).toBe(true);
+    const late = cars(UNLOCK.carDrive);
+    const driving = late.filter((v) => v > 0);
+    expect(driving.length / late.length).toBeGreaterThan(CAR_DRIVE - 0.15);
+    expect(driving.length / late.length).toBeLessThan(CAR_DRIVE + 0.15);
+    expect(Math.min(...driving)).toBeGreaterThanOrEqual(CAR_SPEED[0]);
+    expect(Math.max(...driving)).toBeLessThanOrEqual(CAR_SPEED[1]);
+    expect(Math.max(...driving) - Math.min(...driving)).toBeGreaterThan(60);
   });
 
   it("Jede Stufe ab 2 hat eine Ansage", () => {

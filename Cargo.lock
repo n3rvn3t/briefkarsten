@@ -425,6 +425,7 @@ version = "0.3.3-RC1"
 dependencies = [
  "async-trait",
  "avatar",
+ "base64 0.22.1",
  "chrono",
  "fontdb",
  "getrandom 0.4.3",

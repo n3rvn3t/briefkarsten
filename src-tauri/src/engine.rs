@@ -393,6 +393,16 @@ impl Engine {
         self.stores.local.lock().unwrap().delete_contact(id).map_err(err)
     }
 
+    // ----- Favicons (verschlüsselt im lokalen Speicher) -----
+
+    pub fn cached_favicon(&self, domain: &str) -> R<Option<mail_store::CachedFavicon>> {
+        self.stores.local.lock().unwrap().favicon(domain).map_err(err)
+    }
+
+    pub fn put_favicon(&self, domain: &str, fetched: i64, image: Option<(&str, &[u8])>) -> R<()> {
+        self.stores.local.lock().unwrap().put_favicon(domain, fetched, image).map_err(err)
+    }
+
     /// Häufig verwendete Adressen ohne die eigenen Konten.
     pub fn frequent_addresses(&self, limit: usize) -> R<Vec<mail_core::FrequentAddress>> {
         let own: Vec<String> = self.accounts().iter().map(|a| a.email.to_lowercase()).collect();

@@ -103,7 +103,7 @@ export const MAX_LEVEL = 9;
 export const BANNER_SECS = 3;
 export const bannerShown = (s: State) => s.level > 1 && s.banner < BANNER_SECS;
 /** Ab diesen Stufen kommen neue Gegner und Pakete dazu. */
-export const UNLOCK = { senior: 2, tux: 2, car: 2, wideFence: 2, manhole: 3, longFence: 4, parcel: 3, thief: 3, chaser: 4, drone: 5, pigeon: 6, volcano: 7, lava: 8, comet: 9 } as const;
+export const UNLOCK = { senior: 2, tux: 2, car: 2, wideFence: 2, manhole: 3, longFence: 4, parcel: 3, thief: 3, chaser: 4, drone: 5, carDrive: 5, pigeon: 6, volcano: 7, lava: 8, comet: 9 } as const;
 /** So lange schützt die Postrüstung. */
 export const SHIELD_SECS = 5;
 /** So lange vor seinem Auftauchen warnt ein Ausrufezeichen vor dem Verfolger. */
@@ -124,6 +124,11 @@ export const DOG_GROWL = 0.5;
 export const DOG_GRAVITY = 1150;
 /** Absprunggeschwindigkeit der Hunde (min/max); ergibt etwa 35 bis 75 px Sprunghöhe. */
 export const DOG_LEAP = [280, 410] as const;
+/** Hund im Sprung: so schnell (Pixel je Sekunde) hechtet er dem Postboten entgegen. */
+export const DOG_LUNGE = 150;
+/** Ab Stufe UNLOCK.carDrive fährt dieser Anteil der Autos entgegen, unterschiedlich schnell. */
+export const CAR_DRIVE = 0.5;
+export const CAR_SPEED = [60, 200] as const;
 /** So viele Briefe nehmen Dieb und Verfolger bei einem Treffer mit (dazu ein Herz). */
 export const ROB = 5;
 /** Punktabzug, wenn Dieb oder Verfolger die getragenen Pakete klauen. */
@@ -305,6 +310,8 @@ function spawn(s: State, rnd: () => number) {
       const size = CAR_SIZES[Math.floor(rnd() * CAR_SIZES.length) % CAR_SIZES.length];
       thing = { kind, x, y: GROUND - size.h, w: size.w, h: size.h, done: false, vx: 0 };
       thing.coat = Math.floor(rnd() * CAR_COLORS.length) % CAR_COLORS.length;
+      // In späteren Stufen fährt ein Teil der Autos entgegen, mal gemächlich, mal flott.
+      if (s.level >= UNLOCK.carDrive && rnd() < CAR_DRIVE) thing.vx = CAR_SPEED[0] + rnd() * (CAR_SPEED[1] - CAR_SPEED[0]);
       break;
     }
     case "manhole":
@@ -416,12 +423,13 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       }
       if (th.growl !== undefined && th.vy === undefined && th.leapAt !== undefined) {
         th.growl += dt;
-        if (th.growl >= DOG_GROWL) th.vy = th.leapV ?? -DOG_LEAP[1];
+        // Im Bogen auf den Postboten zu, nicht senkrecht nach oben.
+        if (th.growl >= DOG_GROWL) { th.vy = th.leapV ?? -DOG_LEAP[1]; th.vx = DOG_LUNGE; }
       }
       if (th.vy !== undefined) {
         th.vy += DOG_GRAVITY * dt;
         th.y = Math.min(GROUND - th.h, th.y + th.vy * dt);
-        if (th.y >= GROUND - th.h && th.vy > 0) { th.vy = undefined; th.leapAt = undefined; }
+        if (th.y >= GROUND - th.h && th.vy > 0) { th.vy = undefined; th.leapAt = undefined; th.vx = 60; }
       }
     }
     if (th.done) continue;
@@ -846,26 +854,95 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = dark ? "#ffffff" : "#242424";
     ctx.textAlign = "center";
-    ctx.font = "bold 24px system-ui, sans-serif";
     const pick = choosing(s);
-    const title = s.phase === "start" ? heroTitle(s.hero)
-      : s.phase === "pause" ? "Pause" : `Feierabend! ${s.delivered} ${s.delivered === 1 ? "Punkt" : "Punkte"} auf Stufe ${s.level}`;
-    ctx.fillText(title, W / 2, pick ? 52 : 110);
-    ctx.font = "15px system-ui, sans-serif";
-    const sub = s.phase === "start"
-      ? "Spring an die Briefkästen, um Briefe einzuwerfen. Später kommen Pakete und neue Gegner dazu."
-      : s.phase === "pause" ? "" : s.delivered >= s.best && s.delivered > 0 ? "Neuer Rekord!" : `Rekord: ${s.best}`;
-    ctx.fillText(sub, W / 2, pick ? 80 : 140);
-    if (pick) drawHeroPicker(ctx, s, pal, dark);
-    ctx.font = "600 15px system-ui, sans-serif";
-    ctx.fillStyle = pal.accent;
-    ctx.fillText(s.phase === "over" ? "Leertaste: neue Runde" : "Leertaste: los geht's", W / 2, pick ? 245 : 178);
-    if (pick) {
-      ctx.font = "12px system-ui, sans-serif";
-      ctx.fillStyle = dark ? "#c8c8c8" : "#616161";
-      ctx.fillText("Figur wählen: ← → oder anklicken", W / 2, 265);
+    if (s.phase === "pause") {
+      ctx.font = "bold 24px system-ui, sans-serif";
+      ctx.fillText("Pause", W / 2, 58);
+      drawKeyHelp(ctx, pal, dark, 92);
+      ctx.font = "600 15px system-ui, sans-serif";
+      ctx.fillStyle = pal.accent;
+      ctx.textAlign = "center";
+      ctx.fillText("Leertaste oder P: weiter", W / 2, 262);
+    } else {
+      ctx.font = "bold 22px system-ui, sans-serif";
+      const title = s.phase === "start" ? heroTitle(s.hero)
+        : `Feierabend! ${s.delivered} ${s.delivered === 1 ? "Punkt" : "Punkte"} auf Stufe ${s.level}`;
+      ctx.fillText(title, W / 2, 40);
+      ctx.font = "14px system-ui, sans-serif";
+      const sub = s.phase === "start"
+        ? "Spring an die Briefkästen, um Briefe einzuwerfen. Später kommen Pakete und neue Gegner dazu."
+        : s.delivered >= s.best && s.delivered > 0 ? "Neuer Rekord!" : `Rekord: ${s.best}`;
+      ctx.fillText(sub, W / 2, 64);
+      if (pick) drawHeroPicker(ctx, s, pal, dark);
+      ctx.font = "600 15px system-ui, sans-serif";
+      ctx.fillStyle = pal.accent;
+      ctx.fillText(s.phase === "over" ? "Leertaste: neue Runde" : "Leertaste: los geht's", W / 2, 230);
+      drawKeyRow(ctx, dark, 248, [
+        [["Leertaste"], "springen, halten = höher, in der Luft = Doppelsprung"],
+        [["←", "→"], "Figur"],
+        [["P"], "Pause"],
+        [["Esc"], "Schließen"],
+      ]);
     }
   }
+}
+
+/** Eine Taste als kleine Kappe; gibt die Breite zurück. */
+function drawKey(ctx: CanvasRenderingContext2D, x: number, y: number, label: string, dark: boolean): number {
+  ctx.font = "600 12px system-ui, sans-serif";
+  const w = Math.max(22, ctx.measureText(label).width + 14);
+  ctx.fillStyle = dark ? "#1b1f27" : "#c9ced6";
+  ctx.beginPath(); ctx.roundRect(x, y + 2, w, 20, 5); ctx.fill();
+  ctx.fillStyle = dark ? "#3a4150" : "#ffffff";
+  ctx.strokeStyle = dark ? "#59627a" : "#b9bfc9";
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(x, y, w, 20, 5); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = dark ? "#f0f0f0" : "#242424";
+  ctx.textAlign = "center";
+  ctx.fillText(label, x + w / 2, y + 14);
+  return w;
+}
+
+type KeyItem = [string[], string];
+
+function keyItemWidth(ctx: CanvasRenderingContext2D, [keys, text]: KeyItem): number {
+  ctx.font = "600 12px system-ui, sans-serif";
+  const caps = keys.reduce((n, k) => n + Math.max(22, ctx.measureText(k).width + 14) + 4, 0);
+  ctx.font = "12px system-ui, sans-serif";
+  return caps + 3 + ctx.measureText(text).width;
+}
+
+function drawKeyItem(ctx: CanvasRenderingContext2D, dark: boolean, x: number, y: number, [keys, text]: KeyItem) {
+  for (const k of keys) x += drawKey(ctx, x, y, k, dark) + 4;
+  ctx.font = "12px system-ui, sans-serif";
+  ctx.fillStyle = dark ? "#d0d0d0" : "#424242";
+  ctx.textAlign = "left";
+  ctx.fillText(text, x + 3, y + 14);
+}
+
+/** Tastenkürzel nebeneinander, mittig. */
+function drawKeyRow(ctx: CanvasRenderingContext2D, dark: boolean, y: number, items: KeyItem[]) {
+  const gap = 18;
+  const widths = items.map((it) => keyItemWidth(ctx, it));
+  let x = (W - widths.reduce((a, b) => a + b, 0) - gap * (items.length - 1)) / 2;
+  items.forEach((it, i) => { drawKeyItem(ctx, dark, x, y, it); x += widths[i] + gap; });
+}
+
+/** Ausführliche Steuerung für den Pausenbildschirm: Tasten links, Erklärung rechts. */
+function drawKeyHelp(ctx: CanvasRenderingContext2D, pal: Palette, dark: boolean, y: number) {
+  const rows: KeyItem[] = [
+    [["Leertaste"], "Springen (auch ↑ oder W, Klick ins Spiel)"],
+    [["Leertaste"], "gedrückt halten: höher springen"],
+    [["Leertaste"], "in der Luft nochmal: Doppelsprung"],
+    [["P"], "Pause und weiter"],
+    [["Esc"], "Spiel schließen"],
+  ];
+  const left = W / 2 - 170;
+  ctx.fillStyle = dark ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.85)";
+  ctx.strokeStyle = dark ? "rgba(255,255,255,0.15)" : "rgba(0,0,0,0.1)";
+  ctx.beginPath(); ctx.roundRect(left - 20, y - 12, 380, rows.length * 28 + 16, 12); ctx.fill(); ctx.stroke();
+  rows.forEach((r, i) => drawKeyItem(ctx, dark, left, y + i * 28, r));
+  void pal;
 }
 
 /** Beide Figuren nebeneinander, die gewählte hervorgehoben. */
@@ -1123,7 +1200,7 @@ export const NEWS: Record<number, { icon: NewsIcon; label: string; good?: boolea
   ],
   [UNLOCK.parcel]: [{ icon: "pickup", label: "Pakete", good: true }, { icon: "thief", label: "Diebe" }, { icon: "manhole", label: "Gullis" }],
   [UNLOCK.chaser]: [{ icon: "chaser", label: "Verfolger" }, { icon: "fence", label: "Lange Zäune" }],
-  [UNLOCK.drone]: [{ icon: "drone", label: "Drohnen" }, { icon: "monitor", label: "Elektroschrott" }],
+  [UNLOCK.drone]: [{ icon: "drone", label: "Drohnen" }, { icon: "monitor", label: "Elektroschrott" }, { icon: "car", label: "Fahrende Autos" }],
   [UNLOCK.pigeon]: [{ icon: "pigeon", label: "Tauben" }, { icon: "poison", label: "Giftbriefe" }, { icon: "heart", label: "Herzen", good: true }],
   [UNLOCK.volcano]: [{ icon: "volcano", label: "Vulkan" }],
   [UNLOCK.lava]: [{ icon: "lava", label: "Lava" }],
