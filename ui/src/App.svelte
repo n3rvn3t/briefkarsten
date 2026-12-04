@@ -22,6 +22,7 @@
   import UserPlus from "@lucide/svelte/icons/user-plus";
   import SettingsIcon from "@lucide/svelte/icons/settings";
   import Palette from "@lucide/svelte/icons/palette";
+  import Power from "@lucide/svelte/icons/power";
   import MailPlus from "@lucide/svelte/icons/mail-plus";
   import Reply from "@lucide/svelte/icons/reply";
   import ReplyAll from "@lucide/svelte/icons/reply-all";
@@ -1372,7 +1373,7 @@
     for (const a of accounts) {
       for (const f of folders[a.id] ?? []) {
         const name = folderName(a.id, f.path);
-        cmds.push({ id: `go:${a.id}:${f.path}`, label: multi ? `${name} · ${a.display_name || a.email}` : name,
+        cmds.push({ id: `go:${a.id}:${f.path}`, label: multi ? `${name} · ${a.email}` : name,
           group: "Gehe zu", keywords: `ordner ${decodeUtf7(f.path)}`, run: () => selectFolder(a.id, f.path) });
       }
     }
@@ -1905,6 +1906,9 @@
             <SettingsIcon size={16} /> Einstellungen</button>
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "appearance"; }}>
             <Palette size={16} /> Darstellung</button>
+          <hr class="menu-sep" />
+          <button role="menuitem" title="Briefkarsten ganz beenden, auch im Infobereich (Tray)" onclick={() => { menuOpen = false; void api.quitApp(); }}>
+            <Power size={16} /> Beenden</button>
         </div>
       {/if}
     </div>
@@ -1975,7 +1979,7 @@
           <button class="acct" title={a.email} aria-expanded={!closed} onclick={() => toggleAccount(a.id)}
             style:--acct={accountTint(a.id, ai)} class:colored={accounts.length > 1 || !!accountColor(a.id)}
             oncontextmenu={(e) => accountMenu(e, a)}>
-            {#if closed}<ChevronRight size={14} />{:else}<ChevronDown size={14} />{/if}{a.display_name}</button>
+            {#if closed}<ChevronRight size={14} />{:else}<ChevronDown size={14} />{/if}{a.email}</button>
           {@const all = closed ? [] : arrange(folders[a.id] ?? [], rootOf(a.id))}
           {@const isClosed = (p: string) => folderClosed(a.id, p)}
           {@const shown = collapseTree(all.filter((v) => !folderHidden(a.id, v.folder.path, v.folder.delimiter)), isClosed)}
@@ -2153,7 +2157,7 @@
                     onclick={(e) => rowClick(e, m)} ondblclick={(e) => !e.ctrlKey && !e.shiftKey && !e.metaKey && selectMessage(m, true)}
                     onkeydown={(e) => e.key === "Enter" && selectMessage(m, true)}>
                     <span class="pickwrap" class:ring={ai >= 0} style:--ring={ai >= 0 ? accountTint(m.account_id, ai) : null}
-                      title={ai >= 0 ? accounts[ai].display_name : undefined}>
+                      title={ai >= 0 ? accounts[ai].email : undefined}>
                       <Avatar avatar={rcpt ? (m.to_avatar ?? m.avatar) : m.avatar} offline={isJunk(m)} />
                       <span class="rowpick" role="checkbox" aria-checked={isChecked} aria-label="Auswählen" tabindex="-1"
                         onclick={(e) => { e.stopPropagation(); toggleChecked(m); }}
@@ -2184,7 +2188,7 @@
                             ondblclick={(e) => e.stopPropagation()}>
                             {#if open_}<ChevronDown size={13} />{:else}<ChevronRight size={13} />{/if}{ti.count}</span>
                         {/if}{m.subject || "(kein Betreff)"}</span>
-                      {#if results}<span class="where">{accounts.length > 1 ? `${accounts.find((a) => a.id === m.account_id)?.display_name ?? ""} · ` : ""}{folderName(m.account_id, m.folder)}</span>{/if}
+                      {#if results}<span class="where">{accounts.length > 1 ? `${accounts.find((a) => a.id === m.account_id)?.email ?? ""} · ` : ""}{folderName(m.account_id, m.folder)}</span>{/if}
                       <span class="preview">{m.preview}</span>
                       {#if snoozeAt[m.id] && current && m.folder === current.folder}
                         <span class="snoozechip" title="Kommt am {new Date(snoozeAt[m.id]).toLocaleString('de-DE')} zurück">
@@ -2241,7 +2245,7 @@
       {@const acct = accounts.find((a) => a.id === p.account_id)}
       <div class="statusbar" role="status" aria-live="polite">
         <RotateCw size={13} class="spin" />
-        <span>{decodeUtf7(p.folder).includes("PST-Import") ? "Importiere nach" : "Lade Mails:"} „{folderName(p.account_id, p.folder)}“{accounts.length > 1 && acct ? ` (${acct.display_name})` : ""}</span>
+        <span>{decodeUtf7(p.folder).includes("PST-Import") ? "Importiere nach" : "Lade Mails:"} „{folderName(p.account_id, p.folder)}“{accounts.length > 1 && acct ? ` (${acct.email})` : ""}</span>
         <progress max={p.total} value={p.done}></progress>
         <span class="num">{p.done.toLocaleString("de-DE")} von {p.total.toLocaleString("de-DE")}</span>
         {#if loading.length > 1}<span class="more">und {loading.length - 1} weitere Ordner</span>{/if}

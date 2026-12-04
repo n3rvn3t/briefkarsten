@@ -63,3 +63,13 @@ describe("Ordnerfarben", () => {
     expect(accountTint("x", 0)).toBe(ACCENTS.find((c) => c.id === "pink")!.color);
   });
 });
+
+describe("Eigene Farben", () => {
+  it("Freie Akzentfarbe wird direkt verwendet", async () => {
+    const { accentColor, colorOf } = await import("./settings.svelte");
+    expect(colorOf("#123abc")).toBe("#123abc");
+    expect(colorOf("green")).toBe(ACCENTS.find((a) => a.id === "green")!.color);
+    expect(colorOf("#xyz")).toBeNull();
+    expect(accentColor({ ...settings, accent: "#123abc", accountAccent: false }, null)).toBe("#123abc");
+  });
+});

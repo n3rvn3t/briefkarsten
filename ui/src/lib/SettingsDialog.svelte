@@ -30,12 +30,12 @@
   import MenuEditor from "./MenuEditor.svelte";
   import { MENUS, menuConf, menuIds } from "./menus";
   import {
-    ACCENTS, DEFAULT_RIBBON, accountTint, DEFAULT_RIBBON_TEXT, RIBBON_ITEMS, TEXT_SCALES, applyAppearance, save, settings, signsReplies, trustImages,
+    ACCENTS, DEFAULT_RIBBON, accentColor, accountTint, isHexColor, DEFAULT_RIBBON_TEXT, RIBBON_ITEMS, TEXT_SCALES, applyAppearance, save, settings, signsReplies, trustImages,
     type ReadingPane, type RibbonId, type Style, type Theme,
   } from "./settings.svelte";
   import { autoRoot, rootCandidates } from "./folders";
   import { chooseDataDir, dataLocation, setDataDir, type DataLocation } from "./api";
-  import { getMicrosoftApp, removeAccount, reorderAccounts, setMicrosoftApp, setOfflineMonths, setNotifications, setBackground, testNotification } from "./api";
+  import { getMicrosoftApp, removeAccount, setDisplayName, reorderAccounts, setMicrosoftApp, setOfflineMonths, setNotifications, setBackground, testNotification } from "./api";
   import type { Account, Folder } from "./types";
 
   let {
@@ -100,6 +100,17 @@
     { v: 1, label: "1 Monat" }, { v: 3, label: "3 Monate" }, { v: 6, label: "6 Monate" },
     { v: 12, label: "12 Monate" }, { v: 0, label: "Alles" },
   ];
+  /** Anzeigename speichern; ist er gleich der Adresse, bleibt das Feld leer. */
+  async function saveName(a: Account, name: string) {
+    if (name.trim() === (a.display_name === a.email ? "" : a.display_name)) return;
+    try {
+      await setDisplayName(a.id, name);
+      onchanged();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
   async function setOffline(a: Account, months: number) {
     try {
       await setOfflineMonths(a.id, months);
@@ -313,6 +324,12 @@
               {#if settings.accent === a.id}<Check size={14} strokeWidth={2.5} />{/if}
             </button>
           {/each}
+          <label class="swatch custom" style:--c={isHexColor(settings.accent) ? settings.accent : null} class:on={isHexColor(settings.accent)}
+            title="Eigene Farbe wählen">
+            <input type="color" aria-label="Eigene Akzentfarbe" value={isHexColor(settings.accent) ? settings.accent : accentColor(settings, null)}
+              oninput={(e) => { settings.accent = e.currentTarget.value as `#${string}`; update(); }} />
+            {#if isHexColor(settings.accent)}<Check size={14} strokeWidth={2.5} />{:else}<Plus size={14} strokeWidth={2.5} />{/if}
+          </label>
         </div>
         <label class="toggle"><span>Akzentfarbe wechselt mit dem angezeigten Konto
           <small>Die Farbe je Konto legst du unter „Konten“ fest.</small></span>
@@ -417,6 +434,11 @@
           </div>
           {#if isOpen}
             <div class="acc-body">
+              <label class="name">Anzeigename
+                <input value={a.display_name === a.email ? "" : a.display_name} placeholder="z. B. Vorname Nachname"
+                  onchange={(e) => saveName(a, e.currentTarget.value)} />
+              </label>
+              <p class="hint">Sehen Empfänger als Absender, z. B. „Vorname Nachname &lt;{a.email}&gt;“. Leer: nur die Mailadresse.</p>
               <div class="acc-color">
                 <span>Farbe</span>
                 <div class="swatches small" role="radiogroup" aria-label="Farbe für {a.display_name}">
@@ -430,6 +452,12 @@
                       {#if settings.accountColors[a.id] === c.id}<Check size={12} strokeWidth={2.5} />{/if}
                     </button>
                   {/each}
+                  <label class="swatch custom" style:--c={isHexColor(settings.accountColors[a.id]) ? settings.accountColors[a.id] : null}
+                    class:on={isHexColor(settings.accountColors[a.id])} title="Eigene Farbe wählen">
+                    <input type="color" aria-label="Eigene Farbe für {a.email}" value={isHexColor(settings.accountColors[a.id]) ? settings.accountColors[a.id] : accountTint(a.id, i)}
+                      oninput={(e) => { settings.accountColors[a.id] = e.currentTarget.value as `#${string}`; update(); }} />
+                    {#if isHexColor(settings.accountColors[a.id])}<Check size={12} strokeWidth={2.5} />{:else}<Plus size={12} strokeWidth={2.5} />{/if}
+                  </label>
                 </div>
               </div>
               <div class="two">
@@ -554,6 +582,11 @@
   .swatch[aria-checked="true"] { outline: 2px solid var(--c, var(--muted)); outline-offset: 2px; }
   .swatches.small { gap: 7px; margin: 0; }
   .swatches.small .swatch { width: 20px; height: 20px; }
+  /* Eigene Farbe: Regenbogen, bis eine gewählt ist; das Farbfeld liegt unsichtbar darüber. */
+  .swatch.custom { position: relative; cursor: pointer; background: conic-gradient(#e81123, #ff8c00, #fff100, #16c60c, #0078d7, #886ce4, #e81123); }
+  .swatch.custom.on { background: var(--c); }
+  .swatch.custom.on[class] { outline: 2px solid var(--c); outline-offset: 2px; }
+  .swatch.custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: none; padding: 0; }
   .swatch.none { background: var(--pane); color: var(--muted); box-shadow: inset 0 0 0 1px var(--border); }
   .toggle { display: flex; flex-direction: row; align-items: center; gap: 16px; padding: 6px 0; color: var(--text); font-size: 13px; cursor: pointer; }
   .toggle > span { flex: 1; display: flex; flex-direction: column; gap: 3px; }
@@ -571,12 +604,14 @@
   .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
   .sig { margin-top: 10px; }
+  .name { margin-top: 10px; }
+  .name input { width: 100%; }
   .add {
     display: inline-flex; align-items: center; gap: 6px; margin: 12px 0 4px; padding: 7px 12px;
     border: 1px dashed var(--border); border-radius: 8px; color: var(--accent); font-size: 13px;
   }
   .add:hover { background: var(--hover); border-color: var(--accent); }
-  textarea, select {
+  textarea, select, .name input {
     font: inherit; color: var(--text); background: var(--bg); padding: 6px 8px;
     border: 1px solid var(--border); border-radius: 6px;
   }
