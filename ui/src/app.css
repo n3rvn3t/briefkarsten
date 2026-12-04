@@ -350,7 +350,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   position: absolute; right: 10px; bottom: 6px; display: none; gap: 2px; padding: 2px;
   background: var(--pane); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 2px 6px rgb(0 0 0 / 0.08);
 }
-.rowwrap:hover .actions, .rowwrap:focus-within .actions { display: flex; }
+/* Schnellaktionen nur beim Überfahren (oder per Tastatur fokussiert), nicht schon, weil die Mail ausgewählt ist. */
+.rowwrap:hover .actions, .rowwrap:has(:focus-visible) .actions { display: flex; }
 .rowwrap .actions button { display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 4px; color: var(--muted); font-size: 12px; }
 .rowwrap .actions button:hover { background: var(--hover); color: var(--text); }
 .rowwrap .actions button.on { color: #c50f1f; }
@@ -664,10 +665,10 @@ input[type="checkbox"]:not(.switch) { accent-color: var(--accent-base); }
 
 /* ----- Ordnerleiste: Einklappen und schmale Leiste ----- */
 .sidebar { position: relative; }
-.folder .collapse, .acct .collapse { display: none; align-items: center; justify-content: center; width: 24px; height: 20px; margin-left: auto; border-radius: 5px; color: var(--text); flex: none; }
+.folder .collapse, .acct .collapse { display: none; align-items: center; justify-content: center; width: 22px; height: 16px; margin: 0 -4px 0 2px; border-radius: 4px; color: var(--text); flex: none; }
+.acct .collapse { margin-left: auto; }
 .folder .collapse:hover, .acct .collapse:hover { background: var(--hover); }
-.folder.unified:hover .count { display: none; }
-.folder.unified:hover .collapse, .acct:hover .collapse { display: flex; }
+.folders:hover .folder.unified .collapse, .folders:hover .acct .collapse { display: flex; }
 .folder.unified .count { margin-left: auto; }
 .sidebar.rail .folders { padding: 6px 4px; scrollbar-width: none; }
 .sidebar.rail .folders::-webkit-scrollbar { display: none; }
@@ -678,15 +679,14 @@ input[type="checkbox"]:not(.switch) { accent-color: var(--accent-base); }
 /* Kontoköpfe werden zu Trennstrichen. */
 .sidebar.rail .folders .acct { font-size: 0; height: 1px; min-height: 0; padding: 0; margin: 8px 8px; background: var(--border); border-radius: 0; pointer-events: none; }
 .sidebar.rail .folders .acct > * , .sidebar.rail .folders .acct::after { display: none; }
-.sidebar.rail .rail-expand .expand { display: none; }
-.sidebar.rail .rail-expand:hover .icon, .sidebar.rail .rail-expand:hover .count { display: none; }
-.sidebar.rail .rail-expand:hover .expand { display: flex; color: var(--text); }
-.sidebar.rail .rail-expand + .acct { display: none; }
+.rail-toggle { display: flex; align-items: center; justify-content: center; flex: none; height: 28px; margin: 6px 4px 0; border-radius: 6px; color: var(--muted); }
+.rail-toggle:hover { background: var(--hover); color: var(--text); }
+.sidebar.rail .folders > .folder:first-child + .acct, .sidebar.rail .folders > .acct:first-child { display: none; }
 .sidebar.rail .modules { flex-direction: column; gap: 6px; padding: 8px 6px; }
 .sidebar.rail .modules button span { display: none; }
 .rail-hint { position: absolute; left: 0; right: 0; z-index: 3; height: 22px; display: flex; align-items: center; justify-content: center; color: var(--muted); background: var(--bg); }
 .rail-hint:hover { color: var(--text); }
-.rail-hint.up { top: 0; box-shadow: 0 6px 8px var(--bg); }
+.rail-hint.up { top: 34px; box-shadow: 0 6px 8px var(--bg); }
 .rail-hint.down { position: relative; margin-top: -22px; box-shadow: 0 -6px 8px var(--bg); }
 
 /* ----- Phishing-Hinweis ----- */
