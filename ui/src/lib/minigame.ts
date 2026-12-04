@@ -17,6 +17,8 @@ const PH = 42;
 const HEARTS = 3;
 /** Chance, dass eine Brieftaube statt eines Giftbriefs ein Herz abwirft (nur wenn Herzen fehlen). */
 export const PIGEON_HEART = 0.2;
+/** Brieftauben werfen zwischen diesen x-Positionen ab: früh, damit Zeit zum Ausweichen oder Einsammeln bleibt. */
+export const PIGEON_DROP = [430, 670] as const;
 
 export type Kind = "box" | "parcel" | "pickup" | "dog" | "fence" | "senior" | "chaser" | "thief" | "drone" | "monitor" | "bluescreen" | "tux"
   | "rollator" | "pigeon" | "poison" | "heart" | "lava" | "comet" | "car" | "manhole" | "lizard";
@@ -274,8 +276,8 @@ function spawn(s: State, rnd: () => number) {
       thing = { kind, x, y: 26, w: 40, h: 16, done: false, vx: -40, dropAt: PX + 300 + rnd() * 220 };
       break;
     case "pigeon":
-      // Brieftaube: fliegt über allem und lässt vor dem Postboten einen Giftbrief fallen.
-      thing = { kind, x, y: 34 + rnd() * 26, w: 30, h: 18, done: false, vx: -70, dropAt: PX + 180 + rnd() * 260 };
+      // Brieftaube: fliegt über allem und lässt weit vor dem Postboten einen Giftbrief (oder ein Herz) fallen.
+      thing = { kind, x, y: 34 + rnd() * 26, w: 30, h: 18, done: false, vx: -70, dropAt: PIGEON_DROP[0] + rnd() * (PIGEON_DROP[1] - PIGEON_DROP[0]) };
       break;
     case "lava": {
       // Lavagrube im Boden: drüberspringen. Wer hineintritt, verbrennt sich und wird hochgeschleudert.
