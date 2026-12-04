@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 pub mod oauth;
 pub mod secrets;
 pub mod vault;
+pub mod web;
 
 pub mod google {
     pub const AUTHORIZE_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";

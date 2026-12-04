@@ -93,6 +93,8 @@ export interface MessageSummary {
   to_avatar?: Avatar | null;
   /** IMAP-Schlüsselwörter (Tags). */
   keywords?: string[];
+  /** Anzeigename gibt einen anderen Absender vor als die Adresse (möglicher Phishing-Versuch). */
+  suspicious?: boolean;
 }
 
 export interface Message {
@@ -111,6 +113,10 @@ export interface Message {
   references: string[];
   /** Nur im Entwürfe-Ordner: Angaben zum Weiterbearbeiten. */
   draft?: { id: string | null; bcc: Address[]; html: string | null } | null;
+  /** Gründe für einen Phishing-Hinweis; leer = unauffällig. */
+  phishing?: string[];
+  /** Oberster Kopf „Authentication-Results“ für „Details“. */
+  auth_results?: string | null;
 }
 
 export interface Attachment {

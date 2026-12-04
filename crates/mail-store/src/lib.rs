@@ -107,6 +107,20 @@ const LOCAL_TAGS: &str = "CREATE TABLE IF NOT EXISTS local_tags (
     account_id TEXT NOT NULL, folder TEXT NOT NULL, id TEXT NOT NULL, keyword TEXT NOT NULL,
     PRIMARY KEY (account_id, folder, id, keyword));";
 
+/// Website-Symbole (Favicons) der Absender-Domains, damit sie nicht bei jedem
+/// Anzeigen neu aus dem Netz kommen. `data` NULL heißt: keins gefunden.
+/// Liegt verschlüsselt im lokalen Speicher, verrät also nicht, mit wem man schreibt.
+/// Rein additiv.
+const FAVICONS: &str = "CREATE TABLE IF NOT EXISTS favicons (
+    domain TEXT PRIMARY KEY, fetched INTEGER NOT NULL, mime TEXT NOT NULL DEFAULT '', data BLOB);";
+
+/// Zwischengespeichertes Favicon: Abrufzeit (Unix-Sekunden) und Bild (Typ, Bytes) oder keins.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CachedFavicon {
+    pub fetched: i64,
+    pub image: Option<(String, Vec<u8>)>,
+}
+
 /// Eintrag im Postausgang (ohne Inhalt).
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct OutboxItem {
@@ -263,6 +277,7 @@ impl Store {
         conn.execute_batch(V3)?;
         conn.execute_batch(OUTBOX)?;
         conn.execute_batch(LOCAL_TAGS)?;
+        conn.execute_batch(FAVICONS)?;
         if version < SCHEMA_VERSION {
             conn.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
         }
@@ -807,6 +822,31 @@ impl Store {
         Ok(())
     }
 
+    // ---- Favicons ----
+
+    pub fn favicon(&self, domain: &str) -> Result<Option<CachedFavicon>> {
+        Ok(self
+            .conn
+            .query_row("SELECT fetched, mime, data FROM favicons WHERE domain=?1", [domain], |r| {
+                let data: Option<Vec<u8>> = r.get(2)?;
+                Ok(CachedFavicon { fetched: r.get(0)?, image: data.map(|d| (r.get::<_, String>(1).unwrap_or_default(), d)) })
+            })
+            .optional()?)
+    }
+
+    pub fn put_favicon(&mut self, domain: &str, fetched: i64, image: Option<(&str, &[u8])>) -> Result<()> {
+        let (mime, data) = match image {
+            Some((m, d)) => (m, Some(d)),
+            None => ("", None),
+        };
+        self.conn.execute(
+            "INSERT INTO favicons (domain, fetched, mime, data) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(domain) DO UPDATE SET fetched=excluded.fetched, mime=excluded.mime, data=excluded.data",
+            params![domain, fetched, mime, data],
+        )?;
+        Ok(())
+    }
+
     // ---- Postausgang ----
 
     pub fn outbox_add(&mut self, sender: &str, recipients: &[String], subject: &str, raw: &[u8]) -> Result<i64> {
@@ -1103,6 +1143,18 @@ mod tests {
         assert_eq!(s.outbox_message(id).unwrap().unwrap(), ("ich@x.de".into(), vec!["a@b.de".into(), "c@d.de".into()], b"raw".to_vec()));
         s.outbox_remove(id).unwrap();
         assert!(s.outbox().unwrap().is_empty());
+    }
+
+    #[test]
+    fn favicons_merken_auch_wenn_keins_da() {
+        let mut s = Store::in_memory().unwrap();
+        assert!(s.favicon("firma.de").unwrap().is_none());
+        s.put_favicon("firma.de", 100, Some(("image/png", b"png"))).unwrap();
+        s.put_favicon("leer.de", 50, None).unwrap();
+        assert_eq!(s.favicon("firma.de").unwrap().unwrap(), CachedFavicon { fetched: 100, image: Some(("image/png".into(), b"png".to_vec())) });
+        assert_eq!(s.favicon("leer.de").unwrap().unwrap(), CachedFavicon { fetched: 50, image: None });
+        s.put_favicon("firma.de", 200, None).unwrap();
+        assert_eq!(s.favicon("firma.de").unwrap().unwrap().image, None);
     }
 
     #[test]

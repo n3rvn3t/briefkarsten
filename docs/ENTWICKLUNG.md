@@ -114,7 +114,19 @@ BRIEFKARSTEN_TEST_SMTP=localhost:587:starttls:benutzer:passwort:empfaenger@examp
 # XOAUTH2 mit einem gültigen Zugriffstoken:
 BRIEFKARSTEN_TEST_IMAP_OAUTH=localhost:993:tls:benutzer:token cargo test -p mail-imap --test dovecot
 BRIEFKARSTEN_TEST_SMTP_OAUTH=localhost:587:starttls:benutzer:token:empfaenger@example.org cargo test -p mail-smtp --test server
-npm --prefix ui test      # Editor-Logik (Antworten, Adressen, Klartext)
+npm --prefix ui test      # Oberflächen-Logik (Editor, Statusanzeige, Minispiel …)
 ```
+
+Schnappschuss der Mail-Auswertung (`crates/mail-core/fixtures/parse_snapshot.txt`)
+nach gewollten Änderungen neu schreiben:
+`UPDATE_SNAPSHOT=1 cargo test -p mail-core --test parse_snapshot`.
+Die Phishing-Prüfung hat eigene Tests in `crates/mail-core/src/phishing.rs`,
+der Favicon-Cache in `src-tauri/src/favicons.rs`.
+
+Im Browser-Modus (`npm --prefix ui run dev`) lassen sich Ereignisse nachstellen,
+etwa für die Statusanzeige:
+`bkEmit("mail://sync", { account_id: "demo", running: true })` oder
+`bkEmit("mail://error", { account_id: "demo", message: "keine Verbindung" })`.
+Die Mock-Mail „Ihr Paket kommt heute“ zeigt den Phishing-Hinweis.
 
 `tools/testmail/fill-maildir.py` füllt ein Maildir mit 40 Testnachrichten.

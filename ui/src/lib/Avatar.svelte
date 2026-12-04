@@ -1,27 +1,32 @@
 <script lang="ts">
   import type { Avatar } from "./types";
   import { settings } from "./settings.svelte";
+  import { favicon, faviconKnown } from "./api";
 
   // `offline`: nie aus dem Internet laden (z. B. bei Junk-Mails, damit kein Abruf
   // beim Absender verrät, dass die Mail angesehen wurde).
   let { avatar, size = 36, offline = false }: { avatar: Avatar; size?: number; offline?: boolean } = $props();
 
-  // Favicon-Kandidaten der Reihe nach probieren, danach Initialen zeigen.
-  let index = $state(0);
-  let failed = $state(false);
-
+  // Das Backend holt das Website-Symbol einmal und hebt es verschlüsselt auf;
+  // ohne Symbol (oder bis es da ist) zeigen wir Initialen.
+  let src = $state<string | null>(null);
   const initials = $derived(avatar.kind === "favicon" ? avatar.fallback : avatar);
-  const src = $derived(avatar.kind === "favicon" && !failed && !offline && settings.avatars !== "initials" ? avatar.candidates[index] : null);
+  const wanted = $derived(avatar.kind === "favicon" && !offline && settings.avatars !== "initials" ? avatar : null);
 
-  function next() {
-    if (avatar.kind === "favicon" && index + 1 < avatar.candidates.length) index += 1;
-    else failed = true;
-  }
+  $effect(() => {
+    const a = wanted;
+    const known = a ? faviconKnown(a.domain) : undefined;
+    src = known ?? null;
+    if (!a || known !== undefined) return;
+    let alive = true;
+    void favicon(a.domain, a.candidates).then((url) => { if (alive) src = url; });
+    return () => { alive = false; };
+  });
 </script>
 
 {#if src}
   <span class="avatar favicon" style:width="{size}px" style:height="{size}px">
-    <img {src} alt="" width={size * 0.6} height={size * 0.6} onerror={next} referrerpolicy="no-referrer" />
+    <img {src} alt="" width={size * 0.6} height={size * 0.6} onerror={() => (src = null)} />
   </span>
 {:else}
   <span class="avatar" style:width="{size}px" style:height="{size}px" style:background={initials.color}

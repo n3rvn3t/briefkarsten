@@ -32,6 +32,20 @@ export async function on<T>(event: string, handler: (payload: T) => void): Promi
 }
 
 export const appStatus = () => call<Status>("app_status");
+/** Website-Symbol einer Domain als data:-URL (aus dem lokalen Speicher, sonst einmal geladen); je Sitzung nur ein Aufruf pro Domain. */
+const favicons = new Map<string, Promise<string | null>>();
+const faviconsKnown = new Map<string, string | null>();
+export function favicon(domain: string, candidates: string[]): Promise<string | null> {
+  let p = favicons.get(domain);
+  if (!p) {
+    p = call<string | null>("favicon", { domain, candidates }).catch(() => null);
+    p.then((url) => faviconsKnown.set(domain, url));
+    favicons.set(domain, p);
+  }
+  return p;
+}
+/** Schon bekanntes Symbol sofort (ohne Flackern beim Neuzeichnen der Liste); `undefined` = noch nicht geladen. */
+export const faviconKnown = (domain: string) => faviconsKnown.get(domain);
 /** Neueste Version auf GitHub, `null` = aktuell. */
 export const checkUpdate = () => call<UpdateInfo | null>("check_update");
 /** Update laden, Signatur prüfen, installieren und neu starten. */

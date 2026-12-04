@@ -82,6 +82,8 @@ pub trait Notify: Send + Sync {
     fn progress(&self, _p: Progress) {}
     /// Der Postausgang eines Kontos hat sich geändert.
     fn outbox(&self, _account_id: &str) {}
+    /// Abgleich eines Kontos beginnt (`running`) oder ist fertig (für die Statusanzeige).
+    fn sync(&self, _account_id: &str, _running: bool) {}
 }
 
 /// Ausgang eines Versandversuchs.
@@ -391,6 +393,16 @@ impl Engine {
 
     pub fn delete_contact(&self, id: i64) -> R<()> {
         self.stores.local.lock().unwrap().delete_contact(id).map_err(err)
+    }
+
+    // ----- Favicons (verschlüsselt im lokalen Speicher) -----
+
+    pub fn cached_favicon(&self, domain: &str) -> R<Option<mail_store::CachedFavicon>> {
+        self.stores.local.lock().unwrap().favicon(domain).map_err(err)
+    }
+
+    pub fn put_favicon(&self, domain: &str, fetched: i64, image: Option<(&str, &[u8])>) -> R<()> {
+        self.stores.local.lock().unwrap().put_favicon(domain, fetched, image).map_err(err)
     }
 
     /// Häufig verwendete Adressen ohne die eigenen Konten.
@@ -1147,6 +1159,13 @@ impl Engine {
     /// Gleicht ein Konto komplett ab: Ordnerliste, dann jeden Ordner, Posteingang zuerst.
     /// Vorher wird der Postausgang gesendet, falls dort etwas wartet.
     pub async fn sync_account(&self, account_id: &str, notify: &dyn Notify) -> R<()> {
+        notify.sync(account_id, true);
+        let r = self.sync_account_inner(account_id, notify).await;
+        notify.sync(account_id, false);
+        r
+    }
+
+    async fn sync_account_inner(&self, account_id: &str, notify: &dyn Notify) -> R<()> {
         if let Err(e) = self.flush_outbox(account_id, notify, false).await {
             notify.error(account_id, &e);
         }

@@ -11,6 +11,8 @@
   import { initCompose, initFromDraft, type ComposeInit, type ComposeMode } from "./lib/compose";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
   import UpdateBar from "./lib/UpdateBar.svelte";
+  import SyncStatus from "./lib/SyncStatus.svelte";
+  import { onSync, onError as onSyncError, type AcctSync, type LoadProgress } from "./lib/syncstatus";
   import Splitter from "./lib/Splitter.svelte";
   import { arrange, autoRoot, collapseEnd, collapseTree, decodeUtf7, ROLE_NAMES } from "./lib/folders";
   import {
@@ -86,6 +88,7 @@
   import Layers from "@lucide/svelte/icons/layers";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import Check from "@lucide/svelte/icons/check";
   import FolderPlus from "@lucide/svelte/icons/folder-plus";
   import FileUp from "@lucide/svelte/icons/file-up";
@@ -93,6 +96,10 @@
   import FolderTree from "@lucide/svelte/icons/folder-tree";
   import FolderX from "@lucide/svelte/icons/folder-x";
   import RotateCw from "@lucide/svelte/icons/rotate-cw";
+  import GripVertical from "@lucide/svelte/icons/grip-vertical";
+  import ShieldAlert from "@lucide/svelte/icons/shield-alert";
+  import ChevronsLeft from "@lucide/svelte/icons/chevrons-left";
+  import ChevronsRight from "@lucide/svelte/icons/chevrons-right";
   import Printer from "@lucide/svelte/icons/printer";
   import { printMessage } from "./lib/print";
   import { categoriesOf, hasCategory, type Category } from "./lib/categories";
@@ -178,7 +185,7 @@
   async function startPstImport(accountId: string, file: api.PstChosen) {
     pstDialog = null;
     pstRunning++;
-    notice = `Import von „${file.name}“ läuft. Den Fortschritt siehst du unten in der Statusleiste.`;
+    notice = `Import von „${file.name}“ läuft. Den Fortschritt zeigt der Kringel oben rechts neben der Suche.`;
     try {
       const r = await api.importPst(accountId);
       const where = folderName(accountId, r.folder);
@@ -314,6 +321,18 @@
     }
   }
 
+  // Phishing-Hinweis: nur, wenn der Absender nicht ausdrücklich als vertrauenswürdig markiert ist.
+  const phishTrusted = (email: string) => settings.phishTrusted.includes(email.toLowerCase());
+  const suspicious = (m: MessageSummary) => !!m.suspicious && !phishTrusted(m.from.email);
+  let phishDetails = $state(false);
+  $effect(() => { void open?.summary.id; phishDetails = false; });
+  function trustPhish(email: string) {
+    const e = email.toLowerCase();
+    if (!settings.phishTrusted.includes(e)) settings.phishTrusted = [...settings.phishTrusted, e];
+    save();
+    notice = `Bei ${email} erscheint kein Phishing-Hinweis mehr. Ändern lässt sich das unter Einstellungen › Datenschutz.`;
+  }
+
   // Junk-Mails: keine Logos aus dem Internet laden.
   const isJunk = (m: MessageSummary) => folders[m.account_id]?.find((f) => f.path === m.folder)?.role === "junk";
 
@@ -398,7 +417,7 @@
   }
   $effect(() => {
     // Abhängigkeiten: alles, was die Position des aktiven Ordners ändern kann.
-    void [current?.account, current?.folder, unified, accounts.length, settings.collapsed.length, settings.folderWidth, JSON.stringify(settings.hiddenFolders), settings.moreOpen.length, JSON.stringify(settings.closedFolders), ...Object.values(folders).map((l) => l?.length)];
+    void [current?.account, current?.folder, unified, rail, accounts.length, settings.collapsed.length, settings.folderWidth, JSON.stringify(settings.hiddenFolders), settings.moreOpen.length, JSON.stringify(settings.closedFolders), ...Object.values(folders).map((l) => l?.length)];
     placeMarker();
   });
   $effect(() => {
@@ -1310,6 +1329,68 @@
     if (e.dataTransfer) e.dataTransfer.effectAllowed = "copyMove";
   }
 
+  // ----- Ordnerleiste einklappen: schmale Leiste mit Ordner-Symbolen -----
+  const RAIL = 56;
+  const rail = $derived(settings.foldersCollapsed);
+  function setRail(on: boolean) {
+    settings.foldersCollapsed = on;
+    if (!on && settings.folderWidth < 150) settings.folderWidth = 230;
+    save();
+  }
+  // Hinweis-Pfeile, wenn in der schmalen Leiste oben oder unten noch Symbole versteckt sind.
+  let railUp = $state(false);
+  let railDown = $state(false);
+  function railScroll() {
+    if (!folderNav || !rail) { railUp = railDown = false; return; }
+    railUp = folderNav.scrollTop > 2;
+    railDown = folderNav.scrollTop + folderNav.clientHeight < folderNav.scrollHeight - 2;
+  }
+  $effect(() => {
+    void [rail, accounts.length, ...Object.values(folders).map((l) => l?.length)];
+    if (!folderNav) return;
+    const nav = folderNav;
+    const ro = new ResizeObserver(() => railScroll());
+    ro.observe(nav);
+    requestAnimationFrame(railScroll);
+    return () => ro.disconnect();
+  });
+
+  // ----- Konten in der Ordnerleiste per Ziehen umsortieren -----
+  let acctDrag = $state<string | null>(null);
+  /** Einfügestelle: vor dem Konto mit diesem Index (accounts.length = ans Ende). */
+  let acctDropAt = $state<number | null>(null);
+
+  function acctDragStart(e: DragEvent, id: string) {
+    if (accounts.length < 2) return e.preventDefault();
+    acctDrag = id;
+    e.dataTransfer?.setData("text/plain", accounts.find((a) => a.id === id)?.email ?? "");
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+  }
+
+  function acctDragOver(e: DragEvent) {
+    if (!acctDrag || !folderNav) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    const heads = [...folderNav.querySelectorAll<HTMLElement>(".acct")];
+    const i = heads.findIndex((h) => { const r = h.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+    acctDropAt = i < 0 ? accounts.length : i;
+  }
+
+  async function acctDrop(e: DragEvent) {
+    if (!acctDrag) return;
+    e.preventDefault();
+    const id = acctDrag, at = acctDropAt;
+    acctDrag = null;
+    acctDropAt = null;
+    if (at === null) return;
+    const from = accounts.findIndex((a) => a.id === id);
+    const next = accounts.filter((a) => a.id !== id);
+    next.splice(at > from ? at - 1 : at, 0, accounts[from]);
+    if (next.every((a, i) => a.id === accounts[i].id)) return;
+    accounts = next;
+    try { await api.reorderAccounts(next.map((a) => a.id)); } catch (err) { show(err); await reloadAll(); }
+  }
+
   function dragOver(e: DragEvent, account: string, path: string) {
     if (!dragged || dragged.account_id !== account || dragged.folder === path) return;
     e.preventDefault();
@@ -1671,9 +1752,10 @@
     if (accounts.length === 0) showDialog = true;
   }
 
-  // Statusleiste: Ordner, deren Mails gerade in Paketen nachgeladen werden.
-  interface LoadProgress { account_id: string; folder: string; done: number; total: number }
+  // Statusanzeige neben der Suche: Ordner, deren Mails gerade in Paketen nachgeladen werden,
+  // und je Konto, ob ein Abgleich läuft oder zuletzt ein Fehler kam.
   let loading = $state<LoadProgress[]>([]);
+  let syncInfo = $state<Record<string, AcctSync>>({});
 
   // Ereignisse sofort abonnieren; vor dem Entsperren kommen einfach keine.
   $effect(() => {
@@ -1684,7 +1766,8 @@
         if (current?.account === c.account_id && (c.folder === null || c.folder === current.folder)) await loadMessages();
         else if (unified) await loadMessages();
       }),
-      api.on<{ account_id: string; message: string }>("mail://error", (e) => show(e.message)),
+      api.on<{ account_id: string; message: string }>("mail://error", (e) => { syncInfo = onSyncError(syncInfo, e.account_id, e.message); show(e.message); }),
+      api.on<{ account_id: string; running: boolean }>("mail://sync", (e) => { syncInfo = onSync(syncInfo, e.account_id, e.running); }),
       api.on<{ account_id: string }>("mail://outbox", () => { if (status?.ready) loadOutbox(); }),
       api.on<LoadProgress>("mail://progress", (p) => {
         const i = loading.findIndex((x) => x.account_id === p.account_id && x.folder === p.folder);
@@ -1710,9 +1793,10 @@
 <!-- Postausgang je Konto, direkt unter „Gesendet“: Mails, die noch auf eine Verbindung warten. -->
 {#snippet outboxFolder(id: string)}
   {@const n = outboxOf(id).length}
+  {@const tint = accountTint(id, accounts.findIndex((a) => a.id === id))}
   <button class="folder" class:active={current?.account === id && current.folder === api.OUTBOX} onclick={() => selectFolder(id, api.OUTBOX)}
-    style:padding-left="17px" title={n ? "Wartende Nachrichten ansehen oder jetzt senden" : "Hier landen Mails, die ohne Verbindung noch nicht gesendet wurden"}>
-    <span class="icon"><OutboxIcon size={16} strokeWidth={1.75} /></span>
+    style:padding-left="17px" style:--acct={tint} title={n ? "Wartende Nachrichten ansehen oder jetzt senden" : "Hier landen Mails, die ohne Verbindung noch nicht gesendet wurden"}>
+    <span class="icon" style:color={rail ? tint : null}><OutboxIcon size={16} strokeWidth={1.75} /></span>
     <span class="name">Postausgang</span>
     {#if n}<span class="count">{n}</span>{/if}
   </button>
@@ -1795,12 +1879,32 @@
         <Avatar avatar={open.summary.avatar} size={44} offline={isJunk(open.summary)} />
         <div>
           <div class="from">{open.summary.from.name ?? open.summary.from.email}
-            <span class="addr">&lt;{open.summary.from.email}&gt;</span></div>
+            <span class="addr" class:phish={!!open.phishing?.length && !phishTrusted(open.summary.from.email)}>&lt;{open.summary.from.email}&gt;</span></div>
           <div class="addr">An: {open.to.map((a) => a.name ?? a.email).join(", ")}</div>
           {#if open.cc.length}<div class="addr">Cc: {open.cc.map((a) => a.name ?? a.email).join(", ")}</div>{/if}
         </div>
         <div class="when">{new Date(open.summary.date).toLocaleString("de-DE")}</div>
       </div>
+      {#if open.phishing?.length && !phishTrusted(open.summary.from.email)}
+        {@const o = open}
+        <div class="phish-box" role="alert">
+          <span class="ic"><ShieldAlert size={20} /></span>
+          <strong>Vorsicht, diese Nachricht könnte gefälscht sein (Phishing)</strong>
+          <ul>{#each o.phishing ?? [] as r (r)}<li>{r}</li>{/each}</ul>
+          {#if phishDetails}
+            <div class="phish-details">
+              <div>Absender: {o.summary.from.name ? `${o.summary.from.name} ` : ""}&lt;{o.summary.from.email}&gt;</div>
+              <div>Prüfung des eigenen Servers: {o.auth_results ?? "keine Angabe in der Mail"}</div>
+            </div>
+          {/if}
+          <div class="acts">
+            {#if junkPath(o.summary.account_id) && o.summary.folder !== junkPath(o.summary.account_id)}
+              <button class="danger" onclick={() => junk(o.summary)}>In Junk verschieben</button>{/if}
+            <button onclick={() => trustPhish(o.summary.from.email)}>Absender vertrauen</button>
+            <button onclick={() => (phishDetails = !phishDetails)} aria-expanded={phishDetails}>{phishDetails ? "Details ausblenden" : "Details"}</button>
+          </div>
+        </div>
+      {/if}
       {#each open.invites ?? [] as ev (ev.uid || ev.start)}
         <div class="invite" class:cancelled={ev.cancelled}>
           <CalendarIcon size={20} />
@@ -1898,10 +2002,6 @@
             <UserPlus size={16} /> Konto hinzufügen</button>
           <button role="menuitem" disabled={!status?.ready} onclick={() => { menuOpen = false; pstDialog = {}; }}>
             <FileUp size={16} /> PST-Datei importieren …</button>
-          <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "categories"; }}>
-            <Tag size={16} /> Tags verwalten</button>
-          <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "rules"; }}>
-            <ListFilterIcon size={16} /> Regeln verwalten</button>
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "general"; }}>
             <SettingsIcon size={16} /> Einstellungen</button>
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "appearance"; }}>
@@ -1934,7 +2034,7 @@
       </button>
     {/each}
     <button class="customize" onclick={() => (settingsTab = "ribbon")} title="Menüleiste anpassen" aria-label="Menüleiste anpassen"><SettingsIcon size={15} /></button>
-    <label class="searchbox"><Search size={15} />
+    <label class="searchbox" class:filled={!!filter}><Search size={15} />
       <input class="search" type="search" bind:this={searchField} placeholder="Suchen (Strg+K: Befehle)" aria-label="Suchen" bind:value={filter}
         oninput={searchInput} onfocus={openSearchHelp} onblur={() => (searchHelp = null)}
         onkeydown={(e) => { if (e.key === "Enter") { searchHelp = null; search(!e.shiftKey); } else if (e.key === "Escape") { if (results) { filter = ""; endSearch(); } else searchHelp = null; } }}
@@ -1949,6 +2049,7 @@
           <p>Eingabe: auf dem Server · Umschalt+Eingabe: alle Ordner · <code>-wort</code> schließt aus · Datum als 31.03.2024</p>
         </div>
       {/if}</label>
+    <SyncStatus {accounts} info={syncInfo} {loading} {folderName} onretry={sync} />
   </header>
 
   <UpdateBar busy={!!compose} />
@@ -1964,34 +2065,52 @@
     </div>
   {:else}
     <div class="workspace">
-      <div class="sidebar" style:width="{settings.folderWidth}px">
-      <nav class="folders" class:marked={marker !== null} aria-label="Ordner" bind:this={folderNav}>
-        {#if marker}<div class="marker" class:ready={markerReady} style:top="{marker.top}px" style:height="{marker.height}px" aria-hidden="true"></div>{/if}
-        {#if accounts.length > 1}
-          <button class="folder" class:active={unified} onclick={selectUnified} title="Posteingänge aller Konten">
+      <div class="sidebar" class:rail style:width="{rail ? RAIL : settings.folderWidth}px">
+      {#if rail && railUp}<button class="rail-hint up" onclick={() => folderNav?.scrollBy({ top: -160, behavior: "smooth" })} aria-label="Weitere Ordner oben" title="Weitere Ordner oben"><ChevronUp size={14} /></button>{/if}
+      <nav class="folders" class:marked={marker !== null && !rail} aria-label="Ordner" bind:this={folderNav} onscroll={railScroll}
+        ondragover={acctDragOver} ondrop={acctDrop} ondragleave={(e) => { if (!folderNav?.contains(e.relatedTarget as Node)) acctDropAt = null; }}>
+        {#if marker && !rail}<div class="marker" class:ready={markerReady} style:top="{marker.top}px" style:height="{marker.height}px" aria-hidden="true"></div>{/if}
+        {#if rail}
+          <!-- Schmale Leiste: oberstes Symbol klappt beim Überfahren zum Pfeil um und klappt die Leiste aus. -->
+          <button class="folder rail-expand" onclick={() => setRail(false)} title="Ordnerleiste ausklappen" aria-label="Ordnerleiste ausklappen">
+            <span class="icon">{#if accounts.length > 1}<Layers size={16} strokeWidth={1.75} />{:else}<ChevronsRight size={16} />{/if}</span>
+            <span class="expand"><ChevronsRight size={16} /></span>
+            {#if accounts.length > 1 && unifiedUnread > 0}<span class="count">{unifiedUnread}</span>{/if}
+          </button>
+        {:else if accounts.length > 1}
+          <button class="folder unified" class:active={unified} onclick={selectUnified} title="Posteingänge aller Konten">
             <span class="icon"><Layers size={16} strokeWidth={1.75} /></span>
             <span class="name">Alle Posteingänge</span>
             {#if unifiedUnread > 0}<span class="count">{unifiedUnread}</span>{/if}
+            <!-- Beim Überfahren wird die Zahl zum Pfeil, der die Leiste einklappt. -->
+            <span class="collapse" role="button" tabindex="-1" title="Ordnerleiste einklappen" aria-label="Ordnerleiste einklappen"
+              onclick={(e) => { e.stopPropagation(); setRail(true); }} onkeydown={() => {}}><ChevronsLeft size={15} /></span>
           </button>
         {/if}
         {#each accounts as a, ai (a.id)}
-          {@const closed = settings.collapsed.includes(a.id)}
-          <button class="acct" title={a.email} aria-expanded={!closed} onclick={() => toggleAccount(a.id)}
-            style:--acct={accountTint(a.id, ai)} class:colored={accounts.length > 1 || !!accountColor(a.id)}
+          {@const closed = !rail && settings.collapsed.includes(a.id)}
+          {#if acctDrag && acctDropAt === ai}<div class="acct-ins" aria-hidden="true"></div>{/if}
+          <button class="acct" title={accounts.length > 1 ? `${a.email} (zum Umsortieren ziehen)` : a.email} aria-expanded={!closed} onclick={() => toggleAccount(a.id)}
+            style:--acct={accountTint(a.id, ai)} class:colored={accounts.length > 1 || !!accountColor(a.id)} class:dragging={acctDrag === a.id}
+            draggable={accounts.length > 1} ondragstart={(e) => acctDragStart(e, a.id)} ondragend={() => { acctDrag = null; acctDropAt = null; }}
             oncontextmenu={(e) => accountMenu(e, a)}>
-            {#if closed}<ChevronRight size={14} />{:else}<ChevronDown size={14} />{/if}{a.email}</button>
+            {#if closed}<ChevronRight size={14} />{:else}<ChevronDown size={14} />{/if}<span class="acct-name">{a.email}</span>
+            {#if accounts.length > 1}<span class="grip" aria-hidden="true"><GripVertical size={14} /></span>
+            {:else}<span class="collapse" role="button" tabindex="-1" title="Ordnerleiste einklappen" aria-label="Ordnerleiste einklappen"
+              onclick={(e) => { e.stopPropagation(); setRail(true); }} onkeydown={() => {}}><ChevronsLeft size={15} /></span>{/if}</button>
           {@const all = closed ? [] : arrange(folders[a.id] ?? [], rootOf(a.id))}
           {@const isClosed = (p: string) => folderClosed(a.id, p)}
           {@const shown = collapseTree(all.filter((v) => !folderHidden(a.id, v.folder.path, v.folder.delimiter)), isClosed)}
           {@const hidden = collapseTree(all.filter((v) => folderHidden(a.id, v.folder.path, v.folder.delimiter)), isClosed)}
           {@const moreOpen = settings.moreOpen.includes(a.id)}
           {@const sentAt = shown.findIndex((v) => v.depth === 0 && v.folder.role === "sent")}
-          {#each moreOpen ? [...shown, ...hidden] : shown as v (v.folder.path)}
+          {#each moreOpen && !rail ? [...shown, ...hidden] : shown as v (v.folder.path)}
             {@const Icon = v.folder.name === SNOOZE_FOLDER && v.folder.role === "other" ? AlarmClock : icons[v.folder.role]}
             {#if moreOpen && hidden.length && v === hidden[0]}
               <button class="more-toggle" aria-expanded="true" onclick={() => toggleMore(a.id)}><ChevronDown size={14} /> Weniger</button>
             {/if}
-            <button class="folder" class:active={current?.account === a.id && current.folder === v.folder.path}
+            <button class="folder" class:active={current?.account === a.id && current.folder === v.folder.path} class:sub={v.depth > 0}
+              style:--acct={accountTint(a.id, ai)}
               class:drop={dropTarget === `${a.id}\u0000${v.folder.path}`}
               oncontextmenu={(e) => folderMenu(e, a.id, v.folder)}
               ondragover={(e) => dragOver(e, a.id, v.folder.path)}
@@ -2014,29 +2133,33 @@
                   {#if v.closed}<ChevronRight size={12} />{:else}<ChevronDown size={12} />{/if}
                 </span>
               {/if}
-              <span class="icon" style:color={folderColor(a.id, v.folder.path)}><Icon size={16} strokeWidth={1.75} /></span>
+              <span class="icon" style:color={folderColor(a.id, v.folder.path) ?? (rail ? accountTint(a.id, ai) : null)}><Icon size={16} strokeWidth={1.75} /></span>
               <span class="name">{v.label}</span>
               {#if v.folder.unread + v.childUnread > 0}<span class="count" title={v.childUnread ? "Mit eingeklappten Unterordnern" : undefined}>{v.folder.unread + v.childUnread}</span>{/if}
             </button>
             {#if sentAt >= 0 && v === shown[collapseEnd(shown, sentAt)]}{@render outboxFolder(a.id)}{/if}
           {/each}
           {#if !closed && sentAt < 0}{@render outboxFolder(a.id)}{/if}
-          {#if !moreOpen && hidden.length}
+          {#if !moreOpen && hidden.length && !rail}
             <button class="more-toggle" aria-expanded="false" onclick={() => toggleMore(a.id)}
               title={hidden.map((v) => v.label).join(", ")}><ChevronRight size={14} /> Mehr ({hidden.length})</button>
           {/if}
         {:else}
           <div class="empty">Noch kein Konto eingerichtet.</div>
         {/each}
+        {#if acctDrag && acctDropAt === accounts.length}<div class="acct-ins" aria-hidden="true"></div>{/if}
       </nav>
+      {#if rail && railDown}<button class="rail-hint down" onclick={() => folderNav?.scrollBy({ top: 160, behavior: "smooth" })} aria-label="Weitere Ordner unten" title="Weitere Ordner unten"><ChevronDown size={14} /></button>{/if}
       <div class="modules" role="tablist" aria-label="Bereich">
         <button role="tab" aria-selected={view === "mail"} onclick={() => (view = "mail")} title="E-Mail"><Mail size={18} /><span>E-Mail</span></button>
         <button role="tab" aria-selected={view === "calendar"} onclick={() => (view = "calendar")} title="Kalender"><CalendarIcon size={18} /><span>Kalender</span></button>
         <button role="tab" aria-selected={view === "contacts"} onclick={() => (view = "contacts")} title="Kontakte"><ContactsIcon size={18} /><span>Kontakte</span></button>
       </div>
       </div>
-      <Splitter label="Breite der Ordnerleiste" size={settings.folderWidth} min={150} max={420}
-        onchange={(v) => (settings.folderWidth = v)} ondone={save} />
+      <!-- Schmaler als etwa 110 Pixel gezogen, klappt die Leiste ein; aus der schmalen Leiste breiter gezogen, wieder aus. -->
+      <Splitter label="Breite der Ordnerleiste" size={rail ? RAIL : settings.folderWidth} min={rail ? RAIL : 150} max={420}
+        collapseAt={rail ? undefined : 110} oncollapse={() => setRail(true)}
+        onchange={(v) => { if (!rail) settings.folderWidth = v; else if (v >= 150) { settings.foldersCollapsed = false; settings.folderWidth = v; } }} ondone={save} />
 
       {#if view === "contacts"}
         <ContactsView onwrite={writeTo} />
@@ -2168,7 +2291,7 @@
                     </span>
                     <span class="text">
                       <span class="line">
-                        <span class="from">{rcpt ? recipientLine(m) : (m.from.name ?? m.from.email)}</span>
+                        <span class="from">{#if !rcpt && suspicious(m)}<span class="phish-tag" title="Möglicher Phishing-Versuch"><ShieldAlert size={13} /></span>{/if}{rcpt ? recipientLine(m) : (m.from.name ?? m.from.email)}</span>
                         <span class="meta">
                           {#if m.has_attachments}<Paperclip size={13} aria-label="Anhang" />{/if}
                           {#if m.flagged}<span class="flag"><Flag size={13} aria-label="Markiert" /></span>{/if}
@@ -2240,17 +2363,6 @@
         </div>
       {/if}
     </div>
-    {#if loading.length}
-      {@const p = loading[0]}
-      {@const acct = accounts.find((a) => a.id === p.account_id)}
-      <div class="statusbar" role="status" aria-live="polite">
-        <RotateCw size={13} class="spin" />
-        <span>{decodeUtf7(p.folder).includes("PST-Import") ? "Importiere nach" : "Lade Mails:"} „{folderName(p.account_id, p.folder)}“{accounts.length > 1 && acct ? ` (${acct.email})` : ""}</span>
-        <progress max={p.total} value={p.done}></progress>
-        <span class="num">{p.done.toLocaleString("de-DE")} von {p.total.toLocaleString("de-DE")}</span>
-        {#if loading.length > 1}<span class="more">und {loading.length - 1} weitere Ordner</span>{/if}
-      </div>
-    {/if}
   {/if}
 </div>
 

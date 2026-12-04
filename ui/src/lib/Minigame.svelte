@@ -43,10 +43,10 @@
 </script>
 
 <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && onclose()}>
-  <div class="game" role="dialog" aria-modal="true" aria-label="Briefkarsten, das Postspiel">
+  <div class="game" role="dialog" aria-modal="true" aria-label="Briefkarsten Simulator">
     <header>
-      <strong>Briefkarsten &amp; Briefkerstin</strong>
-      <span class="hint">Leertaste springen (gedrückt halten für höher, in der Luft nochmal für Doppelsprung) · ← → Figur · P Pause · Esc schließen</span>
+      <strong>Briefkarsten Simulator</strong>
+      <span class="spacer"></span>
       <button class="close" onclick={onclose} aria-label="Schließen">×</button>
     </header>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -72,10 +72,10 @@
     background: var(--pane); color: var(--text); border-radius: 12px; overflow: hidden;
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
     /* So breit wie das Spielfeld, sonst bleibt rechts ein grauer Streifen. */
-    width: min(760px, calc(100vw - 32px));
+    width: min(960px, calc(100vw - 32px));
   }
   header { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
-  .hint { color: var(--muted); font-size: 12px; flex: 1; min-width: 0; }
+  .spacer { flex: 1; }
   .close { border: 0; background: none; color: var(--text); font-size: 20px; cursor: pointer; line-height: 1; }
   canvas { display: block; width: 100%; outline: none; cursor: pointer; touch-action: none; }
 </style>

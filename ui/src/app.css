@@ -97,13 +97,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 .shell { display: flex; flex-direction: column; height: 100%; }
 .workspace { flex: 1; display: flex; min-height: 0; }
-/* Statusleiste mit dem Ladestand beim ersten Abgleich */
-.statusbar { display: flex; align-items: center; gap: 10px; padding: 4px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); background: var(--bg); }
-.statusbar progress { width: 160px; height: 6px; accent-color: var(--accent); }
-.statusbar .num { font-variant-numeric: tabular-nums; }
-.statusbar .more { margin-left: auto; }
+/* Drehung für Lade-Symbole und die Statusanzeige */
 @keyframes bk-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: no-preference) { .statusbar .spin { animation: bk-spin 1.2s linear infinite; } }
 .main { flex: 1; display: flex; min-width: 0; min-height: 0; }
 .main.bottom { flex-direction: column; }
 .main > .list { flex: none; }
@@ -132,7 +127,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .ribbon .primary:hover { background: var(--accent-base); filter: brightness(1.1); }
 .ribbon .sep { width: 1px; height: 22px; background: var(--border); margin: 0 6px; }
 .ribbon { overflow: hidden; }
-.ribbon .searchbox { margin-left: auto; flex: 0 1 260px; min-width: 120px; position: relative; display: flex; align-items: center; color: var(--muted); }
+.ribbon .searchbox { margin-left: auto; flex: 0 1 260px; min-width: 120px; transition: flex-basis 0.2s ease; position: relative; display: flex; align-items: center; color: var(--muted); }
+/* Beim Hineinklicken oder solange etwas drinsteht, wird das Suchfeld breiter. */
+.ribbon .searchbox:focus-within, .ribbon .searchbox.filled { flex-basis: 440px; }
 .ribbon .searchbox svg { position: absolute; left: 9px; pointer-events: none; }
 .ribbon .search {
   width: 100%; padding: 6px 10px 6px 32px; border-radius: 6px;
@@ -173,6 +170,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; text-align: left;
 }
 .acct:hover { background: var(--hover); color: var(--text); }
+.acct .acct-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.acct .grip { margin-left: auto; display: flex; opacity: 0; cursor: grab; flex: none; }
+.acct:hover .grip, .acct:focus-visible .grip { opacity: 0.8; }
+.acct.dragging { opacity: 0.4; outline: 1px dashed var(--muted); outline-offset: -2px; }
+/* Einfügestelle beim Umsortieren der Konten */
+.acct-ins { position: relative; z-index: 2; height: 3px; margin: 6px 8px -4px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.acct-ins::before { content: ""; position: absolute; left: -4px; top: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
 .folders > .acct:first-child, .folders > .marker:first-child + .acct { margin-top: 2px; }
 /* Kontofarbe: Punkt vor dem Namen */
 .acct.colored::after { content: ""; order: -1; width: 8px; height: 8px; border-radius: 50%; background: var(--acct); margin: 0 2px 0 0; flex: none; }
@@ -657,3 +661,46 @@ select:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 45%
 select:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 select option { background: var(--pane); color: var(--text); }
 input[type="checkbox"]:not(.switch) { accent-color: var(--accent-base); }
+
+/* ----- Ordnerleiste: Einklappen und schmale Leiste ----- */
+.sidebar { position: relative; }
+.folder .collapse, .acct .collapse { display: none; align-items: center; justify-content: center; width: 24px; height: 20px; margin-left: auto; border-radius: 5px; color: var(--text); flex: none; }
+.folder .collapse:hover, .acct .collapse:hover { background: var(--hover); }
+.folder.unified:hover .count { display: none; }
+.folder.unified:hover .collapse, .acct:hover .collapse { display: flex; }
+.folder.unified .count { margin-left: auto; }
+.sidebar.rail .folders { padding: 6px 4px; scrollbar-width: none; }
+.sidebar.rail .folders::-webkit-scrollbar { display: none; }
+.sidebar.rail .folders .name, .sidebar.rail .folders .twisty, .sidebar.rail .folders .folder.sub { display: none; }
+.sidebar.rail .folders .folder { justify-content: center; padding: 7px 0 !important; gap: 0; }
+.sidebar.rail .folders.marked .folder.active, .sidebar.rail .folders .folder.active { background: var(--accent-soft); }
+.sidebar.rail .folders .count { position: absolute; top: 0; right: 1px; font-size: 9.5px; line-height: 14px; padding: 0 4px; border-radius: 7px; color: #fff; background: var(--acct, var(--accent)); font-weight: 700; }
+/* Kontoköpfe werden zu Trennstrichen. */
+.sidebar.rail .folders .acct { font-size: 0; height: 1px; min-height: 0; padding: 0; margin: 8px 8px; background: var(--border); border-radius: 0; pointer-events: none; }
+.sidebar.rail .folders .acct > * , .sidebar.rail .folders .acct::after { display: none; }
+.sidebar.rail .rail-expand .expand { display: none; }
+.sidebar.rail .rail-expand:hover .icon, .sidebar.rail .rail-expand:hover .count { display: none; }
+.sidebar.rail .rail-expand:hover .expand { display: flex; color: var(--text); }
+.sidebar.rail .rail-expand + .acct { display: none; }
+.sidebar.rail .modules { flex-direction: column; gap: 6px; padding: 8px 6px; }
+.sidebar.rail .modules button span { display: none; }
+.rail-hint { position: absolute; left: 0; right: 0; z-index: 3; height: 22px; display: flex; align-items: center; justify-content: center; color: var(--muted); background: var(--bg); }
+.rail-hint:hover { color: var(--text); }
+.rail-hint.up { top: 0; box-shadow: 0 6px 8px var(--bg); }
+.rail-hint.down { position: relative; margin-top: -22px; box-shadow: 0 -6px 8px var(--bg); }
+
+/* ----- Phishing-Hinweis ----- */
+.phish-box { margin-top: 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, #d13438 45%, transparent);
+  background: color-mix(in srgb, #d13438 10%, var(--pane)); padding: 10px 12px; font-size: 13px; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; }
+.phish-box .ic { color: #d13438; grid-row: span 4; padding-top: 1px; }
+.phish-box strong { color: #a4262c; font-size: 13.5px; }
+.phish-box ul { margin: 2px 0 0; padding-left: 16px; line-height: 1.5; }
+.phish-box .phish-details { font-size: 12px; color: var(--muted); word-break: break-word; display: flex; flex-direction: column; gap: 2px; }
+.phish-box .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.phish-box .acts button { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--pane); }
+.phish-box .acts button.danger { border-color: #d13438; color: #fff; background: #d13438; }
+[data-theme="dark"] .phish-box .ic, [data-theme="dark"] .phish-box strong { color: #ff8c8f; }
+.addr.phish { color: #d13438; text-decoration: underline wavy color-mix(in srgb, #d13438 60%, transparent); text-underline-offset: 3px; }
+[data-theme="dark"] .addr.phish { color: #ff8c8f; }
+.phish-tag { display: inline-flex; vertical-align: -2px; margin-right: 5px; color: #d13438; }
+[data-theme="dark"] .phish-tag { color: #ff8c8f; }

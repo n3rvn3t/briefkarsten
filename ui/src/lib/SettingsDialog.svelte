@@ -390,6 +390,22 @@
         </form>
       </section>
       <section>
+        <h4>Phishing-Hinweise</h4>
+        <p class="hint top">Briefkarsten warnt, wenn der Name eines Absenders nicht zu seiner Adresse passt (etwa „DHL“ von einer fremden Domain)
+          oder wenn dein Mailserver die Absenderprüfung (SPF, DKIM, DMARC) als fehlgeschlagen meldet. Bei diesen Absendern erscheint kein Hinweis mehr:</p>
+        {#if settings.phishTrusted.length}
+          <ul class="items">
+            {#each settings.phishTrusted as t (t)}
+              <li><span class="check">{t}</span>
+                <button class="icon" onclick={() => { settings.phishTrusted = settings.phishTrusted.filter((x) => x !== t); save(); }}
+                  aria-label="{t} entfernen" title="Entfernen"><X size={16} /></button></li>
+            {/each}
+          </ul>
+        {:else}
+          <p class="hint">Noch keine Einträge. Im Hinweis bei einer Mail kannst du „Absender vertrauen“ wählen.</p>
+        {/if}
+      </section>
+      <section>
         <h4>Datenordner</h4>
         <p class="hint top">Konten, Einstellungen und der verschlüsselte Mail-Cache liegen hier.
           {#if location?.movable}Standard ist der Ordner <code>data</code> neben der EXE.{/if}</p>
