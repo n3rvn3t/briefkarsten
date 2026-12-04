@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import CommandPalette from "./lib/CommandPalette.svelte";
+  import { isPaletteKey } from "./lib/shortcuts";
   import type { Command } from "./lib/palette";
   import Minigame from "./lib/Minigame.svelte";
   import { secretWatcher } from "./lib/minigame";
@@ -1425,7 +1426,7 @@
   // Befehle für die Palette (Strg+K), jedes Mal frisch aus dem aktuellen Zustand gebaut.
   function paletteCommands(): Command[] {
     const cmds: Command[] = [];
-    const shortcuts: Partial<Record<RibbonId, string>> = { delete: "Entf", archive: "Rücktaste" };
+    const shortcuts: Partial<Record<RibbonId, string>> = { delete: "Entf", archive: "Rücktaste", print: "Strg+P" };
     for (const item of RIBBON_ITEMS) {
       cmds.push({ id: `do:${item.id}`, label: item.label, group: "Befehle", shortcut: shortcuts[item.id],
         disabled: ribbonDisabled(item.id), run: () => ribbonAction(item.id) });
@@ -1444,8 +1445,6 @@
             group: "Tags", keywords: "markierung farbe label schlagwort", run: () => toggleCategory(m, c) });
         }
       }
-      cmds.push({ id: "do:print", label: "Drucken / als PDF speichern …", group: "Befehle", shortcut: "Strg+P",
-        keywords: "pdf exportieren ausdrucken", run: () => printMail(m) });
       cmds.push({ id: "do:source", label: "Quellcode anzeigen", group: "Befehle", shortcut: "Strg+U",
         keywords: "quelltext header kopfzeilen roh eml", run: () => (sourceOf = m) });
     }
@@ -1493,7 +1492,7 @@
       return;
     }
     if (game) return;
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+    if (isPaletteKey(e)) {
       e.preventDefault();
       if (!compose && !showDialog && !editAccount && !prompt && !picker) palette = !palette;
       return;
@@ -2066,23 +2065,25 @@
   {:else}
     <div class="workspace">
       <div class="sidebar" class:rail style:width="{rail ? RAIL : settings.folderWidth}px">
+      {#if rail}<button class="rail-toggle" onclick={() => setRail(false)} title="Ordnerleiste ausklappen" aria-label="Ordnerleiste ausklappen"><ChevronsRight size={16} /></button>{/if}
       {#if rail && railUp}<button class="rail-hint up" onclick={() => folderNav?.scrollBy({ top: -160, behavior: "smooth" })} aria-label="Weitere Ordner oben" title="Weitere Ordner oben"><ChevronUp size={14} /></button>{/if}
       <nav class="folders" class:marked={marker !== null && !rail} aria-label="Ordner" bind:this={folderNav} onscroll={railScroll}
         ondragover={acctDragOver} ondrop={acctDrop} ondragleave={(e) => { if (!folderNav?.contains(e.relatedTarget as Node)) acctDropAt = null; }}>
         {#if marker && !rail}<div class="marker" class:ready={markerReady} style:top="{marker.top}px" style:height="{marker.height}px" aria-hidden="true"></div>{/if}
         {#if rail}
-          <!-- Schmale Leiste: oberstes Symbol klappt beim Überfahren zum Pfeil um und klappt die Leiste aus. -->
-          <button class="folder rail-expand" onclick={() => setRail(false)} title="Ordnerleiste ausklappen" aria-label="Ordnerleiste ausklappen">
-            <span class="icon">{#if accounts.length > 1}<Layers size={16} strokeWidth={1.75} />{:else}<ChevronsRight size={16} />{/if}</span>
-            <span class="expand"><ChevronsRight size={16} /></span>
-            {#if accounts.length > 1 && unifiedUnread > 0}<span class="count">{unifiedUnread}</span>{/if}
-          </button>
+          <!-- Schmale Leiste: oben immer der Pfeil zum Ausklappen, darunter „Alle Posteingänge“. -->
+          {#if accounts.length > 1}
+            <button class="folder" class:active={unified} onclick={selectUnified} title="Alle Posteingänge">
+              <span class="icon"><Layers size={16} strokeWidth={1.75} /></span>
+              {#if unifiedUnread > 0}<span class="count">{unifiedUnread}</span>{/if}
+            </button>
+          {/if}
         {:else if accounts.length > 1}
           <button class="folder unified" class:active={unified} onclick={selectUnified} title="Posteingänge aller Konten">
             <span class="icon"><Layers size={16} strokeWidth={1.75} /></span>
             <span class="name">Alle Posteingänge</span>
             {#if unifiedUnread > 0}<span class="count">{unifiedUnread}</span>{/if}
-            <!-- Beim Überfahren wird die Zahl zum Pfeil, der die Leiste einklappt. -->
+            <!-- Beim Überfahren der Ordnerleiste erscheint rechts der Pfeil zum Einklappen, die Zahl rückt nach links. -->
             <span class="collapse" role="button" tabindex="-1" title="Ordnerleiste einklappen" aria-label="Ordnerleiste einklappen"
               onclick={(e) => { e.stopPropagation(); setRail(true); }} onkeydown={() => {}}><ChevronsLeft size={15} /></span>
           </button>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isPaletteKey } from "./shortcuts";
   import { onMount, tick } from "svelte";
   import Search from "@lucide/svelte/icons/search";
   import { filterCommands, type Command } from "./palette";
@@ -25,7 +26,8 @@
 
   async function keydown(e: KeyboardEvent) {
     e.stopPropagation();
-    if (e.key === "Escape") { e.preventDefault(); onclose(); }
+    // Strg+K schließt die Palette wieder (das Eingabefeld hält die Taste sonst fest).
+    if (e.key === "Escape" || isPaletteKey(e)) { e.preventDefault(); onclose(); }
     else if (e.key === "ArrowDown") { e.preventDefault(); active = Math.min(shown.length - 1, active + 1); }
     else if (e.key === "ArrowUp") { e.preventDefault(); active = Math.max(0, active - 1); }
     else if (e.key === "Enter") { e.preventDefault(); if (shown[active]) run(shown[active]); return; }

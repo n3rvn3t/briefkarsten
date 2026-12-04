@@ -91,10 +91,14 @@ abgerundete Karten) oder „Klassisch“, dazu Akzentfarben aus einer Palette od
 frei gewählt (Farbwähler), auf Wunsch je Konto. Umgesetzt über CSS-Variablen,
 die Einstellungen liegen im localStorage der WebView.
 
-Die Ordnerleiste lässt sich zur schmalen Symbolleiste einklappen (Pfeil beim
-Überfahren von „Alle Posteingänge“ oder Ziehen unter etwa 110 Pixel): Ordner-Symbole
-in Kontofarbe, Ungelesen-Zahl als Abzeichen, Trennstriche zwischen Konten,
-Hinweis-Pfeile beim Scrollen. Statt einer Statusleiste unten zeigt ein Ring neben
+Die Ordnerleiste lässt sich zur schmalen Symbolleiste einklappen (Pfeil bei „Alle
+Posteingänge“, sichtbar beim Überfahren der Ordnerleiste, oder Ziehen unter etwa
+110 Pixel): oben ein fester Ausklapp-Pfeil, darunter „Alle Posteingänge“,
+Ordner-Symbole in Kontofarbe, Ungelesen-Zahl als Abzeichen, Trennstriche zwischen
+Konten, Hinweis-Pfeile beim Scrollen. Schnellaktionen in der Mailliste erscheinen
+nur beim Überfahren oder bei Tastaturfokus. Das Minispiel passt die Pixelgröße
+seines Canvas per ResizeObserver an angezeigte Breite und devicePixelRatio an,
+damit es vergrößert scharf bleibt. Statt einer Statusleiste unten zeigt ein Ring neben
 der Suche den Abgleich (grün aktuell, gelb drehend beim Abgleich, rot bei Fehler),
 ein Klick zeigt den Stand je Konto.
 
@@ -109,7 +113,10 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
 - **Anpassbar** unter Einstellungen › Menüs: obere Menüleiste, Symbolleiste im
   Lesebereich, Schnellaktionen der Mailliste, Mehrfachauswahl und Kontextmenü.
   Einträge ein- und ausblenden, sortieren, mit oder ohne Text.
-- **Befehlspalette** (Strg+K) für fast alle Befehle.
+- **Befehlspalette** (Strg+K) für fast alle Befehle. Der Mailrahmen (iframe) reicht
+  Kürzel mit Strg/Cmd und Esc an die App weiter (`ui/src/lib/shortcuts.ts`), sonst
+  gingen sie verloren, sobald die Mail den Fokus hat. Doppelte Befehlskennungen
+  filtert die Palette heraus.
 
 ## Datenfluss
 

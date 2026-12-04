@@ -38,10 +38,16 @@ export function score(c: Command, query: string): number | null {
   return total;
 }
 
+/** Gleiche Kennung doppelt: nur der erste Eintrag zählt. Doppelte Kennungen ließen die
+ *  Palette sonst gar nicht erst erscheinen (Svelte bricht die Liste mit Fehler ab). */
+function usable(all: Command[]): Command[] {
+  const seen = new Set<string>();
+  return all.filter((c) => !c.disabled && !seen.has(c.id) && (seen.add(c.id), true));
+}
+
 export function filterCommands(all: Command[], query: string, limit = 60): Command[] {
-  if (!query.trim()) return all.filter((c) => !c.disabled).slice(0, limit);
-  return all
-    .filter((c) => !c.disabled)
+  if (!query.trim()) return usable(all).slice(0, limit);
+  return usable(all)
     .map((c, i) => ({ c, i, s: score(c, query) }))
     .filter((x) => x.s !== null)
     .sort((a, b) => b.s! - a.s! || a.i - b.i)

@@ -27,4 +27,11 @@ describe("Befehlspalette", () => {
     const all = [cmd("Dunkel", "Darstellung", { keywords: "nachtmodus dark" })];
     expect(filterCommands(all, "nacht").length).toBe(1);
   });
+
+  it("zeigt doppelte Kennungen nur einmal", () => {
+    const a = cmd("Drucken", "Befehle"), b = cmd("Drucken / als PDF", "Befehle");
+    const all = [{ ...a, id: "do:print" }, { ...b, id: "do:print" }];
+    expect(filterCommands(all, "").map((c) => c.label)).toEqual(["Drucken"]);
+    expect(filterCommands(all, "druck").length).toBe(1);
+  });
 });

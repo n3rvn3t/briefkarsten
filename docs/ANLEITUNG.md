@@ -21,21 +21,26 @@ Menü lässt sich dort aufklappen. Je Eintrag: ein- oder ausblenden, umsortieren
 nur Symbol oder Symbol und Text. Beim Kontextmenü lassen sich Einträge ein- und
 ausblenden und umsortieren. Das Hauptmenü (☰) führt zu Konten, PST-Import,
 Einstellungen und Darstellung (Tags und Regeln liegen in den Einstellungen); „Beenden“ schließt Briefkarsten ganz, auch im Infobereich (Tray). Fast alles geht auch über
-die Befehlspalette (Strg+K).
+die Befehlspalette (Strg+K). Strg+K, Strg+P, Strg+U und Esc wirken auch, wenn
+du vorher in den Mailtext geklickt hast; Strg+K schließt die Palette wieder.
 
 ![Rechtsklick-Menü](context-menu.png)
 
 **Ordnerleiste:** Konten lassen sich in der Ordnerleiste per Ziehen umsortieren:
 Kontozeile (mit Griff ⋮⋮ beim Überfahren) an die neue Stelle ziehen, eine Linie
-zeigt, wo sie landet. Fährst du über „Alle Posteingänge“, wird die Zahl der
-Ungelesenen zum Pfeil «, der die Leiste einklappt (bei nur einem Konto sitzt der
-Pfeil in der Kontozeile). Die Leiste klappt auch ein, wenn du sie schmaler als
+zeigt, wo sie landet. Fährst du mit der Maus irgendwo über die Ordnerleiste,
+erscheint bei „Alle Posteingänge“ der Pfeil « und schiebt die Zahl der
+Ungelesenen nach links; ein Klick klappt die Leiste ein (bei nur einem Konto
+sitzt der Pfeil in der Kontozeile). Die Leiste klappt auch ein, wenn du sie schmaler als
 etwa 110 Pixel ziehst. Eingeklappt zeigt sie die Ordner-Symbole in der Farbe des
 Kontos mit der Zahl der Ungelesenen, Trennstriche zwischen den Konten und unten
 E-Mail, Kalender und Kontakte; Unterordner sind dann ausgeblendet. Passen nicht
-alle Symbole hin, zeigen kleine Pfeile oben und unten, dass es weitergeht. Das
-oberste Symbol wird beim Überfahren zu », ein Klick klappt wieder aus, ebenso
-Breiterziehen.
+alle Symbole hin, zeigen kleine Pfeile oben und unten, dass es weitergeht. Ganz
+oben steht immer der Pfeil », der die Leiste wieder ausklappt, darunter „Alle
+Posteingänge“; Breiterziehen klappt ebenfalls aus.
+
+**Schnellaktionen:** Die Schnellaktionen einer Mail in der Liste erscheinen nur,
+wenn du mit der Maus darüber fährst, auch bei der gerade geöffneten Mail.
 
 **Statusanzeige:** Oben rechts neben der Suche zeigt ein Ring den Abgleich: grün
 heißt alles aktuell, ein gelber Teilring dreht sich, solange abgeglichen oder
@@ -126,7 +131,9 @@ Initialen“ wählen, dann wird nichts geladen.
 
 **Minispiel:** Das versteckte Spiel heißt „Briefkarsten Simulator“. Die Tasten
 stehen auf dem Startbildschirm und im Pausenbildschirm (P). In späteren Stufen
-fahren Autos entgegen, knurrende Hunde springen im Bogen auf den Postboten zu.
+fahren Autos entgegen, knurrende Hunde rennen weiter und springen im Bogen auf
+den Postboten zu. Das Spiel wird auch im großen Fenster in voller
+Bildschirmauflösung gezeichnet und bleibt scharf.
 
 ## Outlook-Datendateien (.pst) importieren
 
