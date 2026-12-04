@@ -9,6 +9,8 @@
     onchange,
     ondone,
     label,
+    collapseAt,
+    oncollapse,
   }: {
     vertical?: boolean;
     size: number;
@@ -17,6 +19,9 @@
     onchange: (v: number) => void;
     ondone: () => void;
     label: string;
+    /** Wird der Bereich beim Ziehen schmaler als das, klappt er ein (`oncollapse`). */
+    collapseAt?: number;
+    oncollapse?: () => void;
   } = $props();
 
   let start: { pos: number; size: number } | null = null;
@@ -29,7 +34,14 @@
   }
   function move(e: PointerEvent) {
     if (!start) return;
-    onchange(clamp(start.size + (vertical ? e.clientY : e.clientX) - start.pos));
+    const raw = start.size + (vertical ? e.clientY : e.clientX) - start.pos;
+    if (collapseAt !== undefined && oncollapse && raw < collapseAt) {
+      start = null;
+      oncollapse();
+      ondone();
+      return;
+    }
+    onchange(clamp(raw));
   }
   function up() {
     if (!start) return;

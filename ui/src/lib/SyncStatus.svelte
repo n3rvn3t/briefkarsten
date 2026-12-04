@@ -36,16 +36,16 @@
   onkeydown={(e) => open && e.key === "Escape" && (open = false)} />
 
 <button class="syncstatus" bind:this={btn} onclick={toggle} title={label} aria-label="Status: {label}" aria-expanded={open}>
-  <span class="ring {overall}"></span>
+  <span class="ring st-{overall}"></span>
 </button>
 
 {#if open}
-  <div class="syncpop {overall}" role="dialog" aria-label="Status der Konten" style:top="{pos.top}px" style:right="{pos.right}px">
+  <div class="syncpop st-{overall}" role="dialog" aria-label="Status der Konten" style:top="{pos.top}px" style:right="{pos.right}px">
     <h5><i></i>{label}</h5>
     {#each accounts as a (a.id)}
       {@const s = info[a.id]}
       {@const ps = loading.filter((p) => p.account_id === a.id)}
-      <div class="acct">
+      <div class="sp-acct">
         <b>{a.email}</b>
         {#if s?.error}
           <span class="bad">Fehler</span>
@@ -69,22 +69,22 @@
 {/if}
 
 <style>
-  .syncstatus { --c: #3fae49; margin-left: 6px; width: 30px; height: 30px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
+  .syncstatus { --c: #3fae49; margin-left: 6px; width: 30px; height: 30px; padding: 0; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
   .syncstatus:hover { background: var(--hover); }
-  .ring { display: block; box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid var(--c); position: relative; }
-  .ring.ok { --c: #3fae49; }
-  .ring.sync { --c: #e3a21a; border-color: color-mix(in srgb, var(--c) 30%, transparent); border-top-color: var(--c); }
-  .ring.error { --c: #d13438; }
-  .ring.error::after { content: "!"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 800 9px system-ui, sans-serif; color: var(--c); }
-  @media (prefers-reduced-motion: no-preference) { .ring.sync { animation: bk-spin 1s linear infinite; } }
+  .ring { display: block; flex: none; box-sizing: border-box; width: 16px; height: 16px; min-width: 16px; max-width: 16px; border-radius: 50%; border: 2.5px solid var(--c); position: relative; }
+  .ring.st-ok { --c: #3fae49; }
+  .ring.st-sync { --c: #e3a21a; border-color: color-mix(in srgb, var(--c) 30%, transparent); border-top-color: var(--c); }
+  .ring.st-error { --c: #d13438; }
+  .ring.st-error::after { content: "!"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 800 9px system-ui, sans-serif; color: var(--c); }
+  @media (prefers-reduced-motion: no-preference) { .ring.st-sync { animation: bk-spin 1s linear infinite; } }
   .syncpop { --c: #3fae49; position: fixed; z-index: 60; width: 300px; max-height: 70vh; overflow: auto; padding: 12px 14px; background: var(--pane); color: var(--text);
     border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.2); font-size: 13px; }
-  .syncpop.sync { --c: #e3a21a; }
-  .syncpop.error { --c: #d13438; }
+  .syncpop.st-sync { --c: #e3a21a; }
+  .syncpop.st-error { --c: #d13438; }
   h5 { margin: 0 0 4px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
   h5 i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); display: inline-block; }
-  .acct { margin-top: 8px; }
-  .acct b { font-weight: 600; margin-right: 4px; word-break: break-all; }
+  .sp-acct { margin-top: 8px; }
+  .sp-acct b { font-weight: 600; margin-right: 4px; word-break: break-all; }
   .muted { color: var(--muted); font-size: 12px; }
   .ok { color: #107c10; }
   .bad { color: #c42b1c; }

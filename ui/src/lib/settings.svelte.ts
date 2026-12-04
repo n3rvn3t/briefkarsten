@@ -61,6 +61,8 @@ export interface Settings {
   /** Abstände in Ordnerliste und Mailliste. */
   density: "compact" | "normal" | "wide";
   folderWidth: number;
+  /** Ordnerleiste zur schmalen Symbolleiste eingeklappt. */
+  foldersCollapsed: boolean;
   listWidth: number;
   listHeight: number;
   /** Stammordner je Konto-ID; "" = keiner, fehlt = automatisch. */
@@ -147,6 +149,7 @@ export const DEFAULTS: Settings = {
   readingPane: "right",
   density: "normal",
   folderWidth: 230,
+  foldersCollapsed: false,
   listWidth: 380,
   listHeight: 320,
   rootFolder: {},

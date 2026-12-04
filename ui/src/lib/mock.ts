@@ -82,7 +82,9 @@ const mockContacts = [
   { id: 2, name: "Bernd Becker", email: "bernd@example.org", phone: "", note: "" },
 ];
 
+let mockOrder: string[] = [];
 export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
+  if (!mockOrder.length) mockOrder = [account.id, work.id];
   switch (cmd) {
     case "favicon":
       return (args?.candidates as string[] | undefined)?.[0] ?? null;
@@ -178,7 +180,10 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "import_pst":
       return { folder: "PST-Import Archiv 2019", imported: 6237, failed: 2, error: "Mail zu groß für den Server" };
     case "list_accounts":
-      return [account, work];
+      return mockOrder.map((id) => (id === account.id ? account : work));
+    case "reorder_accounts":
+      mockOrder = [...(args.ids as string[])];
+      return null;
     case "suggest_servers": {
       const email = String(args.email);
       const d = email.split("@")[1] ?? "";
