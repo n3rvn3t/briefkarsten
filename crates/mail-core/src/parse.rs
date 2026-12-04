@@ -18,6 +18,8 @@ pub struct ParsedBody {
     pub references: Vec<String>,
     pub attachments: Vec<Attachment>,
     pub invites: Vec<crate::CalEvent>,
+    /// Köpfe „Authentication-Results“ in Reihenfolge der Mail (oberster zuerst).
+    pub auth_results: Vec<String>,
 }
 
 /// Kopfdaten für die Mailliste (Absender, Betreff, Datum, Anhang-Vermutung).
@@ -127,6 +129,12 @@ pub fn parse_body(raw: &[u8]) -> Option<ParsedBody> {
         has_attachments,
         attachments: list_attachments(&msg),
         invites: invites(&msg),
+        auth_results: msg
+            .headers()
+            .into_iter()
+            .filter(|h| h.raw_name().eq_ignore_ascii_case("Authentication-Results"))
+            .map(|h| String::from_utf8_lossy(h.raw_value()).split_whitespace().collect::<Vec<_>>().join(" "))
+            .collect(),
         text_body,
         html_body,
     })
@@ -146,6 +154,7 @@ pub fn to_message(summary: MessageSummary, raw: &[u8]) -> Message {
         references: body.references,
         attachments: body.attachments,
         invites: body.invites,
+        auth_results: body.auth_results,
     }
 }
 

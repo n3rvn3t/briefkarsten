@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod html;
 pub mod parse;
+pub mod phishing;
 pub mod ical;
 pub mod query;
 pub mod rules;
@@ -201,6 +202,9 @@ pub struct Message {
     /// Termine aus Einladungen (text/calendar, .ics).
     #[serde(default)]
     pub invites: Vec<CalEvent>,
+    /// Köpfe „Authentication-Results“, oberster (vom eigenen Server) zuerst.
+    #[serde(default)]
+    pub auth_results: Vec<String>,
 }
 
 /// Anhang einer empfangenen Nachricht (ohne Inhalt).

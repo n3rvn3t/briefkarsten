@@ -113,13 +113,16 @@ struct SummaryWithAvatar {
     avatar: avatar::Avatar,
     /// Avatar des ersten Empfängers, für Gesendet und Entwürfe.
     to_avatar: Option<avatar::Avatar>,
+    /// Anzeigename gibt einen anderen Absender vor als die Adresse (Schild in der Liste).
+    suspicious: bool,
 }
 
 impl From<MessageSummary> for SummaryWithAvatar {
     fn from(summary: MessageSummary) -> Self {
         let avatar = avatar::avatar_for(summary.from.name.as_deref(), &summary.from.email);
         let to_avatar = summary.to.first().map(|a| avatar::avatar_for(a.name.as_deref(), &a.email));
-        Self { summary, avatar, to_avatar }
+        let suspicious = mail_core::phishing::name_mismatch(summary.from.name.as_deref(), &summary.from.email).is_some();
+        Self { summary, avatar, to_avatar, suspicious }
     }
 }
 
@@ -141,6 +144,10 @@ struct MessageView {
     references: Vec<String>,
     /// Nur bei Nachrichten im Entwürfe-Ordner: zum Weiterbearbeiten.
     draft: Option<DraftView>,
+    /// Gründe für einen Phishing-Hinweis; leer = unauffällig.
+    phishing: Vec<String>,
+    /// Oberster Kopf „Authentication-Results“ (für „Details“).
+    auth_results: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -331,6 +338,8 @@ fn get_outbox_message(state: State<'_, AppState>, account_id: String, id: i64) -
         message_id: m.message_id,
         references: m.references,
         draft: Some(draft),
+        phishing: Vec::new(),
+        auth_results: None,
     })
 }
 
@@ -853,6 +862,7 @@ async fn get_message(
         let images = mail_core::parse::inline_images(&raw).into_iter().map(|(cid, mime, data)| (cid, (mime, data))).collect();
         mail_core::html::sanitize(html, images, allow)
     });
+    let phishing = mail_core::phishing::reasons(m.summary.from.name.as_deref(), &m.summary.from.email, &m.auth_results);
     Ok(MessageView {
         summary: m.summary.into(),
         to: m.to,
@@ -866,6 +876,8 @@ async fn get_message(
         message_id: m.message_id,
         references: m.references,
         draft,
+        phishing,
+        auth_results: m.auth_results.into_iter().next(),
     })
 }
 

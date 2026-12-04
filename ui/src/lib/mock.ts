@@ -43,9 +43,9 @@ const messages: MessageSummary[] = [
     avatar: { kind: "favicon", domain: "github.com", candidates: ["https://github.com/favicon.ico"], fallback: ini("G", "#0f6cbd") } },
   { ...base, id: "2", from: { name: "Anna Müller", email: "anna.mueller@gmail.com" }, subject: "Treffen am Donnerstag",
     preview: "Hallo Tobi,", date: ago(95), seen: false, avatar: { kind: "initials", ...ini("AM", "#c239b3") } },
-  { ...base, id: "3", from: { name: "DHL Paket", email: "noreply@dhl.de" }, subject: "Ihr Paket kommt heute", flagged: true, keywords: ["$label3"],
+  { ...base, id: "3", from: { name: "DHL Paket", email: "versand@dhl-paket-zustellung.info" }, subject: "Ihr Paket kommt heute", flagged: true, keywords: ["$label3"], suspicious: true,
     preview: "Ihre Sendung wird heute zwischen 10 und 14 Uhr zugestellt.", date: ago(240), seen: false,
-    avatar: { kind: "favicon", domain: "dhl.de", candidates: ["https://dhl.de/favicon.ico"], fallback: ini("DP", "#ca5010") } },
+    avatar: { kind: "favicon", domain: "dhl-paket-zustellung.info", candidates: ["https://dhl-paket-zustellung.info/favicon.ico"], fallback: ini("DP", "#ca5010") } },
   { ...base, id: "5", from: { name: "Rechnungsstelle", email: "rechnung@hetzner.com" }, subject: "Ihre Rechnung November 2026",
     preview: "Im Anhang finden Sie Ihre Rechnung als PDF.", date: ago(3000), seen: true, has_attachments: true,
     avatar: { kind: "favicon", domain: "hetzner.com", candidates: ["https://hetzner.com/favicon.ico"], fallback: ini("R", "#a4262c") } },
@@ -320,6 +320,11 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
           { part: 2, name: "Zahlungsprogramm.exe", mime: "application/octet-stream", size: 1_402_112, inline: false },
         ] : [],
         message_id: `${summary.id}@mock`, references: [],
+        phishing: summary.suspicious ? [
+          `Der Name „${summary.from.name}“ passt nicht zur Absenderadresse ${summary.from.email.split("@")[1]}.`,
+          "Die Absenderprüfung ist fehlgeschlagen (SPF: fehlgeschlagen, DKIM: fehlt, DMARC: fehlgeschlagen).",
+        ] : [],
+        auth_results: summary.suspicious ? "mx.briefkarsten.test; spf=fail smtp.mailfrom=dhl-paket-zustellung.info; dkim=none; dmarc=fail header.from=dhl-paket-zustellung.info" : null,
         invites: summary.subject.startsWith("Treffen") ? [{ ...mockInvite, id: mockEvents.find((e) => e.uid === mockInvite.uid)?.id ?? 0 }] : [] } satisfies Message;
     }
   }

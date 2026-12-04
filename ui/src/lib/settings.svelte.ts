@@ -97,6 +97,8 @@ export interface Settings {
   replySignature: Record<string, boolean>;
   /** Absender (Adresse) oder Domains („@firma.de“), deren externe Bilder immer geladen werden. */
   trustedImages: string[];
+  /** Absender (Adressen, klein), bei denen kein Phishing-Hinweis mehr erscheint. */
+  phishTrusted: string[];
   /** Avatare: Logo (Favicon) der Absender-Domain oder immer Initialen. */
   avatars: "logos" | "initials";
   /** Animationen beim Öffnen und Schreiben von Mails. */
@@ -164,6 +166,7 @@ export const DEFAULTS: Settings = {
   conversations: false,
   quickIcons: false,
   trustedImages: [],
+  phishTrusted: [],
   collapsed: [],
   signatures: {},
   signatureOnReply: true,
@@ -226,6 +229,7 @@ function load(): Settings {
     if (Array.isArray(raw.ribbon)) addNewItems(ribbon, Array.isArray(raw.ribbonSeen) ? raw.ribbonSeen : FIRST_RIBBON);
     raw.ribbonSeen = [...DEFAULT_RIBBON];
     const trustedImages = Array.isArray(raw.trustedImages) ? raw.trustedImages.filter((x: unknown) => typeof x === "string") : [];
+    const phishTrusted = Array.isArray(raw.phishTrusted) ? raw.phishTrusted.filter((x: unknown) => typeof x === "string") : [];
     const ribbonText = Array.isArray(raw.ribbonText) ? raw.ribbonText.filter((x: string) => known.has(x)) : [...DEFAULT_RIBBON_TEXT];
     migrateAnimations(raw);
     if (!SORT_IDS.includes(raw.sortBy)) { delete raw.sortBy; delete raw.sortAsc; }
@@ -235,7 +239,7 @@ function load(): Settings {
     raw.mailZoom = clampPercent(raw.mailZoom, MAIL_ZOOM.min, MAIL_ZOOM.max);
     if (!raw.menus || typeof raw.menus !== "object" || Array.isArray(raw.menus)) raw.menus = {};
     return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) }, replySignature: { ...(raw.replySignature ?? {}) },
-      hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, folderColors: { ...(raw.folderColors ?? {}) }, moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], ribbon, ribbonText, trustedImages, categories: cleanCategories(raw.categories) };
+      hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, folderColors: { ...(raw.folderColors ?? {}) }, moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], ribbon, ribbonText, trustedImages, phishTrusted, categories: cleanCategories(raw.categories) };
   } catch {
     return { ...DEFAULTS, menus: {}, rootFolder: {}, signatures: {}, replySignature: {}, hiddenFolders: {}, closedFolders: {}, accountColors: {}, folderColors: {}, moreOpen: [], ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [], categories: cleanCategories(undefined) };
   }

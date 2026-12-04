@@ -97,6 +97,7 @@
   import FolderX from "@lucide/svelte/icons/folder-x";
   import RotateCw from "@lucide/svelte/icons/rotate-cw";
   import GripVertical from "@lucide/svelte/icons/grip-vertical";
+  import ShieldAlert from "@lucide/svelte/icons/shield-alert";
   import ChevronsLeft from "@lucide/svelte/icons/chevrons-left";
   import ChevronsRight from "@lucide/svelte/icons/chevrons-right";
   import Printer from "@lucide/svelte/icons/printer";
@@ -318,6 +319,18 @@
       if (rethrow) throw e;
       show(e);
     }
+  }
+
+  // Phishing-Hinweis: nur, wenn der Absender nicht ausdrücklich als vertrauenswürdig markiert ist.
+  const phishTrusted = (email: string) => settings.phishTrusted.includes(email.toLowerCase());
+  const suspicious = (m: MessageSummary) => !!m.suspicious && !phishTrusted(m.from.email);
+  let phishDetails = $state(false);
+  $effect(() => { void open?.summary.id; phishDetails = false; });
+  function trustPhish(email: string) {
+    const e = email.toLowerCase();
+    if (!settings.phishTrusted.includes(e)) settings.phishTrusted = [...settings.phishTrusted, e];
+    save();
+    notice = `Bei ${email} erscheint kein Phishing-Hinweis mehr. Ändern lässt sich das unter Einstellungen › Datenschutz.`;
   }
 
   // Junk-Mails: keine Logos aus dem Internet laden.
@@ -1866,12 +1879,32 @@
         <Avatar avatar={open.summary.avatar} size={44} offline={isJunk(open.summary)} />
         <div>
           <div class="from">{open.summary.from.name ?? open.summary.from.email}
-            <span class="addr">&lt;{open.summary.from.email}&gt;</span></div>
+            <span class="addr" class:phish={!!open.phishing?.length && !phishTrusted(open.summary.from.email)}>&lt;{open.summary.from.email}&gt;</span></div>
           <div class="addr">An: {open.to.map((a) => a.name ?? a.email).join(", ")}</div>
           {#if open.cc.length}<div class="addr">Cc: {open.cc.map((a) => a.name ?? a.email).join(", ")}</div>{/if}
         </div>
         <div class="when">{new Date(open.summary.date).toLocaleString("de-DE")}</div>
       </div>
+      {#if open.phishing?.length && !phishTrusted(open.summary.from.email)}
+        {@const o = open}
+        <div class="phish-box" role="alert">
+          <span class="ic"><ShieldAlert size={20} /></span>
+          <strong>Vorsicht, diese Nachricht könnte gefälscht sein (Phishing)</strong>
+          <ul>{#each o.phishing ?? [] as r (r)}<li>{r}</li>{/each}</ul>
+          {#if phishDetails}
+            <div class="phish-details">
+              <div>Absender: {o.summary.from.name ? `${o.summary.from.name} ` : ""}&lt;{o.summary.from.email}&gt;</div>
+              <div>Prüfung des eigenen Servers: {o.auth_results ?? "keine Angabe in der Mail"}</div>
+            </div>
+          {/if}
+          <div class="acts">
+            {#if junkPath(o.summary.account_id) && o.summary.folder !== junkPath(o.summary.account_id)}
+              <button class="danger" onclick={() => junk(o.summary)}>In Junk verschieben</button>{/if}
+            <button onclick={() => trustPhish(o.summary.from.email)}>Absender vertrauen</button>
+            <button onclick={() => (phishDetails = !phishDetails)} aria-expanded={phishDetails}>{phishDetails ? "Details ausblenden" : "Details"}</button>
+          </div>
+        </div>
+      {/if}
       {#each open.invites ?? [] as ev (ev.uid || ev.start)}
         <div class="invite" class:cancelled={ev.cancelled}>
           <CalendarIcon size={20} />
@@ -2258,7 +2291,7 @@
                     </span>
                     <span class="text">
                       <span class="line">
-                        <span class="from">{rcpt ? recipientLine(m) : (m.from.name ?? m.from.email)}</span>
+                        <span class="from">{#if !rcpt && suspicious(m)}<span class="phish-tag" title="Möglicher Phishing-Versuch"><ShieldAlert size={13} /></span>{/if}{rcpt ? recipientLine(m) : (m.from.name ?? m.from.email)}</span>
                         <span class="meta">
                           {#if m.has_attachments}<Paperclip size={13} aria-label="Anhang" />{/if}
                           {#if m.flagged}<span class="flag"><Flag size={13} aria-label="Markiert" /></span>{/if}

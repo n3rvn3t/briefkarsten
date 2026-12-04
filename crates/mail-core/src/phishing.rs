@@ -1,0 +1,213 @@
+//! Phishing-Hinweise: Passt der Anzeigename zur Absender-Domain, und hat der
+//! eigene Mailserver die Absenderprüfung (SPF, DKIM, DMARC) bestanden?
+//!
+//! Bewusst zurückhaltend: Gewarnt wird nur bei klaren Anzeichen, etwa wenn sich
+//! ein bekannter Absender („DHL“, „PayPal“, „Sparkasse“) als Name ausgibt, die
+//! Adresse aber nicht von dessen Domain kommt, oder wenn DMARC fehlschlägt.
+
+/// Bekannte, oft gefälschte Absender: Suchwort im Anzeigenamen und echte Domains.
+const BRANDS: &[(&str, &[&str])] = &[
+    ("dhl", &["dhl.de", "dhl.com", "deutschepost.de", "dpdhl.com"]),
+    ("deutsche post", &["deutschepost.de", "dhl.de", "dpdhl.com"]),
+    ("paypal", &["paypal.de", "paypal.com"]),
+    ("amazon", &["amazon.de", "amazon.com", "amazon.co.uk", "amazonaws.com", "amazonses.com"]),
+    ("sparkasse", &["sparkasse.de", "s-internetservice.de", "sparkassen-direkt.de", "dsgv.de"]),
+    ("volksbank", &["vr.de", "volksbank.de", "atruvia.de"]),
+    ("commerzbank", &["commerzbank.de", "commerzbank.com"]),
+    ("deutsche bank", &["db.com", "deutsche-bank.de"]),
+    ("postbank", &["postbank.de"]),
+    ("ing", &["ing.de", "ing.com"]),
+    ("dkb", &["dkb.de"]),
+    ("comdirect", &["comdirect.de"]),
+    ("n26", &["n26.com"]),
+    ("apple", &["apple.com", "icloud.com", "email.apple.com"]),
+    ("microsoft", &["microsoft.com", "office.com", "outlook.com", "live.com", "microsoftonline.com"]),
+    ("google", &["google.com", "gmail.com", "accounts.google.com"]),
+    ("netflix", &["netflix.com"]),
+    ("telekom", &["telekom.de", "t-online.de", "telekom.com"]),
+    ("vodafone", &["vodafone.de", "vodafone.com"]),
+    ("o2", &["o2online.de", "telefonica.de"]),
+    ("1&1", &["1und1.de", "ionos.de"]),
+    ("gmx", &["gmx.de", "gmx.net"]),
+    ("web.de", &["web.de"]),
+    ("ebay", &["ebay.de", "ebay.com"]),
+    ("dpd", &["dpd.de", "dpd.com"]),
+    ("hermes", &["myhermes.de", "hermesworld.com", "hermes-europe.eu"]),
+    ("ups", &["ups.com"]),
+    ("fedex", &["fedex.com"]),
+    ("zoll", &["zoll.de"]),
+    ("elster", &["elster.de"]),
+];
+
+/// Basis-Domain (letzte zwei Teile, bei „co.uk“ u. ä. drei).
+pub fn base_domain(host: &str) -> String {
+    let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    let parts: Vec<&str> = host.split('.').filter(|p| !p.is_empty()).collect();
+    let n = parts.len();
+    if n <= 2 {
+        return parts.join(".");
+    }
+    let two = format!("{}.{}", parts[n - 2], parts[n - 1]);
+    let take = if matches!(two.as_str(), "co.uk" | "com.au" | "co.at" | "or.at" | "gv.at" | "com.br" | "co.jp") { 3 } else { 2 };
+    parts[n - take..].join(".")
+}
+
+fn domain_of(email: &str) -> String {
+    email.rsplit_once('@').map(|(_, d)| d.trim().trim_end_matches('>').to_ascii_lowercase()).unwrap_or_default()
+}
+
+/// Steht `word` als eigenes Wort im Namen („DHL Paket“, nicht „Mandhla“)?
+fn has_word(name: &str, word: &str) -> bool {
+    let name = name.to_lowercase();
+    let mut from = 0;
+    while let Some(i) = name[from..].find(word) {
+        let start = from + i;
+        let end = start + word.len();
+        let before = name[..start].chars().next_back().is_none_or(|c| !c.is_alphanumeric());
+        let after = name[end..].chars().next().is_none_or(|c| !c.is_alphanumeric());
+        if before && after {
+            return true;
+        }
+        from = end;
+    }
+    false
+}
+
+fn official(host: &str, domains: &[&str]) -> bool {
+    let host = host.to_ascii_lowercase();
+    domains.iter().any(|d| host == *d || host.ends_with(&format!(".{d}")))
+}
+
+/// Grund, wenn der Anzeigename einen anderen Absender vorgibt, als die Adresse zeigt.
+pub fn name_mismatch(name: Option<&str>, email: &str) -> Option<String> {
+    let name = name?.trim();
+    let domain = domain_of(email);
+    if name.is_empty() || domain.is_empty() {
+        return None;
+    }
+    // Eine Adresse oder Domain im Namen, die nicht zur echten passt („service@paypal.de“).
+    for token in name.split(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '(' | ')' | '"' | '\'' | ',' | ';')) {
+        let host = token.rsplit_once('@').map(|(_, d)| d).unwrap_or(token).trim_matches(|c: char| !c.is_alphanumeric());
+        let looks_like_domain = host.contains('.') && host.rsplit('.').next().is_some_and(|tld| tld.len() >= 2 && tld.chars().all(|c| c.is_ascii_alphabetic()));
+        if looks_like_domain && base_domain(host) != base_domain(&domain) {
+            return Some(format!("Der Name „{name}“ nennt {host}, die Mail kommt aber von {domain}."));
+        }
+    }
+    for (word, domains) in BRANDS {
+        if has_word(name, word) && !official(&domain, domains) {
+            return Some(format!("Der Name „{name}“ passt nicht zur Absenderadresse {domain}."));
+        }
+    }
+    None
+}
+
+/// Ergebnis einer Prüfung aus „Authentication-Results“ (`pass`, `fail`, `none` …).
+fn result_of(header: &str, method: &str) -> Option<String> {
+    let lower = header.to_ascii_lowercase();
+    let key = format!("{method}=");
+    let mut from = 0;
+    while let Some(i) = lower[from..].find(&key) {
+        let start = from + i;
+        let ok_before = lower[..start].chars().next_back().is_none_or(|c| c == ';' || c.is_whitespace());
+        if ok_before {
+            let rest = &lower[start + key.len()..];
+            let value: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+            if !value.is_empty() {
+                return Some(value);
+            }
+        }
+        from = start + key.len();
+    }
+    None
+}
+
+fn german(v: Option<&str>) -> &'static str {
+    match v {
+        Some("pass") => "bestanden",
+        Some("fail") | Some("hardfail") => "fehlgeschlagen",
+        Some("softfail") => "zweifelhaft",
+        Some("none") | None => "fehlt",
+        Some("neutral") => "neutral",
+        Some("temperror") | Some("permerror") => "Fehler",
+        Some(_) => "unklar",
+    }
+}
+
+/// Grund, wenn der eigene Mailserver die Absenderprüfung als fehlgeschlagen meldet.
+/// Ausgewertet wird nur der oberste Kopf (den setzt der eigene Server; tiefere kann der Absender fälschen).
+pub fn auth_failure(results: &[String]) -> Option<String> {
+    let top = results.first()?;
+    let spf = result_of(top, "spf");
+    let dkim = result_of(top, "dkim");
+    let dmarc = result_of(top, "dmarc");
+    let failed = |v: &Option<String>| matches!(v.as_deref(), Some("fail") | Some("hardfail"));
+    let warn = failed(&dmarc) || (failed(&spf) && dkim.as_deref() != Some("pass"));
+    warn.then(|| {
+        format!(
+            "Die Absenderprüfung ist fehlgeschlagen (SPF: {}, DKIM: {}, DMARC: {}).",
+            german(spf.as_deref()),
+            german(dkim.as_deref()),
+            german(dmarc.as_deref())
+        )
+    })
+}
+
+/// Alle Gründe für einen Phishing-Hinweis; leer = unauffällig.
+pub fn reasons(name: Option<&str>, email: &str, auth_results: &[String]) -> Vec<String> {
+    name_mismatch(name, email).into_iter().chain(auth_failure(auth_results)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn marke_von_fremder_domain() {
+        assert!(name_mismatch(Some("DHL Paket"), "versand@dhl-paket-zustellung.info").is_some());
+        assert!(name_mismatch(Some("PayPal Service"), "noreply@secure-pay.xyz").is_some());
+        assert!(name_mismatch(Some("Sparkasse"), "info@sparkasse-online-sicherheit.com").is_some());
+    }
+
+    #[test]
+    fn echte_absender_sind_unauffaellig() {
+        assert!(name_mismatch(Some("DHL Paket"), "noreply@dhl.de").is_none());
+        assert!(name_mismatch(Some("DHL"), "news@mail.dhl.com").is_none());
+        assert!(name_mismatch(Some("PayPal"), "service@paypal.de").is_none());
+        assert!(name_mismatch(Some("Anna Müller"), "anna@web.de").is_none());
+        assert!(name_mismatch(None, "x@y.de").is_none());
+        // Wortgrenzen: „Ingrid“ ist nicht „ING“, „Mandhla“ nicht „DHL“.
+        assert!(name_mismatch(Some("Ingrid Mandhla"), "ingrid@gmx.de").is_none());
+    }
+
+    #[test]
+    fn adresse_im_namen() {
+        assert!(name_mismatch(Some("service@paypal.de"), "x@evil.example").is_some());
+        assert!(name_mismatch(Some("support@firma.de"), "support@mail.firma.de").is_none());
+        assert!(name_mismatch(Some("Max (via firma.de)"), "max@firma.de").is_none());
+    }
+
+    #[test]
+    fn absenderpruefung() {
+        let bad = vec!["mx.example; spf=fail smtp.mailfrom=x; dkim=none; dmarc=fail header.from=dhl.de".to_string()];
+        let r = auth_failure(&bad).unwrap();
+        assert!(r.contains("SPF: fehlgeschlagen") && r.contains("DKIM: fehlt") && r.contains("DMARC: fehlgeschlagen"), "{r}");
+        let good = vec!["mx.example; spf=pass; dkim=pass header.d=dhl.de; dmarc=pass".to_string()];
+        assert!(auth_failure(&good).is_none());
+        // SPF fällt bei Weiterleitungen oft durch; mit gültiger DKIM-Signatur kein Hinweis.
+        let fwd = vec!["mx.example; spf=fail; dkim=pass; dmarc=none".to_string()];
+        assert!(auth_failure(&fwd).is_none());
+        // Nur der oberste Kopf zählt.
+        let spoof = vec!["mx.example; spf=pass; dkim=pass; dmarc=pass".to_string(), "x; dmarc=fail".to_string()];
+        assert!(auth_failure(&spoof).is_none());
+        assert!(auth_failure(&[]).is_none());
+        // „header.dmarc=fail“ o. ä. ist kein Ergebnis.
+        assert!(auth_failure(&["mx; x.dmarc=fail; dmarc=pass".to_string()]).is_none());
+    }
+
+    #[test]
+    fn basis_domain() {
+        assert_eq!(base_domain("mail.dhl.de"), "dhl.de");
+        assert_eq!(base_domain("shop.amazon.co.uk"), "amazon.co.uk");
+        assert_eq!(base_domain("dhl.de"), "dhl.de");
+    }
+}

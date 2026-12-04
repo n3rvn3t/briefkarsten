@@ -15,8 +15,9 @@
 
   $effect(() => {
     const a = wanted;
-    src = a ? faviconKnown(a.domain) ?? null : null;
-    if (!a || src) return;
+    const known = a ? faviconKnown(a.domain) : undefined;
+    src = known ?? null;
+    if (!a || known !== undefined) return;
     let alive = true;
     void favicon(a.domain, a.candidates).then((url) => { if (alive) src = url; });
     return () => { alive = false; };
