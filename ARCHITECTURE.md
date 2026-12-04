@@ -23,22 +23,25 @@ briefkarsten/
 ├── crates/
 │   ├── mail-core     Gemeinsame Typen (Account, Folder, MessageSummary, Message),
 │   │                 Trait `MailBackend` für Empfangsprotokolle, Fehler-Typen,
-│   │                 Mail-Auswertung und iCalendar-Einladungen (`ical`)
+│   │                 Mail-Auswertung, iCalendar-Einladungen (`ical`) und
+│   │                 Phishing-Prüfung (`phishing`)
 │   ├── mail-imap     IMAP4rev1/rev2 über async-imap + tokio-rustls, IDLE, XOAUTH2
 │   ├── mail-pop3     POP3 (bisher nur Grundgerüst; geplant: lokale Ordner,
 │   │                 „Kopie auf Server lassen“)
 │   ├── mail-smtp     Versand über lettre (STARTTLS/SSL, PLAIN/LOGIN/XOAUTH2)
 │   ├── mail-auth     Google- und Microsoft-OAuth2 (Auth-Code + PKCE, Loopback-Redirect),
-│   │                 Token-Refresh, Passwörter/Tokens im OS-Schlüsselbund (keyring)
+│   │                 Token-Refresh, Passwörter/Tokens im OS-Schlüsselbund (keyring),
+│   │                 kleine HTTPS-Abrufe (`web`, z. B. Favicons)
 │   ├── mail-store    Lokaler Cache je Konto, verschlüsselt mit SQLCipher; Ordner,
 │   │                 Kopfdaten, Rohmails, Postausgang; dazu `local.db` für
-│   │                 Kontakte und Kalender
+│   │                 Kontakte, Kalender und zwischengespeicherte Favicons
 │   ├── mail-pst      Outlook-Datendateien lesen (Microsofts outlook-pst) und
 │   │                 jede Mail als RFC 822 bauen; RTF-Körper → HTML (MS-OXRTFEX)
 │   └── avatar        Absender-Avatare: Favicon-Adressen der Domain,
 │                     Fallback Initialen mit stabiler Farbe
 ├── src-tauri/        Tauri-App: Commands, Events ans Frontend, `engine` (Abgleich,
-│                     Verbindungen, Regeln, Wiedervorlage, PST-Import), Tray,
+│                     Verbindungen, Regeln, Wiedervorlage, PST-Import), Favicon-Cache
+│                     (`favicons`), Tray,
 │                     Auto-Update, Datenordner (`paths`), Systemschriften
 ├── ui/               Svelte-Frontend (Drei-Spalten-Layout, Menüleiste, Kalender,
 │                     Kontakte, Einstellungen, Minispiel)
@@ -88,13 +91,21 @@ abgerundete Karten) oder „Klassisch“, dazu Akzentfarben aus einer Palette od
 frei gewählt (Farbwähler), auf Wunsch je Konto. Umgesetzt über CSS-Variablen,
 die Einstellungen liegen im localStorage der WebView.
 
+Die Ordnerleiste lässt sich zur schmalen Symbolleiste einklappen (Pfeil beim
+Überfahren von „Alle Posteingänge“ oder Ziehen unter etwa 110 Pixel): Ordner-Symbole
+in Kontofarbe, Ungelesen-Zahl als Abzeichen, Trennstriche zwischen Konten,
+Hinweis-Pfeile beim Scrollen. Statt einer Statusleiste unten zeigt ein Ring neben
+der Suche den Abgleich (grün aktuell, gelb drehend beim Abgleich, rot bei Fehler),
+ein Klick zeigt den Stand je Konto.
+
 Schrift ist die mitgelieferte Variable Font Inter (OFL), wahlweise die
 Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
 
 ## Menüs
 
-- **Hauptmenü** (☰ links oben): Konto hinzufügen, PST-Import, Tags, Regeln,
-  Einstellungen, Darstellung, Beenden (schließt auch das Tray-Symbol).
+- **Hauptmenü** (☰ links oben): Konto hinzufügen, PST-Import, Einstellungen,
+  Darstellung, Beenden (schließt auch das Tray-Symbol). Tags und Regeln liegen in
+  den Einstellungen.
 - **Anpassbar** unter Einstellungen › Menüs: obere Menüleiste, Symbolleiste im
   Lesebereich, Schnellaktionen der Mailliste, Mehrfachauswahl und Kontextmenü.
   Einträge ein- und ausblenden, sortieren, mit oder ohne Text.
@@ -107,13 +118,17 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
    gibt es eine Verbindung für Benutzeraktionen und eine für den Hintergrund.
 2. Neue Mails landen über `mail-store` im verschlüsselten Cache; die App sendet
    Events (`mail://changed`, `mail://new`, `mail://progress`, `mail://outbox`,
-   `mail://error`) ans Frontend.
+   `mail://sync` für Beginn und Ende eines Abgleichs, `mail://error`) ans Frontend.
 3. Das Frontend liest per Tauri-Command (`list_folders`, `list_messages`,
    `get_message` …) aus dem Cache; Änderungen wie Ordner anlegen oder löschen
    gehen zum Server und werden danach nur lokal nachgetragen.
 4. Avatare: Rust liefert je Absender Favicon-Adressen der Domain oder Initialen;
-   die WebView lädt das Favicon direkt (abschaltbar, dann nur Initialen).
-5. HTML-Mails werden bereinigt und in einem abgeschotteten Rahmen ohne Skripte
+   das Favicon holt der Command `favicon` einmal und hebt es verschlüsselt auf
+   (abschaltbar, dann nur Initialen).
+5. Phishing-Hinweis: `get_message` liefert Gründe aus `mail_core::phishing`
+   (Anzeigename gegen Absender-Domain, oberster Kopf „Authentication-Results“);
+   die Mailliste bekommt je Mail `suspicious` (nur Namensprüfung).
+6. HTML-Mails werden bereinigt und in einem abgeschotteten Rahmen ohne Skripte
    angezeigt, externe Bilder erst nach Freigabe.
 
 ## Avatare im Detail
@@ -122,7 +137,13 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
   outlook.com …) keine Favicons, sondern Initialen, damit nicht jede
   Gmail-Mail das Google-Logo bekommt.
 - Reihenfolge: `https://<domain>/favicon.ico`, dann die Hauptdomain → Initialen.
-  BIMI-Logos und ein eigener Favicon-Cache sind geplant.
+- Abgerufen wird im Rust-Teil (`src-tauri/src/favicons.rs`), nur
+  `https://<Domain oder Subdomain>/favicon.ico`, höchstens 200 KB, und nur echte
+  Bilder (PNG, ICO, GIF, JPEG, WebP, SVG anhand der ersten Bytes). Das Ergebnis
+  liegt in der Tabelle `favicons` von `local.db` (SQLCipher): gefundene Symbole
+  30 Tage, „keins gefunden“ 7 Tage; offline bleibt das alte Symbol. Die
+  Oberfläche bekommt eine data:-URL, je Sitzung ein Aufruf pro Domain.
+- BIMI-Logos sind geplant.
 - Unter Einstellungen › Darstellung lässt sich „nur Initialen“ wählen (Datenschutz:
   der Abruf verrät, dass man Mails einer Domain hat). Kein Dritt-Dienst wie die
   Google-Favicon-API.
@@ -146,6 +167,11 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
 - **HTML-Mails**: bereinigt, in einem abgeschotteten Rahmen mit eigener
   Content-Security-Policy, externe Inhalte erst nach Freigabe; Links werden beim
   Überfahren auf Täuschungen geprüft.
+- **Phishing-Hinweis**: Gibt sich der Anzeigename als bekannter Absender aus
+  (DHL, PayPal, Banken …) oder nennt eine fremde Domain, oder meldet der eigene
+  Mailserver im obersten „Authentication-Results“ DMARC fehlgeschlagen (bzw. SPF
+  fehlgeschlagen ohne gültige DKIM-Signatur), zeigt der Lesebereich einen roten
+  Hinweis, die Liste ein Schild. Ausnahmen je Absender unter Einstellungen › Datenschutz.
 - **Updates** werden nur installiert, wenn die Signatur zu `src-tauri/updater.pub` passt.
 
 ## Google (Gmail) und Microsoft OAuth2

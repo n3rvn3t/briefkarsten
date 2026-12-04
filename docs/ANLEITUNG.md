@@ -20,10 +20,28 @@ Mailliste (unter anderem Tag) und die Schaltflächen der Mehrfachauswahl. Jedes
 Menü lässt sich dort aufklappen. Je Eintrag: ein- oder ausblenden, umsortieren,
 nur Symbol oder Symbol und Text. Beim Kontextmenü lassen sich Einträge ein- und
 ausblenden und umsortieren. Das Hauptmenü (☰) führt zu Konten, PST-Import,
-Tags, Regeln und den Einstellungen; „Beenden“ schließt Briefkarsten ganz, auch im Infobereich (Tray). Fast alles geht auch über
+Einstellungen und Darstellung (Tags und Regeln liegen in den Einstellungen); „Beenden“ schließt Briefkarsten ganz, auch im Infobereich (Tray). Fast alles geht auch über
 die Befehlspalette (Strg+K).
 
 ![Rechtsklick-Menü](context-menu.png)
+
+**Ordnerleiste:** Konten lassen sich in der Ordnerleiste per Ziehen umsortieren:
+Kontozeile (mit Griff ⋮⋮ beim Überfahren) an die neue Stelle ziehen, eine Linie
+zeigt, wo sie landet. Fährst du über „Alle Posteingänge“, wird die Zahl der
+Ungelesenen zum Pfeil «, der die Leiste einklappt (bei nur einem Konto sitzt der
+Pfeil in der Kontozeile). Die Leiste klappt auch ein, wenn du sie schmaler als
+etwa 110 Pixel ziehst. Eingeklappt zeigt sie die Ordner-Symbole in der Farbe des
+Kontos mit der Zahl der Ungelesenen, Trennstriche zwischen den Konten und unten
+E-Mail, Kalender und Kontakte; Unterordner sind dann ausgeblendet. Passen nicht
+alle Symbole hin, zeigen kleine Pfeile oben und unten, dass es weitergeht. Das
+oberste Symbol wird beim Überfahren zu », ein Klick klappt wieder aus, ebenso
+Breiterziehen.
+
+**Statusanzeige:** Oben rechts neben der Suche zeigt ein Ring den Abgleich: grün
+heißt alles aktuell, ein gelber Teilring dreht sich, solange abgeglichen oder
+nachgeladen wird, rot mit „!“ meldet einen Fehler. Ein Klick zeigt je Konto den
+Stand, beim ersten Laden mit Ordner und Fortschritt, bei Fehlern den Grund und
+„Jetzt erneut versuchen“.
 
 **Sortieren und Filtern:** Oben rechts über der Liste sitzt das Sortiermenü
 (Anordnen nach Datum, Von, An, Betreff …, auf- oder absteigend, Unterhaltungen).
@@ -45,7 +63,9 @@ geöffnete Mail lässt sich mit „Jetzt senden“ sofort verschicken, mit
 „Senden abbrechen“ entfernen. Lehnt der Server eine Mail ab (etwa unbekannter Empfänger), steht der
 Grund dabei; nach drei Fehlversuchen wird sie nur noch per Hand erneut versucht.
 
-**Regeln:** Einstellungen › Regeln (oder Rechtsklick aufs Konto). Je Regel:
+**Regeln:** Einstellungen › Regeln (oder Rechtsklick aufs Konto). Vorhandene
+Regeln sind zugeklappt und zeigen nur Name und Kurzfassung, ein Klick klappt sie
+auf. Je Regel:
 Absender, Empfänger, Betreff enthält … und/oder „mit Anhang“, dann verschieben,
 als gelesen markieren, markieren (Fähnchen). Regeln laufen beim Abgleich auf neue Mails
 im Posteingang, auch bei geschlossenem Fenster, und liegen verschlüsselt in der
@@ -89,6 +109,25 @@ den Empfänger als Absender sehen („Vorname Nachname <adresse>“), eine Farbe
 Offline-Speicher. Die Akzentfarbe der Oberfläche lässt sich unter
 Einstellungen › Darstellung ebenfalls frei wählen.
 
+**Phishing-Hinweis:** Gibt sich ein Absender im Namen als bekannte Firma aus
+(etwa „DHL Paket“, „PayPal“, eine Bank), schreibt aber von einer anderen Domain,
+oder nennt der Name eine fremde Adresse, zeigt die Liste vor dem Namen ein rotes
+Schild. Im Lesebereich erscheint dann ein roter Kasten mit den Gründen, die
+Absenderadresse ist rot unterstrichen. Ebenso, wenn dein Mailserver die
+Absenderprüfung als fehlgeschlagen meldet (DMARC, oder SPF ohne gültige
+DKIM-Signatur). „In Junk verschieben“ verschiebt die Mail, „Absender vertrauen“
+blendet den Hinweis für diese Adresse künftig aus (rückgängig unter
+Einstellungen › Datenschutz), „Details“ zeigt das Prüfergebnis des Servers.
+
+**Absender-Logos:** Die Website-Symbole (Favicons) der Absender-Domains werden
+einmal geladen und verschlüsselt im lokalen Speicher aufgehoben, gefundene
+30 Tage, fehlende 7 Tage. Unter Einstellungen › Darstellung lässt sich „nur
+Initialen“ wählen, dann wird nichts geladen.
+
+**Minispiel:** Das versteckte Spiel heißt „Briefkarsten Simulator“. Die Tasten
+stehen auf dem Startbildschirm und im Pausenbildschirm (P). In späteren Stufen
+fahren Autos entgegen, knurrende Hunde springen im Bogen auf den Postboten zu.
+
 ## Outlook-Datendateien (.pst) importieren
 
 Hauptmenü › „PST-Datei importieren …“ (oder Rechtsklick auf ein IMAP-Konto).
@@ -103,7 +142,8 @@ gelesen wird mit Microsofts Bibliothek
 
 ## Suche
 
-Tippen im Suchfeld filtert die angezeigte Liste sofort. **Eingabe** sucht
+Tippen im Suchfeld filtert die angezeigte Liste sofort. Beim Hineinklicken wird
+das Feld breiter und bleibt es, solange etwas darin steht. **Eingabe** sucht
 im aktuellen Ordner auf dem Server (Volltext, bei Gmail mit der Gmail-Suche),
 **Umschalt+Eingabe** sucht in allen zwischengespeicherten Ordnern aller Konten.
 Treffer zeigen ihren Ordner; **Esc** oder „Suche beenden“ führt zurück.
@@ -171,6 +211,10 @@ mit Link zum Download. Dort steht auch die installierte Version.
   Rahmen) und in einem abgeschotteten Rahmen mit eigener Content-Security-Policy
   (`default-src 'none'`) gezeigt. Skripte aus Mails laufen damit nie, auch nicht unter Linux,
   wo der Rahmen für die Linkprüfung Ereignis-Handler der Oberfläche zulassen muss.
+- Phishing-Hinweise prüfen Anzeigename gegen Absender-Domain und den obersten
+  Kopf „Authentication-Results“ des eigenen Servers (tiefere Köpfe kann der Absender fälschen).
+- Absender-Logos liegen verschlüsselt in `cache/local.db`; geladen wird nur
+  `https://<Domain>/favicon.ico` und nur, wenn es wirklich ein Bild ist.
 - Ein losgelöstes Editor-Fenster bekommt seinen Inhalt nur im Arbeitsspeicher übergeben.
 - Updates werden nur installiert, wenn ihre Signatur zum öffentlichen Schlüssel in
   `src-tauri/updater.pub` passt. Der private Schlüssel liegt nur als GitHub-Secret vor.
