@@ -294,6 +294,8 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return { path: "/home/demo/Downloads/Datei", risky: false };
     case "open_attachment":
       return null;
+    case "quit_app":
+      return null;
     case "set_offline_months":
       return null;
     case "set_display_name": {

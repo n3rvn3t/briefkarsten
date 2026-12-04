@@ -22,6 +22,7 @@
   import UserPlus from "@lucide/svelte/icons/user-plus";
   import SettingsIcon from "@lucide/svelte/icons/settings";
   import Palette from "@lucide/svelte/icons/palette";
+  import Power from "@lucide/svelte/icons/power";
   import MailPlus from "@lucide/svelte/icons/mail-plus";
   import Reply from "@lucide/svelte/icons/reply";
   import ReplyAll from "@lucide/svelte/icons/reply-all";
@@ -1905,6 +1906,9 @@
             <SettingsIcon size={16} /> Einstellungen</button>
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "appearance"; }}>
             <Palette size={16} /> Darstellung</button>
+          <hr class="menu-sep" />
+          <button role="menuitem" title="Briefkarsten ganz beenden, auch im Infobereich (Tray)" onclick={() => { menuOpen = false; void api.quitApp(); }}>
+            <Power size={16} /> Beenden</button>
         </div>
       {/if}
     </div>

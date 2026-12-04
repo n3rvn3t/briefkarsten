@@ -578,6 +578,12 @@ async fn update_account(state: State<'_, AppState>, account_id: String, input: N
     engine.update_account(account, input.password).await
 }
 
+/// „Beenden“ im Hauptmenü: schließt die App ganz, auch das Tray-Symbol.
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    app.exit(0);
+}
+
 #[tauri::command]
 fn set_display_name(state: State<'_, AppState>, account_id: String, name: String) -> Result<Account, String> {
     state.engine()?.set_display_name(&account_id, &name)
@@ -1343,6 +1349,7 @@ pub fn run() {
             load_older,
             set_offline_months,
             set_display_name,
+            quit_app,
             get_message,
             search_messages,
             set_seen,
