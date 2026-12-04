@@ -20,6 +20,15 @@ export const ACCENTS = [
   { id: "graphite", name: "Graphit", color: "#4f5660" },
 ] as const;
 export type Accent = (typeof ACCENTS)[number]["id"];
+/** Vorgegebene Farbe (id) oder frei gewählte („#rrggbb“). */
+export type AccentChoice = Accent | `#${string}`;
+export const isHexColor = (c: unknown): c is `#${string}` => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
+/** Farbwert einer Auswahl: eigene Farbe direkt, sonst aus der Palette. */
+export function colorOf(c: string | undefined | null): string | null {
+  if (!c) return null;
+  if (isHexColor(c)) return c;
+  return ACCENTS.find((a) => a.id === c)?.color ?? null;
+}
 
 /** Knöpfe der Menüleiste; Reihenfolge hier = Standard. */
 export const RIBBON_ITEMS = [
@@ -47,7 +56,7 @@ export interface Settings {
   theme: Theme;
   /** Modern: abgerundete Karten auf getöntem Hintergrund; klassisch: flache Flächen mit Linien. */
   style: Style;
-  accent: Accent;
+  accent: AccentChoice;
   readingPane: ReadingPane;
   /** Abstände in Ordnerliste und Mailliste. */
   density: "compact" | "normal" | "wide";
@@ -101,7 +110,7 @@ export interface Settings {
   /** Farbe einzelner Ordner je Konto (Symbol in der Ordnerliste). */
   folderColors: Record<string, Record<string, Accent>>;
   /** Farbe je Konto (Kennzeichnung in der Ordnerliste). */
-  accountColors: Record<string, Accent>;
+  accountColors: Record<string, AccentChoice>;
   /** Akzentfarbe wechselt mit dem angezeigten Konto, sofern es eine Farbe hat. */
   accountAccent: boolean;
   /** Zuletzt gewählte Kalenderansicht. */
@@ -218,6 +227,7 @@ function load(): Settings {
     migrateAnimations(raw);
     if (!SORT_IDS.includes(raw.sortBy)) { delete raw.sortBy; delete raw.sortAsc; }
     if (!isUpdateMode(raw.updates)) delete raw.updates;
+    if (!isHexColor(raw.accent) && !ACCENTS.some((a) => a.id === raw.accent)) delete raw.accent;
     raw.textScale = clampPercent(raw.textScale, 50, 200);
     raw.mailZoom = clampPercent(raw.mailZoom, MAIL_ZOOM.min, MAIL_ZOOM.max);
     if (!raw.menus || typeof raw.menus !== "object" || Array.isArray(raw.menus)) raw.menus = {};
@@ -271,8 +281,7 @@ export function signsReplies(s: Settings, account: string): boolean {
 /** Akzentfarbe: die des Kontos, wenn „Akzentfarbe je Konto“ an ist und es eine hat, sonst die allgemeine. */
 export function accentColor(s: Settings, account: string | null): string {
   const own = s.accountAccent && account ? s.accountColors?.[account] : undefined;
-  const id = own ?? s.accent;
-  return (ACCENTS.find((a) => a.id === id) ?? ACCENTS[0]).color;
+  return colorOf(own) ?? colorOf(s.accent) ?? ACCENTS[0].color;
 }
 
 /** Angezeigtes Konto melden; bei „Akzentfarbe je Konto“ wechselt damit die Farbe. */
@@ -283,8 +292,7 @@ export function setActiveAccount(id: string | null) {
 
 /** Farbe eines Kontos (für die Kennzeichnung), sonst `null`. */
 export function accountColor(id: string): string | null {
-  const c = settings.accountColors?.[id];
-  return c ? (ACCENTS.find((a) => a.id === c)?.color ?? null) : null;
+  return colorOf(settings.accountColors?.[id]);
 }
 
 /** Kontofarbe zum Unterscheiden mehrerer Konten: die gewählte, sonst eine feste aus der
@@ -299,8 +307,7 @@ export function accountTint(id: string, index: number): string {
 }
 
 export function folderColor(account: string, path: string): string | null {
-  const c = settings.folderColors?.[account]?.[path];
-  return c ? (ACCENTS.find((a) => a.id === c)?.color ?? null) : null;
+  return colorOf(settings.folderColors?.[account]?.[path]);
 }
 
 export function setFolderColor(account: string, path: string, color: Accent | null) {
