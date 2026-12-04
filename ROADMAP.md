@@ -9,7 +9,7 @@ Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 | Bereich | Stand |
 |---|---|
 | Konten | IMAP und SMTP mit Passwort ✅ · Gmail per OAuth2 ✅ (Google-Freigabe steht aus, bis dahin nur Testkonten) · Microsoft per OAuth2 🟡 (eingebaut, Test mit echtem Konto steht aus) · POP3 🟡 (nur Grundgerüst) · mehrere Konten mit „Alle Posteingänge“, Reihenfolge per Ziehen in der Ordnerleiste, Anzeigename, Farbe und Signatur je Konto ✅ |
-| Ordner | Sonderordner mit Rollen und Symbolen, Stammordner wählbar, anlegen, umbenennen, verschieben, löschen, Farben, ausblenden, Konten und Ordner einklappbar, ganze Ordnerleiste zur schmalen Symbolleiste einklappbar ✅ |
+| Ordner | Sonderordner mit Rollen und Symbolen, Stammordner wählbar, anlegen, umbenennen, verschieben, löschen, Farben, ausblenden, Konten und Ordner einklappbar, ganze Ordnerleiste zur schmalen Symbolleiste einklappbar (fester Ausklapp-Pfeil oben) ✅ |
 | Lesen | Lesebereich rechts/unten/aus, sichere HTML-Ansicht, externe Bilder je Absender erlauben, Linkprüfung, Phishing-Hinweis, Unterhaltungen, Zoom, Quellcode anzeigen, dunkle Mails im dunklen Modus ✅ |
 | Schreiben | Formatierter Text, Schriftart und -größe, Anhänge, Weiterleiten mit Anhängen, Entwürfe, Signaturen je Konto, Adressvorschläge, Postausgang ohne Verbindung, eigenes Editor-Fenster ✅ |
 | Ordnen | Verschieben und Kopieren per Drag & Drop, Archivieren, Mehrfachauswahl mit Rückgängig, Tags (IMAP-Schlüsselwörter, bei Microsoft lokal), Wiedervorlage, Regeln für neue Mails (einklappbar) ✅ |
@@ -18,7 +18,7 @@ Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 | Kontakte | Adressbuch (lokal, verschlüsselt) mit „Häufig verwendet“ und Kontaktauswahl ✅ |
 | Import | Outlook-Datendateien (.pst) mit Ordnerstruktur 🟡 (eingebaut, Test mit echten Dateien steht aus) |
 | Sicherheit | TLS/STARTTLS, Schlüsselbund oder Tresor mit Master-Passwort, verschlüsselter Cache (SQLCipher), HTML-Bereinigung, Linkprüfung mit Warnung vor Täuschungen, Phishing-Hinweis (Anzeigename gegen Absender-Domain, SPF/DKIM/DMARC aus Authentication-Results), signierte Updates ✅ |
-| Oberfläche | Hell/Dunkel, Stil Modern/Klassisch, frei wählbare Akzentfarbe, alle Menüs anpassbar, Befehlspalette, Textgröße, Statusanzeige neben der Suche, Tray und Benachrichtigungen, Auto-Update, Minispiel „Briefkarsten Simulator“ ✅ |
+| Oberfläche | Hell/Dunkel, Stil Modern/Klassisch, frei wählbare Akzentfarbe, alle Menüs anpassbar, Befehlspalette, Textgröße, Statusanzeige neben der Suche, Tray und Benachrichtigungen, Auto-Update, Minispiel „Briefkarsten Simulator“ (scharf in jeder Größe), Schnellaktionen nur beim Überfahren ✅ |
 | Pakete | Windows-Setup und portable ZIP, AppImage, deb, Arch-Paket ✅ |
 
 ## Als Nächstes

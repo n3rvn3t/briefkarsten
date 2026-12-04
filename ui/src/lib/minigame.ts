@@ -118,7 +118,7 @@ export const SENIOR_FUME = 0.3;
 export const POISON_SECS = 5;
 /** Anteil der Hunde, die den Postboten anspringen: 10 % je Stufe, höchstens 75 %. */
 export const dogJumpChance = (level: number) => Math.min(0.75, 0.1 * level);
-/** Hund bleibt vor dem Sprung so lange stehen und knurrt (Sekunden). */
+/** So lange knurrt ein Hund im Laufen, bevor er springt (Sekunden). */
 export const DOG_GROWL = 0.5;
 /** Eigene, schwächere Schwerkraft für Hundesprünge: langsamer und flacher als der Postbote. */
 export const DOG_GRAVITY = 1150;
@@ -255,8 +255,8 @@ function spawn(s: State, rnd: () => number) {
         const v = DOG_LEAP[0] + rnd() * (DOG_LEAP[1] - DOG_LEAP[0]);
         thing.leapV = -v;
         // Abgesprungen wird in der rechten Bildhälfte: Knurren beginnt so weit rechts,
-        // dass der Hund nach dem Stehenbleiben noch vor der Bildmitte abhebt.
-        thing.leapAt = Math.min(W - 20, W / 2 + s.speed * DOG_GROWL + rnd() * W * 0.25);
+        // dass der Hund nach dem Knurren im Laufen noch vor der Bildmitte abhebt.
+        thing.leapAt = Math.min(W - 20, W / 2 + (s.speed + thing.vx) * DOG_GROWL + rnd() * W * 0.25);
       }
       break;
     case "senior":
@@ -416,9 +416,8 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
     }
     if (th.kind === "dog" && th.knocked === undefined) {
       if (th.leapAt !== undefined && th.vy === undefined && th.growl === undefined && th.x <= th.leapAt) {
-        // Stehen bleiben und knurren, dann springen.
+        // Im Laufen knurren, dann springen.
         th.growl = 0;
-        th.vx = 0;
         s.pops.push({ x: th.x - 4, y: th.y - 12, text: "Grrr!", t: 0 });
       }
       if (th.growl !== undefined && th.vy === undefined && th.leapAt !== undefined) {
@@ -1577,7 +1576,7 @@ function shade(hex: string, amount: number): string {
 function drawDog(ctx: CanvasRenderingContext2D, th: Thing, t: number, dark: boolean) {
   // Bisheriger Hundestil, nur in verschiedenen Fellfarben.
   const growling = th.growl !== undefined && th.vy === undefined && th.leapAt !== undefined;
-  const legs = growling ? 0 : Math.sin(t * 22) * 3;
+  const legs = Math.sin(t * (growling ? 30 : 22)) * 3;
   const coat = DOG_COATS[th.coat ?? 0] ?? DOG_COATS[0];
   const fur = coat.fur[dark ? 1 : 0];
   ctx.fillStyle = fur;

@@ -492,17 +492,20 @@ describe("Minispiel: Herzen von Brieftauben", () => {
 });
 
 describe("Minispiel: knurrende Hunde", () => {
-  it("bleibt vor dem Sprung stehen, knurrt und springt langsam und flach", () => {
+  it("knurrt im Laufen, ohne stehen zu bleiben, und springt langsam und flach", () => {
     const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
     s.things.push({ kind: "dog", x: 600, y: GROUND - 22, w: 34, h: 22, done: false, vx: 80, leapAt: 595, leapV: -410 });
     step(s, 1 / 60);
     const d = s.things.find((x) => x.kind === "dog")!;
     expect(d.growl).toBeDefined();
-    expect(d.vx).toBe(0);
+    expect(d.vx).toBe(80);
+    const x0 = d.x;
     expect(s.pops.some((p) => p.text === "Grrr!")).toBe(true);
     // Während des Knurrens noch am Boden.
     for (let i = 0; i < Math.floor(DOG_GROWL * 60) - 3; i++) step(s, 1 / 60);
     expect(d.y).toBe(GROUND - 22);
+    // Er rennt währenddessen weiter auf den Postboten zu.
+    expect(x0 - d.x).toBeGreaterThan((s.speed + 80) * (DOG_GROWL - 4 / 60) - 2);
     let top = GROUND, air = 0;
     for (let i = 0; i < 120; i++) { step(s, 1 / 60); top = Math.min(top, d.y); if (d.y < GROUND - 22) air++; }
     expect(GROUND - 22 - top).toBeLessThan(80);
@@ -520,8 +523,8 @@ describe("Minispiel: knurrende Hunde", () => {
         step(t, 1 / 60, rnd);
         const d = t.things.find((x) => x.kind === "dog" && x.leapAt !== undefined);
         if (!d) continue;
-        // Absprungstelle = Beginn des Knurrens minus die Strecke, die die Welt währenddessen scrollt.
-        expect(d.leapAt! - t.speed * DOG_GROWL).toBeGreaterThanOrEqual(W / 2 - 1);
+        // Absprungstelle = Beginn des Knurrens minus die Strecke, die der Hund währenddessen läuft.
+        if (d.leapAt! < W - 20) expect(d.leapAt! - (t.speed + d.vx) * DOG_GROWL).toBeGreaterThanOrEqual(W / 2 - 1);
         expect(d.leapAt!).toBeLessThanOrEqual(W);
       }
     }
