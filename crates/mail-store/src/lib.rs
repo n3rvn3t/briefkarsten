@@ -304,6 +304,28 @@ impl Store {
         Ok(())
     }
 
+    /// Trägt einen gerade auf dem Server angelegten Ordner ein, ohne die ganze Liste neu zu laden.
+    pub fn add_folder(&mut self, f: &Folder) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO folders (account_id, path, name, role, delimiter, unread, total)
+             VALUES (?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(account_id, path) DO NOTHING",
+            params![f.account_id, f.path, f.name, role_str(f.role), f.delimiter, f.unread, f.total],
+        )?;
+        Ok(())
+    }
+
+    /// Entfernt gelöschte Ordner samt ihrer zwischengespeicherten Mails.
+    pub fn remove_folders(&mut self, account_id: &str, paths: &[String]) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        for path in paths {
+            tx.execute("DELETE FROM messages WHERE account_id=?1 AND folder=?2", params![account_id, path])?;
+            tx.execute("DELETE FROM bodies WHERE account_id=?1 AND folder=?2", params![account_id, path])?;
+            tx.execute("DELETE FROM folders WHERE account_id=?1 AND path=?2", params![account_id, path])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn folders(&self, account_id: &str) -> Result<Vec<Folder>> {
         let mut stmt = self.conn.prepare(
             "SELECT f.account_id, f.path, f.name, f.role, f.delimiter, f.total,

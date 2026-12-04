@@ -296,6 +296,11 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return null;
     case "set_offline_months":
       return null;
+    case "set_display_name": {
+      const a = [account, work].find((x) => x.id === args.accountId)!;
+      a.display_name = String(args.name).trim() || a.email;
+      return a;
+    }
     case "undo_move":
       return null;
     case "get_message": {

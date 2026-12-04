@@ -35,7 +35,7 @@
   } from "./settings.svelte";
   import { autoRoot, rootCandidates } from "./folders";
   import { chooseDataDir, dataLocation, setDataDir, type DataLocation } from "./api";
-  import { getMicrosoftApp, removeAccount, reorderAccounts, setMicrosoftApp, setOfflineMonths, setNotifications, setBackground, testNotification } from "./api";
+  import { getMicrosoftApp, removeAccount, setDisplayName, reorderAccounts, setMicrosoftApp, setOfflineMonths, setNotifications, setBackground, testNotification } from "./api";
   import type { Account, Folder } from "./types";
 
   let {
@@ -100,6 +100,17 @@
     { v: 1, label: "1 Monat" }, { v: 3, label: "3 Monate" }, { v: 6, label: "6 Monate" },
     { v: 12, label: "12 Monate" }, { v: 0, label: "Alles" },
   ];
+  /** Anzeigename speichern; ist er gleich der Adresse, bleibt das Feld leer. */
+  async function saveName(a: Account, name: string) {
+    if (name.trim() === (a.display_name === a.email ? "" : a.display_name)) return;
+    try {
+      await setDisplayName(a.id, name);
+      onchanged();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
   async function setOffline(a: Account, months: number) {
     try {
       await setOfflineMonths(a.id, months);
@@ -417,6 +428,11 @@
           </div>
           {#if isOpen}
             <div class="acc-body">
+              <label class="name">Anzeigename
+                <input value={a.display_name === a.email ? "" : a.display_name} placeholder="z. B. Vorname Nachname"
+                  onchange={(e) => saveName(a, e.currentTarget.value)} />
+              </label>
+              <p class="hint">Sehen Empfänger als Absender, z. B. „Vorname Nachname &lt;{a.email}&gt;“. Leer: nur die Mailadresse.</p>
               <div class="acc-color">
                 <span>Farbe</span>
                 <div class="swatches small" role="radiogroup" aria-label="Farbe für {a.display_name}">
@@ -571,6 +587,8 @@
   .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
   .sig { margin-top: 10px; }
+  .name { margin-top: 10px; }
+  .name input { width: 100%; }
   .add {
     display: inline-flex; align-items: center; gap: 6px; margin: 12px 0 4px; padding: 7px 12px;
     border: 1px dashed var(--border); border-radius: 8px; color: var(--accent); font-size: 13px;

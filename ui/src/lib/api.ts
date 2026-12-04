@@ -65,6 +65,8 @@ export const listMessages = (accountId: string, folder: string, offset = 0, limi
 export const loadOlder = (accountId: string, folder: string) =>
   call<MessageSummary[]>("load_older", { accountId, folder });
 /** Offline-Zeitraum in Monaten, 0 = alles. */
+/** Anzeigename des Kontos, den Empfänger sehen (leer: die Mailadresse). */
+export const setDisplayName = (accountId: string, name: string) => call<Account>("set_display_name", { accountId, name });
 export const setOfflineMonths = (accountId: string, months: number) =>
   call<void>("set_offline_months", { accountId, months });
 /** Mit Konto und Ordner: Volltextsuche auf dem Server. Ohne: lokal in allen Ordnern aller Konten. */

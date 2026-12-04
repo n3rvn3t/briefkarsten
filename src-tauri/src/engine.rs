@@ -312,6 +312,21 @@ impl Engine {
     /// Reihenfolge der Konten in der Ordnerleiste.
     /// Offline-Zeitraum eines Kontos ändern (Monate, 0 = alles). Der lokale Zwischenspeicher
     /// des Kontos wird beim nächsten Abgleich im neuen Zeitraum neu aufgebaut.
+    /// Ändert nur den Anzeigenamen (ohne Server-Prüfung). Leer heißt: die Mailadresse.
+    pub fn set_display_name(&self, account_id: &str, name: &str) -> R<Account> {
+        let mut list = self.accounts.write().unwrap();
+        let before = list.clone();
+        let slot = list.iter_mut().find(|a| a.id == account_id).ok_or("Konto unbekannt")?;
+        let name = name.trim();
+        slot.display_name = if name.is_empty() { slot.email.clone() } else { name.to_string() };
+        let account = slot.clone();
+        if let Err(e) = self.account_file.save(&list) {
+            *list = before;
+            return Err(e);
+        }
+        Ok(account)
+    }
+
     pub fn set_offline_months(&self, account_id: &str, months: u32) -> R<()> {
         if ![0, 1, 3, 6, 12].contains(&months) {
             return Err("Ungültiger Zeitraum".into());
@@ -849,8 +864,25 @@ impl Engine {
             Box::pin(async move { b.create_folder(&p).await })
         })
         .await?;
-        self.refresh_folders(account_id).await?;
+        // Nur den neuen Ordner lokal eintragen statt die ganze Liste mit STATUS je Ordner
+        // neu abzufragen (das dauerte bei vielen Ordnern mehrere Sekunden).
+        let delimiter = self.folder_delimiter(account_id, parent)?;
+        let folder = Folder {
+            account_id: account_id.to_string(),
+            path: path.clone(),
+            name: name.trim().to_string(),
+            role: FolderRole::Other,
+            unread: 0,
+            total: 0,
+            delimiter,
+        };
+        self.db(account_id)?.lock().unwrap().add_folder(&folder).map_err(err)?;
         Ok(path)
+    }
+
+    fn folder_delimiter(&self, account_id: &str, parent: Option<&str>) -> R<Option<String>> {
+        let folders = self.db(account_id)?.lock().unwrap().folders(account_id).map_err(err)?;
+        Ok(parent.and_then(|p| folders.iter().find(|f| f.path == p)).or_else(|| folders.first()).and_then(|f| f.delimiter.clone()))
     }
 
     /// Umbenennen und/oder unter einen anderen Elternordner verschieben.
@@ -904,7 +936,13 @@ impl Engine {
                 })
             })
             .await;
-        self.refresh_folders(account_id).await?;
+        if result.is_ok() {
+            // Gelöschte Ordner lokal austragen, ohne die ganze Liste neu abzufragen.
+            self.db(account_id)?.lock().unwrap().remove_folders(account_id, &doomed).map_err(err)?;
+        } else {
+            // Teilweise gelöscht: den tatsächlichen Stand vom Server holen.
+            self.refresh_folders(account_id).await?;
+        }
         result
     }
 
