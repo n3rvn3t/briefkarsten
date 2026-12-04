@@ -1,0 +1,176 @@
+# Briefkarsten: Anleitung
+
+Ausführliche Beschreibung der Funktionen. Kurzüberblick: [README](../README.md).
+
+## Mails und Ordner verwalten
+
+Rechtsklick auf eine Mail öffnet ein Menü mit Antworten, Weiterleiten,
+Gelesen/Ungelesen, Markieren, Verschieben, Kopieren, Junk und Löschen.
+Mails lassen sich auch auf einen Ordner ziehen (mit Strg: kopieren).
+Rechtsklick auf einen Ordner: Unterordner anlegen, umbenennen, verschieben,
+löschen. Externe Bilder lassen sich je Absender oder Domain immer erlauben
+(Einstellungen › Datenschutz).
+
+Die obere Menüleiste enthält Neue E-Mail, Antworten, Allen antworten,
+Weiterleiten, Löschen, Archivieren, Markieren, Gelesen/Ungelesen, Tag,
+Wiedervorlage, Drucken/PDF und Senden/Empfangen. Unter Einstellungen › Menüs
+(oder über das Zahnrad daneben) lassen sich alle Menüs anpassen: die obere
+Menüleiste, die Symbolleiste im Lesebereich, die Schnellaktionen in der
+Mailliste (unter anderem Tag) und die Schaltflächen der Mehrfachauswahl. Jedes
+Menü lässt sich dort aufklappen. Je Eintrag: ein- oder ausblenden, umsortieren,
+nur Symbol oder Symbol und Text. Beim Kontextmenü lassen sich Einträge ein- und
+ausblenden und umsortieren. Das Hauptmenü (☰) führt zu Konten, PST-Import,
+Tags, Regeln und den Einstellungen; „Beenden“ schließt Briefkarsten ganz, auch im Infobereich (Tray). Fast alles geht auch über
+die Befehlspalette (Strg+K).
+
+![Rechtsklick-Menü](context-menu.png)
+
+**Sortieren und Filtern:** Oben rechts über der Liste sitzt das Sortiermenü
+(Anordnen nach Datum, Von, An, Betreff …, auf- oder absteigend, Unterhaltungen).
+Links daneben filtern Alle, Ungelesen und Markiert die Liste sofort; ein
+Rechtsklick darauf schaltet zwischen Text und Symbolen um. Das Etikett-Symbol
+filtert nach einem oder mehreren Tags.
+
+**Unterhaltungen:** „Als Unterhaltungen anzeigen“ im Sortiermenü fasst Mails mit gleichem Betreff (ohne „AW:“, „WG:“ usw.) im selben
+Ordner zu einer Zeile zusammen. Der Zähler vor dem Betreff klappt die übrigen
+Mails darunter auf. Gilt bei Sortierung nach Datum.
+
+**Postausgang:** Ist der Postausgangsserver beim Senden nicht erreichbar, landet
+die fertige Mail im Postausgang (verschlüsselt in der Kontodatei) und wird beim
+nächsten Abgleich automatisch gesendet. Jedes Konto hat dafür einen Ordner
+„Postausgang“ unter „Gesendet“, mit der Zahl wartender Mails. Er verhält sich
+wie ein normaler Ordner: Die Liste zeigt Empfänger, Betreff und Zeit, eine
+geöffnete Mail lässt sich mit „Jetzt senden“ sofort verschicken, mit
+„Bearbeiten“ im Editor ändern (sie wird dabei nicht nebenher gesendet) oder mit
+„Senden abbrechen“ entfernen. Lehnt der Server eine Mail ab (etwa unbekannter Empfänger), steht der
+Grund dabei; nach drei Fehlversuchen wird sie nur noch per Hand erneut versucht.
+
+**Regeln:** Einstellungen › Regeln (oder Rechtsklick aufs Konto). Je Regel:
+Absender, Empfänger, Betreff enthält … und/oder „mit Anhang“, dann verschieben,
+als gelesen markieren, markieren (Fähnchen). Regeln laufen beim Abgleich auf neue Mails
+im Posteingang, auch bei geschlossenem Fenster, und liegen verschlüsselt in der
+Kontodatei. „Jetzt auf Posteingang anwenden“ sortiert auch vorhandene Mails.
+
+**Wiedervorlage:** Rechtsklick auf eine Mail › Wiedervorlage › Später heute,
+Morgen, Am Wochenende, Nächste Woche oder In einem Monat. Die Mail wandert in
+den Ordner „Wiedervorlage“ und kommt zum Zeitpunkt (beim nächsten Abgleich, also
+spätestens nach fünf Minuten) zurück in ihren Ordner. Der Ordner trägt ein
+Uhrensymbol, jede Mail darin zeigt, wann sie zurückkommt. Wird sie vorher von
+Hand verschoben, bleibt sie dort.
+
+**Lesen:** Aktionen, Betreff, Absender, Tags, Einladungen, Anhänge und
+Hinweise bleiben oben stehen, nur der Mailtext scrollt. Unten rechts vergrößert
+oder verkleinert ein Regler den Mailtext (50 bis 200 %), ein Klick auf die
+Prozentzahl setzt ihn zurück. Die Größe der ganzen Oberfläche stellst du unter
+Einstellungen › Darstellung › Textgröße ein.
+
+**Schreiben:** Im Editor gibt es Schriftart (alle installierten Systemschriften) und -größe, Maximieren (die Liste
+wird ausgeblendet) und ein eigenes Fenster für die Mail. Angehängte Dateien
+lassen sich vor dem Senden mit einem Klick öffnen oder in Downloads speichern.
+Ob die Signatur auch beim Antworten eingefügt wird, stellst du je Konto unter
+Einstellungen › Konten ein.
+
+**Tags:** Rechtsklick auf eine Mail › Tag. Tags sind farbige
+Markierungen und liegen als IMAP-Schlüsselwörter auf dem Server, sind also auf
+allen Geräten gleich. Die fünf Standard-Tags entsprechen den Schlagwörtern
+von Thunderbird ($label1 bis $label5). Name und Farbe (aus der Palette oder frei gewählt) stellst du unter
+Einstellungen › Tags ein, Regeln können Tags automatisch setzen.
+Server, die keine eigenen Schlüsselwörter speichern, melden das beim Setzen.
+
+**Drucken und PDF:** Strg+P, das Druckersymbol über der Mail oder Rechtsklick ›
+„Drucken / als PDF …“. Gedruckt wird die Mail mit Kopf (Betreff, Von, An, Cc,
+Datum, Anhänge). Als PDF speichern geht über den Druckdialog des Systems
+(Windows: „Microsoft Print to PDF“, Linux: „In Datei drucken“). Externe Bilder
+erscheinen nur, wenn sie für die Mail geladen wurden.
+
+**Konten:** Unter Einstellungen › Konten hat jedes Konto einen Anzeigenamen,
+den Empfänger als Absender sehen („Vorname Nachname <adresse>“), eine Farbe
+(aus der Palette oder frei gewählt), eine Signatur und den Zeitraum für den
+Offline-Speicher. Die Akzentfarbe der Oberfläche lässt sich unter
+Einstellungen › Darstellung ebenfalls frei wählen.
+
+## Outlook-Datendateien (.pst) importieren
+
+Hauptmenü › „PST-Datei importieren …“ (oder Rechtsklick auf ein IMAP-Konto).
+Nach der Dateiauswahl zeigt Briefkarsten die Ordner der Datei mit der Zahl
+ihrer Mails. Der Import lädt alle Mails in einen neuen Ordner
+„PST-Import <Dateiname>“ des gewählten Kontos hoch, die Ordnerstruktur bleibt
+darunter erhalten, Gelesen/Ungelesen ebenso. Bestehende Ordner werden nicht
+angefasst. Kontakte, Termine und Aufgaben werden übersprungen. Unterstützt
+werden Unicode-PST (Outlook 2003 und neuer) und ältere ANSI-Dateien;
+gelesen wird mit Microsofts Bibliothek
+[outlook-pst](https://github.com/microsoft/outlook-pst-rs) (MIT).
+
+## Suche
+
+Tippen im Suchfeld filtert die angezeigte Liste sofort. **Eingabe** sucht
+im aktuellen Ordner auf dem Server (Volltext, bei Gmail mit der Gmail-Suche),
+**Umschalt+Eingabe** sucht in allen zwischengespeicherten Ordnern aller Konten.
+Treffer zeigen ihren Ordner; **Esc** oder „Suche beenden“ führt zurück.
+
+Operatoren grenzen ein, im Sofortfilter, in der Serversuche und in allen Ordnern
+(beim Klick ins Suchfeld erscheint eine Übersicht zum Anklicken):
+
+| Operator | Bedeutung |
+|---|---|
+| `from:anna` / `von:` | Absender enthält „anna“ |
+| `to:tobi` / `an:` | Empfänger enthält „tobi“ |
+| `subject:"Rechnung März"` / `betreff:` | Betreff enthält den Text |
+| `has:attachment` / `hat:anhang` | nur Mails mit Anhang |
+| `is:unread`, `is:read`, `is:flagged` | ungelesen, gelesen, markiert |
+| `after:2024-01-01`, `before:31.03.2024` | ab bzw. vor einem Tag |
+| `-wort` | Wort darf nicht vorkommen |
+
+Bei Gmail wird die Anfrage in Gmails eigene Suchsprache übersetzt.
+
+![Suche in allen Ordnern](search.png)
+
+Gelesen und Markierung aus anderen Programmen kommen für den Posteingang
+per IMAP IDLE an, für den angezeigten Ordner außerdem beim Öffnen, wenn das
+Fenster in den Vordergrund kommt, und alle zwei Minuten.
+
+## Portable Windows-Version
+
+Der GitHub-Actions-Build (`.github/workflows/build.yml`) erzeugt
+`Briefkarsten-portable-windows-x64.zip`: entpacken, `Briefkarsten.exe` starten.
+Die EXE ist immer portabel: Alle Daten liegen in `data\` daneben, eine
+`portable.txt` ist nicht nötig. Unter Einstellungen › Datenschutz lässt sich ein
+anderer Datenordner wählen; Briefkarsten kopiert die Daten beim Neustart dorthin. Beim ersten Start wählt man zwischen Master-Passwort
+(funktioniert auf jedem Rechner) und dem Windows-Schlüsselbund. Voraussetzung ist
+die WebView2-Laufzeit, die bei Windows 10 und 11 dabei ist.
+
+## Benachrichtigungen unter Windows
+
+Windows zeigt Benachrichtigungen nur für Apps mit registrierter AppUserModelID.
+Briefkarsten trägt sie beim Start unter
+`HKCU\Software\Classes\AppUserModelId\org.briefkarsten.app` ein (Name und Symbol,
+keine Administratorrechte). Unter Einstellungen › Darstellung lässt sich eine
+Probe-Benachrichtigung senden.
+
+## Updates
+
+Ab Version 0.2.0 sucht Briefkarsten selbst nach Updates. Unter
+Einstellungen › Allgemein › Updates lässt sich wählen: **Aus**, **Benachrichtigen**
+(Standard, Hinweis beim Start und alle 12 Stunden) oder **Automatisch** (im
+Hintergrund laden und Signatur prüfen; installiert und neu gestartet wird erst,
+wenn du in der Hinweisleiste „Jetzt neu starten“ wählst). Selbst aktualisieren können sich das Windows-Setup (`…_x64-setup.exe`) und
+das AppImage; MSI, portable ZIP, `.deb` und Arch-Paket bekommen nur den Hinweis
+mit Link zum Download. Dort steht auch die installierte Version.
+
+## Sicherheit
+
+- Passwörter und die Cache-Schlüssel liegen nur im Schlüsselbund des Systems
+  (Windows-Anmeldeinformationsverwaltung, unter Linux Secret Service wie GNOME Keyring oder KWallet).
+- Der Offline-Cache liegt je Konto in einer eigenen Datei (`cache/mail-<konto>.db`) mit eigenem,
+  zufälligem 256-Bit-Schlüssel; Kontakte und Kalender in `cache/local.db`. Alle Dateien sind mit
+  SQLCipher 4 vollständig verschlüsselt (AES-256, HMAC-SHA512 je Seite). Wird ein Konto entfernt,
+  werden Datei und Schlüssel gelöscht.
+- `accounts.json` enthält nur Server und Benutzernamen.
+- Verbindungen nur über TLS oder STARTTLS, Zertifikate werden gegen den Systemspeicher geprüft.
+- HTML-Mails werden vor der Anzeige bereinigt (keine Skripte, Formulare, eingebetteten
+  Rahmen) und in einem abgeschotteten Rahmen mit eigener Content-Security-Policy
+  (`default-src 'none'`) gezeigt. Skripte aus Mails laufen damit nie, auch nicht unter Linux,
+  wo der Rahmen für die Linkprüfung Ereignis-Handler der Oberfläche zulassen muss.
+- Ein losgelöstes Editor-Fenster bekommt seinen Inhalt nur im Arbeitsspeicher übergeben.
+- Updates werden nur installiert, wenn ihre Signatur zum öffentlichen Schlüssel in
+  `src-tauri/updater.pub` passt. Der private Schlüssel liegt nur als GitHub-Secret vor.
