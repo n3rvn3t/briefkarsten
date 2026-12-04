@@ -96,9 +96,12 @@ export interface State {
 
 /** Jede Stufe dauert gleich lang (Sekunden Laufzeit), egal wie viele Punkte es gibt. */
 export const LEVEL_SECS = 30;
-export const MAX_LEVEL = 10;
+export const MAX_LEVEL = 9;
+/** So lange bleibt die Einblendung einer neuen Stufe stehen (Sekunden); solange kommt nichts Neues. */
+export const BANNER_SECS = 3;
+export const bannerShown = (s: State) => s.level > 1 && s.banner < BANNER_SECS;
 /** Ab diesen Stufen kommen neue Gegner und Pakete dazu. */
-export const UNLOCK = { senior: 2, tux: 2, car: 2, wideFence: 2, manhole: 3, longFence: 4, parcel: 3, thief: 3, chaser: 4, drone: 5, pigeon: 6, dogjump: 7, volcano: 8, lava: 9, comet: 10 } as const;
+export const UNLOCK = { senior: 2, tux: 2, car: 2, wideFence: 2, manhole: 3, longFence: 4, parcel: 3, thief: 3, chaser: 4, drone: 5, pigeon: 6, volcano: 7, lava: 8, comet: 9 } as const;
 /** So lange schützt die Postrüstung. */
 export const SHIELD_SECS = 5;
 /** So lange vor seinem Auftauchen warnt ein Ausrufezeichen vor dem Verfolger. */
@@ -126,6 +129,8 @@ export const ROB_PARCELS = 10;
 /** Zaunbreiten als Vielfaches eines einfachen Zauns (16 px), je nach Stufe. */
 export const fenceWidths = (level: number) =>
   level >= UNLOCK.longFence ? [1, 2, 3, 5] : level >= UNLOCK.wideFence ? [1, 2, 3] : [1];
+/** Breite offener Gullis (min/max): zwei- bis dreimal so breit wie früher (34 px). */
+export const MANHOLE_W = [68, 102] as const;
 /** Geparkte Autos: Kleinwagen, Limousine, Transporter. */
 export const CAR_SIZES = [{ w: 56, h: 28 }, { w: 74, h: 34 }, { w: 90, h: 46 }] as const;
 export const CAR_COLORS = ["#d13438", "#0f6cbd", "#2e8b57", "#f2c200", "#e8e8e8", "#3a3a3a", "#8a8f98", "#e07020"];
@@ -302,7 +307,7 @@ function spawn(s: State, rnd: () => number) {
     }
     case "manhole":
       // Offener Gullideckel: wer hineinfällt, hat sofort Feierabend.
-      thing = { kind, x, y: GROUND, w: 34, h: H - GROUND, done: false, vx: 0 };
+      thing = { kind, x, y: GROUND, w: MANHOLE_W[0] + rnd() * (MANHOLE_W[1] - MANHOLE_W[0]), h: H - GROUND, done: false, vx: 0 };
       break;
     default: {
       const widths = fenceWidths(s.level);
@@ -338,7 +343,8 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   if (s.poison > 0) s.poison = Math.max(0, s.poison - dt);
 
   s.nextSpawn -= dx;
-  if (s.nextSpawn <= 0) spawn(s, rnd);
+  // Während der Stufen-Einblendung kommt nichts Neues dazu.
+  if (s.nextSpawn <= 0 && !bannerShown(s)) spawn(s, rnd);
   // Kristall-Echse: je Punktebereich einmal, sobald der ausgeloste Punktestand erreicht ist.
   if (s.lizards.length && s.delivered >= s.lizards[0]) {
     while (s.lizards.length && s.delivered >= s.lizards[0]) s.lizards.shift();
@@ -830,21 +836,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     ctx.fillText(`Serie ${s.streak}/${BONUS_AFTER}`, 74, 42);
   }
 
-  // Aufstieg: kurz einblenden, was neu dazukommt.
-  if (s.phase === "run" && s.banner < 2.2 && s.level > 1) {
-    ctx.globalAlpha = Math.min(1, (2.2 - s.banner) * 2);
-    ctx.textAlign = "center";
-    ctx.fillStyle = pal.accent;
-    ctx.font = "bold 22px system-ui, sans-serif";
-    ctx.fillText(`Stufe ${s.level}`, W / 2, 80);
-    const news = NEWS[s.level];
-    if (news) {
-      ctx.font = "14px system-ui, sans-serif";
-      ctx.fillStyle = dark || volcano ? "#f0f0f0" : "#242424";
-      ctx.fillText(news, W / 2, 102);
-    }
-    ctx.globalAlpha = 1;
-  }
+  // Aufstieg: einblenden, was neu dazukommt (Symbol und kurzes Wort).
+  if (s.phase === "run" && bannerShown(s)) drawBanner(ctx, s, pal, dark || volcano);
 
   if (s.phase !== "run") {
     ctx.fillStyle = dark ? "rgba(0,0,0,0.55)" : "rgba(255,255,255,0.75)";
@@ -1119,17 +1112,138 @@ function drawPenguin(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
   ctx.beginPath(); ctx.ellipse(cx + 5, y + 28, 4, 1.8, 0, 0, Math.PI * 2); ctx.fill();
 }
 
-export const NEWS: Record<number, string> = {
-  [UNLOCK.senior]: "Senioren mit Rollator! Zeigt einer ein Ausrufezeichen, wirft er gleich. Pinguine schenken dir eine Postrüstung. Außerdem stehen geparkte Autos und längere Zäune im Weg",
-  [UNLOCK.parcel]: "Vorsicht, offene Gullideckel: Wer hineinfällt, hat sofort Feierabend! Pakete! Sammle herumliegende Pakete ein und bring sie zum Paketkasten (je 2 Punkte). Diebe kommen dir entgegen: drüberspringen, sonst sind die Pakete weg und es gibt 10 Punkte Abzug",
-  [UNLOCK.chaser]: "Jemand ist hinter dir her! Achte auf das Ausrufezeichen und spring rechtzeitig. Manche Zäune sind jetzt richtig lang",
-  [UNLOCK.drone]: "Drohnen werfen Elektroschrott ab: kaputte Monitore und Bluescreens",
-  [UNLOCK.pigeon]: "Brieftauben werfen Giftbriefe ab: nicht einsammeln, sonst wird dir schummrig. Manchmal ist es auch ein Herz, wenn dir eins fehlt",
-  [UNLOCK.dogjump]: "Die Hunde werden immer frecher: Viele bleiben stehen, knurren und springen dann auf dich zu",
-  [UNLOCK.volcano]: "Am Horizont raucht ein Vulkan. Noch ist es ruhig, aber es wird bald heiß …",
-  [UNLOCK.lava]: "Der Vulkan bricht aus! Über die Lavagruben springen, die Stadt fängt an zu brennen",
-  [UNLOCK.comet]: "Brennende Kometen fallen vom Himmel: Achte auf die Markierung am Boden",
+/** Symbole für die Stufen-Einblendung: Spielfiguren oder eigene kleine Bilder. */
+export type NewsIcon = Kind | "volcano";
+export const NEWS: Record<number, { icon: NewsIcon; label: string; good?: boolean }[]> = {
+  [UNLOCK.senior]: [
+    { icon: "senior", label: "Senioren mit Rollator" }, { icon: "tux", label: "Postrüstung", good: true },
+    { icon: "car", label: "Autos" }, { icon: "fence", label: "Breite Zäune" },
+  ],
+  [UNLOCK.parcel]: [{ icon: "pickup", label: "Pakete", good: true }, { icon: "thief", label: "Diebe" }, { icon: "manhole", label: "Gullis" }],
+  [UNLOCK.chaser]: [{ icon: "chaser", label: "Verfolger" }, { icon: "fence", label: "Lange Zäune" }],
+  [UNLOCK.drone]: [{ icon: "drone", label: "Drohnen" }, { icon: "monitor", label: "Elektroschrott" }],
+  [UNLOCK.pigeon]: [{ icon: "pigeon", label: "Tauben" }, { icon: "poison", label: "Giftbriefe" }, { icon: "heart", label: "Herzen", good: true }],
+  [UNLOCK.volcano]: [{ icon: "volcano", label: "Vulkan" }],
+  [UNLOCK.lava]: [{ icon: "lava", label: "Lava" }],
+  [UNLOCK.comet]: [{ icon: "comet", label: "Kometen" }],
 };
+
+const ICON = 28;
+
+/** Einblendung „Stufe n“ mit einer Zeile aus Symbol + Wort je Neuheit. */
+function drawBanner(ctx: CanvasRenderingContext2D, s: State, pal: Palette, dark: boolean) {
+  const left = BANNER_SECS - s.banner;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, s.banner * 4, left * 2.5);
+  const news = NEWS[s.level] ?? [];
+  ctx.font = "600 14px system-ui, sans-serif";
+  const widths = news.map((n) => ICON + 12 + ctx.measureText(n.label).width);
+  const gap = 22;
+  const row = widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, news.length - 1);
+  const pw = Math.max(180, row + 36);
+  const ph = news.length ? 96 : 46;
+  const px = (W - pw) / 2, py = 58;
+  ctx.fillStyle = dark ? "rgba(20,24,32,0.82)" : "rgba(255,255,255,0.88)";
+  roundRect(ctx, px, py, pw, ph, 12);
+  ctx.strokeStyle = pal.accent;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 12); ctx.stroke();
+  ctx.textAlign = "center";
+  ctx.fillStyle = pal.accent;
+  ctx.font = "bold 22px system-ui, sans-serif";
+  ctx.fillText(`Stufe ${s.level}`, W / 2, py + 30);
+  let x = (W - row) / 2;
+  const iy = py + 47;
+  ctx.textAlign = "left";
+  news.forEach((n, i) => {
+    // Heller/dunkler Kreis hinter dem Symbol, damit auch weiße Zäune und schwarze Gullis zu sehen sind.
+    // Grünlich: Items und Powerups, rot: Gegner und Hindernisse.
+    ctx.fillStyle = n.good ? (dark ? "#2f5a3a" : "#d4f0d6") : (dark ? "#6a2e34" : "#fadadc");
+    ctx.beginPath(); ctx.arc(x + ICON / 2, iy + ICON / 2, ICON / 2 + 3, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = n.good ? (dark ? "#6ccb5f" : "#3fae49") : (dark ? "#ff8a94" : "#d13438");
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    drawNewsIcon(ctx, n.icon, x, iy, s, dark);
+    ctx.fillStyle = n.good ? (dark ? "#7fd873" : "#107c10") : (dark ? "#ff99a4" : "#c42b1c");
+    ctx.font = "600 14px system-ui, sans-serif";
+    ctx.fillText(n.label, x + ICON + 12, iy + ICON / 2 + 5);
+    x += widths[i] + gap;
+  });
+  ctx.restore();
+}
+
+/** Zeichnet das Symbol einer Neuheit in ein Feld von ICON × ICON Pixeln ab (x, y). */
+function drawNewsIcon(ctx: CanvasRenderingContext2D, icon: NewsIcon, x: number, y: number, s: State, dark: boolean) {
+  ctx.save();
+  const sprite = (w: number, h: number, paint: (th: Thing) => void, extra: Partial<Thing> = {}) => {
+    const k = Math.min(ICON / w, ICON / h);
+    ctx.translate(x + (ICON - w * k) / 2, y + (ICON - h * k) / 2);
+    ctx.scale(k, k);
+    // Manche Figuren zeichnen bis zum Boden: so tun, als stünden sie darauf.
+    ctx.translate(0, h - GROUND);
+    paint({ kind: icon as Kind, x: 0, y: GROUND - h, w, h, done: false, vx: 0, ...extra });
+  };
+  const t = s.t;
+  switch (icon) {
+    case "senior": sprite(44, 40, (th) => drawSenior(ctx, th, t, dark)); break;
+    case "tux": sprite(24, 28, (th) => drawPenguin(ctx, th, t)); break;
+    case "car": sprite(74, 34, (th) => drawCar(ctx, th, dark), { coat: 0 }); break;
+    case "fence": sprite(48, 30, (th) => drawFence(ctx, th, dark)); break;
+    case "pickup": sprite(22, 18, (th) => drawPackage(ctx, 0, th.y, th.w, th.h)); break;
+    case "thief": sprite(30, 38, (th) => drawRunner(ctx, th, t, "#2b2b3a", true, dark)); break;
+    case "chaser": sprite(30, 40, (th) => drawRunner(ctx, th, t, "#5b6b7f", false, dark)); break;
+    case "drone": sprite(40, 16, (th) => drawDrone(ctx, th, t, dark)); break;
+    case "monitor": sprite(26, 22, (th) => drawMonitor(ctx, th)); break;
+    case "pigeon": sprite(30, 18, (th) => drawPigeon(ctx, th, t)); break;
+    case "poison": sprite(20, 14, (th) => drawPoison(ctx, th)); break;
+    case "heart": sprite(26, 26, (th) => drawHeart(ctx, { ...th, x: 4, y: th.y + 4, w: 18, h: 16 })); break;
+    case "dog": sprite(34, 22, (th) => drawDog(ctx, th, t, dark), { coat: 0 }); break;
+    case "manhole": {
+      // Offenes Loch mit Leiter, Deckel daneben.
+      const cx = x + 13, cy = y + 18;
+      ctx.fillStyle = "#111114";
+      ctx.beginPath(); ctx.ellipse(cx, cy, 12, 6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#555a63"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(cx - 3, cy - 2); ctx.lineTo(cx - 3, cy + 5); ctx.moveTo(cx + 3, cy - 2); ctx.lineTo(cx + 3, cy + 5);
+      ctx.moveTo(cx - 3, cy + 1); ctx.lineTo(cx + 3, cy + 1); ctx.stroke();
+      ctx.fillStyle = dark ? "#6b6f78" : "#7d828c";
+      ctx.beginPath(); ctx.ellipse(x + 26, y + 26, 6, 2.5, -0.2, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    case "volcano": {
+      ctx.fillStyle = "#4a4040";
+      for (let i = 0; i < 3; i++) { ctx.globalAlpha *= 0.85; ctx.beginPath(); ctx.arc(x + 14 - i * 3, y + 7 - i * 3, 3 + i * 1.5, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore(); ctx.save();
+      ctx.fillStyle = "#3b2a2a";
+      ctx.beginPath(); ctx.moveTo(x, y + ICON); ctx.lineTo(x + 11, y + 10); ctx.lineTo(x + 19, y + 10); ctx.lineTo(x + ICON, y + ICON); ctx.fill();
+      break;
+    }
+    case "lava": {
+      ctx.fillStyle = "#2a1a14";
+      roundRect(ctx, x, y + 10, ICON, 18, 4);
+      const g = ctx.createLinearGradient(0, y + 13, 0, y + 28);
+      g.addColorStop(0, "#ffb02e"); g.addColorStop(1, "#d2361a");
+      ctx.fillStyle = g;
+      roundRect(ctx, x + 3, y + 13, ICON - 6, 12, 3);
+      ctx.fillStyle = "#ffe08a";
+      ctx.beginPath(); ctx.arc(x + 10, y + 9, 2.5, 0, Math.PI * 2); ctx.arc(x + 20, y + 6, 2, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    default: {
+      // Komet: Glutbrocken mit Feuerschweif nach oben rechts.
+      const cx = x + 10, cy = y + 20;
+      const tail = ctx.createLinearGradient(cx, cy, x + ICON, y);
+      tail.addColorStop(0, "rgba(255,160,40,0.95)"); tail.addColorStop(1, "rgba(255,60,20,0)");
+      ctx.fillStyle = tail;
+      ctx.beginPath(); ctx.moveTo(cx - 5, cy + 3); ctx.lineTo(x + ICON, y); ctx.lineTo(cx + 5, cy - 4); ctx.fill();
+      ctx.fillStyle = "#5a3a2a";
+      ctx.beginPath(); ctx.arc(cx, cy, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#ffb02e";
+      ctx.beginPath(); ctx.arc(cx - 2, cy + 1, 2.5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
 
 /** Braunes Paket mit Klebeband. */
 function drawPackage(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {

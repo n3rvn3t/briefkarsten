@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
+import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -480,7 +480,7 @@ describe("Minispiel: knurrende Hunde", () => {
     const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
     for (const speed of [260, 450, 720]) {
       for (let i = 0; i < 200; i++) {
-        const t = newState(); t.phase = "run"; t.level = 10; t.nextSpawn = 0; t.speed = speed; t.t = (speed - 250) / 4;
+        const t = newState(); t.phase = "run"; t.level = MAX_LEVEL; t.nextSpawn = 0; t.speed = speed; t.t = (speed - 250) / 4;
         step(t, 1 / 60, rnd);
         const d = t.things.find((x) => x.kind === "dog" && x.leapAt !== undefined);
         if (!d) continue;
@@ -640,5 +640,44 @@ describe("Minispiel: Kristall-Echse", () => {
     s.y = GROUND - 42; step(s, 1 / 60, () => 0.4);
     expect(s.hearts).toBe(3);
     expect(s.pops.some((p) => LIZARD_SAYINGS.includes(p.text))).toBe(true);
+  });
+});
+
+describe("Minispiel: Stufen-Einblendung", () => {
+  it("Jede Ansage ist kurz genug für eine Zeile", () => {
+    for (let l = 2; l <= MAX_LEVEL; l++) {
+      expect(NEWS[l].length, `Stufe ${l}`).toBeLessThanOrEqual(4);
+      for (const n of NEWS[l]) expect(n.label.length, n.label).toBeLessThanOrEqual(22);
+    }
+  });
+
+  it("Während der Einblendung kommt nichts Neues, danach wieder", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 0;
+    s.t = LEVEL_SECS - 0.001;
+    step(s, 0.01, () => 0.5);
+    expect(s.level).toBe(2);
+    const n = s.things.length;
+    for (let i = 0; i < Math.floor((BANNER_SECS - 0.05) / 0.01); i++) { s.hearts = 3; step(s, 0.01, () => 0.5); }
+    expect(s.things.length).toBe(n);
+    for (let i = 0; i < 20; i++) { s.hearts = 3; step(s, 0.01, () => 0.5); }
+    expect(s.things.length).toBeGreaterThan(n);
+  });
+});
+
+describe("Minispiel: breite Gullis", () => {
+  it("Gullis sind 68 bis 102 px breit", () => {
+    for (const r of [0, 0.5, 0.999]) {
+      const s = newState(); s.phase = "run"; s.level = UNLOCK.manhole; s.t = LEVEL_SECS * 2 + 5; s.nextSpawn = 0;
+      // Zufall so wählen, dass ein Gulli kommt: Gewichte durchsuchen.
+      const table = spawnTable(s.level); const total = table.reduce((n, [, w]) => n + w, 0);
+      let acc = 0; let pickR = 0;
+      for (const [k, w] of table) { if (k === "manhole") { pickR = (acc + w / 2) / total; break; } acc += w; }
+      let first = true;
+      step(s, 0.001, () => (first ? ((first = false), pickR) : r));
+      const m = s.things.find((th) => th.kind === "manhole")!;
+      expect(m).toBeTruthy();
+      expect(m.w).toBeGreaterThanOrEqual(MANHOLE_W[0]);
+      expect(m.w).toBeLessThanOrEqual(MANHOLE_W[1]);
+    }
   });
 });
