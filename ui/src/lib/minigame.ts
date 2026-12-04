@@ -641,10 +641,17 @@ const choosing = (s: State) => s.phase === "start" || s.phase === "over";
 
 export function createGame(canvas: HTMLCanvasElement, pal: Palette): Game {
   const ctx = canvas.getContext("2d")!;
-  const dpr = window.devicePixelRatio || 1;
-  canvas.width = W * dpr;
-  canvas.height = H * dpr;
-  ctx.scale(dpr, dpr);
+  // Zeichenfläche in der tatsächlichen Anzeigegröße (mal Pixeldichte), damit das
+  // vergrößerte Spiel scharf bleibt; gezeichnet wird weiter in Spielkoordinaten W × H.
+  const fit = () => {
+    const scale = ((canvas.clientWidth || W) / W) * (window.devicePixelRatio || 1);
+    const w = Math.round(W * scale), h = Math.round(H * scale);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  };
+  fit();
+  const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+  ro?.observe(canvas);
   const saved = localStorage.getItem(HERO_KEY);
   const known = HEROES.find((h) => h.id === saved)?.id ?? "karsten";
   let s = newState(Number(localStorage.getItem(BEST_KEY)) || 0, known);
@@ -675,7 +682,7 @@ export function createGame(canvas: HTMLCanvasElement, pal: Palette): Game {
       if (s.phase === "run") s.phase = "pause";
       else if (s.phase === "pause") s.phase = "run";
     },
-    destroy() { cancelAnimationFrame(raf); },
+    destroy() { cancelAnimationFrame(raf); ro?.disconnect(); },
     switchHero(dir = 1) { if (choosing(s)) setHero(nextHero(s.hero, dir)); },
     pick(x, y) {
       const h = choosing(s) ? heroAt(x, y) : null;
