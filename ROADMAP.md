@@ -1,106 +1,61 @@
 # Briefkarsten – Fahrplan
 
-Abgleich von Tobis Funktionsliste mit dem Ist-Stand. Die Phasen werden der
-Reihe nach umgesetzt; die Reihenfolge innerhalb einer Phase kann sich ändern.
+Was schon da ist und was noch kommt. Die Reihenfolge der offenen Punkte kann sich ändern.
 
-Legende: ✅ vorhanden · 🔧 in Arbeit · 🟡 teilweise · ⬜ geplant
+Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 
-## Ist-Stand (Ende November 2026)
+## Stand (Dezember 2026, Version 0.3.3-RC1)
 
 | Bereich | Stand |
 |---|---|
-| Konten | IMAP und SMTP mit Passwort, Gmail per OAuth2 ✅ · Microsoft OAuth2 vorbereitet (wartet auf Entra-ID-Registrierung) 🟡 · POP3 nur Grundgerüst 🟡 |
-| Ordner | Posteingang, Entwürfe, Gesendet, Papierkorb, Junk, Archiv mit Rollen und Symbolen ✅ · Stammordner wählbar ✅ |
-| Lesen | Lesebereich rechts/unten/aus, Vollansicht, sichere HTML-Ansicht, Anhänge öffnen/speichern, externe Bilder auf Nachfrage ✅ |
-| Schreiben | Neu, Antworten, Allen antworten, Weiterleiten, An/CC/BCC, Anhänge per Auswahl oder Drag & Drop ✅ |
-| Abgleich | IMAP IDLE mit Desktop-Benachrichtigung, Ordner beim Öffnen und bei Fensterfokus ✅ |
-| Suche | Sofortfilter, Volltext auf dem Server, lokal über alle Ordner ✅ |
-| Sicherheit | TLS/STARTTLS, OAuth2, Schlüsselbund oder Tresor mit Master-Passwort, verschlüsselter Cache (SQLCipher), HTML-Bereinigung, Tracking-Pixel blockiert, riskante Anhänge werden nicht direkt geöffnet ✅ |
-| Oberfläche | Hell/Dunkel, Akzentfarben, anpassbare Menüleiste, Schnellaktionen je Mail ✅ |
+| Konten | IMAP und SMTP mit Passwort ✅ · Gmail per OAuth2 ✅ (Google-Freigabe steht aus, bis dahin nur Testkonten) · Microsoft per OAuth2 🟡 (eingebaut, Test mit echtem Konto steht aus) · POP3 🟡 (nur Grundgerüst) · mehrere Konten mit „Alle Posteingänge“, Anzeigename, Farbe und Signatur je Konto ✅ |
+| Ordner | Sonderordner mit Rollen und Symbolen, Stammordner wählbar, anlegen, umbenennen, verschieben, löschen, Farben, ausblenden, Konten und Ordner einklappbar ✅ |
+| Lesen | Lesebereich rechts/unten/aus, sichere HTML-Ansicht, externe Bilder je Absender erlauben, Linkprüfung, Unterhaltungen, Zoom, Quellcode anzeigen, dunkle Mails im dunklen Modus ✅ |
+| Schreiben | Formatierter Text, Schriftart und -größe, Anhänge, Weiterleiten mit Anhängen, Entwürfe, Signaturen je Konto, Adressvorschläge, Postausgang ohne Verbindung, eigenes Editor-Fenster ✅ |
+| Ordnen | Verschieben und Kopieren per Drag & Drop, Archivieren, Mehrfachauswahl mit Rückgängig, Tags (IMAP-Schlüsselwörter, bei Microsoft lokal), Wiedervorlage, Regeln für neue Mails ✅ |
+| Suche | Sofortfilter, Volltext auf dem Server, alle Ordner, Operatoren (`from:`, `has:attachment`, `after:` …), Schnellfilter und Tag-Filter ✅ |
+| Kalender | Lokal und verschlüsselt: Tag, Arbeitswoche, Woche, Monat, Termine per Ziehen anlegen und verschieben, Einladungen aus Mails übernehmen ✅ |
+| Kontakte | Adressbuch (lokal, verschlüsselt) mit „Häufig verwendet“ und Kontaktauswahl ✅ |
+| Import | Outlook-Datendateien (.pst) mit Ordnerstruktur 🟡 (eingebaut, Test mit echten Dateien steht aus) |
+| Sicherheit | TLS/STARTTLS, Schlüsselbund oder Tresor mit Master-Passwort, verschlüsselter Cache (SQLCipher), HTML-Bereinigung, Linkprüfung mit Warnung vor Täuschungen, signierte Updates ✅ |
+| Oberfläche | Hell/Dunkel, Stil Modern/Klassisch, frei wählbare Akzentfarbe, alle Menüs anpassbar, Befehlspalette, Textgröße, Tray und Benachrichtigungen, Auto-Update, Minispiel ✅ |
+| Pakete | Windows-Setup und portable ZIP, AppImage, deb, Arch-Paket ✅ |
 
-## Offene Fehler
+## Als Nächstes
 
-- 🔧 Desktop-Benachrichtigung unter Windows: Die AppUserModelID wird jetzt beim Start
-  unter `HKCU\Software\Classes\AppUserModelId` eingetragen (nötig für die portable
-  Version), und in den Einstellungen gibt es eine Probe-Benachrichtigung. Auf Windows
-  noch zu bestätigen.
+- ⬜ Ordnerleiste links ganz ausblenden (einzelne Konten und Ordner lassen sich schon einklappen)
+- ⬜ Konten samt Ordnern in der Liste links per Ziehen umsortieren (heute über Einstellungen › Konten)
+- 🟡 CalDAV und CardDAV: Grundlage liegt im Zweig `feat/dav`, Abgleich von Kalender und Kontakten fehlt noch
+- 🟡 PST-Import mit echten Outlook-Dateien testen
+- 🟡 Microsoft-Anmeldung mit echtem Konto testen
+- 🟡 Google-Anmeldung von Google freigeben lassen
 
-## Phase 1 – Mails verwalten (läuft)
+## Später
 
-- 🔧 Mails in Ordner verschieben und kopieren, auch per Drag & Drop
-- 🔧 Rechtsklick-Menü je Mail: Antworten, Weiterleiten, Gelesen/Ungelesen, Kennzeichnen, Verschieben, Kopieren, Junk, Löschen
-- 🔧 Externe Bilder je Absender immer erlauben
-- 🔧 Ordner anlegen, umbenennen, verschieben, löschen
-- ✅ Archivieren mit einem Klick (Knopf, Rechtsklick, Rücktaste; bei Gmail nach „Alle Nachrichten“)
-- ✅ Mehrere Konten: mit zwei Konten getestet, „Alle Posteingänge“, Konten einklappen,
-  bearbeiten (Name, Server, Passwort) und sortieren, Absenderkonto beim Antworten automatisch
-- 🔧 Microsoft-Anmeldung (Outlook.com, Microsoft 365): App registriert, Test mit echtem Konto steht aus
-- 🔧 Mehrfachauswahl (Strg/Umschalt+Klick, Strg+A, Kästchen am Avatar) mit Massenaktionen: gelesen/ungelesen, kennzeichnen, archivieren, verschieben, kopieren, Junk, löschen, alles mit Rückgängig
-- 🔧 Offline-Zeitraum je Konto (1, 3, 6, 12 Monate oder alles), ältere Mails in der Liste vom Server nachladen
-
-## Extras
-
-- 🔧 Adressbuch (verschlüsselt lokal) mit „Häufig verwendet“; Klick auf An/Cc/Bcc öffnet die Kontaktauswahl
-- 🔧 Kalender (lokal, verschlüsselt): Monatsansicht, Termine anlegen, Einladungen (.ics) aus Mails übernehmen
-- 🔧 Avatare wählbar: Logos der Absender (Favicons) oder nur Initialen
-- 🔧 Dezente Animationen (Mail öffnen, Schreiben, Ordnerwechsel), abschaltbar, respektiert „Bewegung reduzieren“
-- ✅ Stil „Modern“ (Standard) mit getöntem Hintergrund und abgerundeten Karten, „Klassisch“ wählbar
-- ✅ Rückgängig nach Löschen, Archivieren, Verschieben und Junk (Leiste unten oder Strg+Z)
-- ✅ Easteregg: Minispiel „Briefkarsten, der Postbote“ (geheimes Wort oder Konami-Code)
-
-## Phase 2 – Schreiben
-
-- ✅ Entwürfe speichern (Strg+S, automatisch alle 20 s, „Weiter bearbeiten“ im Entwurfsordner)
-- ⬜ Postausgang: Nachrichten, die offline oder beim Senden scheitern, später erneut senden
-- ⬜ Formatierter Text: fett, kursiv, Farben, Listen, Links, Bilder im Text
-- ✅ Signaturen je Konto, automatisch eingefügt (auch beim Antworten, Tausch beim Kontowechsel)
-- ⬜ Rechtschreibprüfung (Rechtschreibung der WebView bzw. Hunspell)
-- ⬜ Weiterleiten mit den Originalanhängen
+**Schreiben**
+- ⬜ Rechtschreibprüfung
 - ⬜ Vorlagen für häufige Nachrichten
-- ⬜ Zeitversetzt senden (lokal geplant, solange die App läuft)
-- ⬜ Lesebestätigung anfordern und auf Anfragen reagieren
+- ⬜ Zeitversetzt senden
+- ⬜ Lesebestätigung anfordern und beantworten
 
-## Phase 3 – Ordnen und Finden
-
-- ⬜ Konversationsansicht (Nachrichten nach References/In-Reply-To gruppiert)
-- ⬜ Kategorien (Farbkategorien über IMAP-Keywords, bei Gmail Labels)
-- ⬜ Erweiterte Suche: Absender, Empfänger, Betreff, Text, Zeitraum, mit Anhang, ungelesen, kombinierbar
+**Ordnen und Finden**
 - ⬜ Gespeicherte Suchen als virtuelle Ordner
-- ⬜ Regeln und Filter: lokal beim Abgleich, optional Sieve auf dem Server
-- ⬜ Abwesenheitsnotiz (Sieve/ManageSieve; Gmail und Microsoft über ihre APIs)
+- ⬜ Regeln und Abwesenheitsnotiz auf dem Server (Sieve)
 - ⬜ POP3 mit lokalen Ordnern vollständig
 
-## Phase 4 – Sicherheit und Datenschutz
+**Sicherheit**
+- ⬜ Phishing-Hinweise (Anzeigename gegen Absender-Domain, Authentication-Results)
+- ⬜ S/MIME und OpenPGP: signieren, prüfen, verschlüsseln
 
-- ⬜ Warnung vor verdächtigen Links (angezeigter Text ≠ Ziel, IDN-Täuschung)
-- ⬜ Phishing-Hinweise (Absender-Domain vs. Anzeigename, Authentication-Results)
-- ⬜ S/MIME: Signatur prüfen und erstellen, verschlüsseln
-- ⬜ OpenPGP: Signatur prüfen und erstellen, verschlüsseln (z. B. mit Sequoia)
-- ⬜ Datenschutz-Einstellungen gebündelt (externe Inhalte, Favicons, Lesebestätigungen)
+**Kontakte und Kalender**
+- ⬜ Kontakte: Gruppen, Doppelte erkennen, Import und Export (vCard, CSV)
+- ⬜ Kalender: wiederkehrende Termine bearbeiten, Erinnerungen, Einladungen beantworten, mehrere Kalender
+- ⬜ Abgleich mit Google und Microsoft (Kalender, Kontakte)
 
-## Phase 5 – Kontakte
-
-- ⬜ Adressbuch: Namen, E-Mail-Adressen, Telefonnummern, Bild
-- ⬜ Automatisch aus gesendeten Mails lernen, Vervollständigung im Editor
-- ⬜ Gruppen, Doppelte erkennen
-- ⬜ Import/Export (vCard, CSV)
-- ⬜ Abgleich per CardDAV, Google People API, Microsoft Graph
-
-## Phase 6 – Kalender
-
-- ⬜ Tages-, Wochen- und Monatsansicht, Kalenderwochen
-- ⬜ Termine anlegen, bearbeiten, löschen, wiederkehrend, Erinnerungen
-- ⬜ Einladungen (iCalendar/iMIP) senden, annehmen, ablehnen
-- ⬜ Mehrere und gemeinsame Kalender
-- ⬜ Abgleich per CalDAV, Google Calendar, Microsoft Graph
-
-## Phase 7 – Aufgaben
-
-- ⬜ Aufgaben mit Fälligkeit, Priorität, Kategorie, Erinnerung
-- ⬜ Aus einer Mail eine Aufgabe machen, mit Terminen verknüpfen
-- ⬜ Abgleich per CalDAV (VTODO), Google Tasks, Microsoft To Do
+**Aufgaben**
+- ⬜ Aufgaben mit Fälligkeit und Erinnerung, aus einer Mail eine Aufgabe machen
 
 ## Laufend
 
 - Spam-Erkennung bleibt beim Server; die App nutzt Junk-Ordner und das Junk-Kommando.
-- Avatare: Favicon/BIMI-Cache verbessern.
+- Avatare: Favicon- und BIMI-Cache verbessern.
