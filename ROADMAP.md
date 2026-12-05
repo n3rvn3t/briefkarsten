@@ -4,21 +4,21 @@ Was schon da ist und was noch kommt. Die Reihenfolge der offenen Punkte kann sic
 
 Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 
-## Stand (Dezember 2026, Version 0.3.3)
+## Stand (Dezember 2026, Version 0.3.4-RC1)
 
 | Bereich | Stand |
 |---|---|
-| Konten | IMAP und SMTP mit Passwort ✅ · Gmail per OAuth2 ✅ (Google-Freigabe steht aus, bis dahin nur Testkonten) · Microsoft per OAuth2 🟡 (eingebaut, Test mit echtem Konto steht aus) · POP3 🟡 (nur Grundgerüst) · mehrere Konten mit „Alle Posteingänge“, Reihenfolge per Ziehen in der Ordnerleiste, Anzeigename, Farbe und Signatur je Konto ✅ |
+| Konten | Cache-Größe je Konto mit „Komprimieren“ und „Cache leeren“ ✅ · IMAP und SMTP mit Passwort ✅ · Gmail per OAuth2 ✅ (Google-Freigabe steht aus, bis dahin nur Testkonten) · Microsoft per OAuth2 🟡 (eingebaut, Test mit echtem Konto steht aus) · POP3 🟡 (nur Grundgerüst) · mehrere Konten mit „Alle Posteingänge“, Reihenfolge per Ziehen in der Ordnerleiste, Anzeigename, Farbe und Signatur je Konto ✅ |
 | Ordner | Sonderordner mit Rollen und Symbolen, Stammordner wählbar, anlegen, umbenennen, verschieben, löschen, Farben, ausblenden, Konten und Ordner einklappbar, ganze Ordnerleiste zur schmalen Symbolleiste einklappbar (fester Ausklapp-Pfeil oben) ✅ |
-| Lesen | Lesebereich rechts/unten/aus, sichere HTML-Ansicht, externe Bilder je Absender erlauben, Linkprüfung, Phishing-Hinweis, Unterhaltungen, Zoom, Quellcode anzeigen, dunkle Mails im dunklen Modus ✅ |
-| Schreiben | Formatierter Text, Schriftart und -größe, Anhänge, Weiterleiten mit Anhängen, Entwürfe, Signaturen je Konto, Adressvorschläge, Postausgang ohne Verbindung, eigenes Editor-Fenster ✅ |
+| Lesen | Lesebereich rechts/unten/aus, sichere HTML-Ansicht, externe Bilder je Absender erlauben, Linkprüfung, Phishing-Hinweis, Unterhaltungen, Zoom, Quellcode anzeigen, dunkle Mails im dunklen Modus, einzelne Mail per Sonne/Mond hell zeigen (gemerkt je Mail) ✅ |
+| Schreiben | Formatierter Text, Schriftart, -größe und -farbe (16 Standardfarben und eigene), Bilder direkt im Text, Emoji-Auswahl, Anhänge, Weiterleiten mit Anhängen, Speichern mit Zielauswahl, Entwürfe, Signaturen je Konto, Adressvorschläge mit Empfänger-Verlauf je Konto, Anhang-Erinnerung („anbei“ ohne Anhang), Postausgang ohne Verbindung, eigenes Editor-Fenster ✅ |
 | Ordnen | Verschieben und Kopieren per Drag & Drop, Archivieren, Mehrfachauswahl mit Rückgängig, Tags (IMAP-Schlüsselwörter, bei Microsoft lokal), Wiedervorlage, Regeln für neue Mails (einklappbar) ✅ |
 | Suche | Sofortfilter, Volltext auf dem Server, alle Ordner, Operatoren (`from:`, `has:attachment`, `after:` …), Schnellfilter und Tag-Filter, Suchfeld wird beim Tippen breiter ✅ |
 | Kalender | Lokal und verschlüsselt: Tag, Arbeitswoche, Woche, Monat, Termine per Ziehen anlegen und verschieben, Einladungen aus Mails übernehmen ✅ |
 | Kontakte | Adressbuch (lokal, verschlüsselt) mit „Häufig verwendet“ und Kontaktauswahl ✅ |
 | Import | Outlook-Datendateien (.pst) mit Ordnerstruktur 🟡 (eingebaut, Test mit echten Dateien steht aus) |
 | Sicherheit | TLS/STARTTLS, Schlüsselbund oder Tresor mit Master-Passwort, verschlüsselter Cache (SQLCipher), HTML-Bereinigung, Linkprüfung mit Warnung vor Täuschungen, Phishing-Hinweis (Anzeigename gegen Absender-Domain, SPF/DKIM/DMARC aus Authentication-Results), signierte Updates ✅ |
-| Oberfläche | Hell/Dunkel, Stil Modern/Klassisch, frei wählbare Akzentfarbe, alle Menüs anpassbar, Befehlspalette, Textgröße, Statusanzeige neben der Suche, Tray und Benachrichtigungen, Auto-Update, Minispiel „Briefkarsten Simulator“ (scharf in jeder Größe), Schnellaktionen nur beim Überfahren ✅ |
+| Oberfläche | Hell/Dunkel, Stil Modern/Klassisch, frei wählbare Akzentfarbe, alle Menüs anpassbar, Befehlspalette, Textgröße, Statusanzeige neben der Suche, Tray und Benachrichtigungen, Auto-Update, Minispiel „Briefkarsten Simulator“ (scharf in jeder Größe, startbar über Strg+K, 10 Stufen bis zu Kampfrobotern mit Laseraugen), Schnellaktionen nur beim Überfahren ✅ |
 | Pakete | Windows-Setup und portable ZIP, AppImage, deb, Arch-Paket ✅ |
 
 ## Als Nächstes
@@ -51,6 +51,9 @@ Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 
 **Aufgaben**
 - ⬜ Aufgaben mit Fälligkeit und Erinnerung, aus einer Mail eine Aufgabe machen
+
+**Für (viel) später**
+- ⬜ Weitere Sprachen für Oberfläche und Anleitung, zuerst Englisch
 
 ## Laufend
 

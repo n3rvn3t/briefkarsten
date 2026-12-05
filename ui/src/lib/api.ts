@@ -90,8 +90,9 @@ export const searchMessages = (query: string, accountId?: string, folder?: strin
   call<MessageSummary[]>("search_messages", { query, accountId, folder });
 export const getMessage = (accountId: string, folder: string, id: string, allowRemote = false) =>
   call<Message>("get_message", { accountId, folder, id, allowRemote });
+/** Anhang speichern; ein Dialog fragt, wohin. null: abgebrochen. */
 export const saveAttachment = (accountId: string, folder: string, id: string, part: number) =>
-  call<{ path: string; risky: boolean }>("save_attachment", { accountId, folder, id, part });
+  call<{ path: string; risky: boolean } | null>("save_attachment", { accountId, folder, id, part });
 export const openAttachment = (accountId: string, folder: string, id: string, part: number) =>
   call<void>("open_attachment", { accountId, folder, id, part });
 export const revealFile = (path: string) => call<void>("reveal_file", { path });
@@ -147,6 +148,11 @@ export const listContacts = () => call<Contact[]>("list_contacts");
 export const saveContact = (contact: Contact) => call<number>("save_contact", { contact });
 export const deleteContact = (id: number) => call<void>("delete_contact", { id });
 export const frequentAddresses = (limit = 50) => call<FrequentAddress[]>("frequent_addresses", { limit });
+export interface CacheInfo { file_bytes: number; messages: number; bodies: number; body_bytes: number; free_bytes: number }
+export const cacheInfo = (accountId: string) => call<CacheInfo>("cache_info", { accountId });
+export const clearCache = (accountId: string) => call<CacheInfo>("clear_cache", { accountId });
+export const compactCache = (accountId: string) => call<CacheInfo>("compact_cache", { accountId });
+export const sentAddresses = (accountId: string, limit = 500) => call<FrequentAddress[]>("sent_addresses", { accountId, limit });
 export type MicrosoftApp = { client_id: string; tenant: string };
 export const getMicrosoftApp = () => call<MicrosoftApp>("get_microsoft_app");
 export const setMicrosoftApp = (app: MicrosoftApp) => call<void>("set_microsoft_app", { app });
@@ -171,8 +177,8 @@ export const sendOutbox = () => call<number>("send_outbox");
 export const openComposeWindow = (init: unknown, title: string) => call<void>("open_compose_window", { init, title });
 /** Startinhalt im losgelösten Editor-Fenster abholen. */
 export const takeComposeInit = <T>() => call<T | null>("take_compose_init");
-/** Anhang aus dem Editor speichern (Downloads) oder öffnen. */
-export const saveFile = (name: string, data: string) => call<{ path: string; risky: boolean }>("save_file", { name, data });
+/** Anhang aus dem Editor speichern (Dialog fragt, wohin; null = abgebrochen) oder öffnen. */
+export const saveFile = (name: string, data: string) => call<{ path: string; risky: boolean } | null>("save_file", { name, data });
 export const openFile = (name: string, data: string) => call<void>("open_file", { name, data });
 /** Wiedervorlage-Zeitpunkte der Mails im Ordner „Wiedervorlage“: [Nachrichten-ID, Unix-Sekunden]. */
 export const snoozeLabels = (accountId: string, folder: string) => call<[string, number][]>("snooze_labels", { accountId, folder });

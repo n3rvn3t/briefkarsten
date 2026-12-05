@@ -12,7 +12,7 @@ const BRANDS: &[(&str, &[&str])] = &[
     ("paypal", &["paypal.de", "paypal.com"]),
     ("amazon", &["amazon.de", "amazon.com", "amazon.co.uk", "amazonaws.com", "amazonses.com"]),
     ("sparkasse", &["sparkasse.de", "s-internetservice.de", "sparkassen-direkt.de", "dsgv.de"]),
-    ("volksbank", &["vr.de", "volksbank.de", "atruvia.de"]),
+    ("volksbank", &["vr.de", "volksbank.de", "atruvia.de", "bvr.de"]),
     ("commerzbank", &["commerzbank.de", "commerzbank.com"]),
     ("deutsche bank", &["db.com", "deutsche-bank.de"]),
     ("postbank", &["postbank.de"]),
@@ -78,6 +78,25 @@ fn official(host: &str, domains: &[&str]) -> bool {
     domains.iter().any(|d| host == *d || host.ends_with(&format!(".{d}")))
 }
 
+/// Genossenschaftsbanken und Sparkassen haben Hunderte regionale Domains
+/// („vbkraichgau.de“, „volksbank-mittelhessen.de“, „ksk-reutlingen.de“). Für diese
+/// Marken zählt eine deutsche oder österreichische Domain, deren Name mit einem der
+/// üblichen Kürzel beginnt, als echt. Fällt die Absenderprüfung durch, warnt
+/// [`auth_failure`] trotzdem.
+const REGIONAL: &[(&str, &[&str])] = &[
+    ("volksbank", &["volksbank", "vb", "vr", "voba", "vrbank", "raiba", "raiffeisen", "rvb", "bbbank"]),
+    ("raiffeisenbank", &["raiffeisen", "raiba", "vr", "vb", "rvb"]),
+    ("raiffeisen", &["raiffeisen", "raiba", "vr", "vb", "rvb"]),
+    ("sparkasse", &["sparkasse", "spk", "ksk", "kreissparkasse", "stadtsparkasse", "kskwn", "sskm", "ssk", "haspa", "naspa", "taunussparkasse", "foerde-sparkasse"]),
+];
+
+fn regional(host: &str, word: &str) -> bool {
+    let Some((_, prefixes)) = REGIONAL.iter().find(|(w, _)| *w == word) else { return false };
+    let base = base_domain(host);
+    let Some((label, tld)) = base.rsplit_once('.') else { return false };
+    matches!(tld, "de" | "at") && prefixes.iter().any(|p| label.starts_with(p))
+}
+
 /// Grund, wenn der Anzeigename einen anderen Absender vorgibt, als die Adresse zeigt.
 pub fn name_mismatch(name: Option<&str>, email: &str) -> Option<String> {
     let name = name?.trim();
@@ -94,7 +113,7 @@ pub fn name_mismatch(name: Option<&str>, email: &str) -> Option<String> {
         }
     }
     for (word, domains) in BRANDS {
-        if has_word(name, word) && !official(&domain, domains) {
+        if has_word(name, word) && !official(&domain, domains) && !regional(&domain, word) {
             return Some(format!("Der Name „{name}“ passt nicht zur Absenderadresse {domain}."));
         }
     }
@@ -177,6 +196,19 @@ mod tests {
         assert!(name_mismatch(None, "x@y.de").is_none());
         // Wortgrenzen: „Ingrid“ ist nicht „ING“, „Mandhla“ nicht „DHL“.
         assert!(name_mismatch(Some("Ingrid Mandhla"), "ingrid@gmx.de").is_none());
+    }
+
+    #[test]
+    fn regionale_banken() {
+        assert!(name_mismatch(Some("Volksbank Kraichgau eG"), "info@vbkraichgau.de").is_none());
+        assert!(name_mismatch(Some("Volksbank Mittelhessen"), "service@volksbank-mittelhessen.de").is_none());
+        assert!(name_mismatch(Some("VR Bank Volksbank"), "info@mail.vrbank-sw.de").is_none());
+        assert!(name_mismatch(Some("Kreissparkasse Reutlingen"), "info@ksk-reutlingen.de").is_none());
+        assert!(name_mismatch(Some("Sparkasse KölnBonn"), "service@sparkasse-koelnbonn.de").is_none());
+        // Fremde Endung oder fremder Name bleiben verdächtig.
+        assert!(name_mismatch(Some("Volksbank Kraichgau eG"), "info@vbkraichgau-sicherheit.com").is_some());
+        assert!(name_mismatch(Some("Volksbank"), "alert@konto-update.de").is_some());
+        assert!(name_mismatch(Some("Sparkasse"), "info@sicherheit-online.de").is_some());
     }
 
     #[test]

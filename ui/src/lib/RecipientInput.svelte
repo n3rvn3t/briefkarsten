@@ -1,8 +1,9 @@
 <script lang="ts">
   // Empfängerfeld mit Adress-Chips: Komma, Semikolon, Enter oder Tab machen aus dem
   // Getippten einen Chip, das x entfernt ihn. Vorschläge kommen aus Kontakten und
-  // bisher genutzten Adressen. Nach außen bleibt der Wert ein Text „a; b; c“.
+  // bisher genutzten Adressen; ohne Eingabe zeigt die Liste den Empfänger-Verlauf des Kontos. Nach außen bleibt der Wert ein Text „a; b; c“.
   import X from "@lucide/svelte/icons/x";
+  import History from "@lucide/svelte/icons/history";
   import { parseAddresses, splitAddresses, suggestAddresses, type Suggestion } from "./compose";
 
   let { value = $bindable(""), id, label, pool, placeholder = "", onchange }: {
@@ -137,7 +138,7 @@
         {#each suggestions as s, i (s.email)}
           <li role="option" aria-selected={i === active}>
             <button type="button" tabindex="-1" class:on={i === active} onmousedown={(e) => { e.preventDefault(); take(s); }} onmouseenter={() => (active = i)}>
-              <span class="n">{s.name ?? s.email}</span>{#if s.name}<span class="e">{s.email}</span>{/if}
+              <span class="n">{s.name ?? s.email}{#if s.sent}<span class="h" title="Von diesem Konto {s.sent}× angeschrieben"><History size={11} /></span>{/if}</span>{#if s.name}<span class="e">{s.email}</span>{/if}
             </button>
           </li>
         {/each}
@@ -169,6 +170,7 @@
   }
   .list button { display: flex; flex-direction: column; width: 100%; padding: 6px 10px; border-radius: 6px; text-align: left; }
   .list button.on { background: var(--hover); }
-  .n { font-size: 13px; }
+  .n { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .h { display: inline-flex; color: var(--muted); }
   .e { font-size: 12px; color: var(--muted); }
 </style>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { discardDraft, frequentAddresses, holdOutbox, listContacts, openFile, removeOutbox, saveDraft, saveFile, sendMessage, systemFonts } from "./api";
+  import { discardDraft, frequentAddresses, holdOutbox, listContacts, openFile, removeOutbox, saveDraft, sentAddresses, saveFile, sendMessage, systemFonts } from "./api";
   import { onDestroy } from "svelte";
   import Save from "@lucide/svelte/icons/save";
   import Bold from "@lucide/svelte/icons/bold";
@@ -16,7 +16,13 @@
   import Minimize2 from "@lucide/svelte/icons/minimize-2";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Download from "@lucide/svelte/icons/download";
-  import { buildDraft, fontOptions, swapSignature, type ComposeInit } from "./compose";
+  import Baseline from "@lucide/svelte/icons/baseline";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import ImageIcon from "@lucide/svelte/icons/image";
+  import Smile from "@lucide/svelte/icons/smile";
+  import Clock from "@lucide/svelte/icons/clock";
+  import { EMOJI_GROUPS, loadRecent, pushRecent, saveRecent } from "./emoji";
+  import { buildDraft, fontOptions, swapSignature, withSentHistory, attachmentWord, ownText, TEXT_COLORS, type ComposeInit } from "./compose";
   import ContactPicker from "./ContactPicker.svelte";
   import RecipientInput from "./RecipientInput.svelte";
   import type { Suggestion } from "./compose";
@@ -63,10 +69,18 @@
   // Kontaktauswahl, geöffnet über die Beschriftung An/Cc/Bcc.
   let picking = $state<"to" | "cc" | "bcc" | null>(null);
   // Vorschläge für die Empfängerfelder: Kontakte und bisher genutzte Adressen.
-  let pool = $state<Suggestion[]>([]);
+  let basePool = $state<Suggestion[]>([]);
   Promise.all([listContacts().catch(() => []), frequentAddresses(300).catch(() => [])]).then(([c, f]) => {
-    pool = [...c.map((x) => ({ name: x.name || null, email: x.email, count: 1000 })), ...f];
+    basePool = [...c.map((x) => ({ name: x.name || null, email: x.email, count: 1000 })), ...f];
   });
+  // Empfänger-Verlauf des gewählten Absenderkontos: diese Adressen kommen zuerst
+  // und erscheinen schon ohne Eingabe. Wechselt das Konto, wechselt der Verlauf.
+  let sentHistory = $state<{ name: string | null; email: string; count: number }[]>([]);
+  $effect(() => {
+    const id = accountId;
+    sentAddresses(id).then((h) => { if (id === accountId) sentHistory = h; }).catch(() => (sentHistory = []));
+  });
+  const pool = $derived(withSentHistory(basePool, sentHistory));
   const join = (current: string, added: string[]) =>
     added.length ? [current.trim().replace(/[;,]\s*$/, ""), ...added].filter(Boolean).join("; ") : current;
   function picked(a: Record<"to" | "cc" | "bcc", string[]>) {
@@ -137,6 +151,7 @@
 
   $effect(() => {
     editor.innerHTML = start.bodyHtml;
+    checkAttach();
     // Bei Antworten in die erste Zeile, sonst ins Empfängerfeld.
     if (start.to) {
       editor.focus();
@@ -166,15 +181,82 @@
     document.addEventListener("selectionchange", rememberRange);
     return () => document.removeEventListener("selectionchange", rememberRange);
   });
-  function styled(name: "fontName" | "fontSize", value: string) {
+  function restoreRange() {
     editor.focus();
     if (lastRange) {
       getSelection()?.removeAllRanges();
       getSelection()?.addRange(lastRange);
     }
+  }
+  function styled(name: "fontName" | "fontSize" | "foreColor", value: string) {
+    restoreRange();
     document.execCommand("styleWithCSS", false, "true");
     document.execCommand(name, false, value);
     dirty = true;
+  }
+
+  // Schriftfarbe: Knopf färbt mit der zuletzt gewählten Farbe, der Pfeil öffnet die Auswahl
+  // mit 16 Standardfarben und einem Farbwähler für eigene Farben.
+  let textColor = $state(TEXT_COLORS[4]);
+  let pop = $state<"color" | "emoji" | null>(null);
+  function applyColor(c: string) {
+    textColor = c;
+    pop = null;
+    styled("foreColor", c);
+  }
+  function closePops(e: MouseEvent) {
+    if (pop && !(e.target as Element | null)?.closest?.(".popwrap")) pop = null;
+  }
+
+  // Emojis: Gruppen und die zuletzt benutzten (lokal gemerkt).
+  let recentEmoji = $state<string[]>(loadRecent());
+  let emojiGroup = $state(loadRecent().length ? "recent" : EMOJI_GROUPS[0].id);
+  const emojiList = $derived(emojiGroup === "recent" ? recentEmoji : (EMOJI_GROUPS.find((g) => g.id === emojiGroup)?.items ?? []));
+  function insertEmoji(e: string) {
+    restoreRange();
+    document.execCommand("insertText", false, e);
+    recentEmoji = pushRecent(recentEmoji, e);
+    saveRecent(recentEmoji);
+    dirty = true;
+  }
+
+  // Bilder direkt in die Mail: als data:-Adresse im Editor, beim Senden werden sie
+  // eingebettete Teile (cid:). Sehr große Bilder lieber als Anhang schicken.
+  const IMAGE_LIMIT = 5 * 1024 * 1024;
+  const IMAGE_WIDTH = 640;
+  let imagePicker: HTMLInputElement;
+  async function insertImages(list: Iterable<File>) {
+    for (const f of list) {
+      if (!f.type.startsWith("image/")) continue;
+      if (f.size > IMAGE_LIMIT) {
+        error = `Das Bild „${f.name}“ ist ${formatSize(f.size)} groß. Bilder im Text dürfen höchstens 5 MB haben; größere bitte als Anhang senden.`;
+        continue;
+      }
+      const url = `data:${f.type};base64,${toBase64(await f.arrayBuffer())}`;
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = f.name;
+      img.style.maxWidth = "100%";
+      img.style.height = "auto";
+      // Große Fotos nicht in voller Breite: andere Mailprogramme zeigen sonst Riesenbilder.
+      await img.decode().catch(() => {});
+      if (img.naturalWidth > IMAGE_WIDTH) img.width = IMAGE_WIDTH;
+      restoreRange();
+      const sel = getSelection();
+      const range = sel?.rangeCount && editor.contains(sel.anchorNode) ? sel.getRangeAt(0) : null;
+      if (range) {
+        range.deleteContents();
+        range.insertNode(img);
+        range.setStartAfter(img);
+        range.collapse(true);
+        sel!.removeAllRanges();
+        sel!.addRange(range);
+      } else {
+        editor.append(img);
+      }
+      dirty = true;
+    }
+    if (imagePicker) imagePicker.value = "";
   }
   // Schriftart-Auswahl: installierte Systemschriften, bis sie geladen sind die Ersatzliste.
   let FONTS = $state(fontOptions([]));
@@ -197,6 +279,7 @@
   async function saveAttachment(f: OutgoingAttachment) {
     try {
       const r = await saveFile(f.name, f.data);
+      if (!r) return;
       savedFile = `Gespeichert unter ${r.path}`;
       setTimeout(() => (savedFile = null), 6000);
     } catch (e) {
@@ -228,6 +311,12 @@
   // Eingefügtes wird als reiner Text übernommen: keine fremden Skripte, Styles oder Tracking-Bilder.
   function paste(e: ClipboardEvent) {
     e.preventDefault();
+    // Ein kopiertes Bild (Bildschirmfoto) landet als Bild im Text.
+    const images = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
+    if (images.length && !e.clipboardData?.getData("text/plain")) {
+      insertImages(images);
+      return;
+    }
     const text = e.clipboardData?.getData("text/plain") ?? "";
     document.execCommand("insertText", false, text);
   }
@@ -242,9 +331,15 @@
 
   const isEmpty = () => !to.trim() && !cc.trim() && !bcc.trim() && !subject.trim() && !(editor?.innerText ?? "").trim() && !files.length;
 
+  /** Laufendes Speichern, damit „Verwerfen“ darauf warten kann. */
+  let pendingSave: Promise<void> | null = null;
   /** Als Entwurf auf dem Server ablegen (ersetzt die vorige Fassung). */
-  async function save(quiet = false): Promise<void> {
-    if (saving || finished || !editor || isEmpty()) return;
+  function save(quiet = false): Promise<void> {
+    if (saving || finished || !editor || isEmpty()) return pendingSave ?? Promise.resolve();
+    pendingSave = saveNow(quiet).finally(() => (pendingSave = null));
+    return pendingSave;
+  }
+  async function saveNow(quiet: boolean): Promise<void> {
     const { draft } = buildDraft(start, to, cc, bcc, subject, editor, files.map(({ name, mime, data }) => ({ name, mime, data })));
     saving = true;
     dirty = false;
@@ -281,6 +376,8 @@
 
   async function discard() {
     finished = true;
+    // Speichert gerade der Autosave, erst abwarten: sonst bliebe die neue Fassung liegen.
+    if (pendingSave) await pendingSave.catch(() => {});
     if (savedOnce || replaceId) {
       try {
         await discardDraft(savedAccount ?? accountId, draftId, replaceId);
@@ -292,8 +389,29 @@
     onclose();
   }
 
+  // Anhang-Erinnerung: Erwähnt der eigene Text einen Anhang, ohne dass einer da ist,
+  // erscheint ein Hinweis; beim Senden fragt die Leiste, ob ohne Anhang gesendet wird.
+  let attachWord = $state<string | null>(null);
+  let attachHintOff = $state(false);
+  let askAttach = $state(false);
+  let noAttachOk = false;
+  let attachTimer: ReturnType<typeof setTimeout> | undefined;
+  function checkAttach() {
+    clearTimeout(attachTimer);
+    attachTimer = setTimeout(() => { if (editor) attachWord = attachmentWord(ownText(editor)); }, 300);
+  }
+  const attachMissing = $derived(!!attachWord && !files.length);
+  $effect(() => { if (!attachMissing) askAttach = false; });
+  onDestroy(() => clearTimeout(attachTimer));
+
   async function send() {
     if (busy) return;
+    if (editor) attachWord = attachmentWord(ownText(editor));
+    if (attachWord && !files.length && !noAttachOk) {
+      askAttach = true;
+      attachHintOff = false;
+      return;
+    }
     if (total > LIMIT) {
       error = `Die Anhänge sind zusammen ${formatSize(total)} groß. Viele Server nehmen höchstens 25 MB an.`;
       return;
@@ -329,8 +447,10 @@
   }
 </script>
 
+<svelte:window onmousedown={closePops} onkeydown={(e) => { if (e.key === "Escape" && pop) { e.stopPropagation(); pop = null; } }} />
+
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="composer" aria-label="Neue Nachricht" onkeydown={keys} oninput={() => (dirty = true)}>
+<section class="composer" aria-label="Neue Nachricht" onkeydown={keys} oninput={() => { dirty = true; checkAttach(); }}>
   <div class="bar">
     <button class="primary" onclick={send} disabled={busy} title="Senden (Strg+Enter)"><SendIcon size={16} /> {busy ? "Wird gesendet …" : "Senden"}</button>
     <button onclick={() => save()} disabled={busy || saving} title="Als Entwurf speichern (Strg+S)"><Save size={16} /> Speichern</button>
@@ -389,6 +509,25 @@
     </div>
   {/if}
 
+  {#if attachMissing && (askAttach || !attachHintOff)}
+    <div class="attachhint" class:ask={askAttach} role={askAttach ? "alertdialog" : "status"} aria-label="Anhang-Erinnerung">
+      <Paperclip size={15} />
+      <span class="msg">
+        {#if askAttach}<b>Ohne Anhang senden?</b> Im Text steht „{attachWord}“.
+        {:else}Im Text steht „{attachWord}“, aber es ist noch keine Datei angehängt.{/if}
+      </span>
+      <span class="acts">
+      <button onclick={() => picker.click()}>Datei anhängen</button>
+      {#if askAttach}
+        <button class="go" onclick={() => { noAttachOk = true; askAttach = false; send(); }}>Ohne Anhang senden</button>
+        <button onclick={() => (askAttach = false)}>Abbrechen</button>
+      {:else}
+        <button onclick={() => (attachHintOff = true)} title="Hinweis ausblenden" aria-label="Hinweis ausblenden"><X size={14} /></button>
+      {/if}
+      </span>
+    </div>
+  {/if}
+
   <div class="fmt" role="toolbar" aria-label="Formatierung">
     <button onclick={() => cmd("bold")} title="Fett (Strg+B)" aria-label="Fett"><Bold size={16} /></button>
     <button onclick={() => cmd("italic")} title="Kursiv (Strg+I)" aria-label="Kursiv"><Italic size={16} /></button>
@@ -403,6 +542,28 @@
       <option value="" disabled selected hidden>Größe</option>
       {#each SIZES as z (z.value)}<option value={z.value}>{z.label}</option>{/each}
     </select>
+    <span class="popwrap">
+      <span class="split">
+        <button onclick={() => applyColor(textColor)} title="Schriftfarbe" aria-label="Schriftfarbe {textColor}">
+          <span class="colorbtn"><Baseline size={16} /><span class="colorbar" style:background={textColor}></span></span></button>
+        <button class="caret" class:on={pop === "color"} onclick={() => (pop = pop === "color" ? null : "color")} title="Farbe wählen" aria-label="Farbe wählen" aria-expanded={pop === "color"}><ChevronDown size={12} /></button>
+      </span>
+      {#if pop === "color"}
+        <div class="pop colors" role="dialog" aria-label="Schriftfarbe">
+          <div class="poptitle">Schriftfarbe</div>
+          <div class="swatches">
+            {#each TEXT_COLORS as c (c)}
+              <button class="sw" class:on={c === textColor} style:background={c} title={c} aria-label="Farbe {c}" onmousedown={(e) => e.preventDefault()} onclick={() => applyColor(c)}></button>
+            {/each}
+          </div>
+          <label class="custom">
+            <span class="rainbow"></span> Eigene Farbe …
+            <input type="color" value={textColor} onchange={(e) => applyColor(e.currentTarget.value)} />
+            <span class="hex">{textColor.toUpperCase()}</span>
+          </label>
+        </div>
+      {/if}
+    </span>
     {#if linkUrl === null}
       <button onclick={startLink} title="Link einfügen" aria-label="Link einfügen"><Link size={16} /></button>
     {:else}
@@ -413,6 +574,29 @@
         <button type="button" onclick={() => (linkUrl = null)} aria-label="Abbrechen"><X size={14} /></button>
       </form>
     {/if}
+    <button onclick={() => imagePicker.click()} title="Bild in die Mail einfügen" aria-label="Bild einfügen"><ImageIcon size={16} /></button>
+    <input bind:this={imagePicker} type="file" accept="image/*" multiple hidden onchange={(e) => insertImages(Array.from(e.currentTarget.files ?? []))} />
+    <span class="popwrap">
+      <button class:on={pop === "emoji"} onclick={() => (pop = pop === "emoji" ? null : "emoji")} title="Emoji einfügen" aria-label="Emoji einfügen" aria-expanded={pop === "emoji"}><Smile size={16} /></button>
+      {#if pop === "emoji"}
+        <div class="pop emojis" role="dialog" aria-label="Emoji einfügen">
+          <div class="tabs" role="tablist">
+            <button role="tab" class:on={emojiGroup === "recent"} aria-selected={emojiGroup === "recent"} title="Zuletzt benutzt" onclick={() => (emojiGroup = "recent")}><Clock size={15} /></button>
+            {#each EMOJI_GROUPS as g (g.id)}
+              <button role="tab" class:on={emojiGroup === g.id} aria-selected={emojiGroup === g.id} title={g.label} onclick={() => (emojiGroup = g.id)}>{g.icon}</button>
+            {/each}
+          </div>
+          <div class="poptitle">{emojiGroup === "recent" ? "Zuletzt benutzt" : EMOJI_GROUPS.find((g) => g.id === emojiGroup)?.label}</div>
+          <div class="emojigrid">
+            {#each emojiList as e, i (i + e)}
+              <button onmousedown={(ev) => ev.preventDefault()} onclick={() => insertEmoji(e)} aria-label={e}>{e}</button>
+            {:else}
+              <p class="none">Noch keine benutzt.</p>
+            {/each}
+          </div>
+        </div>
+      {/if}
+    </span>
     <button onclick={() => picker.click()} title="Datei anhängen" aria-label="Datei anhängen"><Paperclip size={16} /></button>
     <input bind:this={picker} type="file" multiple hidden onchange={(e) => addFiles(e.currentTarget.files)} />
     <button onclick={() => cmd("removeFormat")} title="Formatierung entfernen" aria-label="Formatierung entfernen"><RemoveFormatting size={16} /></button>
@@ -445,6 +629,34 @@
   }
   .fmt .fontsel { width: 118px; }
   .fmt .sizesel { width: 80px; }
+  .popwrap { position: relative; display: inline-flex; }
+  .split { display: inline-flex; align-items: center; }
+  .fmt .split button:first-child { padding-right: 3px; border-radius: 6px 0 0 6px; }
+  .fmt .split .caret { padding: 5px 3px; border-radius: 0 6px 6px 0; color: var(--muted); }
+  .fmt button.on { background: var(--hover); }
+  .colorbtn { display: inline-flex; flex-direction: column; align-items: center; gap: 0; }
+  .colorbar { width: 16px; height: 4px; border-radius: 2px; margin-top: -2px; border: 1px solid rgb(0 0 0 / 0.12); }
+  .pop {
+    position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; padding: 10px;
+    background: var(--pane); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 28px rgb(0 0 0 / 0.2);
+  }
+  .poptitle { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 0 8px; }
+  .colors { width: 216px; }
+  .swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+  .fmt .sw { width: 20px; height: 20px; padding: 0; border-radius: 5px; border: 1px solid rgb(0 0 0 / 0.18); }
+  .fmt .sw:hover { transform: scale(1.12); background-blend-mode: normal; }
+  .fmt .sw.on { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .custom { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 13px; cursor: pointer; position: relative; }
+  .custom input { position: absolute; left: 0; top: 10px; width: 22px; height: 22px; opacity: 0; cursor: pointer; }
+  .rainbow { width: 22px; height: 22px; border-radius: 50%; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); border: 1px solid rgb(0 0 0 / 0.15); }
+  .hex { margin-left: auto; font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); }
+  .emojis { width: 316px; }
+  .tabs { display: flex; gap: 2px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  .fmt .tabs button { padding: 3px 5px; font-size: 16px; line-height: 1; }
+  .emojigrid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; max-height: 220px; overflow-y: auto; }
+  .fmt .emojigrid button { justify-content: center; padding: 3px; font-size: 21px; line-height: 1.2; }
+  .none { grid-column: 1 / -1; margin: 6px 0; font-size: 13px; color: var(--muted); }
+  .editor :global(img) { max-width: 100%; height: auto; }
   .toobig { color: #c50f1f; font-size: 13px; align-self: center; }
   .composer { display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .bar { display: flex; align-items: center; gap: 4px; padding: 8px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
@@ -474,5 +686,16 @@
   .editor :global(blockquote) { margin: 0 0 0 4px; padding-left: 10px; border-left: 2px solid var(--border); color: var(--muted); }
   .editor :global(.quote-head) { font-size: 13px; margin: 8px 0; }
   .editor :global(hr) { border: 0; border-top: 1px solid var(--border); }
+  .attachhint {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 16px; font-size: 13px;
+    background: color-mix(in srgb, #f7c948 22%, var(--pane)); border-bottom: 1px solid color-mix(in srgb, #c99a06 40%, transparent);
+  }
+  .attachhint .msg { flex: 1; min-width: 160px; }
+  .attachhint .acts { display: flex; gap: 6px; flex-wrap: nowrap; }
+  .attachhint button { padding: 3px 10px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--text) 20%, transparent); }
+  .attachhint button:hover { background: var(--hover); }
+  .attachhint.ask { background: color-mix(in srgb, #f7c948 38%, var(--pane)); }
+  .attachhint .go { background: var(--accent-base); color: #fff; border-color: transparent; }
+  .attachhint .go:hover { background: var(--accent-base); filter: brightness(1.1); }
   .error { margin: 8px 16px 0; background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: 4px; font-size: 13px; }
 </style>

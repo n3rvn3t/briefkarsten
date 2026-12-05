@@ -840,6 +840,10 @@ impl MailBackend for ImapBackend {
             return Err(MailError::Protocol("Ungültiger Kopfzeilenname".into()));
         }
         self.ensure_selected(folder).await?;
+        // Gerade per APPEND abgelegte Entwürfe kennt eine Sitzung, die den Ordner schon
+        // ausgewählt hat, bei manchen Servern erst nach einem NOOP; sonst bliebe die
+        // neueste Fassung beim Verwerfen liegen.
+        self.session()?.noop().await.map_err(proto)?;
         let uids = self.session()?.uid_search(format!("HEADER {header} {}", quote(value))).await.map_err(proto)?;
         let mut ids: Vec<u32> = uids.into_iter().collect();
         ids.sort_unstable();

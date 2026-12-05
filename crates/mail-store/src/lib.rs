@@ -122,6 +122,17 @@ pub struct CachedFavicon {
 }
 
 /// Eintrag im Postausgang (ohne Inhalt).
+/// Kennzahlen des Mail-Caches eines Kontos.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+pub struct CacheStats {
+    pub messages: u64,
+    /// Mails, deren Text (samt Anhängen) lokal liegt.
+    pub bodies: u64,
+    pub body_bytes: u64,
+    /// Freier Platz in der Datei, den „Komprimieren“ zurückgibt.
+    pub free_bytes: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct OutboxItem {
     pub id: i64,
@@ -504,6 +515,34 @@ impl Store {
         Ok(out)
     }
 
+    /// Empfänger-Verlauf eines Kontos: alle Adressen aus seinem Gesendet-Ordner,
+    /// nach Anzahl der Mails, die an sie gingen. Eigene Adressen fallen weg.
+    pub fn sent_addresses(&self, account_id: &str, own: &[String], limit: usize) -> Result<Vec<FrequentAddress>> {
+        let mut counts: std::collections::HashMap<String, (Option<String>, String, u32)> = Default::default();
+        let mut st = self.conn.prepare(
+            "SELECT m.recipients FROM messages m JOIN folders f ON f.account_id = m.account_id AND f.path = m.folder
+             WHERE f.role = 'sent' AND m.account_id = ?1",
+        )?;
+        for row in st.query_map([account_id], |r| r.get::<_, String>(0))? {
+            for a in decode_addrs(&row?) {
+                let key = a.email.trim().to_lowercase();
+                if key.is_empty() || !key.contains('@') || own.iter().any(|o| o.eq_ignore_ascii_case(&key)) {
+                    continue;
+                }
+                let e = counts.entry(key).or_insert((None, a.email.trim().to_string(), 0));
+                e.2 += 1;
+                if e.0.is_none() {
+                    e.0 = a.name.filter(|n| !n.trim().is_empty());
+                }
+            }
+        }
+        let mut out: Vec<FrequentAddress> =
+            counts.into_values().map(|(name, email, count)| FrequentAddress { name, email, count }).collect();
+        out.sort_by(|a, b| b.count.cmp(&a.count).then(a.email.cmp(&b.email)));
+        out.truncate(limit);
+        Ok(out)
+    }
+
     // ---------- Kalender ----------
 
     /// Termine, die den Zeitraum [from, to) berühren, nach Beginn sortiert.
@@ -798,6 +837,39 @@ impl Store {
         })();
         let _ = self.conn.execute_batch("DETACH DATABASE old;");
         res
+    }
+
+    /// Inhalt des Caches für ein Konto: Mails, gespeicherte Mailtexte und deren Größe,
+    /// dazu der freie Platz in der Datei, den „Komprimieren“ zurückgibt.
+    pub fn cache_stats(&self, account_id: &str) -> Result<CacheStats> {
+        let messages: i64 = self.conn.query_row("SELECT COUNT(*) FROM messages WHERE account_id=?1", [account_id], |r| r.get(0))?;
+        let (bodies, body_bytes): (i64, i64) = self.conn.query_row(
+            "SELECT COUNT(*), COALESCE(SUM(LENGTH(raw)), 0) FROM bodies WHERE account_id=?1",
+            [account_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        let page: i64 = self.conn.query_row("SELECT CAST(page_size AS INTEGER) FROM pragma_page_size()", [], |r| r.get(0))?;
+        let free: i64 = self.conn.query_row("SELECT CAST(freelist_count AS INTEGER) FROM pragma_freelist_count()", [], |r| r.get(0))?;
+        Ok(CacheStats { messages: messages as u64, bodies: bodies as u64, body_bytes: body_bytes as u64, free_bytes: (page * free) as u64 })
+    }
+
+    /// Leert den Mail-Cache des Kontos: Mails und Mailtexte weg, die Ordner bleiben,
+    /// ihr Abgleichstand wird zurückgesetzt, damit der nächste Abgleich neu lädt.
+    /// Postausgang, Regeln und lokale Tags bleiben erhalten.
+    pub fn clear_mail_cache(&mut self, account_id: &str) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        for t in ["bodies", "messages"] {
+            tx.execute(&format!("DELETE FROM {t} WHERE account_id=?1"), [account_id])?;
+        }
+        tx.execute("UPDATE folders SET uid_validity=NULL, last_uid=NULL WHERE account_id=?1", [account_id])?;
+        tx.commit()?;
+        self.compact()
+    }
+
+    /// Gibt freien Platz in der Datei an das System zurück (SQLite VACUUM).
+    pub fn compact(&mut self) -> Result<()> {
+        self.conn.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")?;
+        Ok(())
     }
 
     pub fn remove_account(&mut self, account_id: &str) -> Result<()> {
@@ -1182,5 +1254,45 @@ mod tests {
         let f = s.frequent_addresses(&[], 10).unwrap();
         assert!(f.iter().any(|a| a.email == "x@y.de"));
         assert!(!f.iter().any(|a| a.email == "spam@evil.test"));
+    }
+
+    #[test]
+    fn empfaenger_verlauf_je_konto() {
+        let mut s = Store::in_memory().unwrap();
+        let sent = Folder { path: "Sent".into(), name: "Gesendet".into(), role: FolderRole::Sent, ..inbox() };
+        s.replace_folders("a", &[inbox(), sent.clone()]).unwrap();
+        s.replace_folders("b", &[Folder { account_id: "b".into(), ..sent }]).unwrap();
+        let mut m1 = msg("1", 100, false);
+        m1.folder = "Sent".into();
+        let mut m2 = msg("2", 200, false);
+        m2.folder = "Sent".into();
+        m2.to = vec![Address { name: None, email: "Anna@Example.net".into() }, Address { name: None, email: "ich@a.de".into() }];
+        let mut other = msg("3", 300, false);
+        other.account_id = "b".into();
+        other.folder = "Sent".into();
+        other.to = vec![Address { name: None, email: "nur-b@x.de".into() }];
+        // Posteingang zählt nicht: dort hat das Konto nichts gesendet.
+        let mut inb = msg("4", 400, false);
+        inb.to = vec![Address { name: None, email: "fremd@x.de".into() }];
+        s.upsert(&[m1, m2, other, inb]).unwrap();
+        let f = s.sent_addresses("a", &["ich@a.de".into()], 10).unwrap();
+        assert_eq!(f.iter().map(|a| (a.email.to_lowercase(), a.count)).collect::<Vec<_>>(), [("anna@example.net".to_string(), 2), ("b@c.de".to_string(), 1)]);
+        assert_eq!(f[0].name.as_deref(), Some("Anna"));
+        assert_eq!(s.sent_addresses("b", &[], 10).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn cache_leeren_und_komprimieren() {
+        let mut s = Store::in_memory().unwrap();
+        s.replace_folders("a", &[inbox()]).unwrap();
+        s.upsert(&[msg("1", 100, false), msg("2", 200, false)]).unwrap();
+        s.put_body("a", "INBOX", "1", &vec![b'x'; 5000], "", false).unwrap();
+        let st = s.cache_stats("a").unwrap();
+        assert_eq!((st.messages, st.bodies, st.body_bytes), (2, 1, 5000));
+        s.clear_mail_cache("a").unwrap();
+        assert_eq!(s.cache_stats("a").unwrap(), CacheStats::default());
+        // Ordner bleiben, damit die Ordnerleiste nicht leer wird.
+        assert_eq!(s.folders("a").unwrap().len(), 1);
+        s.compact().unwrap();
     }
 }

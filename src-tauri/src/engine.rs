@@ -38,6 +38,11 @@ pub struct Engine {
     tokens: Mutex<HashMap<AccountId, TokenSet>>,
     /// Postausgang-Einträge, die gerade im Editor bearbeitet werden: nicht automatisch senden.
     held: StdMutex<HashSet<(AccountId, i64)>>,
+    /// Postausgang-Einträge, die gerade gesendet werden: nicht doppelt anfassen.
+    sending: StdMutex<HashSet<(AccountId, i64)>>,
+    /// Je Ordner ein Schloss, damit derselbe Ordner nie gleichzeitig auf zwei Verbindungen
+    /// abgeglichen wird (sonst kämen Regeln und Benachrichtigungen doppelt).
+    folder_locks: StdMutex<HashMap<(AccountId, String), Arc<Mutex<()>>>>,
     /// Wann jede Verbindung zuletzt benutzt wurde. Nach längerer Pause wird sie vor dem
     /// nächsten Befehl geprüft, weil Router ruhende Verbindungen oft still kappen.
     last_used: StdMutex<HashMap<(AccountId, Lane), Instant>>,
@@ -64,6 +69,14 @@ pub struct Moved {
     /// Zielordner; `None` beim endgültigen Löschen.
     pub target: Option<String>,
     pub undo: Option<UndoMove>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CacheInfo {
+    /// Größe der Datei auf der Platte.
+    pub file_bytes: u64,
+    #[serde(flatten)]
+    pub stats: mail_store::CacheStats,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -141,6 +154,8 @@ impl Engine {
             connections: StdMutex::new(HashMap::new()),
             tokens: Mutex::new(HashMap::new()),
             held: StdMutex::new(HashSet::new()),
+            sending: StdMutex::new(HashSet::new()),
+            folder_locks: StdMutex::new(HashMap::new()),
             last_used: StdMutex::new(HashMap::new()),
         })
     }
@@ -423,6 +438,28 @@ impl Engine {
         list.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.email.cmp(&b.email)));
         list.truncate(limit);
         Ok(list)
+    }
+
+    /// Größe und Inhalt des lokalen Caches eines Kontos.
+    pub fn cache_info(&self, account_id: &str) -> R<CacheInfo> {
+        let stats = self.db(account_id)?.lock().unwrap().cache_stats(account_id).map_err(err)?;
+        Ok(CacheInfo { file_bytes: self.stores.file_size(account_id), stats })
+    }
+
+    /// Leert den Mail-Cache des Kontos; der nächste Abgleich lädt neu.
+    pub fn clear_cache(&self, account_id: &str) -> R<()> {
+        self.db(account_id)?.lock().unwrap().clear_mail_cache(account_id).map_err(err)
+    }
+
+    /// Gibt freien Platz der Cache-Datei an das System zurück.
+    pub fn compact_cache(&self, account_id: &str) -> R<()> {
+        self.db(account_id)?.lock().unwrap().compact().map_err(err)
+    }
+
+    /// Empfänger-Verlauf eines Kontos: Adressen, an die es schon geschrieben hat.
+    pub fn sent_addresses(&self, account_id: &str, limit: usize) -> R<Vec<mail_core::FrequentAddress>> {
+        let own: Vec<String> = self.accounts().iter().map(|a| a.email.to_lowercase()).collect();
+        self.db(account_id)?.lock().unwrap().sent_addresses(account_id, &own, limit).map_err(err)
     }
 
     pub fn reorder_accounts(&self, ids: &[String]) -> R<()> {
@@ -1013,30 +1050,55 @@ impl Engine {
         Ok(())
     }
 
-    /// Sendet eine Nachricht und legt sie in „Gesendete Elemente“ ab.
-    /// Gibt eine Warnung zurück, wenn der Versand klappte, das Ablegen aber nicht.
-    /// Ist der Postausgangsserver nicht erreichbar, kommt die Mail in den Postausgang
-    /// und wird beim nächsten Abgleich gesendet.
-    pub async fn send(&self, account_id: &str, draft: Draft) -> R<Option<String>> {
+    /// Legt eine Nachricht sofort in den Postausgang (wie andere Mailprogramme), damit der
+    /// Editor gleich schließen kann. Gesendet wird danach mit `deliver_queued`.
+    /// Gibt die Nummer des Eintrags zurück.
+    pub fn queue(&self, account_id: &str, draft: &Draft) -> R<i64> {
         let account = self.account(account_id)?;
         if account.outgoing.host.trim().is_empty() {
             return Err("Für dieses Konto ist kein Postausgangsserver eingetragen".into());
         }
         let from = Address { name: Some(account.display_name.clone()).filter(|n| n != &account.email), email: account.email.clone() };
-        let built = mail_smtp::build_message(&from, &draft).map_err(err)?;
-        match self.deliver(account_id, &built.from, &built.recipients, &built.raw).await {
-            Ok(warning) => Ok(warning),
-            Err(Delivery::Offline(e)) => {
-                self.db(account_id)?
-                    .lock()
-                    .unwrap()
-                    .outbox_add(&built.from, &built.recipients, &draft.subject, &built.raw)
-                    .map_err(err)?;
-                Ok(Some(format!(
-                    "Keine Verbindung zum Postausgangsserver ({e}). Die Nachricht liegt im Postausgang und wird automatisch gesendet, sobald die Verbindung wieder steht."
-                )))
+        let built = mail_smtp::build_message(&from, draft).map_err(err)?;
+        self.db(account_id)?
+            .lock()
+            .unwrap()
+            .outbox_add(&built.from, &built.recipients, &draft.subject, &built.raw)
+            .map_err(err)
+    }
+
+    /// Sendet einen gerade in den Postausgang gelegten Eintrag im Hintergrund. Klappt es,
+    /// verschwindet er aus dem Postausgang; ohne Verbindung wartet er auf den nächsten
+    /// Abgleich; abgelehnte Mails bleiben mit Fehlermeldung liegen.
+    pub async fn deliver_queued(&self, account_id: &str, id: i64, notify: &dyn Notify) {
+        let key = (account_id.to_string(), id);
+        if !self.sending.lock().unwrap().insert(key.clone()) {
+            return;
+        }
+        let result = self.deliver_queued_inner(account_id, id, notify).await;
+        self.sending.lock().unwrap().remove(&key);
+        if let Err(e) = result {
+            notify.error(account_id, &e);
+        }
+        notify.outbox(account_id);
+    }
+
+    async fn deliver_queued_inner(&self, account_id: &str, id: i64, notify: &dyn Notify) -> R<()> {
+        let Some((from, recipients, raw)) = self.db(account_id)?.lock().unwrap().outbox_message(id).map_err(err)? else { return Ok(()) };
+        match self.deliver(account_id, &from, &recipients, &raw).await {
+            Ok(warning) => {
+                self.db(account_id)?.lock().unwrap().outbox_remove(id).map_err(err)?;
+                if let Some(w) = warning {
+                    notify.error(account_id, &w);
+                }
+                Ok(())
             }
-            Err(Delivery::Failed(e)) => Err(e),
+            // Bleibt im Postausgang und geht beim nächsten Abgleich raus.
+            Err(Delivery::Offline(_)) => Ok(()),
+            Err(Delivery::Failed(e)) => {
+                self.db(account_id)?.lock().unwrap().outbox_failed(id, &e).map_err(err)?;
+                Err(format!("Senden fehlgeschlagen, die Nachricht liegt im Postausgang: {e}"))
+            }
         }
     }
 
@@ -1131,7 +1193,8 @@ impl Engine {
         let items = self.outbox(account_id)?;
         let mut sent = 0;
         for item in items.into_iter().filter(|i| manual || i.attempts < 3) {
-            if self.held.lock().unwrap().contains(&(account_id.to_string(), item.id)) {
+            let key = (account_id.to_string(), item.id);
+            if self.held.lock().unwrap().contains(&key) || self.sending.lock().unwrap().contains(&key) {
                 continue;
             }
             let Some((from, recipients, raw)) = self.db(account_id)?.lock().unwrap().outbox_message(item.id).map_err(err)? else { continue };
@@ -1204,6 +1267,8 @@ impl Engine {
 
     /// Gleicht einen Ordner ab und meldet Änderungen und neue Mails.
     async fn sync_one(&self, account_id: &str, folder: &Folder, notify: &dyn Notify, lane: Lane) -> R<()> {
+        let lock = self.folder_locks.lock().unwrap().entry((account_id.to_string(), folder.path.clone())).or_default().clone();
+        let _guard = lock.lock().await;
         let path = folder.path.clone();
         let known = self.db(account_id)?.lock().unwrap().sync_state(account_id, &path).map_err(err)?;
         let had_state = known.is_some();
@@ -1292,7 +1357,9 @@ impl Engine {
     pub async fn sync_inbox(&self, account_id: &str, notify: &dyn Notify) -> R<()> {
         let inbox = self.db(account_id)?.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.role == FolderRole::Inbox);
         let Some(inbox) = inbox else { return self.sync_account(account_id, notify).await };
-        self.sync_one(account_id, &inbox, notify, Lane::Background).await?;
+        // Neue Mails über die Bedien-Verbindung holen: Die Hintergrund-Verbindung kann gerade
+        // mit einem langen Abgleich beschäftigt sein, dann käme die Mail erst Minuten später.
+        self.sync_one(account_id, &inbox, notify, Lane::User).await?;
         let missing = self.db(account_id)?.lock().unwrap().missing_bodies(account_id, &inbox.path, PREFETCH_BODIES).map_err(err)?;
         for id in &missing {
             self.download_body_on(account_id, &inbox.path, id, Lane::Background).await?;

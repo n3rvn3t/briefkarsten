@@ -603,6 +603,38 @@ fn set_display_name(state: State<'_, AppState>, account_id: String, name: String
 }
 
 #[tauri::command]
+fn cache_info(state: State<'_, AppState>, account_id: String) -> Result<engine::CacheInfo, String> {
+    state.engine()?.cache_info(&account_id)
+}
+
+#[tauri::command]
+async fn clear_cache(app: AppHandle, state: State<'_, AppState>, account_id: String) -> Result<engine::CacheInfo, String> {
+    let engine = state.engine()?;
+    let e = engine.clone();
+    let id = account_id.clone();
+    // VACUUM kann bei großen Caches dauern: nicht im Hauptthread.
+    tauri::async_runtime::spawn_blocking(move || e.clear_cache(&id)).await.map_err(|e| e.to_string())??;
+    let notify = Events(app);
+    notify.changed(engine::Changed { account_id: account_id.clone(), folder: None });
+    let info = engine.cache_info(&account_id)?;
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = engine.sync_account(&account_id, &notify).await {
+            notify.error(&account_id, &e);
+        }
+    });
+    Ok(info)
+}
+
+#[tauri::command]
+async fn compact_cache(state: State<'_, AppState>, account_id: String) -> Result<engine::CacheInfo, String> {
+    let engine = state.engine()?;
+    let e = engine.clone();
+    let id = account_id.clone();
+    tauri::async_runtime::spawn_blocking(move || e.compact_cache(&id)).await.map_err(|e| e.to_string())??;
+    engine.cache_info(&account_id)
+}
+
+#[tauri::command]
 fn set_offline_months(app: AppHandle, state: State<'_, AppState>, account_id: String, months: u32) -> Result<(), String> {
     let engine = state.engine()?;
     engine.set_offline_months(&account_id, months)?;
@@ -646,6 +678,11 @@ fn save_contact(state: State<'_, AppState>, contact: mail_core::Contact) -> Resu
 #[tauri::command]
 fn delete_contact(state: State<'_, AppState>, id: i64) -> Result<(), String> {
     state.engine()?.delete_contact(id)
+}
+
+#[tauri::command]
+fn sent_addresses(state: State<'_, AppState>, account_id: String, limit: Option<usize>) -> Result<Vec<mail_core::FrequentAddress>, String> {
+    state.engine()?.sent_addresses(&account_id, limit.unwrap_or(500).clamp(1, 2000))
 }
 
 #[tauri::command]
@@ -931,14 +968,52 @@ struct SavedAttachment {
     risky: bool,
 }
 
-/// Speichert einen Anhang im Download-Ordner.
-#[tauri::command]
-async fn save_attachment(app: AppHandle, state: State<'_, AppState>, account_id: String, folder: String, id: String, part: u32) -> Result<SavedAttachment, String> {
-    let (name, _, data) = state.engine()?.attachment(&account_id, &folder, &id, part).await?;
-    let dir = downloads(&app)?;
-    let path = free_path(&dir, &name);
+/// Zuletzt gewählter Ordner beim Speichern (für diese Sitzung), sonst Downloads.
+static SAVE_DIR: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+/// Dateien, die in dieser Sitzung über den Speichern-Dialog angelegt wurden („Im Ordner zeigen“).
+static SAVED_FILES: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// Fragt per Systemdialog, wohin ein Anhang gespeichert wird. `None`: abgebrochen.
+fn ask_save_path(app: &AppHandle, name: &str) -> Result<Option<std::path::PathBuf>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let last = SAVE_DIR.lock().unwrap().clone().filter(|d| d.is_dir());
+    let dir = match last {
+        Some(d) => d,
+        None => downloads(app)?,
+    };
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("Anhang speichern")
+        .set_directory(&dir)
+        .set_file_name(name)
+        .blocking_save_file();
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(None) };
+    if let Some(parent) = path.parent() {
+        *SAVE_DIR.lock().unwrap() = Some(parent.to_path_buf());
+    }
+    Ok(Some(path))
+}
+
+/// Schreibt den Anhang an den gewählten Ort und merkt ihn für „Im Ordner zeigen“.
+fn write_saved(path: std::path::PathBuf, data: &[u8]) -> Result<SavedAttachment, String> {
     std::fs::write(&path, data).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(SavedAttachment { path: path.display().to_string(), risky: risky(&name) })
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let out = SavedAttachment { path: path.display().to_string(), risky: risky(&name) };
+    let mut saved = SAVED_FILES.lock().unwrap();
+    if saved.len() >= 200 {
+        saved.remove(0);
+    }
+    saved.push(path);
+    Ok(out)
+}
+
+/// Speichert einen Anhang; ein Dialog fragt, wohin. `None`: abgebrochen.
+#[tauri::command]
+async fn save_attachment(app: AppHandle, state: State<'_, AppState>, account_id: String, folder: String, id: String, part: u32) -> Result<Option<SavedAttachment>, String> {
+    let (name, _, data) = state.engine()?.attachment(&account_id, &folder, &id, part).await?;
+    let Some(path) = ask_save_path(&app, &safe_name(&name))? else { return Ok(None) };
+    write_saved(path, &data).map(Some)
 }
 
 /// Öffnet einen Anhang mit dem zuständigen Programm. Ausführbare Dateien nie.
@@ -955,15 +1030,13 @@ async fn open_attachment(app: AppHandle, state: State<'_, AppState>, account_id:
     app.opener().open_path(path.display().to_string(), None::<&str>).map_err(|e| e.to_string())
 }
 
-/// Anhang aus dem Editor (noch nicht gesendet) in Downloads speichern.
+/// Anhang aus dem Editor (noch nicht gesendet) speichern; ein Dialog fragt, wohin.
+/// Asynchron, damit der Dialog nicht den Hauptthread blockiert.
 #[tauri::command]
-fn save_file(app: AppHandle, name: String, data: String) -> Result<SavedAttachment, String> {
+async fn save_file(app: AppHandle, name: String, data: String) -> Result<Option<SavedAttachment>, String> {
     let bytes = mail_core::parse::decode_base64(&data).ok_or("Datei nicht lesbar")?;
-    let name = safe_name(&name);
-    let dir = downloads(&app)?;
-    let path = free_path(&dir, &name);
-    std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(SavedAttachment { path: path.display().to_string(), risky: risky(&name) })
+    let Some(path) = ask_save_path(&app, &safe_name(&name))? else { return Ok(None) };
+    write_saved(path, &bytes).map(Some)
 }
 
 /// Anhang aus dem Editor mit dem zuständigen Programm öffnen. Ausführbare Dateien nie.
@@ -986,8 +1059,9 @@ fn open_file(app: AppHandle, name: String, data: String) -> Result<(), String> {
 fn reveal_file(app: AppHandle, path: String) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     let dir = downloads(&app)?;
-    if !std::path::Path::new(&path).starts_with(&dir) {
-        return Err("Nur Dateien im Download-Ordner".into());
+    let p = std::path::Path::new(&path);
+    if !p.starts_with(&dir) && !SAVED_FILES.lock().unwrap().iter().any(|s| s == p) {
+        return Err("Nur gespeicherte Anhänge oder Dateien im Download-Ordner".into());
     }
     app.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
 }
@@ -1039,21 +1113,23 @@ async fn send_message(
     replace_id: Option<String>,
 ) -> Result<Option<String>, String> {
     let engine = state.engine()?;
-    let mut warning = engine.send(&account_id, draft).await?;
+    // Sofort in den Postausgang, damit der Editor gleich schließt; gesendet wird im Hintergrund.
+    let id = engine.queue(&account_id, &draft)?;
     Events(app.clone()).outbox(&account_id);
-    if let Some(id) = draft_id {
-        if let Err(e) = engine.discard_draft(&account_id, &id, replace_id).await {
-            warning.get_or_insert(format!("Gesendet, aber der Entwurf konnte nicht entfernt werden: {e}"));
-        }
-    }
-    // „Gesendete Elemente“ im Hintergrund nachziehen.
     tauri::async_runtime::spawn(async move {
         let notify = Events(app);
+        engine.deliver_queued(&account_id, id, &notify).await;
+        if let Some(d) = draft_id {
+            if let Err(e) = engine.discard_draft(&account_id, &d, replace_id).await {
+                notify.error(&account_id, &format!("Gesendet, aber der Entwurf konnte nicht entfernt werden: {e}"));
+            }
+        }
+        // „Gesendete Elemente“ nachziehen.
         if let Err(e) = engine.sync_account(&account_id, &notify).await {
             notify.error(&account_id, &e);
         }
     });
-    Ok(warning)
+    Ok(None)
 }
 
 #[tauri::command]
@@ -1201,8 +1277,8 @@ fn start_idle(app: AppHandle, engine: Arc<Engine>) {
     use std::collections::HashSet;
     let running: Arc<std::sync::Mutex<HashSet<String>>> = Arc::default();
     tauri::async_runtime::spawn(async move {
-        // Erst den ersten Abgleich laufen lassen.
-        tokio::time::sleep(Duration::from_secs(20)).await;
+        // Kurz warten, bis die App steht; IDLE hat eine eigene Verbindung.
+        tokio::time::sleep(Duration::from_secs(5)).await;
         loop {
             for a in engine.accounts() {
                 if running.lock().unwrap().insert(a.id.clone()) {
@@ -1214,7 +1290,9 @@ fn start_idle(app: AppHandle, engine: Arc<Engine>) {
     });
 }
 
-const IDLE_TIMEOUT: Duration = Duration::from_secs(25 * 60);
+/// IDLE nach spätestens fünf Minuten erneuern: Router und NAT kappen ruhende Verbindungen
+/// oft still, dann kämen keine Meldungen mehr an, bis die Verbindung neu aufgebaut wird.
+const IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
 async fn idle_loop(app: AppHandle, engine: Arc<Engine>, id: String, running: Arc<std::sync::Mutex<std::collections::HashSet<String>>>) {
     let notify = Events(app);
@@ -1230,8 +1308,11 @@ async fn idle_loop(app: AppHandle, engine: Arc<Engine>, id: String, running: Arc
                 continue;
             }
         };
+        // Nach (Wieder-)Verbinden einmal nachsehen: Während die Verbindung weg war, kann
+        // etwas angekommen sein, das IDLE nicht mehr gemeldet hat.
+        let _ = engine.sync_inbox(&id, &notify).await;
         // Einige Runden auf derselben Verbindung, dann frisch anmelden (OAuth-Token).
-        for _ in 0..4 {
+        for _ in 0..12 {
             match backend.idle(&inbox, IDLE_TIMEOUT).await {
                 Ok(true) => {
                     backoff = Duration::from_secs(10);
@@ -1344,6 +1425,10 @@ pub fn run() {
             save_contact,
             delete_contact,
             frequent_addresses,
+            sent_addresses,
+            cache_info,
+            clear_cache,
+            compact_cache,
             set_microsoft_app,
             add_oauth_account,
             cancel_oauth,

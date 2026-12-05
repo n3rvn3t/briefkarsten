@@ -201,15 +201,17 @@ export function splitAddresses(input: string): string[] {
   return (input.match(/("[^"]*"|[^,;])+/g) ?? []).map((p) => p.trim()).filter(Boolean);
 }
 
-export interface Suggestion { name: string | null; email: string; count: number }
+/** `sent`: so viele Mails gingen vom gewählten Absenderkonto an diese Adresse. */
+export interface Suggestion { name: string | null; email: string; count: number; sent?: number }
 
 /**
  * Vorschläge fürs Empfängerfeld: Treffer im Namen oder in der Adresse, Wortanfänge
- * zuerst, dann nach Häufigkeit. Schon eingetragene Adressen fallen weg.
+ * zuerst, dann Adressen, an die das Absenderkonto schon geschrieben hat, dann nach
+ * Häufigkeit. Ohne Eingabe kommt der Empfänger-Verlauf des Kontos. Schon
+ * eingetragene Adressen fallen weg.
  */
 export function suggestAddresses(query: string, pool: Suggestion[], exclude: string[] = [], limit = 8): Suggestion[] {
   const q = query.trim().toLowerCase();
-  if (!q) return [];
   const skip = new Set(exclude.map((e) => e.toLowerCase()));
   const scored: { s: Suggestion; score: number }[] = [];
   const seen = new Set<string>();
@@ -218,7 +220,8 @@ export function suggestAddresses(query: string, pool: Suggestion[], exclude: str
     if (skip.has(email) || seen.has(email)) continue;
     const name = (s.name ?? "").toLowerCase();
     let score = -1;
-    if (email.startsWith(q)) score = 3;
+    if (!q) score = s.sent ? 0 : -1;
+    else if (email.startsWith(q)) score = 3;
     else if (name.split(/[\s.,-]+/).some((w) => w.startsWith(q))) score = 3;
     else if (email.split(/[@.]/).some((w) => w.startsWith(q))) score = 2;
     else if (email.includes(q) || name.includes(q)) score = 1;
@@ -226,7 +229,25 @@ export function suggestAddresses(query: string, pool: Suggestion[], exclude: str
     seen.add(email);
     scored.push({ s, score });
   }
-  return scored.sort((a, b) => b.score - a.score || b.s.count - a.s.count).slice(0, limit).map((x) => x.s);
+  return scored
+    .sort((a, b) => b.score - a.score || (b.s.sent ?? 0) - (a.s.sent ?? 0) || b.s.count - a.s.count)
+    .slice(0, limit)
+    .map((x) => x.s);
+}
+
+/**
+ * Legt den Empfänger-Verlauf eines Kontos über die allgemeinen Vorschläge: gleiche
+ * Adressen bekommen ihren `sent`-Zähler, neue kommen dazu.
+ */
+export function withSentHistory(pool: Suggestion[], sent: { name: string | null; email: string; count: number }[]): Suggestion[] {
+  const byMail = new Map(sent.map((s) => [s.email.toLowerCase(), s]));
+  const out = pool.map((p) => {
+    const h = byMail.get(p.email.toLowerCase());
+    return h ? { ...p, name: p.name ?? h.name, sent: h.count } : { ...p, sent: undefined };
+  });
+  const known = new Set(pool.map((p) => p.email.toLowerCase()));
+  for (const h of sent) if (!known.has(h.email.toLowerCase())) out.push({ name: h.name, email: h.email, count: h.count, sent: h.count });
+  return out;
 }
 
 /** Schriften, die die Auswahl zeigt, wenn das System keine Liste liefert. */
@@ -246,3 +267,53 @@ export function fontOptions(system: string[]): { label: string; value: string }[
 export function cssFamily(name: string): string {
   return `"${name.replace(/["\\]/g, "")}"`;
 }
+
+/**
+ * Wörter, die auf einen Anhang hindeuten (wie die Anhang-Erinnerung in Thunderbird).
+ * Ganze Wörter, ohne Rücksicht auf Groß- und Kleinschreibung; „Geldanlage“ zählt nicht.
+ */
+const ATTACH_WORDS = new RegExp(
+  "(?<![\\p{L}\\p{N}])(" +
+    [
+      "anbei", "anhang", "anhänge", "anhängen", "anhängt", "angehängt", "angehaengt", "anlage", "anlagen",
+      "angefügt", "beigefügt", "beigefügte[nrs]?", "beiliegend(e[nrs]?)?", "beigelegt", "mitgeschickt",
+      "attached", "attachment", "attachments", "enclosed",
+    ].join("|") +
+    ")(?![\\p{L}\\p{N}])",
+  "iu",
+);
+
+/** Das gefundene Anhang-Wort im Text oder null. */
+export function attachmentWord(text: string): string | null {
+  return text.match(ATTACH_WORDS)?.[0] ?? null;
+}
+
+/**
+ * Nur der selbst geschriebene Text: ohne zitierte Mail (Kopfzeile, Zitat und alles
+ * nach der Trennlinie davor) und ohne Signatur. Sonst schlüge die Erinnerung bei
+ * jeder Antwort an, deren Original „Anhang“ erwähnt.
+ */
+export function ownText(editor: HTMLElement): string {
+  const c = editor.cloneNode(true) as HTMLElement;
+  const head = c.querySelector(".quote-head");
+  if (head) {
+    let n: ChildNode | null = head;
+    const prev = head.previousElementSibling;
+    if (prev?.tagName === "HR") prev.remove();
+    while (n) {
+      const next: ChildNode | null = n.nextSibling;
+      n.remove();
+      n = next;
+    }
+  }
+  c.querySelectorAll("blockquote, [data-signature]").forEach((e) => e.remove());
+  return c.textContent ?? "";
+}
+
+/** 16 Standardfarben für die Schriftfarbe: Grautöne, dann Farbkreis, dann dunkle Töne. */
+export const TEXT_COLORS = [
+  "#000000", "#5f6368", "#9aa0a6", "#ffffff",
+  "#c50f1f", "#e8590c", "#f2c200", "#2f9e44",
+  "#0b7a75", "#1971c2", "#3b5bdb", "#7048e8",
+  "#ae3ec9", "#d6336c", "#8b5a2b", "#1b3a6b",
+];

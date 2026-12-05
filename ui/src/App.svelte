@@ -102,6 +102,9 @@
   import ChevronsLeft from "@lucide/svelte/icons/chevrons-left";
   import ChevronsRight from "@lucide/svelte/icons/chevrons-right";
   import Printer from "@lucide/svelte/icons/printer";
+  import Sun from "@lucide/svelte/icons/sun";
+  import Moon from "@lucide/svelte/icons/moon";
+  import { mailKey, toggleLight } from "./lib/mailtheme";
   import { printMessage } from "./lib/print";
   import { categoriesOf, hasCategory, type Category } from "./lib/categories";
   import Tag from "@lucide/svelte/icons/tag";
@@ -284,7 +287,8 @@
     if (!open) return;
     const s = open.summary;
     try {
-      saved = await api.saveAttachment(s.account_id, s.folder, s.id, part);
+      const r = await api.saveAttachment(s.account_id, s.folder, s.id, part);
+      if (r) saved = r;
     } catch (e) {
       if (rethrow) throw e;
       show(e);
@@ -393,7 +397,7 @@
   function sent(warning: string | null) {
     compose = null;
     if (paneOff) fullView = false;
-    notice = warning ?? "Nachricht gesendet.";
+    notice = warning ?? "Nachricht liegt im Postausgang und wird gesendet.";
   }
 
   const icons: Record<FolderRole, typeof Inbox> = {
@@ -502,8 +506,11 @@
   async function loadMessages() {
     if (results) return;
     if (unified) {
-      const lists = await Promise.all(inboxes().map((i) => api.listMessages(i.account, i.folder)));
-      if (unified && !results) messages = lists.flat().sort((a, b) => b.date.localeCompare(a.date));
+      const lists = await Promise.all(inboxes().map((i) => api.listMessages(i.account, i.folder, 0, listLimit)));
+      if (unified && !results) {
+        messages = lists.flat().sort((a, b) => b.date.localeCompare(a.date));
+        localMore = lists.some((l) => l.length >= listLimit);
+      }
       return;
     }
     if (!current) return;
@@ -513,6 +520,7 @@
       return;
     }
     const list = await api.listMessages(account, folder, 0, listLimit);
+    if (current?.account === account && current.folder === folder) localMore = list.length >= listLimit;
     if (!results && current?.account === account && current.folder === folder) messages = list;
     if (isSnoozeFolder(account, folder)) {
       const labels = await api.snoozeLabels(account, folder).catch(() => []);
@@ -539,12 +547,36 @@
     return `${d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" })} ${time}`;
   }
 
-  // Liste seitenweise: erst weitere lokal gespeicherte, danach ältere vom Server.
+  // Liste seitenweise: Lokal gespeicherte Mails (im eingestellten Offline-Zeitraum) lädt die
+  // Liste beim Scrollen von selbst nach. Der Knopf „Ältere Nachrichten laden“ erscheint erst,
+  // wenn lokal nichts mehr da ist, und holt dann Mails außerhalb des Zeitraums vom Server.
   let listLimit = $state(200);
   let olderDone = $state(false);
   let loadingMore = $state(false);
+  /** Die letzte Abfrage war voll: lokal liegen vermutlich weitere Mails. */
+  let localMore = $state(false);
   const currentFolderInfo = $derived(current ? folders[current.account]?.find((f) => f.path === current!.folder) : undefined);
-  const canLoadMore = $derived(!!current && !unified && !results && !olderDone && (currentFolderInfo?.total ?? 0) > messages.length);
+  /** Offline-Zeitraum „alles“: Der Abgleich holt ohnehin jede Mail, ein Knopf wäre überflüssig. */
+  const keepsAll = $derived(!!current && accounts.find((a) => a.id === current!.account)?.offline_months === 0);
+  const canLoadMore = $derived(!!current && !unified && !results && !olderDone && !localMore && !keepsAll
+    && (currentFolderInfo?.total ?? 0) > messages.length);
+  async function loadLocalMore() {
+    if (!localMore || loadingMore || results) return;
+    loadingMore = true;
+    try {
+      listLimit += 200;
+      await loadMessages();
+    } catch (e) {
+      show(e);
+    } finally {
+      loadingMore = false;
+    }
+  }
+  /** Kurz vor dem Ende der Liste die nächsten lokal gespeicherten Mails anhängen. */
+  function listScroll(e: Event) {
+    const el = e.currentTarget as HTMLElement;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 600) void loadLocalMore();
+  }
   async function loadMore() {
     if (!current || loadingMore) return;
     const { account, folder } = current;
@@ -1478,6 +1510,7 @@
       { id: "set:categories", label: "Tags verwalten", group: "Einstellungen", keywords: "farbe markierung label schlagwort", run: () => (settingsTab = "categories") },
       { id: "set:rules", label: "Regeln verwalten", group: "Einstellungen", keywords: "filter sortieren automatisch verschieben", run: () => (settingsTab = "rules") },
       { id: "set:add", label: "Konto hinzufügen", group: "Einstellungen", disabled: !status?.ready, run: () => (showDialog = true) },
+      { id: "do:game", label: "Starte Briefkarsten Simulator", group: "Befehle", keywords: "spiel minispiel postbote game", run: () => (game = true) },
       { id: "do:pst", label: "PST-Datei importieren …", group: "Befehle", keywords: "outlook import datendatei archiv", disabled: !status?.ready, run: () => (pstDialog = {}) },
     );
     return cmds;
@@ -1590,6 +1623,25 @@
   // Knöpfe mit Auswahlliste öffnen ein Menü unter dem Knopf.
   // Anpassbare Menüs (Einstellungen → Menüs).
   const readerMenu = $derived(menuConf(settings.menus, "reader"));
+
+  // Dunkler Modus der App (für den Sonne/Mond-Knopf über HTML-Mails).
+  const darkMedia = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
+  let sysDark = $state(darkMedia?.matches ?? false);
+  $effect(() => {
+    if (!darkMedia) return;
+    const on = (e: MediaQueryListEvent) => (sysDark = e.matches);
+    darkMedia.addEventListener("change", on);
+    return () => darkMedia.removeEventListener("change", on);
+  });
+  const appDark = $derived(settings.theme === "dark" || (settings.theme === "system" && sysDark));
+  /** Die geöffnete Mail wird gerade abgedunkelt bzw. auf Wunsch hell gezeigt. */
+  const openLight = $derived(!!open && settings.mailLight.includes(mailKey(open)));
+  const showMailTheme = $derived(!!open?.html && appDark && !settings.mailWhite);
+  function toggleMailLight() {
+    if (!open) return;
+    settings.mailLight = toggleLight(settings.mailLight, mailKey(open));
+    save();
+  }
   const hoverMenu = $derived(menuConf(settings.menus, "hover"));
   const bulkMenuConf = $derived(menuConf(settings.menus, "bulk"));
   const sepBefore = (id: MenuId, items: string[], i: number) => i > 0 && groupOf(id, items[i]) !== groupOf(id, items[i - 1]);
@@ -1684,7 +1736,7 @@
     outboxBusy = true;
     try {
       const warning = await api.sendOutboxItem(m.account_id, outboxNo(m));
-      notice = warning ?? "Nachricht gesendet.";
+      notice = warning ?? "Nachricht liegt im Postausgang und wird gesendet.";
     } catch (e) {
       show(e);
     } finally {
@@ -1846,7 +1898,7 @@
         {:else if openCur}{@const cur = openCur}
         {#each readerMenu.items as id, i (id)}
           {@const txt = readerMenu.text.includes(id)}
-          {#if sepBefore("reader", readerMenu.items, i)}<span class="sep"></span>{/if}
+          {#if sepBefore("reader", readerMenu.items, i) && (id !== "mailTheme" || showMailTheme)}<span class="sep"></span>{/if}
           {#if id === "reply"}<button onclick={() => startCompose("reply")} title="Antworten" aria-label="Antworten"><Reply size={15} />{#if txt}<span>Antworten</span>{/if}</button>
           {:else if id === "replyAll"}<button onclick={() => startCompose("reply_all")} title="Allen antworten" aria-label="Allen antworten"><ReplyAll size={15} />{#if txt}<span>Allen antworten</span>{/if}</button>
           {:else if id === "forward"}<button onclick={() => startCompose("forward")} title="Weiterleiten" aria-label="Weiterleiten"><Forward size={15} />{#if txt}<span>Weiterleiten</span>{/if}</button>
@@ -1859,6 +1911,10 @@
           {:else if id === "category"}<button onclick={(e) => categoryMenuFor(e, cur)} disabled={!isImap(cur.account_id)} title="Tag" aria-label="Tag"><Tag size={15} />{#if txt}<span>Tag</span>{/if}</button>
           {:else if id === "snooze"}<button onclick={(e) => snoozeMenuFor(e, cur)} disabled={!isImap(cur.account_id) || isSnoozeFolder(cur.account_id, cur.folder)} title="Wiedervorlage" aria-label="Wiedervorlage"><AlarmClock size={15} />{#if txt}<span>Wiedervorlage</span>{/if}</button>
           {:else if id === "print"}<button onclick={() => printMail(cur)} title="Drucken / als PDF speichern (Strg+P)" aria-label="Drucken"><Printer size={15} />{#if txt}<span>Drucken</span>{/if}</button>
+          {:else if id === "mailTheme"}{#if showMailTheme}
+            <button onclick={toggleMailLight} aria-pressed={openLight}
+              title={openLight ? "Mail wieder dunkel anzeigen" : "Diese Mail hell anzeigen"} aria-label={openLight ? "Mail wieder dunkel anzeigen" : "Diese Mail hell anzeigen"}>
+              {#if openLight}<Moon size={15} />{#if txt}<span>Dunkel</span>{/if}{:else}<Sun size={15} />{#if txt}<span>Hell</span>{/if}{/if}</button>{/if}
           {/if}
         {/each}
         {/if}
@@ -1925,7 +1981,7 @@
               <button class="att-open" onclick={() => askAtt(a)} title="Öffnen oder speichern …">
                 <Paperclip size={14} /><span class="att-name">{a.name}</span><span class="att-size">{formatSize(a.size)}</span>
               </button>
-              <button class="att-save" onclick={() => saveAtt(a.part)} title="In Downloads speichern" aria-label="{a.name} speichern"><Download size={14} /></button>
+              <button class="att-save" onclick={() => saveAtt(a.part)} title="Speichern unter …" aria-label="{a.name} speichern"><Download size={14} /></button>
             </span>
           {/each}
         </div>
@@ -1958,7 +2014,7 @@
       </div>
       <div class="mailbody">
       {#if open.html}
-        {#key open.html}<HtmlView html={open.html} spam={openIsSpam} onlink={followLink} zoom={settings.mailZoom}
+        {#key open.html}<HtmlView html={open.html} spam={openIsSpam} onlink={followLink} zoom={settings.mailZoom} light={openLight}
           oncontext={(x, y) => open && mailMenu({ preventDefault() {}, clientX: x, clientY: y } as MouseEvent, open.summary)} />{/key}
       {:else}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -2173,7 +2229,7 @@
         </div>
       {:else}
         <div class="main {settings.readingPane}" class:composemax={composeMax && !!compose}>
-          <section class="list" aria-label="Nachrichten"
+          <section class="list" aria-label="Nachrichten" onscroll={listScroll}
             style:width={settings.readingPane === "right" ? `${settings.listWidth}px` : null}
             style:height={settings.readingPane === "bottom" ? `${settings.listHeight}px` : null}>
             {#if results}
@@ -2348,7 +2404,7 @@
             {/key}
             {#if canLoadMore && messages.length}
               <button class="more" onclick={loadMore} disabled={loadingMore}>
-                {loadingMore ? "Wird geladen …" : `Ältere Nachrichten laden (${(currentFolderInfo?.total ?? 0) - messages.length} weitere auf dem Server)`}
+                {loadingMore ? "Wird geladen …" : `Ältere Nachrichten vom Server laden (${(currentFolderInfo?.total ?? 0) - messages.length} außerhalb des Offline-Zeitraums)`}
               </button>
             {/if}
           </section>

@@ -35,6 +35,8 @@
   } from "./settings.svelte";
   import { autoRoot, rootCandidates } from "./folders";
   import { chooseDataDir, dataLocation, setDataDir, type DataLocation } from "./api";
+  import { cacheInfo, clearCache, compactCache, type CacheInfo } from "./api";
+  import { formatBytes } from "./format";
   import { getMicrosoftApp, removeAccount, setDisplayName, reorderAccounts, setMicrosoftApp, setOfflineMonths, setNotifications, setBackground, testNotification } from "./api";
   import type { Account, Folder } from "./types";
 
@@ -136,6 +138,35 @@
   }
 
   let confirmRemove = $state<string | null>(null);
+
+  // Lokaler Cache je Konto: Größe anzeigen, leeren, komprimieren.
+  let caches = $state<Record<string, CacheInfo | null>>({});
+  let cacheBusy = $state<string | null>(null);
+  let confirmClear = $state<string | null>(null);
+  let cacheMsg = $state<Record<string, string>>({});
+  function loadCache(id: string) {
+    cacheInfo(id).then((c) => (caches[id] = c)).catch(() => (caches[id] = null));
+  }
+  async function cacheAction(id: string, kind: "clear" | "compact") {
+    cacheBusy = id;
+    confirmClear = null;
+    const before = caches[id]?.file_bytes ?? 0;
+    try {
+      const c = await (kind === "clear" ? clearCache(id) : compactCache(id));
+      caches[id] = c;
+      const saved = Math.max(0, before - c.file_bytes);
+      cacheMsg[id] = kind === "clear"
+        ? "Cache geleert. Die Mails werden jetzt neu vom Server geladen."
+        : saved > 0 ? `Komprimiert, ${formatBytes(saved)} frei geworden.` : "Komprimiert, es war nichts zu gewinnen.";
+    } catch (e) {
+      cacheMsg[id] = `Fehler: ${e}`;
+    } finally {
+      cacheBusy = null;
+    }
+  }
+  $effect(() => {
+    if (openAcc && caches[openAcc] === undefined) loadCache(openAcc);
+  });
   // Aufgeklapptes Konto in der Kontenliste.
   let openAcc = $state<string | null>(null);
   // Aufgeklapptes Menü im Reiter „Menüs“.
@@ -493,6 +524,38 @@
                 {/if}
               </div>
               <p class="hint">Unterordner des Stammordners erscheinen direkt oben in der Ordnerliste. Offline gespeicherte Mails liegen verschlüsselt auf diesem Gerät; ältere Mails lassen sich bei Bedarf nachladen.</p>
+              <div class="cache" aria-label="Lokaler Cache">
+                <div class="cache-head">
+                  <span>Lokaler Cache</span>
+                  {#if caches[a.id]}
+                    {@const c = caches[a.id]!}
+                    <strong>{formatBytes(c.file_bytes)}</strong>
+                  {:else if caches[a.id] === null}
+                    <span class="muted">nicht lesbar</span>
+                  {:else}
+                    <span class="muted">wird ermittelt …</span>
+                  {/if}
+                </div>
+                {#if caches[a.id]}
+                  {@const c = caches[a.id]!}
+                  <p class="hint">{c.messages.toLocaleString("de-DE")} Mails, davon {c.bodies.toLocaleString("de-DE")} mit Text und Anhängen offline ({formatBytes(c.body_bytes)}).
+                    {#if c.free_bytes > 0}Komprimieren gibt etwa {formatBytes(c.free_bytes)} frei.{/if}</p>
+                {/if}
+                {#if confirmClear === a.id}
+                  <div class="confirm">
+                    <span>Alle lokal gespeicherten Mails dieses Kontos löschen? Auf dem Server bleibt alles erhalten; der Abgleich lädt sie neu. Postausgang und Regeln bleiben.</span>
+                    <button class="danger" onclick={() => cacheAction(a.id, "clear")}>Cache leeren</button>
+                    <button onclick={() => (confirmClear = null)}>Abbrechen</button>
+                  </div>
+                {:else}
+                  <div class="cache-actions">
+                    <button onclick={() => cacheAction(a.id, "compact")} disabled={cacheBusy !== null || !caches[a.id]}
+                      title="Freien Platz in der Cache-Datei an das System zurückgeben">{cacheBusy === a.id ? "Bitte warten …" : "Komprimieren"}</button>
+                    <button onclick={() => (confirmClear = a.id)} disabled={cacheBusy !== null}>Cache leeren …</button>
+                    {#if cacheMsg[a.id]}<span class="muted" role="status">{cacheMsg[a.id]}</span>{/if}
+                  </div>
+                {/if}
+              </div>
               <label class="sig">Signatur
                 <textarea rows="3" placeholder="Viele Grüße&#10;{a.display_name}" value={settings.signatures[a.id] ?? ""}
                   oninput={(e) => { settings.signatures[a.id] = e.currentTarget.value; save(); }}></textarea>
@@ -669,6 +732,13 @@
   .acc-color { display: flex; align-items: center; gap: 12px; margin-top: 10px; font-size: 13px; color: var(--muted); }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
   .acc-actions { display: flex; gap: 16px; align-items: center; }
+  .cache { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+  .cache-head { display: flex; align-items: baseline; justify-content: space-between; font-size: 13px; }
+  .cache .hint { margin: 4px 0 8px; }
+  .cache-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
+  .cache-actions button { padding: 5px 12px; border: 1px solid var(--border); border-radius: 6px; }
+  .cache-actions button:hover:not(:disabled) { background: var(--hover); }
+  .cache-actions button:disabled { opacity: 0.6; }
   .link { margin-top: 10px; color: var(--accent); font-size: 13px; }
   .link-danger { margin-top: 10px; color: #c50f1f; font-size: 13px; }
   .path code { font-size: 12px; word-break: break-all; padding: 3px 6px; border-radius: 4px; background: var(--hover); }

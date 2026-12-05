@@ -113,30 +113,63 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
 - **Anpassbar** unter Einstellungen › Menüs: obere Menüleiste, Symbolleiste im
   Lesebereich, Schnellaktionen der Mailliste, Mehrfachauswahl und Kontextmenü.
   Einträge ein- und ausblenden, sortieren, mit oder ohne Text.
+- **Mail hell/dunkel** (Sonne/Mond in der Symbolleiste, nur im dunklen Modus):
+  `HtmlView` bekommt `light` und lässt die Abdunkelung weg. Gemerkt werden die
+  Mails in `settings.mailLight` (localStorage) über die Message-ID, sonst Konto,
+  Ordner und Nummer, höchstens 1000 Einträge (`ui/src/lib/mailtheme.ts`).
 - **Befehlspalette** (Strg+K) für fast alle Befehle. Der Mailrahmen (iframe) reicht
   Kürzel mit Strg/Cmd und Esc an die App weiter (`ui/src/lib/shortcuts.ts`), sonst
   gingen sie verloren, sobald die Mail den Fokus hat. Doppelte Befehlskennungen
-  filtert die Palette heraus.
+  filtert die Palette heraus. Auch das Minispiel startet von dort („Starte
+  Briefkarsten Simulator“).
 
 ## Datenfluss
 
-1. Die Engine in `src-tauri` gleicht jedes Konto ab (IMAP IDLE für den
+1. Senden legt die Mail sofort in den Postausgang (`Engine::queue`) und sendet sie
+   im Hintergrund (`deliver_queued`); ein Eintrag wird nie doppelt gesendet.
+   Meldet IDLE Neues, holt `sync_inbox` die Kopfdaten über die Bedien-Verbindung,
+   damit ein laufender Hintergrund-Abgleich nicht bremst; ein Schloss je Ordner
+   verhindert doppelte Abgleiche. IDLE wird alle fünf Minuten erneuert.
+2. Die Engine in `src-tauri` gleicht jedes Konto ab (IMAP IDLE für den
    Posteingang, sonst alle fünf Minuten und beim Öffnen eines Ordners). Je Konto
    gibt es eine Verbindung für Benutzeraktionen und eine für den Hintergrund.
-2. Neue Mails landen über `mail-store` im verschlüsselten Cache; die App sendet
+3. Neue Mails landen über `mail-store` im verschlüsselten Cache; die App sendet
    Events (`mail://changed`, `mail://new`, `mail://progress`, `mail://outbox`,
    `mail://sync` für Beginn und Ende eines Abgleichs, `mail://error`) ans Frontend.
-3. Das Frontend liest per Tauri-Command (`list_folders`, `list_messages`,
+4. Das Frontend liest per Tauri-Command (`list_folders`, `list_messages`,
    `get_message` …) aus dem Cache; Änderungen wie Ordner anlegen oder löschen
-   gehen zum Server und werden danach nur lokal nachgetragen.
-4. Avatare: Rust liefert je Absender Favicon-Adressen der Domain oder Initialen;
+   gehen zum Server und werden danach nur lokal nachgetragen. Die Mailliste holt
+   je 200 Mails und lädt beim Scrollen die nächsten lokal gespeicherten nach.
+   Erst wenn lokal nichts mehr kommt und der Offline-Zeitraum begrenzt ist, holt
+   „Ältere Nachrichten vom Server laden“ (`load_older`) Mails außerhalb des
+   Zeitraums.
+5. Avatare: Rust liefert je Absender Favicon-Adressen der Domain oder Initialen;
    das Favicon holt der Command `favicon` einmal und hebt es verschlüsselt auf
    (abschaltbar, dann nur Initialen).
-5. Phishing-Hinweis: `get_message` liefert Gründe aus `mail_core::phishing`
+6. Phishing-Hinweis: `get_message` liefert Gründe aus `mail_core::phishing`
    (Anzeigename gegen Absender-Domain, oberster Kopf „Authentication-Results“);
    die Mailliste bekommt je Mail `suspicious` (nur Namensprüfung).
-6. HTML-Mails werden bereinigt und in einem abgeschotteten Rahmen ohne Skripte
+7. HTML-Mails werden bereinigt und in einem abgeschotteten Rahmen ohne Skripte
    angezeigt, externe Bilder erst nach Freigabe.
+8. Adressvorschläge im Editor: `frequent_addresses` zählt Absender und
+   Gesendet-Empfänger aller Konten, `sent_addresses` liefert den
+   Empfänger-Verlauf des gewählten Absenderkontos (nur dessen Gesendet-Ordner).
+   `withSentHistory` in `compose.ts` legt beides zusammen; Adressen aus dem
+   Verlauf stehen in `suggestAddresses` vorn und erscheinen auch ohne Eingabe.
+9. Anhang-Erinnerung: `ownText` in `compose.ts` nimmt nur den selbst
+   geschriebenen Text (ohne Zitat und Signatur), `attachmentWord` sucht darin
+   Wörter wie „anbei“ oder „Anhang“. Der Editor zeigt dann einen Hinweis und
+   fragt vor dem Senden nach, solange keine Datei angehängt ist.
+10. Bilder im Text: Der Editor fügt sie als `data:`-Adresse ein. `mail-smtp`
+    (`inline_images`) löst sie beim Bauen der Nachricht heraus und hängt sie als
+    `multipart/related` mit `cid:`-Verweisen an; beim Lesen macht
+    `mail_core::html` daraus wieder `data:`-Adressen. Emojis und die
+    16 Schriftfarben stehen in `ui/src/lib/emoji.ts` und `compose.ts`.
+11. Cache je Konto: `cache_info` liefert Dateigröße (`Stores::file_size`) und
+    Kennzahlen aus `Store::cache_stats` (Mails, gespeicherte Texte, freier Platz
+    über `pragma_freelist_count`). `compact_cache` ruft `VACUUM` auf,
+    `clear_cache` löscht Mails und Texte des Kontos, setzt den Abgleichstand der
+    Ordner zurück und stößt einen neuen Abgleich an.
 
 ## Avatare im Detail
 
@@ -178,7 +211,14 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
   (DHL, PayPal, Banken …) oder nennt eine fremde Domain, oder meldet der eigene
   Mailserver im obersten „Authentication-Results“ DMARC fehlgeschlagen (bzw. SPF
   fehlgeschlagen ohne gültige DKIM-Signatur), zeigt der Lesebereich einen roten
-  Hinweis, die Liste ein Schild. Ausnahmen je Absender unter Einstellungen › Datenschutz.
+  Hinweis, die Liste ein Schild. Für Volksbanken, Raiffeisenbanken und
+  Sparkassen (`REGIONAL`) gelten auch regionale .de/.at-Domains mit üblichem
+  Kürzel am Anfang („vb…“, „vr…“, „ksk…“). Ausnahmen je Absender unter Einstellungen › Datenschutz.
+- **Anhänge speichern**: Ein Systemdialog (`tauri-plugin-dialog`) fragt nach dem
+  Ziel; der zuletzt gewählte Ordner gilt für die laufende Sitzung als Vorgabe.
+  „Im Ordner zeigen“ öffnet nur den Download-Ordner oder Dateien, die in dieser
+  Sitzung über den Dialog gespeichert wurden. Programme und Skripte werden nie
+  direkt geöffnet, nur gespeichert.
 - **Updates** werden nur installiert, wenn die Signatur zu `src-tauri/updater.pub` passt.
 
 ## Google (Gmail) und Microsoft OAuth2

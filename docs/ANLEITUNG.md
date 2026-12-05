@@ -58,9 +58,11 @@ filtert nach einem oder mehreren Tags.
 Ordner zu einer Zeile zusammen. Der Zähler vor dem Betreff klappt die übrigen
 Mails darunter auf. Gilt bei Sortierung nach Datum.
 
-**Postausgang:** Ist der Postausgangsserver beim Senden nicht erreichbar, landet
-die fertige Mail im Postausgang (verschlüsselt in der Kontodatei) und wird beim
-nächsten Abgleich automatisch gesendet. Jedes Konto hat dafür einen Ordner
+**Postausgang:** Beim Senden schließt der Editor sofort, die Mail wandert in den
+Postausgang (verschlüsselt in der Kontodatei) und geht von dort im Hintergrund
+raus; danach verschwindet sie aus dem Postausgang. Ist der Postausgangsserver
+nicht erreichbar, bleibt sie dort und wird beim nächsten Abgleich automatisch
+gesendet. Jedes Konto hat dafür einen Ordner
 „Postausgang“ unter „Gesendet“, mit der Zahl wartender Mails. Er verhält sich
 wie ein normaler Ordner: Die Liste zeigt Empfänger, Betreff und Zeit, eine
 geöffnete Mail lässt sich mit „Jetzt senden“ sofort verschicken, mit
@@ -91,9 +93,37 @@ Einstellungen › Darstellung › Textgröße ein.
 
 **Schreiben:** Im Editor gibt es Schriftart (alle installierten Systemschriften) und -größe, Maximieren (die Liste
 wird ausgeblendet) und ein eigenes Fenster für die Mail. Angehängte Dateien
-lassen sich vor dem Senden mit einem Klick öffnen oder in Downloads speichern.
+lassen sich vor dem Senden mit einem Klick öffnen oder speichern.
+
+**Schriftfarbe, Bilder und Emojis:** Das „A“ mit Farbbalken färbt den markierten
+Text in der zuletzt gewählten Farbe; der kleine Pfeil daneben öffnet 16
+Standardfarben und „Eigene Farbe …“ mit dem Farbwähler des Systems. Das
+Bild-Symbol fügt ein Bild direkt in den Text ein (höchstens 5 MB je Bild, breite
+Fotos werden auf 640 Pixel verkleinert angezeigt); ein kopiertes Bild oder
+Bildschirmfoto lässt sich auch mit Strg+V einfügen. Beim Senden werden die
+Bilder als eingebettete Bilder mitgeschickt, so dass sie auch in Outlook, Gmail
+und Thunderbird erscheinen. Das Smiley öffnet die Emoji-Auswahl mit Gruppen und
+den zuletzt benutzten Emojis.
+
+**Empfänger-Verlauf:** In den Feldern An, Cc und Bcc stehen die Adressen oben,
+an die das gewählte Absenderkonto schon geschrieben hat (aus seinem
+Gesendet-Ordner, mit Uhr-Symbol). Klickst du in ein leeres Feld, zeigt die Liste
+diesen Verlauf sofort. Wechselst du oben das Konto, wechselt auch der Verlauf.
+
+**Anhang-Erinnerung:** Steht in deinem Text ein Wort wie „anbei“, „Anhang“,
+„angehängt“, „angefügt“, „beigefügt“ oder „Anlage“ (auch „attached“) und ist
+keine Datei angehängt, erscheint über dem Text ein gelber Hinweis mit „Datei
+anhängen“. Zitierte Mails und die Signatur zählen nicht mit. Sendest du trotzdem,
+fragt die Leiste „Ohne Anhang senden?“; „Ohne Anhang senden“ schickt die Mail ab,
+„Abbrechen“ lässt sie offen.
+
+**Anhänge speichern:** Beim Speichern eines Anhangs (im Lesebereich wie im
+Editor) fragt ein Dialog, wohin. Er schlägt den Dateinamen vor und startet im
+zuletzt gewählten Ordner, beim ersten Mal in Downloads. „Abbrechen“ speichert
+nichts. Danach zeigt „Im Ordner zeigen“ die Datei im Dateimanager.
 Ob die Signatur auch beim Antworten eingefügt wird, stellst du je Konto unter
-Einstellungen › Konten ein.
+Einstellungen › Konten ein. Der Editor speichert alle 20 Sekunden einen Entwurf; „Verwerfen“
+entfernt ihn wieder aus dem Entwürfe-Ordner, auch wenn gerade gespeichert wird.
 
 **Tags:** Rechtsklick auf eine Mail › Tag. Tags sind farbige
 Markierungen und liegen als IMAP-Schlüsselwörter auf dem Server, sind also auf
@@ -108,16 +138,39 @@ Datum, Anhänge). Als PDF speichern geht über den Druckdialog des Systems
 (Windows: „Microsoft Print to PDF“, Linux: „In Datei drucken“). Externe Bilder
 erscheinen nur, wenn sie für die Mail geladen wurden.
 
+**Mail hell anzeigen:** Im dunklen Modus werden HTML-Mails abgedunkelt. Ist
+eine Mail so schlecht lesbar, zeigt die Sonne rechts in der Leiste über der Mail
+diese eine Mail weiß wie im Original; der Mond dunkelt sie wieder ab. Briefkarsten
+merkt sich die Wahl je Mail. Im hellen Modus und bei „Mails immer mit weißem
+Hintergrund“ (Einstellungen › Darstellung) gibt es den Knopf nicht. Unter
+Einstellungen › Menüs lässt er sich ausblenden.
+
 **Konten:** Unter Einstellungen › Konten hat jedes Konto einen Anzeigenamen,
 den Empfänger als Absender sehen („Vorname Nachname <adresse>“), eine Farbe
 (aus der Palette oder frei gewählt), eine Signatur und den Zeitraum für den
 Offline-Speicher. Die Akzentfarbe der Oberfläche lässt sich unter
 Einstellungen › Darstellung ebenfalls frei wählen.
 
+**Lokaler Cache:** Im aufgeklappten Konto zeigt „Lokaler Cache“, wie groß die
+verschlüsselte Cache-Datei ist, wie viele Mails darin liegen und wie viele davon
+samt Text und Anhängen offline verfügbar sind. „Komprimieren“ gibt freien Platz
+in der Datei an das System zurück (der Hinweis sagt, wie viel ungefähr). „Cache
+leeren …“ löscht nach einer Rückfrage alle lokal gespeicherten Mails des Kontos;
+auf dem Server bleibt alles, und der Abgleich lädt die Mails gleich neu.
+Postausgang, Regeln und lokale Tags bleiben erhalten.
+
+**Mailliste und Offline-Zeitraum:** Alle Mails im eingestellten Zeitraum (oder
+alle, bei „Alles“) lädt Briefkarsten selbst; die Liste hängt beim Scrollen die
+nächsten von selbst an. Nur bei einem begrenzten Zeitraum erscheint am Ende
+„Ältere Nachrichten vom Server laden“ für Mails, die älter sind.
+
 **Phishing-Hinweis:** Gibt sich ein Absender im Namen als bekannte Firma aus
 (etwa „DHL Paket“, „PayPal“, eine Bank), schreibt aber von einer anderen Domain,
 oder nennt der Name eine fremde Adresse, zeigt die Liste vor dem Namen ein rotes
-Schild. Im Lesebereich erscheint dann ein roter Kasten mit den Gründen, die
+Schild. Volksbanken, Raiffeisenbanken und Sparkassen schreiben oft von
+regionalen Domains (etwa „vbkraichgau.de“ oder „ksk-reutlingen.de“); eine
+deutsche oder österreichische Domain mit dem üblichen Kürzel am Anfang gilt
+deshalb als echt. Im Lesebereich erscheint dann ein roter Kasten mit den Gründen, die
 Absenderadresse ist rot unterstrichen. Ebenso, wenn dein Mailserver die
 Absenderprüfung als fehlgeschlagen meldet (DMARC, oder SPF ohne gültige
 DKIM-Signatur). „In Junk verschieben“ verschiebt die Mail, „Absender vertrauen“
@@ -129,10 +182,17 @@ einmal geladen und verschlüsselt im lokalen Speicher aufgehoben, gefundene
 30 Tage, fehlende 7 Tage. Unter Einstellungen › Darstellung lässt sich „nur
 Initialen“ wählen, dann wird nichts geladen.
 
-**Minispiel:** Das versteckte Spiel heißt „Briefkarsten Simulator“. Die Tasten
+**Minispiel:** Das versteckte Spiel heißt „Briefkarsten Simulator“. Starten
+lässt es sich auch über die Befehlspalette: Strg+K, dann „Starte Briefkarsten
+Simulator“ (findet sich auch mit „Spiel“). Beim Stufenwechsel zeigt eine Einblendung jede
+Neuheit mit Symbol, Name und einem kurzen Hinweis darunter, ab drei Neuheiten
+in zwei Spalten. Die Tasten
 stehen auf dem Startbildschirm und im Pausenbildschirm (P). In späteren Stufen
 fahren Autos entgegen, knurrende Hunde rennen weiter und springen im Bogen auf
-den Postboten zu. Das Spiel wird auch im großen Fenster in voller
+den Postboten zu. In Stufe 10 stapfen Kampfroboter heran: Erst glüht ihr Auge rot,
+dann schießen sie einen Laser schräg herab auf die Stelle, an der du stehst. Über
+den Roboter selbst kommst du nur mit Doppelsprung. Das Spiel beginnt etwas
+schneller als früher. Das Spiel wird auch im großen Fenster in voller
 Bildschirmauflösung gezeichnet und bleibt scharf.
 
 ## Outlook-Datendateien (.pst) importieren
@@ -172,8 +232,10 @@ Bei Gmail wird die Anfrage in Gmails eigene Suchsprache übersetzt.
 
 ![Suche in allen Ordnern](search.png)
 
-Gelesen und Markierung aus anderen Programmen kommen für den Posteingang
-per IMAP IDLE an, für den angezeigten Ordner außerdem beim Öffnen, wenn das
+Neue Mails im Posteingang erscheinen per IMAP IDLE sofort, auch wenn im
+Hintergrund gerade ein langer Abgleich läuft; die Verbindung wird alle fünf
+Minuten erneuert, damit Router sie nicht still kappen. Gelesen und Markierung
+aus anderen Programmen kommen für den Posteingang ebenfalls per IMAP IDLE an, für den angezeigten Ordner außerdem beim Öffnen, wenn das
 Fenster in den Vordergrund kommt, und alle zwei Minuten.
 
 ## Portable Windows-Version

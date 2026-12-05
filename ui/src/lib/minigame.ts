@@ -21,7 +21,7 @@ export const PIGEON_HEART = 0.2;
 export const PIGEON_DROP = [430, 670] as const;
 
 export type Kind = "box" | "parcel" | "pickup" | "dog" | "fence" | "senior" | "chaser" | "thief" | "drone" | "monitor" | "bluescreen" | "tux"
-  | "rollator" | "pigeon" | "poison" | "heart" | "lava" | "comet" | "car" | "manhole" | "lizard";
+  | "rollator" | "pigeon" | "poison" | "heart" | "lava" | "comet" | "car" | "manhole" | "lizard" | "robot" | "laser";
 export interface Thing {
   kind: Kind; x: number; y: number; w: number; h: number; done: boolean; vx: number;
   /** Fallgeschwindigkeit (abgeworfener Elektroschrott). */
@@ -45,8 +45,17 @@ export interface Thing {
   coat?: number;
   /** Komet: Fallgeschwindigkeit (gleichmäßig, ohne Schwerkraft). */
   fall?: number;
-  /** Komet eingeschlagen: Sekunden seitdem (Krater brennt kurz nach). */
+  /** Komet eingeschlagen bzw. Laser am Boden: Sekunden seitdem (brennt kurz nach). */
   impact?: number;
+  /** Roboter: Sekunden, die das Auge schon glüht (Aufladen vor dem Schuss). */
+  charge?: number;
+  /** Roboter hat seinen Laser abgefeuert. */
+  fired?: boolean;
+  /** Laser: Geschwindigkeit in Bildschirm-Pixeln je Sekunde (fliegt unabhängig vom Boden). */
+  bx?: number;
+  by?: number;
+  /** Laser: zurückgelegte Strecke (für die Länge des Schweifs). */
+  flown?: number;
 }
 /** Spielfigur: Briefkarsten (Postbote), Briefkerstin (Postbotin) oder Briefbot (Postroboter). */
 export type Hero = "karsten" | "kerstin" | "bot";
@@ -98,12 +107,25 @@ export interface State {
 
 /** Jede Stufe dauert gleich lang (Sekunden Laufzeit), egal wie viele Punkte es gibt. */
 export const LEVEL_SECS = 30;
-export const MAX_LEVEL = 9;
+/** Grundgeschwindigkeit zu Beginn (Pixel je Sekunde); danach wird es stetig schneller. */
+export const START_SPEED = 300;
+export const MAX_LEVEL = 10;
 /** So lange bleibt die Einblendung einer neuen Stufe stehen (Sekunden); solange kommt nichts Neues. */
 export const BANNER_SECS = 3;
 export const bannerShown = (s: State) => s.level > 1 && s.banner < BANNER_SECS;
 /** Ab diesen Stufen kommen neue Gegner und Pakete dazu. */
-export const UNLOCK = { senior: 2, tux: 2, car: 2, wideFence: 2, manhole: 3, longFence: 4, parcel: 3, thief: 3, chaser: 4, drone: 5, carDrive: 5, pigeon: 6, volcano: 7, lava: 8, comet: 9 } as const;
+export const UNLOCK = { senior: 2, tux: 2, car: 2, wideFence: 2, manhole: 3, longFence: 4, parcel: 3, thief: 3, chaser: 4, drone: 5, carDrive: 5, pigeon: 6, volcano: 7, lava: 8, comet: 9, robot: 10 } as const;
+/** Kampfroboter: so hoch, dass nur der Doppelsprung drüber reicht (ein einfacher Sprung schafft etwa 130 Pixel). */
+export const ROBOT_H = 150;
+export const ROBOT_W = 64;
+/** So lange glüht das Auge, bevor der Laser schießt (Sekunden). */
+export const ROBOT_CHARGE = 0.5;
+/** Der Roboter stapft mit dieser Geschwindigkeit in Laufrichtung mit, so bleibt er länger im Bild. */
+export const ROBOT_WALK = 250;
+/** Geschwindigkeit des Laserschusses (Pixel je Sekunde). */
+export const LASER_SPEED = 1000;
+/** Augenposition relativ zur linken oberen Ecke des Roboters. */
+const ROBOT_EYE = { x: 18, y: 25 } as const;
 /** So lange schützt die Postrüstung. */
 export const SHIELD_SECS = 5;
 /** So lange vor seinem Auftauchen warnt ein Ausrufezeichen vor dem Verfolger. */
@@ -163,7 +185,7 @@ export const levelFor = (seconds: number) => Math.min(MAX_LEVEL, 1 + Math.floor(
 
 export function newState(best = 0, hero: Hero = "karsten"): State {
   return {
-    phase: "start", hero, t: 0, speed: 260, y: GROUND - PH, vy: 0, jumping: false, doubled: false, holding: false,
+    phase: "start", hero, t: 0, speed: START_SPEED + 18, y: GROUND - PH, vy: 0, jumping: false, doubled: false, holding: false,
     things: [], nextSpawn: 300, delivered: 0, carrying: 0, streak: 0, hearts: HEARTS, hurt: 0, dist: 0, pops: [], best,
     level: 1, banner: 9, shield: 0, poison: 0,
     lizards: LIZARD_WINDOWS.map(([a, b]) => a + Math.floor(Math.random() * (b - a + 1))),
@@ -205,6 +227,7 @@ export function spawnTable(level: number): [Kind, number][] {
   if (level >= UNLOCK.pigeon) t.push(["pigeon", 4 + level]);
   if (level >= UNLOCK.lava) t.push(["lava", 18]);
   if (level >= UNLOCK.comet) t.push(["comet", 16]);
+  if (level >= UNLOCK.robot) t.push(["robot", 14]);
   return t;
 }
 
@@ -314,6 +337,10 @@ function spawn(s: State, rnd: () => number) {
       if (s.level >= UNLOCK.carDrive && rnd() < CAR_DRIVE) thing.vx = CAR_SPEED[0] + rnd() * (CAR_SPEED[1] - CAR_SPEED[0]);
       break;
     }
+    case "robot":
+      // Kampfroboter: stapft mit, lädt sein Auge auf und schießt einmal mit dem Laser.
+      thing = { kind, x, y: GROUND - ROBOT_H, w: ROBOT_W, h: ROBOT_H, done: false, vx: -ROBOT_WALK };
+      break;
     case "manhole":
       // Offener Gullideckel: wer hineinfällt, hat sofort Feierabend.
       thing = { kind, x, y: GROUND, w: MANHOLE_W[0] + rnd() * (MANHOLE_W[1] - MANHOLE_W[0]), h: H - GROUND, done: false, vx: 0 };
@@ -327,7 +354,7 @@ function spawn(s: State, rnd: () => number) {
   s.things.push(thing);
   // Höhere Stufe: dichter. Nach einem Verfolger kurz Luft lassen.
   const dense = 1 - (s.level - 1) * 0.06;
-  const gap = (220 + rnd() * 260) * dense + (kind === "chaser" ? 260 : 0);
+  const gap = (220 + rnd() * 260) * dense + (kind === "chaser" ? 260 : kind === "robot" ? 320 : 0);
   s.nextSpawn = gap * (s.speed / 260);
 }
 
@@ -339,7 +366,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   s.t += dt;
   s.banner += dt;
   levelUp(s);
-  s.speed = Math.min(520 + s.level * 20, 250 + s.t * 4 + s.level * 18);
+  s.speed = Math.min(520 + s.level * 20, START_SPEED + s.t * 4 + s.level * 18);
   const dx = s.speed * dt;
   s.dist += dx;
 
@@ -366,6 +393,39 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   for (const th of s.things) {
     if (th.knocked !== undefined) th.knocked += dt;
     th.x -= dx + th.vx * dt;
+    if (th.kind === "laser") {
+      // Am Boden: Brandstelle zieht mit dem Boden vorbei.
+      if (th.impact !== undefined) { th.impact += dt; continue; }
+      // Im Flug: Bildschirmkoordinaten, unabhängig vom Boden.
+      th.x += dx + th.bx! * dt;
+      th.y += th.by! * dt;
+      th.flown = (th.flown ?? 0) + Math.hypot(th.bx!, th.by!) * dt;
+      if (hit(me, { x: th.x - 3, y: th.y - 3, w: 6, h: 6 })) {
+        th.done = true;
+        th.impact = 0;
+        damage(s, PX, s.y - 8, "Laser!");
+      } else if (th.y >= GROUND) {
+        th.y = GROUND;
+        th.done = true;
+        th.impact = 0;
+      }
+      continue;
+    }
+    if (th.kind === "robot" && !th.fired) {
+      if (th.charge === undefined && th.x + th.w <= W - 10) th.charge = 0;
+      else if (th.charge !== undefined) {
+        th.charge += dt;
+        if (th.charge >= ROBOT_CHARGE) {
+          // Schuss aus dem Auge auf die Stelle, an der der Postbote gerade steht.
+          th.fired = true;
+          const ex = th.x + ROBOT_EYE.x, ey = th.y + ROBOT_EYE.y;
+          const tx = PX + PW / 2, ty = GROUND;
+          const len = Math.hypot(tx - ex, ty - ey) || 1;
+          dropped.push({ kind: "laser", x: ex, y: ey, w: 6, h: 6, done: false, vx: 0,
+            bx: ((tx - ex) / len) * LASER_SPEED, by: ((ty - ey) / len) * LASER_SPEED });
+        }
+      }
+    }
     if (th.kind === "comet") {
       if (th.impact !== undefined) { th.impact += dt; continue; }
       th.y += th.fall! * dt;
@@ -576,7 +636,7 @@ function breakStreak(s: State) {
 
 const OUCH: Partial<Record<Kind, string>> = {
   dog: "Wuff!", senior: "Na hören Sie mal!", chaser: "Erwischt!", rollator: "Rollator!",
-  monitor: "Update fehlgeschlagen!", bluescreen: "Bluescreen!", car: "Blech!", fence: "Autsch, Zaun!",
+  monitor: "Update fehlgeschlagen!", bluescreen: "Bluescreen!", car: "Blech!", fence: "Autsch, Zaun!", robot: "Blechkoloss!",
 };
 
 function levelUp(s: State) {
@@ -769,6 +829,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     else if (th.kind === "heart") { if (!th.done) drawHeart(ctx, th); }
     else if (th.kind === "lava") drawLava(ctx, th, s.t);
     else if (th.kind === "comet") drawComet(ctx, th, s);
+    else if (th.kind === "robot") drawRobot(ctx, th.x, th.y, s.t, robotGlow(th));
+    else if (th.kind === "laser") drawLaser(ctx, th, s);
     else if (th.kind === "car") drawCar(ctx, th, dark);
     else if (th.kind === "manhole") drawManhole(ctx, th, dark);
     else if (th.kind === "lizard") { if (!th.done) drawLizard(ctx, th, s.t); }
@@ -1199,36 +1261,65 @@ function drawPenguin(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
 
 /** Symbole für die Stufen-Einblendung: Spielfiguren oder eigene kleine Bilder. */
 export type NewsIcon = Kind | "volcano";
-export const NEWS: Record<number, { icon: NewsIcon; label: string; good?: boolean }[]> = {
+export const NEWS: Record<number, { icon: NewsIcon; label: string; hint: string; good?: boolean }[]> = {
   [UNLOCK.senior]: [
-    { icon: "senior", label: "Senioren mit Rollator" }, { icon: "tux", label: "Postrüstung", good: true },
-    { icon: "car", label: "Autos" }, { icon: "fence", label: "Breite Zäune" },
+    { icon: "senior", label: "Senioren mit Rollator", hint: "werfen den Rollator nach dir" },
+    { icon: "tux", label: "Postrüstung", hint: "kurz unverwundbar", good: true },
+    { icon: "car", label: "Autos", hint: "parken im Weg, drüberspringen" },
+    { icon: "fence", label: "Breite Zäune", hint: "früher abspringen" },
   ],
-  [UNLOCK.parcel]: [{ icon: "pickup", label: "Pakete", good: true }, { icon: "thief", label: "Diebe" }, { icon: "manhole", label: "Gullis" }],
-  [UNLOCK.chaser]: [{ icon: "chaser", label: "Verfolger" }, { icon: "fence", label: "Lange Zäune" }],
-  [UNLOCK.drone]: [{ icon: "drone", label: "Drohnen" }, { icon: "monitor", label: "Elektroschrott" }, { icon: "car", label: "Fahrende Autos" }],
-  [UNLOCK.pigeon]: [{ icon: "pigeon", label: "Tauben" }, { icon: "poison", label: "Giftbriefe" }, { icon: "heart", label: "Herzen", good: true }],
-  [UNLOCK.volcano]: [{ icon: "volcano", label: "Vulkan" }],
-  [UNLOCK.lava]: [{ icon: "lava", label: "Lava" }],
-  [UNLOCK.comet]: [{ icon: "comet", label: "Kometen" }],
+  [UNLOCK.parcel]: [
+    { icon: "pickup", label: "Pakete", hint: "einsammeln und abliefern", good: true },
+    { icon: "thief", label: "Diebe", hint: "klauen Briefe, ausweichen" },
+    { icon: "manhole", label: "Gullis", hint: "offene Löcher überspringen" },
+  ],
+  [UNLOCK.chaser]: [
+    { icon: "chaser", label: "Verfolger", hint: "kommen von hinten, Warnung beachten" },
+    { icon: "fence", label: "Lange Zäune", hint: "Doppelsprung nutzen" },
+  ],
+  [UNLOCK.drone]: [
+    { icon: "drone", label: "Drohnen", hint: "fliegen über dich hinweg" },
+    { icon: "monitor", label: "Elektroschrott", hint: "fällt von Drohnen herab" },
+    { icon: "car", label: "Fahrende Autos", hint: "kommen dir entgegen" },
+  ],
+  [UNLOCK.pigeon]: [
+    { icon: "pigeon", label: "Tauben", hint: "werfen etwas ab" },
+    { icon: "poison", label: "Giftbriefe", hint: "lassen die Welt schwanken" },
+    { icon: "heart", label: "Herzen", hint: "fangen für ein Leben mehr", good: true },
+  ],
+  [UNLOCK.volcano]: [{ icon: "volcano", label: "Vulkan", hint: "raucht schon, bald bricht er aus" }],
+  [UNLOCK.lava]: [{ icon: "lava", label: "Lava", hint: "glühende Brocken ausweichen" }],
+  [UNLOCK.comet]: [{ icon: "comet", label: "Kometen", hint: "rote Markierung zeigt den Einschlag" }],
+  [UNLOCK.robot]: [
+    { icon: "robot", label: "Kampfroboter", hint: "nur mit Doppelsprung drüber" },
+    { icon: "laser", label: "Laseraugen", hint: "rotes Glühen warnt, springen" },
+  ],
 };
 
 const ICON = 28;
 
-/** Einblendung „Stufe n“ mit einer Zeile aus Symbol + Wort je Neuheit. */
+/** Einblendung „Stufe n“: je Neuheit Symbol, Name und darunter ein kurzer Hinweis;
+ *  bei mehr als zwei Neuheiten in zwei Spalten. */
 function drawBanner(ctx: CanvasRenderingContext2D, s: State, pal: Palette, dark: boolean) {
   const left = BANNER_SECS - s.banner;
   ctx.save();
   ctx.globalAlpha = Math.min(1, s.banner * 4, left * 2.5);
   const news = NEWS[s.level] ?? [];
-  ctx.font = "600 14px system-ui, sans-serif";
-  const widths = news.map((n) => ICON + 12 + ctx.measureText(n.label).width);
-  const gap = 22;
-  const row = widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, news.length - 1);
-  const pw = Math.max(180, row + 36);
-  const ph = news.length ? 96 : 46;
-  const px = (W - pw) / 2, py = 58;
-  ctx.fillStyle = dark ? "rgba(20,24,32,0.82)" : "rgba(255,255,255,0.88)";
+  const LABEL = "600 14px system-ui, sans-serif", HINT = "12px system-ui, sans-serif";
+  const textW = (n: { label: string; hint: string }) => {
+    ctx.font = LABEL; const a = ctx.measureText(n.label).width;
+    ctx.font = HINT; const b = ctx.measureText(n.hint).width;
+    return Math.max(a, b);
+  };
+  const cols = news.length > 2 ? 2 : Math.max(1, news.length);
+  const rows = Math.ceil(news.length / cols);
+  const cellW = Math.max(0, ...news.map((n) => ICON + 12 + textW(n)));
+  const gapX = 28, cellH = 40;
+  const gridW = cols * cellW + (cols - 1) * gapX;
+  const pw = Math.max(180, gridW + 40);
+  const ph = news.length ? 50 + rows * cellH + 8 : 46;
+  const px = (W - pw) / 2, py = 40;
+  ctx.fillStyle = dark ? "rgba(20,24,32,0.86)" : "rgba(255,255,255,0.92)";
   roundRect(ctx, px, py, pw, ph, 12);
   ctx.strokeStyle = pal.accent;
   ctx.lineWidth = 1.5;
@@ -1237,10 +1328,14 @@ function drawBanner(ctx: CanvasRenderingContext2D, s: State, pal: Palette, dark:
   ctx.fillStyle = pal.accent;
   ctx.font = "bold 22px system-ui, sans-serif";
   ctx.fillText(`Stufe ${s.level}`, W / 2, py + 30);
-  let x = (W - row) / 2;
-  const iy = py + 47;
   ctx.textAlign = "left";
   news.forEach((n, i) => {
+    const c = i % cols, r = Math.floor(i / cols);
+    // Letzte Zeile mit nur einem Eintrag: mittig.
+    const inRow = Math.min(cols, news.length - r * cols);
+    const rowW = inRow * cellW + (inRow - 1) * gapX;
+    const x = (W - rowW) / 2 + c * (cellW + gapX);
+    const iy = py + 46 + r * cellH;
     // Heller/dunkler Kreis hinter dem Symbol, damit auch weiße Zäune und schwarze Gullis zu sehen sind.
     // Grünlich: Items und Powerups, rot: Gegner und Hindernisse.
     ctx.fillStyle = n.good ? (dark ? "#2f5a3a" : "#d4f0d6") : (dark ? "#6a2e34" : "#fadadc");
@@ -1250,9 +1345,11 @@ function drawBanner(ctx: CanvasRenderingContext2D, s: State, pal: Palette, dark:
     ctx.stroke();
     drawNewsIcon(ctx, n.icon, x, iy, s, dark);
     ctx.fillStyle = n.good ? (dark ? "#7fd873" : "#107c10") : (dark ? "#ff99a4" : "#c42b1c");
-    ctx.font = "600 14px system-ui, sans-serif";
-    ctx.fillText(n.label, x + ICON + 12, iy + ICON / 2 + 5);
-    x += widths[i] + gap;
+    ctx.font = LABEL;
+    ctx.fillText(n.label, x + ICON + 12, iy + 11);
+    ctx.fillStyle = pal.muted;
+    ctx.font = HINT;
+    ctx.fillText(n.hint, x + ICON + 12, iy + 27);
   });
   ctx.restore();
 }
@@ -1293,6 +1390,12 @@ function drawNewsIcon(ctx: CanvasRenderingContext2D, icon: NewsIcon, x: number, 
       ctx.moveTo(cx - 3, cy + 1); ctx.lineTo(cx + 3, cy + 1); ctx.stroke();
       ctx.fillStyle = dark ? "#6b6f78" : "#7d828c";
       ctx.beginPath(); ctx.ellipse(x + 26, y + 26, 6, 2.5, -0.2, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    case "robot": sprite(ROBOT_W + 20, ROBOT_H + 6, () => drawRobot(ctx, 10, GROUND - ROBOT_H, t, 0)); break;
+    case "laser": {
+      ctx.restore(); ctx.save();
+      drawBeam(ctx, x + 24, y + 4, x + 4, y + 24, 0.6);
       break;
     }
     case "volcano": {
@@ -1815,6 +1918,96 @@ function drawLava(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+}
+
+/** Glühen des Roboterauges: 0 aus, bis 1 kurz vor dem Schuss. */
+const robotGlow = (th: Thing) => (th.fired || th.charge === undefined ? 0 : Math.min(1, th.charge / ROBOT_CHARGE));
+
+/** Großer Kampfroboter (ROBOT_W × ROBOT_H) mit Visier; das Auge glüht vor dem Schuss rot auf. */
+function drawRobot(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, glow: number) {
+  const w = ROBOT_W;
+  const rr = (rx: number, ry: number, rw: number, rh: number, r: number) => roundRect(ctx, rx, ry, rw, rh, r);
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,0.25)";
+  ctx.beginPath(); ctx.ellipse(x + w / 2, GROUND + 3, 40, 5, 0, 0, Math.PI * 2); ctx.fill();
+  // Beine und Füße
+  ctx.fillStyle = "#3b4352"; rr(x + 8, y + 108, 16, 36, 4); rr(x + 40, y + 108, 16, 36, 4);
+  ctx.fillStyle = "#23272f"; rr(x + 2, y + 138, 28, 12, 5); rr(x + 34, y + 138, 28, 12, 5);
+  // Rumpf mit Warnstreifen
+  const g = ctx.createLinearGradient(x, 0, x + w, 0);
+  g.addColorStop(0, "#9aa5b8"); g.addColorStop(1, "#5d6779");
+  ctx.fillStyle = g; rr(x, y + 44, w, 68, 8);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x + 6, y + 96, w - 12, 9); ctx.clip();
+  for (let i = -2; i < 10; i++) {
+    ctx.fillStyle = i % 2 ? "#1b1b1b" : "#f2c200";
+    ctx.beginPath(); ctx.moveTo(x + 6 + i * 8, y + 105); ctx.lineTo(x + 14 + i * 8, y + 96); ctx.lineTo(x + 22 + i * 8, y + 96); ctx.lineTo(x + 14 + i * 8, y + 105); ctx.fill();
+  }
+  ctx.restore();
+  // Brustanzeige: grün, beim Aufladen rot
+  ctx.fillStyle = "#1c2230"; rr(x + 14, y + 56, 36, 26, 4);
+  ctx.fillStyle = glow > 0 ? "#ff3b2f" : "#3ad16b";
+  for (let i = 0; i < 3; i++) rr(x + 19 + i * 10, y + 64 + (i % 2) * 4, 6, 10 - (i % 2) * 4, 1);
+  // Arme
+  ctx.fillStyle = "#5d6779"; rr(x - 8, y + 50, 12, 52, 5); rr(x + w - 4, y + 50, 12, 52, 5);
+  ctx.fillStyle = "#3b4352"; rr(x - 10, y + 98, 16, 12, 4); rr(x + w - 6, y + 98, 16, 12, 4);
+  // Kopf und Antenne
+  ctx.fillStyle = "#7f8aa0"; rr(x + 10, y + 10, 44, 34, 7);
+  ctx.strokeStyle = "#5d6779"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x + 32, y + 10); ctx.lineTo(x + 32, y - 2); ctx.stroke();
+  ctx.fillStyle = Math.floor(t * 4) % 2 ? "#ff3b2f" : "#ffb3ad";
+  ctx.beginPath(); ctx.arc(x + 32, y - 4, 4, 0, Math.PI * 2); ctx.fill();
+  // Visier mit Auge
+  ctx.fillStyle = "#14161c"; rr(x + 14, y + 19, 36, 13, 6);
+  if (glow > 0) {
+    ctx.save();
+    ctx.globalAlpha = 0.35 * glow; ctx.fillStyle = "#ff3b2f";
+    ctx.beginPath(); ctx.arc(x + ROBOT_EYE.x + 5, y + ROBOT_EYE.y, 14 + glow * 8, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.shadowColor = "#ff2a1f"; ctx.shadowBlur = 10 + glow * 26;
+    ctx.fillStyle = "#ff3b2f"; rr(x + 16, y + 22, 14, 7, 3);
+    ctx.fillStyle = "#fff1ee"; rr(x + 19, y + 24, 8, 3, 1.5);
+    ctx.restore();
+    drawAlert(ctx, x + ROBOT_EYE.x + 5, y - 22, t);
+  } else {
+    ctx.fillStyle = "#7a1d18"; rr(x + 16, y + 22, 14, 7, 3);
+  }
+  ctx.restore();
+}
+
+/** Laserstrahl mit Glühen von (x0, y0) nach (x1, y1). */
+function drawBeam(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, width = 1) {
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.shadowColor = "#ff2a1f"; ctx.shadowBlur = 16;
+  ctx.strokeStyle = "rgba(255,60,40,0.55)"; ctx.lineWidth = 10 * width;
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  ctx.strokeStyle = "#fff1ee"; ctx.lineWidth = 3.5 * width;
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  ctx.restore();
+}
+
+/** Laserschuss im Flug (mit Schweif) oder als glühende Brandstelle am Boden. */
+function drawLaser(ctx: CanvasRenderingContext2D, th: Thing, s: State) {
+  if (th.impact !== undefined) {
+    if (th.impact > 1.2) return;
+    ctx.save();
+    ctx.fillStyle = "#2a1a14";
+    ctx.beginPath(); ctx.ellipse(th.x, GROUND + 3, 16, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1 - th.impact / 1.2;
+    ctx.shadowColor = "#ff2a1f"; ctx.shadowBlur = 12;
+    ctx.fillStyle = "#ff7a3a";
+    ctx.beginPath(); ctx.ellipse(th.x, GROUND + 2, 8, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+    if (th.impact < 0.25) { ctx.fillStyle = "#ffcf4a"; ctx.beginPath(); ctx.arc(th.x, th.y - 4, 6 + th.impact * 60, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+    return;
+  }
+  const len = Math.hypot(th.bx!, th.by!) || 1;
+  // Der Schweif beginnt am Auge und wird höchstens 150 Pixel lang.
+  const tail = Math.min(150, th.flown ?? 0);
+  drawBeam(ctx, th.x - (th.bx! / len) * tail, th.y - (th.by! / len) * tail, th.x, th.y);
+  void s;
 }
 
 function drawComet(ctx: CanvasRenderingContext2D, th: Thing, s: State) {
