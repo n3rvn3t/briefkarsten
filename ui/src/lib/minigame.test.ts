@@ -406,6 +406,7 @@ describe("Minispiel: Runde 2", () => {
 
   it("Jede Stufe ab 2 hat eine Ansage", () => {
     for (let l = 2; l <= MAX_LEVEL; l++) expect(NEWS[l], `Stufe ${l}`).toBeTruthy();
+    for (const items of Object.values(NEWS)) for (const n of items) expect(n.hint.length, n.label).toBeGreaterThan(5);
   });
 });
 

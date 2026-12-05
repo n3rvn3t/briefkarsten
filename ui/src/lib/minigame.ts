@@ -1199,36 +1199,61 @@ function drawPenguin(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
 
 /** Symbole für die Stufen-Einblendung: Spielfiguren oder eigene kleine Bilder. */
 export type NewsIcon = Kind | "volcano";
-export const NEWS: Record<number, { icon: NewsIcon; label: string; good?: boolean }[]> = {
+export const NEWS: Record<number, { icon: NewsIcon; label: string; hint: string; good?: boolean }[]> = {
   [UNLOCK.senior]: [
-    { icon: "senior", label: "Senioren mit Rollator" }, { icon: "tux", label: "Postrüstung", good: true },
-    { icon: "car", label: "Autos" }, { icon: "fence", label: "Breite Zäune" },
+    { icon: "senior", label: "Senioren mit Rollator", hint: "werfen den Rollator nach dir" },
+    { icon: "tux", label: "Postrüstung", hint: "kurz unverwundbar", good: true },
+    { icon: "car", label: "Autos", hint: "parken im Weg, drüberspringen" },
+    { icon: "fence", label: "Breite Zäune", hint: "früher abspringen" },
   ],
-  [UNLOCK.parcel]: [{ icon: "pickup", label: "Pakete", good: true }, { icon: "thief", label: "Diebe" }, { icon: "manhole", label: "Gullis" }],
-  [UNLOCK.chaser]: [{ icon: "chaser", label: "Verfolger" }, { icon: "fence", label: "Lange Zäune" }],
-  [UNLOCK.drone]: [{ icon: "drone", label: "Drohnen" }, { icon: "monitor", label: "Elektroschrott" }, { icon: "car", label: "Fahrende Autos" }],
-  [UNLOCK.pigeon]: [{ icon: "pigeon", label: "Tauben" }, { icon: "poison", label: "Giftbriefe" }, { icon: "heart", label: "Herzen", good: true }],
-  [UNLOCK.volcano]: [{ icon: "volcano", label: "Vulkan" }],
-  [UNLOCK.lava]: [{ icon: "lava", label: "Lava" }],
-  [UNLOCK.comet]: [{ icon: "comet", label: "Kometen" }],
+  [UNLOCK.parcel]: [
+    { icon: "pickup", label: "Pakete", hint: "einsammeln und abliefern", good: true },
+    { icon: "thief", label: "Diebe", hint: "klauen Briefe, ausweichen" },
+    { icon: "manhole", label: "Gullis", hint: "offene Löcher überspringen" },
+  ],
+  [UNLOCK.chaser]: [
+    { icon: "chaser", label: "Verfolger", hint: "kommen von hinten, Warnung beachten" },
+    { icon: "fence", label: "Lange Zäune", hint: "Doppelsprung nutzen" },
+  ],
+  [UNLOCK.drone]: [
+    { icon: "drone", label: "Drohnen", hint: "fliegen über dich hinweg" },
+    { icon: "monitor", label: "Elektroschrott", hint: "fällt von Drohnen herab" },
+    { icon: "car", label: "Fahrende Autos", hint: "kommen dir entgegen" },
+  ],
+  [UNLOCK.pigeon]: [
+    { icon: "pigeon", label: "Tauben", hint: "werfen etwas ab" },
+    { icon: "poison", label: "Giftbriefe", hint: "lassen die Welt schwanken" },
+    { icon: "heart", label: "Herzen", hint: "fangen für ein Leben mehr", good: true },
+  ],
+  [UNLOCK.volcano]: [{ icon: "volcano", label: "Vulkan", hint: "raucht schon, bald bricht er aus" }],
+  [UNLOCK.lava]: [{ icon: "lava", label: "Lava", hint: "glühende Brocken ausweichen" }],
+  [UNLOCK.comet]: [{ icon: "comet", label: "Kometen", hint: "rote Markierung zeigt den Einschlag" }],
 };
 
 const ICON = 28;
 
-/** Einblendung „Stufe n“ mit einer Zeile aus Symbol + Wort je Neuheit. */
+/** Einblendung „Stufe n“: je Neuheit Symbol, Name und darunter ein kurzer Hinweis;
+ *  bei mehr als zwei Neuheiten in zwei Spalten. */
 function drawBanner(ctx: CanvasRenderingContext2D, s: State, pal: Palette, dark: boolean) {
   const left = BANNER_SECS - s.banner;
   ctx.save();
   ctx.globalAlpha = Math.min(1, s.banner * 4, left * 2.5);
   const news = NEWS[s.level] ?? [];
-  ctx.font = "600 14px system-ui, sans-serif";
-  const widths = news.map((n) => ICON + 12 + ctx.measureText(n.label).width);
-  const gap = 22;
-  const row = widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, news.length - 1);
-  const pw = Math.max(180, row + 36);
-  const ph = news.length ? 96 : 46;
-  const px = (W - pw) / 2, py = 58;
-  ctx.fillStyle = dark ? "rgba(20,24,32,0.82)" : "rgba(255,255,255,0.88)";
+  const LABEL = "600 14px system-ui, sans-serif", HINT = "12px system-ui, sans-serif";
+  const textW = (n: { label: string; hint: string }) => {
+    ctx.font = LABEL; const a = ctx.measureText(n.label).width;
+    ctx.font = HINT; const b = ctx.measureText(n.hint).width;
+    return Math.max(a, b);
+  };
+  const cols = news.length > 2 ? 2 : Math.max(1, news.length);
+  const rows = Math.ceil(news.length / cols);
+  const cellW = Math.max(0, ...news.map((n) => ICON + 12 + textW(n)));
+  const gapX = 28, cellH = 40;
+  const gridW = cols * cellW + (cols - 1) * gapX;
+  const pw = Math.max(180, gridW + 40);
+  const ph = news.length ? 50 + rows * cellH + 8 : 46;
+  const px = (W - pw) / 2, py = 40;
+  ctx.fillStyle = dark ? "rgba(20,24,32,0.86)" : "rgba(255,255,255,0.92)";
   roundRect(ctx, px, py, pw, ph, 12);
   ctx.strokeStyle = pal.accent;
   ctx.lineWidth = 1.5;
@@ -1237,10 +1262,14 @@ function drawBanner(ctx: CanvasRenderingContext2D, s: State, pal: Palette, dark:
   ctx.fillStyle = pal.accent;
   ctx.font = "bold 22px system-ui, sans-serif";
   ctx.fillText(`Stufe ${s.level}`, W / 2, py + 30);
-  let x = (W - row) / 2;
-  const iy = py + 47;
   ctx.textAlign = "left";
   news.forEach((n, i) => {
+    const c = i % cols, r = Math.floor(i / cols);
+    // Letzte Zeile mit nur einem Eintrag: mittig.
+    const inRow = Math.min(cols, news.length - r * cols);
+    const rowW = inRow * cellW + (inRow - 1) * gapX;
+    const x = (W - rowW) / 2 + c * (cellW + gapX);
+    const iy = py + 46 + r * cellH;
     // Heller/dunkler Kreis hinter dem Symbol, damit auch weiße Zäune und schwarze Gullis zu sehen sind.
     // Grünlich: Items und Powerups, rot: Gegner und Hindernisse.
     ctx.fillStyle = n.good ? (dark ? "#2f5a3a" : "#d4f0d6") : (dark ? "#6a2e34" : "#fadadc");
@@ -1250,9 +1279,11 @@ function drawBanner(ctx: CanvasRenderingContext2D, s: State, pal: Palette, dark:
     ctx.stroke();
     drawNewsIcon(ctx, n.icon, x, iy, s, dark);
     ctx.fillStyle = n.good ? (dark ? "#7fd873" : "#107c10") : (dark ? "#ff99a4" : "#c42b1c");
-    ctx.font = "600 14px system-ui, sans-serif";
-    ctx.fillText(n.label, x + ICON + 12, iy + ICON / 2 + 5);
-    x += widths[i] + gap;
+    ctx.font = LABEL;
+    ctx.fillText(n.label, x + ICON + 12, iy + 11);
+    ctx.fillStyle = pal.muted;
+    ctx.font = HINT;
+    ctx.fillText(n.hint, x + ICON + 12, iy + 27);
   });
   ctx.restore();
 }

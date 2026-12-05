@@ -148,7 +148,9 @@ Initialen“ wählen, dann wird nichts geladen.
 
 **Minispiel:** Das versteckte Spiel heißt „Briefkarsten Simulator“. Starten
 lässt es sich auch über die Befehlspalette: Strg+K, dann „Starte Briefkarsten
-Simulator“ (findet sich auch mit „Spiel“). Die Tasten
+Simulator“ (findet sich auch mit „Spiel“). Beim Stufenwechsel zeigt eine Einblendung jede
+Neuheit mit Symbol, Name und einem kurzen Hinweis darunter, ab drei Neuheiten
+in zwei Spalten. Die Tasten
 stehen auf dem Startbildschirm und im Pausenbildschirm (P). In späteren Stufen
 fahren Autos entgegen, knurrende Hunde rennen weiter und springen im Bogen auf
 den Postboten zu. Das Spiel wird auch im großen Fenster in voller
