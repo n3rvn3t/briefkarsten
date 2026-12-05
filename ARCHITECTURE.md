@@ -156,6 +156,10 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
    Empfänger-Verlauf des gewählten Absenderkontos (nur dessen Gesendet-Ordner).
    `withSentHistory` in `compose.ts` legt beides zusammen; Adressen aus dem
    Verlauf stehen in `suggestAddresses` vorn und erscheinen auch ohne Eingabe.
+9. Anhang-Erinnerung: `ownText` in `compose.ts` nimmt nur den selbst
+   geschriebenen Text (ohne Zitat und Signatur), `attachmentWord` sucht darin
+   Wörter wie „anbei“ oder „Anhang“. Der Editor zeigt dann einen Hinweis und
+   fragt vor dem Senden nach, solange keine Datei angehängt ist.
 
 ## Avatare im Detail
 

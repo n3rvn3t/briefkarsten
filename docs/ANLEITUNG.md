@@ -100,6 +100,13 @@ an die das gewählte Absenderkonto schon geschrieben hat (aus seinem
 Gesendet-Ordner, mit Uhr-Symbol). Klickst du in ein leeres Feld, zeigt die Liste
 diesen Verlauf sofort. Wechselst du oben das Konto, wechselt auch der Verlauf.
 
+**Anhang-Erinnerung:** Steht in deinem Text ein Wort wie „anbei“, „Anhang“,
+„angehängt“, „angefügt“, „beigefügt“ oder „Anlage“ (auch „attached“) und ist
+keine Datei angehängt, erscheint über dem Text ein gelber Hinweis mit „Datei
+anhängen“. Zitierte Mails und die Signatur zählen nicht mit. Sendest du trotzdem,
+fragt die Leiste „Ohne Anhang senden?“; „Ohne Anhang senden“ schickt die Mail ab,
+„Abbrechen“ lässt sie offen.
+
 **Anhänge speichern:** Beim Speichern eines Anhangs (im Lesebereich wie im
 Editor) fragt ein Dialog, wohin. Er schlägt den Dateinamen vor und startet im
 zuletzt gewählten Ordner, beim ersten Mal in Downloads. „Abbrechen“ speichert

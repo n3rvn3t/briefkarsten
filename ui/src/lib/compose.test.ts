@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { withSentHistory, htmlToText, initCompose, parseAddresses, splitAddresses, suggestAddresses, swapSignature, fontOptions, cssFamily, FALLBACK_FONTS } from "./compose";
+import { attachmentWord, ownText, withSentHistory, htmlToText, initCompose, parseAddresses, splitAddresses, suggestAddresses, swapSignature, fontOptions, cssFamily, FALLBACK_FONTS } from "./compose";
 import type { Account, Message } from "./types";
 
 const me: Account = {
@@ -128,5 +128,27 @@ describe("Schriftart-Auswahl", () => {
   });
   it("entfernt Anführungszeichen aus Namen", () => {
     expect(cssFamily('Bad"Font\\')).toBe('"BadFont"');
+  });
+});
+
+describe("Anhang-Erinnerung", () => {
+  it("erkennt typische Wörter, aber keine Wortteile", () => {
+    expect(attachmentWord("Hallo, anbei die Rechnung.")).toBe("anbei");
+    expect(attachmentWord("Siehe ANHANG")).toBe("ANHANG");
+    expect(attachmentWord("Ich habe dir das PDF angehängt")).toBe("angehängt");
+    expect(attachmentWord("Die Unterlagen sind beigefügt.")).toBe("beigefügt");
+    expect(attachmentWord("Details in der Anlage")).toBe("Anlage");
+    expect(attachmentWord("Please find the file attached")).toBe("attached");
+    expect(attachmentWord("Eine gute Geldanlage und ein Anhänger")).toBeNull();
+    expect(attachmentWord("Bis morgen!")).toBeNull();
+  });
+
+  it("prüft nur den eigenen Text, nicht Zitat und Signatur", () => {
+    const ed = document.createElement("div");
+    ed.innerHTML = '<p>Danke dir!</p><div data-signature="1">Anlage: keine</div><hr><div class="quote-head">Am Montag schrieb Anna:</div><blockquote>Anbei das PDF</blockquote>';
+    expect(ownText(ed).trim()).toBe("Danke dir!");
+    expect(attachmentWord(ownText(ed))).toBeNull();
+    ed.insertAdjacentHTML("afterbegin", "<p>Anbei meine Antwort.</p>");
+    expect(attachmentWord(ownText(ed))).toBe("Anbei");
   });
 });

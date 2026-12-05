@@ -267,3 +267,45 @@ export function fontOptions(system: string[]): { label: string; value: string }[
 export function cssFamily(name: string): string {
   return `"${name.replace(/["\\]/g, "")}"`;
 }
+
+/**
+ * Wörter, die auf einen Anhang hindeuten (wie die Anhang-Erinnerung in Thunderbird).
+ * Ganze Wörter, ohne Rücksicht auf Groß- und Kleinschreibung; „Geldanlage“ zählt nicht.
+ */
+const ATTACH_WORDS = new RegExp(
+  "(?<![\\p{L}\\p{N}])(" +
+    [
+      "anbei", "anhang", "anhänge", "anhängen", "anhängt", "angehängt", "angehaengt", "anlage", "anlagen",
+      "angefügt", "beigefügt", "beigefügte[nrs]?", "beiliegend(e[nrs]?)?", "beigelegt", "mitgeschickt",
+      "attached", "attachment", "attachments", "enclosed",
+    ].join("|") +
+    ")(?![\\p{L}\\p{N}])",
+  "iu",
+);
+
+/** Das gefundene Anhang-Wort im Text oder null. */
+export function attachmentWord(text: string): string | null {
+  return text.match(ATTACH_WORDS)?.[0] ?? null;
+}
+
+/**
+ * Nur der selbst geschriebene Text: ohne zitierte Mail (Kopfzeile, Zitat und alles
+ * nach der Trennlinie davor) und ohne Signatur. Sonst schlüge die Erinnerung bei
+ * jeder Antwort an, deren Original „Anhang“ erwähnt.
+ */
+export function ownText(editor: HTMLElement): string {
+  const c = editor.cloneNode(true) as HTMLElement;
+  const head = c.querySelector(".quote-head");
+  if (head) {
+    let n: ChildNode | null = head;
+    const prev = head.previousElementSibling;
+    if (prev?.tagName === "HR") prev.remove();
+    while (n) {
+      const next: ChildNode | null = n.nextSibling;
+      n.remove();
+      n = next;
+    }
+  }
+  c.querySelectorAll("blockquote, [data-signature]").forEach((e) => e.remove());
+  return c.textContent ?? "";
+}

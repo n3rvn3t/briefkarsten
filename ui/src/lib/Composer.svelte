@@ -16,7 +16,7 @@
   import Minimize2 from "@lucide/svelte/icons/minimize-2";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Download from "@lucide/svelte/icons/download";
-  import { buildDraft, fontOptions, swapSignature, withSentHistory, type ComposeInit } from "./compose";
+  import { buildDraft, fontOptions, swapSignature, withSentHistory, attachmentWord, ownText, type ComposeInit } from "./compose";
   import ContactPicker from "./ContactPicker.svelte";
   import RecipientInput from "./RecipientInput.svelte";
   import type { Suggestion } from "./compose";
@@ -145,6 +145,7 @@
 
   $effect(() => {
     editor.innerHTML = start.bodyHtml;
+    checkAttach();
     // Bei Antworten in die erste Zeile, sonst ins Empfängerfeld.
     if (start.to) {
       editor.focus();
@@ -309,8 +310,29 @@
     onclose();
   }
 
+  // Anhang-Erinnerung: Erwähnt der eigene Text einen Anhang, ohne dass einer da ist,
+  // erscheint ein Hinweis; beim Senden fragt die Leiste, ob ohne Anhang gesendet wird.
+  let attachWord = $state<string | null>(null);
+  let attachHintOff = $state(false);
+  let askAttach = $state(false);
+  let noAttachOk = false;
+  let attachTimer: ReturnType<typeof setTimeout> | undefined;
+  function checkAttach() {
+    clearTimeout(attachTimer);
+    attachTimer = setTimeout(() => { if (editor) attachWord = attachmentWord(ownText(editor)); }, 300);
+  }
+  const attachMissing = $derived(!!attachWord && !files.length);
+  $effect(() => { if (!attachMissing) askAttach = false; });
+  onDestroy(() => clearTimeout(attachTimer));
+
   async function send() {
     if (busy) return;
+    if (editor) attachWord = attachmentWord(ownText(editor));
+    if (attachWord && !files.length && !noAttachOk) {
+      askAttach = true;
+      attachHintOff = false;
+      return;
+    }
     if (total > LIMIT) {
       error = `Die Anhänge sind zusammen ${formatSize(total)} groß. Viele Server nehmen höchstens 25 MB an.`;
       return;
@@ -347,7 +369,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="composer" aria-label="Neue Nachricht" onkeydown={keys} oninput={() => (dirty = true)}>
+<section class="composer" aria-label="Neue Nachricht" onkeydown={keys} oninput={() => { dirty = true; checkAttach(); }}>
   <div class="bar">
     <button class="primary" onclick={send} disabled={busy} title="Senden (Strg+Enter)"><SendIcon size={16} /> {busy ? "Wird gesendet …" : "Senden"}</button>
     <button onclick={() => save()} disabled={busy || saving} title="Als Entwurf speichern (Strg+S)"><Save size={16} /> Speichern</button>
@@ -403,6 +425,25 @@
       {/each}
       {#if savedFile}<span class="savedfile" role="status">{savedFile}</span>{/if}
       {#if total > LIMIT}<span class="toobig">Zusammen {formatSize(total)}, das ist für viele Server zu groß.</span>{/if}
+    </div>
+  {/if}
+
+  {#if attachMissing && (askAttach || !attachHintOff)}
+    <div class="attachhint" class:ask={askAttach} role={askAttach ? "alertdialog" : "status"} aria-label="Anhang-Erinnerung">
+      <Paperclip size={15} />
+      <span class="msg">
+        {#if askAttach}<b>Ohne Anhang senden?</b> Im Text steht „{attachWord}“.
+        {:else}Im Text steht „{attachWord}“, aber es ist noch keine Datei angehängt.{/if}
+      </span>
+      <span class="acts">
+      <button onclick={() => picker.click()}>Datei anhängen</button>
+      {#if askAttach}
+        <button class="go" onclick={() => { noAttachOk = true; askAttach = false; send(); }}>Ohne Anhang senden</button>
+        <button onclick={() => (askAttach = false)}>Abbrechen</button>
+      {:else}
+        <button onclick={() => (attachHintOff = true)} title="Hinweis ausblenden" aria-label="Hinweis ausblenden"><X size={14} /></button>
+      {/if}
+      </span>
     </div>
   {/if}
 
@@ -491,5 +532,16 @@
   .editor :global(blockquote) { margin: 0 0 0 4px; padding-left: 10px; border-left: 2px solid var(--border); color: var(--muted); }
   .editor :global(.quote-head) { font-size: 13px; margin: 8px 0; }
   .editor :global(hr) { border: 0; border-top: 1px solid var(--border); }
+  .attachhint {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 16px; font-size: 13px;
+    background: color-mix(in srgb, #f7c948 22%, var(--pane)); border-bottom: 1px solid color-mix(in srgb, #c99a06 40%, transparent);
+  }
+  .attachhint .msg { flex: 1; min-width: 160px; }
+  .attachhint .acts { display: flex; gap: 6px; flex-wrap: nowrap; }
+  .attachhint button { padding: 3px 10px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--text) 20%, transparent); }
+  .attachhint button:hover { background: var(--hover); }
+  .attachhint.ask { background: color-mix(in srgb, #f7c948 38%, var(--pane)); }
+  .attachhint .go { background: var(--accent-base); color: #fff; border-color: transparent; }
+  .attachhint .go:hover { background: var(--accent-base); filter: brightness(1.1); }
   .error { margin: 8px 16px 0; background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: 4px; font-size: 13px; }
 </style>
