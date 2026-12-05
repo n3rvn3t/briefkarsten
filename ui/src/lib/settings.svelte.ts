@@ -83,6 +83,8 @@ export interface Settings {
   localTagsNoticed: string[];
   /** Im dunklen Modus HTML-Mails trotzdem hell (weißer Hintergrund) zeigen. Aus: Mails werden abgedunkelt. */
   mailWhite: boolean;
+  /** Mails (siehe mailtheme.ts), die im dunklen Modus einzeln hell gezeigt werden. */
+  mailLight: string[];
   /** Mails mit gleichem Betreff als Unterhaltung zusammenfassen (bei Sortierung nach Datum). */
   conversations: boolean;
   /** Schnellfilter über der Mailliste nur als Symbole statt als Text. */
@@ -163,6 +165,7 @@ export const DEFAULTS: Settings = {
   linkCheck: true,
   localTagsNoticed: [],
   mailWhite: false,
+  mailLight: [],
   conversations: false,
   quickIcons: false,
   trustedImages: [],
@@ -230,6 +233,7 @@ function load(): Settings {
     raw.ribbonSeen = [...DEFAULT_RIBBON];
     const trustedImages = Array.isArray(raw.trustedImages) ? raw.trustedImages.filter((x: unknown) => typeof x === "string") : [];
     const phishTrusted = Array.isArray(raw.phishTrusted) ? raw.phishTrusted.filter((x: unknown) => typeof x === "string") : [];
+    const mailLight = Array.isArray(raw.mailLight) ? raw.mailLight.filter((x: unknown) => typeof x === "string") : [];
     const ribbonText = Array.isArray(raw.ribbonText) ? raw.ribbonText.filter((x: string) => known.has(x)) : [...DEFAULT_RIBBON_TEXT];
     migrateAnimations(raw);
     if (!SORT_IDS.includes(raw.sortBy)) { delete raw.sortBy; delete raw.sortAsc; }
@@ -239,7 +243,7 @@ function load(): Settings {
     raw.mailZoom = clampPercent(raw.mailZoom, MAIL_ZOOM.min, MAIL_ZOOM.max);
     if (!raw.menus || typeof raw.menus !== "object" || Array.isArray(raw.menus)) raw.menus = {};
     return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) }, replySignature: { ...(raw.replySignature ?? {}) },
-      hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, folderColors: { ...(raw.folderColors ?? {}) }, moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], ribbon, ribbonText, trustedImages, phishTrusted, categories: cleanCategories(raw.categories) };
+      hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, folderColors: { ...(raw.folderColors ?? {}) }, moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], ribbon, ribbonText, trustedImages, phishTrusted, mailLight, categories: cleanCategories(raw.categories) };
   } catch {
     return { ...DEFAULTS, menus: {}, rootFolder: {}, signatures: {}, replySignature: {}, hiddenFolders: {}, closedFolders: {}, accountColors: {}, folderColors: {}, moreOpen: [], ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [], categories: cleanCategories(undefined) };
   }

@@ -102,6 +102,9 @@
   import ChevronsLeft from "@lucide/svelte/icons/chevrons-left";
   import ChevronsRight from "@lucide/svelte/icons/chevrons-right";
   import Printer from "@lucide/svelte/icons/printer";
+  import Sun from "@lucide/svelte/icons/sun";
+  import Moon from "@lucide/svelte/icons/moon";
+  import { mailKey, toggleLight } from "./lib/mailtheme";
   import { printMessage } from "./lib/print";
   import { categoriesOf, hasCategory, type Category } from "./lib/categories";
   import Tag from "@lucide/svelte/icons/tag";
@@ -1590,6 +1593,25 @@
   // Knöpfe mit Auswahlliste öffnen ein Menü unter dem Knopf.
   // Anpassbare Menüs (Einstellungen → Menüs).
   const readerMenu = $derived(menuConf(settings.menus, "reader"));
+
+  // Dunkler Modus der App (für den Sonne/Mond-Knopf über HTML-Mails).
+  const darkMedia = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
+  let sysDark = $state(darkMedia?.matches ?? false);
+  $effect(() => {
+    if (!darkMedia) return;
+    const on = (e: MediaQueryListEvent) => (sysDark = e.matches);
+    darkMedia.addEventListener("change", on);
+    return () => darkMedia.removeEventListener("change", on);
+  });
+  const appDark = $derived(settings.theme === "dark" || (settings.theme === "system" && sysDark));
+  /** Die geöffnete Mail wird gerade abgedunkelt bzw. auf Wunsch hell gezeigt. */
+  const openLight = $derived(!!open && settings.mailLight.includes(mailKey(open)));
+  const showMailTheme = $derived(!!open?.html && appDark && !settings.mailWhite);
+  function toggleMailLight() {
+    if (!open) return;
+    settings.mailLight = toggleLight(settings.mailLight, mailKey(open));
+    save();
+  }
   const hoverMenu = $derived(menuConf(settings.menus, "hover"));
   const bulkMenuConf = $derived(menuConf(settings.menus, "bulk"));
   const sepBefore = (id: MenuId, items: string[], i: number) => i > 0 && groupOf(id, items[i]) !== groupOf(id, items[i - 1]);
@@ -1846,7 +1868,7 @@
         {:else if openCur}{@const cur = openCur}
         {#each readerMenu.items as id, i (id)}
           {@const txt = readerMenu.text.includes(id)}
-          {#if sepBefore("reader", readerMenu.items, i)}<span class="sep"></span>{/if}
+          {#if sepBefore("reader", readerMenu.items, i) && (id !== "mailTheme" || showMailTheme)}<span class="sep"></span>{/if}
           {#if id === "reply"}<button onclick={() => startCompose("reply")} title="Antworten" aria-label="Antworten"><Reply size={15} />{#if txt}<span>Antworten</span>{/if}</button>
           {:else if id === "replyAll"}<button onclick={() => startCompose("reply_all")} title="Allen antworten" aria-label="Allen antworten"><ReplyAll size={15} />{#if txt}<span>Allen antworten</span>{/if}</button>
           {:else if id === "forward"}<button onclick={() => startCompose("forward")} title="Weiterleiten" aria-label="Weiterleiten"><Forward size={15} />{#if txt}<span>Weiterleiten</span>{/if}</button>
@@ -1859,6 +1881,10 @@
           {:else if id === "category"}<button onclick={(e) => categoryMenuFor(e, cur)} disabled={!isImap(cur.account_id)} title="Tag" aria-label="Tag"><Tag size={15} />{#if txt}<span>Tag</span>{/if}</button>
           {:else if id === "snooze"}<button onclick={(e) => snoozeMenuFor(e, cur)} disabled={!isImap(cur.account_id) || isSnoozeFolder(cur.account_id, cur.folder)} title="Wiedervorlage" aria-label="Wiedervorlage"><AlarmClock size={15} />{#if txt}<span>Wiedervorlage</span>{/if}</button>
           {:else if id === "print"}<button onclick={() => printMail(cur)} title="Drucken / als PDF speichern (Strg+P)" aria-label="Drucken"><Printer size={15} />{#if txt}<span>Drucken</span>{/if}</button>
+          {:else if id === "mailTheme"}{#if showMailTheme}
+            <button onclick={toggleMailLight} aria-pressed={openLight}
+              title={openLight ? "Mail wieder dunkel anzeigen" : "Diese Mail hell anzeigen"} aria-label={openLight ? "Mail wieder dunkel anzeigen" : "Diese Mail hell anzeigen"}>
+              {#if openLight}<Moon size={15} />{#if txt}<span>Dunkel</span>{/if}{:else}<Sun size={15} />{#if txt}<span>Hell</span>{/if}{/if}</button>{/if}
           {/if}
         {/each}
         {/if}
@@ -1958,7 +1984,7 @@
       </div>
       <div class="mailbody">
       {#if open.html}
-        {#key open.html}<HtmlView html={open.html} spam={openIsSpam} onlink={followLink} zoom={settings.mailZoom}
+        {#key open.html}<HtmlView html={open.html} spam={openIsSpam} onlink={followLink} zoom={settings.mailZoom} light={openLight}
           oncontext={(x, y) => open && mailMenu({ preventDefault() {}, clientX: x, clientY: y } as MouseEvent, open.summary)} />{/key}
       {:else}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

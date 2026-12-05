@@ -31,9 +31,11 @@ export const MENUS: readonly MenuDef[] = [
       { id: "delete", label: "Löschen", group: 2 }, { id: "flag", label: "Markieren", group: 2 },
       { id: "unread", label: "Gelesen/Ungelesen", group: 2 }, { id: "category", label: "Tag", group: 3 },
       { id: "snooze", label: "Wiedervorlage", group: 3 }, { id: "print", label: "Drucken", group: 3 },
+      { id: "mailTheme", label: "Mail hell/dunkel (nur im dunklen Modus)", group: 4 },
     ],
-    defaultItems: ["reply", "replyAll", "forward", "archive", "delete", "flag", "unread", "print"],
+    defaultItems: ["reply", "replyAll", "forward", "archive", "delete", "flag", "unread", "print", "mailTheme"],
     defaultText: ["reply", "replyAll", "forward"],
+    added: ["mailTheme"],
   },
   {
     id: "hover", title: "Schnellaktionen in der Mailliste", hint: "Die Schaltflächen, die beim Zeigen auf eine Mail in der Liste erscheinen.",

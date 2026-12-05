@@ -108,6 +108,13 @@ Datum, Anhänge). Als PDF speichern geht über den Druckdialog des Systems
 (Windows: „Microsoft Print to PDF“, Linux: „In Datei drucken“). Externe Bilder
 erscheinen nur, wenn sie für die Mail geladen wurden.
 
+**Mail hell anzeigen:** Im dunklen Modus werden HTML-Mails abgedunkelt. Ist
+eine Mail so schlecht lesbar, zeigt die Sonne rechts in der Leiste über der Mail
+diese eine Mail weiß wie im Original; der Mond dunkelt sie wieder ab. Briefkarsten
+merkt sich die Wahl je Mail. Im hellen Modus und bei „Mails immer mit weißem
+Hintergrund“ (Einstellungen › Darstellung) gibt es den Knopf nicht. Unter
+Einstellungen › Menüs lässt er sich ausblenden.
+
 **Konten:** Unter Einstellungen › Konten hat jedes Konto einen Anzeigenamen,
 den Empfänger als Absender sehen („Vorname Nachname <adresse>“), eine Farbe
 (aus der Palette oder frei gewählt), eine Signatur und den Zeitraum für den

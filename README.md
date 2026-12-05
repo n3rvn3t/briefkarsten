@@ -27,7 +27,7 @@
 ## Funktionen
 
 - **Konten:** IMAP und SMTP mit Passwort, Gmail und Microsoft (Outlook.com, Microsoft 365) per OAuth2, mehrere Konten mit „Alle Posteingänge“, Reihenfolge per Ziehen
-- **Lesen:** sichere HTML-Ansicht ohne Skripte, externe Bilder nur auf Wunsch, Linkprüfung, Phishing-Hinweis (Anzeigename gegen Absender-Domain, SPF/DKIM/DMARC), Unterhaltungen, Zoom für den Mailtext
+- **Lesen:** sichere HTML-Ansicht ohne Skripte, externe Bilder nur auf Wunsch, Linkprüfung, Phishing-Hinweis (Anzeigename gegen Absender-Domain, SPF/DKIM/DMARC), Unterhaltungen, Zoom für den Mailtext, im dunklen Modus einzelne Mails per Sonne/Mond hell zeigen
 - **Ordnen:** Verschieben und Kopieren per Drag & Drop, Archivieren, farbige Tags, Wiedervorlage, Regeln für neue Mails
 - **Schreiben:** Schriftart und -größe, eigenes Fenster, Anhänge, Signaturen und Anzeigename je Konto, Postausgang ohne Verbindung
 - **Suchen:** Sofortfilter, Volltext auf dem Server, alle Ordner, Operatoren wie `from:` oder `has:attachment`

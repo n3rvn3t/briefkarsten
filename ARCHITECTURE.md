@@ -113,6 +113,10 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
 - **Anpassbar** unter Einstellungen › Menüs: obere Menüleiste, Symbolleiste im
   Lesebereich, Schnellaktionen der Mailliste, Mehrfachauswahl und Kontextmenü.
   Einträge ein- und ausblenden, sortieren, mit oder ohne Text.
+- **Mail hell/dunkel** (Sonne/Mond in der Symbolleiste, nur im dunklen Modus):
+  `HtmlView` bekommt `light` und lässt die Abdunkelung weg. Gemerkt werden die
+  Mails in `settings.mailLight` (localStorage) über die Message-ID, sonst Konto,
+  Ordner und Nummer, höchstens 1000 Einträge (`ui/src/lib/mailtheme.ts`).
 - **Befehlspalette** (Strg+K) für fast alle Befehle. Der Mailrahmen (iframe) reicht
   Kürzel mit Strg/Cmd und Esc an die App weiter (`ui/src/lib/shortcuts.ts`), sonst
   gingen sie verloren, sobald die Mail den Fokus hat. Doppelte Befehlskennungen

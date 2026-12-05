@@ -13,8 +13,10 @@
   import { forwardKey } from "./shortcuts";
   import { settings } from "./settings.svelte";
 
-  let { html, onlink, oncontext, spam = false, zoom = 100 }: {
+  let { html, onlink, oncontext, spam = false, zoom = 100, light = false }: {
     html: string; onlink: (href: string, text: string) => void; spam?: boolean;
+    /** Diese Mail auch im dunklen Modus hell zeigen (Sonne/Mond über der Mail). */
+    light?: boolean;
     /** Rechtsklick in die Mail (ohne Textauswahl), Koordinaten im App-Fenster. */
     oncontext?: (x: number, y: number) => void;
     /** Vergrößerung des Mailtexts in Prozent. */
@@ -106,7 +108,7 @@
     media.addEventListener("change", on);
     return () => media.removeEventListener("change", on);
   });
-  const darkMail = $derived(!settings.mailWhite && (settings.theme === "dark" || (settings.theme === "system" && sysDark)));
+  const darkMail = $derived(!light && !settings.mailWhite && (settings.theme === "dark" || (settings.theme === "system" && sysDark)));
 
   const DARK_CSS = `html.bk-dark { filter: invert(1) hue-rotate(180deg) contrast(0.9); background: transparent; }
 html.bk-dark img, html.bk-dark video, html.bk-dark picture, html.bk-dark svg image, html.bk-dark [style*="background-image"] { filter: invert(1) hue-rotate(180deg); }`;
