@@ -153,7 +153,10 @@ Neuheit mit Symbol, Name und einem kurzen Hinweis darunter, ab drei Neuheiten
 in zwei Spalten. Die Tasten
 stehen auf dem Startbildschirm und im Pausenbildschirm (P). In späteren Stufen
 fahren Autos entgegen, knurrende Hunde rennen weiter und springen im Bogen auf
-den Postboten zu. Das Spiel wird auch im großen Fenster in voller
+den Postboten zu. In Stufe 10 stapfen Kampfroboter heran: Erst glüht ihr Auge rot,
+dann schießen sie einen Laser schräg herab auf die Stelle, an der du stehst. Über
+den Roboter selbst kommst du nur mit Doppelsprung. Das Spiel beginnt etwas
+schneller als früher. Das Spiel wird auch im großen Fenster in voller
 Bildschirmauflösung gezeichnet und bleibt scharf.
 
 ## Outlook-Datendateien (.pst) importieren

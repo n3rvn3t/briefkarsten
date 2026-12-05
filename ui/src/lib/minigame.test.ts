@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
+import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, ROBOT_H, ROBOT_W, ROBOT_WALK, ROBOT_CHARGE, LASER_SPEED, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -272,7 +272,7 @@ describe("Minispiel: Warnung, Drohnen, Pinguin", () => {
     expect(spawnTable(UNLOCK.lava).some(([k]) => k === "lava")).toBe(true);
     expect(spawnTable(UNLOCK.comet - 1).some(([k]) => k === "comet")).toBe(false);
     expect(spawnTable(UNLOCK.comet).some(([k]) => k === "comet")).toBe(true);
-    expect(levelFor(LEVEL_SECS * 20)).toBe(UNLOCK.comet);
+    expect(levelFor(LEVEL_SECS * 20)).toBe(MAX_LEVEL);
   });
   it("in die Lavagrube treten kostet ein Herz und schleudert hoch, drüberspringen nicht", () => {
     const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
@@ -719,5 +719,54 @@ describe("Minispiel: breite Gullis", () => {
       expect(m.w).toBeGreaterThanOrEqual(MANHOLE_W[0]);
       expect(m.w).toBeLessThanOrEqual(MANHOLE_W[1]);
     }
+  });
+});
+
+describe("Minispiel: Kampfroboter (Stufe 10)", () => {
+  const robot = (x: number): Thing => ({ kind: "robot", x, y: GROUND - ROBOT_H, w: ROBOT_W, h: ROBOT_H, done: false, vx: -ROBOT_WALK });
+
+  it("kommt erst in Stufe 10", () => {
+    expect(spawnTable(UNLOCK.robot - 1).some(([k]) => k === "robot")).toBe(false);
+    expect(spawnTable(UNLOCK.robot).some(([k]) => k === "robot")).toBe(true);
+    expect(NEWS[UNLOCK.robot].map((n) => n.icon)).toEqual(["robot", "laser"]);
+  });
+
+  it("ist zu hoch für den einfachen Sprung", () => {
+    // Höchster Punkt des einfachen Sprungs messen.
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+    const ground = s.y;
+    jump(s);
+    let top = s.y;
+    for (let i = 0; i < 120; i++) { step(s, 1 / 120); top = Math.min(top, s.y); }
+    expect(ground + 42 - (top + 42)).toBeLessThan(ROBOT_H);
+  });
+
+  it("glüht erst auf und schießt dann den Laser auf den Postboten", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.speed = 300; s.t = 0;
+    s.things.push(robot(W - 10 - ROBOT_W));
+    const r = s.things[0];
+    step(s, 1 / 60);
+    expect(r.charge).toBeDefined();
+    for (let i = 0; i < Math.floor(ROBOT_CHARGE * 60) - 2; i++) step(s, 1 / 60);
+    expect(s.things.some((t) => t.kind === "laser")).toBe(false);
+    for (let i = 0; i < 4; i++) step(s, 1 / 60);
+    const l = s.things.find((t) => t.kind === "laser")!;
+    expect(l).toBeDefined();
+    // Nach links unten, Richtung Postbote.
+    expect(l.bx!).toBeLessThan(0);
+    expect(l.by!).toBeGreaterThan(0);
+    expect(Math.hypot(l.bx!, l.by!)).toBeCloseTo(LASER_SPEED, 0);
+  });
+
+  it("Laser trifft, wer stehen bleibt", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+    s.things.push({ kind: "laser", x: 400, y: 60, w: 6, h: 6, done: false, vx: 0, bx: -0, by: 0 });
+    const l = s.things[0];
+    // Genau auf den Postboten zielen.
+    const tx = 110 + 12, ty = GROUND, len = Math.hypot(tx - l.x, ty - l.y);
+    l.bx = ((tx - l.x) / len) * LASER_SPEED; l.by = ((ty - l.y) / len) * LASER_SPEED;
+    const hearts = s.hearts;
+    for (let i = 0; i < 60 && l.impact === undefined; i++) step(s, 1 / 120);
+    expect(s.hearts).toBe(hearts - 1);
   });
 });
