@@ -90,8 +90,9 @@ export const searchMessages = (query: string, accountId?: string, folder?: strin
   call<MessageSummary[]>("search_messages", { query, accountId, folder });
 export const getMessage = (accountId: string, folder: string, id: string, allowRemote = false) =>
   call<Message>("get_message", { accountId, folder, id, allowRemote });
+/** Anhang speichern; ein Dialog fragt, wohin. null: abgebrochen. */
 export const saveAttachment = (accountId: string, folder: string, id: string, part: number) =>
-  call<{ path: string; risky: boolean }>("save_attachment", { accountId, folder, id, part });
+  call<{ path: string; risky: boolean } | null>("save_attachment", { accountId, folder, id, part });
 export const openAttachment = (accountId: string, folder: string, id: string, part: number) =>
   call<void>("open_attachment", { accountId, folder, id, part });
 export const revealFile = (path: string) => call<void>("reveal_file", { path });
@@ -171,8 +172,8 @@ export const sendOutbox = () => call<number>("send_outbox");
 export const openComposeWindow = (init: unknown, title: string) => call<void>("open_compose_window", { init, title });
 /** Startinhalt im losgelösten Editor-Fenster abholen. */
 export const takeComposeInit = <T>() => call<T | null>("take_compose_init");
-/** Anhang aus dem Editor speichern (Downloads) oder öffnen. */
-export const saveFile = (name: string, data: string) => call<{ path: string; risky: boolean }>("save_file", { name, data });
+/** Anhang aus dem Editor speichern (Dialog fragt, wohin; null = abgebrochen) oder öffnen. */
+export const saveFile = (name: string, data: string) => call<{ path: string; risky: boolean } | null>("save_file", { name, data });
 export const openFile = (name: string, data: string) => call<void>("open_file", { name, data });
 /** Wiedervorlage-Zeitpunkte der Mails im Ordner „Wiedervorlage“: [Nachrichten-ID, Unix-Sekunden]. */
 export const snoozeLabels = (accountId: string, folder: string) => call<[string, number][]>("snooze_labels", { accountId, folder });

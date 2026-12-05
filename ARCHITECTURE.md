@@ -184,6 +184,11 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
   Mailserver im obersten „Authentication-Results“ DMARC fehlgeschlagen (bzw. SPF
   fehlgeschlagen ohne gültige DKIM-Signatur), zeigt der Lesebereich einen roten
   Hinweis, die Liste ein Schild. Ausnahmen je Absender unter Einstellungen › Datenschutz.
+- **Anhänge speichern**: Ein Systemdialog (`tauri-plugin-dialog`) fragt nach dem
+  Ziel; der zuletzt gewählte Ordner gilt für die laufende Sitzung als Vorgabe.
+  „Im Ordner zeigen“ öffnet nur den Download-Ordner oder Dateien, die in dieser
+  Sitzung über den Dialog gespeichert wurden. Programme und Skripte werden nie
+  direkt geöffnet, nur gespeichert.
 - **Updates** werden nur installiert, wenn die Signatur zu `src-tauri/updater.pub` passt.
 
 ## Google (Gmail) und Microsoft OAuth2

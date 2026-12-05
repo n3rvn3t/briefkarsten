@@ -29,7 +29,7 @@
 - **Konten:** IMAP und SMTP mit Passwort, Gmail und Microsoft (Outlook.com, Microsoft 365) per OAuth2, mehrere Konten mit „Alle Posteingänge“, Reihenfolge per Ziehen
 - **Lesen:** sichere HTML-Ansicht ohne Skripte, externe Bilder nur auf Wunsch, Linkprüfung, Phishing-Hinweis (Anzeigename gegen Absender-Domain, SPF/DKIM/DMARC), Unterhaltungen, Zoom für den Mailtext, im dunklen Modus einzelne Mails per Sonne/Mond hell zeigen
 - **Ordnen:** Verschieben und Kopieren per Drag & Drop, Archivieren, farbige Tags, Wiedervorlage, Regeln für neue Mails
-- **Schreiben:** Schriftart und -größe, eigenes Fenster, Anhänge, Signaturen und Anzeigename je Konto, Postausgang ohne Verbindung
+- **Schreiben:** Schriftart und -größe, eigenes Fenster, Anhänge (Speichern fragt nach dem Ziel), Signaturen und Anzeigename je Konto, Postausgang ohne Verbindung
 - **Suchen:** Sofortfilter, Volltext auf dem Server, alle Ordner, Operatoren wie `from:` oder `has:attachment`
 - **Außerdem:** Kalender mit Einladungen, Adressbuch, PST-Import, Drucken und PDF, Befehlspalette (Strg+K), Statusanzeige neben der Suche, einklappbare Ordnerleiste, Schnellaktionen beim Überfahren, helles und dunkles Design mit frei wählbarer Akzentfarbe, Tray und Benachrichtigungen, automatische Updates
 - **Sicherheit:** Zugangsdaten im Schlüsselbund des Systems oder in einem Tresor mit Master-Passwort, Offline-Speicher (auch zwischengespeicherte Absender-Logos) mit SQLCipher verschlüsselt, nur TLS

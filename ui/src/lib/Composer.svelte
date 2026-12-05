@@ -197,6 +197,7 @@
   async function saveAttachment(f: OutgoingAttachment) {
     try {
       const r = await saveFile(f.name, f.data);
+      if (!r) return;
       savedFile = `Gespeichert unter ${r.path}`;
       setTimeout(() => (savedFile = null), 6000);
     } catch (e) {

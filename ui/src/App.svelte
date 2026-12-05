@@ -287,7 +287,8 @@
     if (!open) return;
     const s = open.summary;
     try {
-      saved = await api.saveAttachment(s.account_id, s.folder, s.id, part);
+      const r = await api.saveAttachment(s.account_id, s.folder, s.id, part);
+      if (r) saved = r;
     } catch (e) {
       if (rethrow) throw e;
       show(e);
@@ -1952,7 +1953,7 @@
               <button class="att-open" onclick={() => askAtt(a)} title="Öffnen oder speichern …">
                 <Paperclip size={14} /><span class="att-name">{a.name}</span><span class="att-size">{formatSize(a.size)}</span>
               </button>
-              <button class="att-save" onclick={() => saveAtt(a.part)} title="In Downloads speichern" aria-label="{a.name} speichern"><Download size={14} /></button>
+              <button class="att-save" onclick={() => saveAtt(a.part)} title="Speichern unter …" aria-label="{a.name} speichern"><Download size={14} /></button>
             </span>
           {/each}
         </div>

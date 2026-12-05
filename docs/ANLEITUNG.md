@@ -91,7 +91,12 @@ Einstellungen › Darstellung › Textgröße ein.
 
 **Schreiben:** Im Editor gibt es Schriftart (alle installierten Systemschriften) und -größe, Maximieren (die Liste
 wird ausgeblendet) und ein eigenes Fenster für die Mail. Angehängte Dateien
-lassen sich vor dem Senden mit einem Klick öffnen oder in Downloads speichern.
+lassen sich vor dem Senden mit einem Klick öffnen oder speichern.
+
+**Anhänge speichern:** Beim Speichern eines Anhangs (im Lesebereich wie im
+Editor) fragt ein Dialog, wohin. Er schlägt den Dateinamen vor und startet im
+zuletzt gewählten Ordner, beim ersten Mal in Downloads. „Abbrechen“ speichert
+nichts. Danach zeigt „Im Ordner zeigen“ die Datei im Dateimanager.
 Ob die Signatur auch beim Antworten eingefügt wird, stellst du je Konto unter
 Einstellungen › Konten ein.
 

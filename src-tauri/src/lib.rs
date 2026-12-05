@@ -931,14 +931,52 @@ struct SavedAttachment {
     risky: bool,
 }
 
-/// Speichert einen Anhang im Download-Ordner.
-#[tauri::command]
-async fn save_attachment(app: AppHandle, state: State<'_, AppState>, account_id: String, folder: String, id: String, part: u32) -> Result<SavedAttachment, String> {
-    let (name, _, data) = state.engine()?.attachment(&account_id, &folder, &id, part).await?;
-    let dir = downloads(&app)?;
-    let path = free_path(&dir, &name);
+/// Zuletzt gewählter Ordner beim Speichern (für diese Sitzung), sonst Downloads.
+static SAVE_DIR: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+/// Dateien, die in dieser Sitzung über den Speichern-Dialog angelegt wurden („Im Ordner zeigen“).
+static SAVED_FILES: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// Fragt per Systemdialog, wohin ein Anhang gespeichert wird. `None`: abgebrochen.
+fn ask_save_path(app: &AppHandle, name: &str) -> Result<Option<std::path::PathBuf>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let last = SAVE_DIR.lock().unwrap().clone().filter(|d| d.is_dir());
+    let dir = match last {
+        Some(d) => d,
+        None => downloads(app)?,
+    };
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("Anhang speichern")
+        .set_directory(&dir)
+        .set_file_name(name)
+        .blocking_save_file();
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(None) };
+    if let Some(parent) = path.parent() {
+        *SAVE_DIR.lock().unwrap() = Some(parent.to_path_buf());
+    }
+    Ok(Some(path))
+}
+
+/// Schreibt den Anhang an den gewählten Ort und merkt ihn für „Im Ordner zeigen“.
+fn write_saved(path: std::path::PathBuf, data: &[u8]) -> Result<SavedAttachment, String> {
     std::fs::write(&path, data).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(SavedAttachment { path: path.display().to_string(), risky: risky(&name) })
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let out = SavedAttachment { path: path.display().to_string(), risky: risky(&name) };
+    let mut saved = SAVED_FILES.lock().unwrap();
+    if saved.len() >= 200 {
+        saved.remove(0);
+    }
+    saved.push(path);
+    Ok(out)
+}
+
+/// Speichert einen Anhang; ein Dialog fragt, wohin. `None`: abgebrochen.
+#[tauri::command]
+async fn save_attachment(app: AppHandle, state: State<'_, AppState>, account_id: String, folder: String, id: String, part: u32) -> Result<Option<SavedAttachment>, String> {
+    let (name, _, data) = state.engine()?.attachment(&account_id, &folder, &id, part).await?;
+    let Some(path) = ask_save_path(&app, &safe_name(&name))? else { return Ok(None) };
+    write_saved(path, &data).map(Some)
 }
 
 /// Öffnet einen Anhang mit dem zuständigen Programm. Ausführbare Dateien nie.
@@ -955,15 +993,13 @@ async fn open_attachment(app: AppHandle, state: State<'_, AppState>, account_id:
     app.opener().open_path(path.display().to_string(), None::<&str>).map_err(|e| e.to_string())
 }
 
-/// Anhang aus dem Editor (noch nicht gesendet) in Downloads speichern.
+/// Anhang aus dem Editor (noch nicht gesendet) speichern; ein Dialog fragt, wohin.
+/// Asynchron, damit der Dialog nicht den Hauptthread blockiert.
 #[tauri::command]
-fn save_file(app: AppHandle, name: String, data: String) -> Result<SavedAttachment, String> {
+async fn save_file(app: AppHandle, name: String, data: String) -> Result<Option<SavedAttachment>, String> {
     let bytes = mail_core::parse::decode_base64(&data).ok_or("Datei nicht lesbar")?;
-    let name = safe_name(&name);
-    let dir = downloads(&app)?;
-    let path = free_path(&dir, &name);
-    std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(SavedAttachment { path: path.display().to_string(), risky: risky(&name) })
+    let Some(path) = ask_save_path(&app, &safe_name(&name))? else { return Ok(None) };
+    write_saved(path, &bytes).map(Some)
 }
 
 /// Anhang aus dem Editor mit dem zuständigen Programm öffnen. Ausführbare Dateien nie.
@@ -986,8 +1022,9 @@ fn open_file(app: AppHandle, name: String, data: String) -> Result<(), String> {
 fn reveal_file(app: AppHandle, path: String) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     let dir = downloads(&app)?;
-    if !std::path::Path::new(&path).starts_with(&dir) {
-        return Err("Nur Dateien im Download-Ordner".into());
+    let p = std::path::Path::new(&path);
+    if !p.starts_with(&dir) && !SAVED_FILES.lock().unwrap().iter().any(|s| s == p) {
+        return Err("Nur gespeicherte Anhänge oder Dateien im Download-Ordner".into());
     }
     app.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
 }
