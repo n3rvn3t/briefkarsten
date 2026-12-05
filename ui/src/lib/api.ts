@@ -148,6 +148,10 @@ export const listContacts = () => call<Contact[]>("list_contacts");
 export const saveContact = (contact: Contact) => call<number>("save_contact", { contact });
 export const deleteContact = (id: number) => call<void>("delete_contact", { id });
 export const frequentAddresses = (limit = 50) => call<FrequentAddress[]>("frequent_addresses", { limit });
+export interface CacheInfo { file_bytes: number; messages: number; bodies: number; body_bytes: number; free_bytes: number }
+export const cacheInfo = (accountId: string) => call<CacheInfo>("cache_info", { accountId });
+export const clearCache = (accountId: string) => call<CacheInfo>("clear_cache", { accountId });
+export const compactCache = (accountId: string) => call<CacheInfo>("compact_cache", { accountId });
 export const sentAddresses = (accountId: string, limit = 500) => call<FrequentAddress[]>("sent_addresses", { accountId, limit });
 export type MicrosoftApp = { client_id: string; tenant: string };
 export const getMicrosoftApp = () => call<MicrosoftApp>("get_microsoft_app");

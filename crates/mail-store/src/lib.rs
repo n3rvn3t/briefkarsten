@@ -122,6 +122,17 @@ pub struct CachedFavicon {
 }
 
 /// Eintrag im Postausgang (ohne Inhalt).
+/// Kennzahlen des Mail-Caches eines Kontos.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+pub struct CacheStats {
+    pub messages: u64,
+    /// Mails, deren Text (samt Anhängen) lokal liegt.
+    pub bodies: u64,
+    pub body_bytes: u64,
+    /// Freier Platz in der Datei, den „Komprimieren“ zurückgibt.
+    pub free_bytes: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct OutboxItem {
     pub id: i64,
@@ -828,6 +839,39 @@ impl Store {
         res
     }
 
+    /// Inhalt des Caches für ein Konto: Mails, gespeicherte Mailtexte und deren Größe,
+    /// dazu der freie Platz in der Datei, den „Komprimieren“ zurückgibt.
+    pub fn cache_stats(&self, account_id: &str) -> Result<CacheStats> {
+        let messages: i64 = self.conn.query_row("SELECT COUNT(*) FROM messages WHERE account_id=?1", [account_id], |r| r.get(0))?;
+        let (bodies, body_bytes): (i64, i64) = self.conn.query_row(
+            "SELECT COUNT(*), COALESCE(SUM(LENGTH(raw)), 0) FROM bodies WHERE account_id=?1",
+            [account_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        let page: i64 = self.conn.query_row("SELECT CAST(page_size AS INTEGER) FROM pragma_page_size()", [], |r| r.get(0))?;
+        let free: i64 = self.conn.query_row("SELECT CAST(freelist_count AS INTEGER) FROM pragma_freelist_count()", [], |r| r.get(0))?;
+        Ok(CacheStats { messages: messages as u64, bodies: bodies as u64, body_bytes: body_bytes as u64, free_bytes: (page * free) as u64 })
+    }
+
+    /// Leert den Mail-Cache des Kontos: Mails und Mailtexte weg, die Ordner bleiben,
+    /// ihr Abgleichstand wird zurückgesetzt, damit der nächste Abgleich neu lädt.
+    /// Postausgang, Regeln und lokale Tags bleiben erhalten.
+    pub fn clear_mail_cache(&mut self, account_id: &str) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        for t in ["bodies", "messages"] {
+            tx.execute(&format!("DELETE FROM {t} WHERE account_id=?1"), [account_id])?;
+        }
+        tx.execute("UPDATE folders SET uid_validity=NULL, last_uid=NULL WHERE account_id=?1", [account_id])?;
+        tx.commit()?;
+        self.compact()
+    }
+
+    /// Gibt freien Platz in der Datei an das System zurück (SQLite VACUUM).
+    pub fn compact(&mut self) -> Result<()> {
+        self.conn.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")?;
+        Ok(())
+    }
+
     pub fn remove_account(&mut self, account_id: &str) -> Result<()> {
         let tx = self.conn.transaction()?;
         for t in ["bodies", "messages"] {
@@ -1235,5 +1279,20 @@ mod tests {
         assert_eq!(f.iter().map(|a| (a.email.to_lowercase(), a.count)).collect::<Vec<_>>(), [("anna@example.net".to_string(), 2), ("b@c.de".to_string(), 1)]);
         assert_eq!(f[0].name.as_deref(), Some("Anna"));
         assert_eq!(s.sent_addresses("b", &[], 10).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn cache_leeren_und_komprimieren() {
+        let mut s = Store::in_memory().unwrap();
+        s.replace_folders("a", &[inbox()]).unwrap();
+        s.upsert(&[msg("1", 100, false), msg("2", 200, false)]).unwrap();
+        s.put_body("a", "INBOX", "1", &vec![b'x'; 5000], "", false).unwrap();
+        let st = s.cache_stats("a").unwrap();
+        assert_eq!((st.messages, st.bodies, st.body_bytes), (2, 1, 5000));
+        s.clear_mail_cache("a").unwrap();
+        assert_eq!(s.cache_stats("a").unwrap(), CacheStats::default());
+        // Ordner bleiben, damit die Ordnerleiste nicht leer wird.
+        assert_eq!(s.folders("a").unwrap().len(), 1);
+        s.compact().unwrap();
     }
 }

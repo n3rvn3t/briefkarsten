@@ -72,6 +72,14 @@ pub struct Moved {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct CacheInfo {
+    /// Größe der Datei auf der Platte.
+    pub file_bytes: u64,
+    #[serde(flatten)]
+    pub stats: mail_store::CacheStats,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct Changed {
     pub account_id: String,
     pub folder: Option<String>,
@@ -430,6 +438,22 @@ impl Engine {
         list.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.email.cmp(&b.email)));
         list.truncate(limit);
         Ok(list)
+    }
+
+    /// Größe und Inhalt des lokalen Caches eines Kontos.
+    pub fn cache_info(&self, account_id: &str) -> R<CacheInfo> {
+        let stats = self.db(account_id)?.lock().unwrap().cache_stats(account_id).map_err(err)?;
+        Ok(CacheInfo { file_bytes: self.stores.file_size(account_id), stats })
+    }
+
+    /// Leert den Mail-Cache des Kontos; der nächste Abgleich lädt neu.
+    pub fn clear_cache(&self, account_id: &str) -> R<()> {
+        self.db(account_id)?.lock().unwrap().clear_mail_cache(account_id).map_err(err)
+    }
+
+    /// Gibt freien Platz der Cache-Datei an das System zurück.
+    pub fn compact_cache(&self, account_id: &str) -> R<()> {
+        self.db(account_id)?.lock().unwrap().compact().map_err(err)
     }
 
     /// Empfänger-Verlauf eines Kontos: Adressen, an die es schon geschrieben hat.

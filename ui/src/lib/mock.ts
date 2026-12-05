@@ -235,6 +235,12 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
         { name: "Max Mustermann", email: "max.mustermann@web.de", count: 7 },
         { name: "Rechnungsstelle", email: "rechnung@stadtwerke.example", count: 3 },
       ];
+    case "cache_info":
+      return { file_bytes: 187_400_000, messages: 12_480, bodies: 3_215, body_bytes: 161_300_000, free_bytes: 23_600_000 };
+    case "compact_cache":
+      return { file_bytes: 163_800_000, messages: 12_480, bodies: 3_215, body_bytes: 161_300_000, free_bytes: 0 };
+    case "clear_cache":
+      return { file_bytes: 98_304, messages: 0, bodies: 0, body_bytes: 0, free_bytes: 0 };
     case "sent_addresses":
       return (args as { accountId: string }).accountId === account.id
         ? [

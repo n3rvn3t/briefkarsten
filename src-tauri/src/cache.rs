@@ -78,6 +78,12 @@ impl Stores {
         Ok(store)
     }
 
+    /// Größe der Cache-Datei des Kontos auf der Platte (samt Write-Ahead-Log).
+    pub fn file_size(&self, account_id: &str) -> u64 {
+        let path = self.account_path(account_id);
+        ["", "-wal"].iter().filter_map(|ext| std::fs::metadata(format!("{}{ext}", path.display())).ok()).map(|m| m.len()).sum()
+    }
+
     /// Entfernt Datei und Schlüssel des Kontos.
     pub fn remove(&self, account_id: &str) -> R<()> {
         // Verbindung zur Datei schließen, bevor sie gelöscht wird.

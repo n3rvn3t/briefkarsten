@@ -603,6 +603,38 @@ fn set_display_name(state: State<'_, AppState>, account_id: String, name: String
 }
 
 #[tauri::command]
+fn cache_info(state: State<'_, AppState>, account_id: String) -> Result<engine::CacheInfo, String> {
+    state.engine()?.cache_info(&account_id)
+}
+
+#[tauri::command]
+async fn clear_cache(app: AppHandle, state: State<'_, AppState>, account_id: String) -> Result<engine::CacheInfo, String> {
+    let engine = state.engine()?;
+    let e = engine.clone();
+    let id = account_id.clone();
+    // VACUUM kann bei großen Caches dauern: nicht im Hauptthread.
+    tauri::async_runtime::spawn_blocking(move || e.clear_cache(&id)).await.map_err(|e| e.to_string())??;
+    let notify = Events(app);
+    notify.changed(engine::Changed { account_id: account_id.clone(), folder: None });
+    let info = engine.cache_info(&account_id)?;
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = engine.sync_account(&account_id, &notify).await {
+            notify.error(&account_id, &e);
+        }
+    });
+    Ok(info)
+}
+
+#[tauri::command]
+async fn compact_cache(state: State<'_, AppState>, account_id: String) -> Result<engine::CacheInfo, String> {
+    let engine = state.engine()?;
+    let e = engine.clone();
+    let id = account_id.clone();
+    tauri::async_runtime::spawn_blocking(move || e.compact_cache(&id)).await.map_err(|e| e.to_string())??;
+    engine.cache_info(&account_id)
+}
+
+#[tauri::command]
 fn set_offline_months(app: AppHandle, state: State<'_, AppState>, account_id: String, months: u32) -> Result<(), String> {
     let engine = state.engine()?;
     engine.set_offline_months(&account_id, months)?;
@@ -1394,6 +1426,9 @@ pub fn run() {
             delete_contact,
             frequent_addresses,
             sent_addresses,
+            cache_info,
+            clear_cache,
+            compact_cache,
             set_microsoft_app,
             add_oauth_account,
             cancel_oauth,

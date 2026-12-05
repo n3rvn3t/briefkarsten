@@ -165,6 +165,11 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
     `multipart/related` mit `cid:`-Verweisen an; beim Lesen macht
     `mail_core::html` daraus wieder `data:`-Adressen. Emojis und die
     16 Schriftfarben stehen in `ui/src/lib/emoji.ts` und `compose.ts`.
+11. Cache je Konto: `cache_info` liefert Dateigröße (`Stores::file_size`) und
+    Kennzahlen aus `Store::cache_stats` (Mails, gespeicherte Texte, freier Platz
+    über `pragma_freelist_count`). `compact_cache` ruft `VACUUM` auf,
+    `clear_cache` löscht Mails und Texte des Kontos, setzt den Abgleichstand der
+    Ordner zurück und stößt einen neuen Abgleich an.
 
 ## Avatare im Detail
 

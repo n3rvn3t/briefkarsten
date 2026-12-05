@@ -151,6 +151,14 @@ den Empfänger als Absender sehen („Vorname Nachname <adresse>“), eine Farbe
 Offline-Speicher. Die Akzentfarbe der Oberfläche lässt sich unter
 Einstellungen › Darstellung ebenfalls frei wählen.
 
+**Lokaler Cache:** Im aufgeklappten Konto zeigt „Lokaler Cache“, wie groß die
+verschlüsselte Cache-Datei ist, wie viele Mails darin liegen und wie viele davon
+samt Text und Anhängen offline verfügbar sind. „Komprimieren“ gibt freien Platz
+in der Datei an das System zurück (der Hinweis sagt, wie viel ungefähr). „Cache
+leeren …“ löscht nach einer Rückfrage alle lokal gespeicherten Mails des Kontos;
+auf dem Server bleibt alles, und der Abgleich lädt die Mails gleich neu.
+Postausgang, Regeln und lokale Tags bleiben erhalten.
+
 **Mailliste und Offline-Zeitraum:** Alle Mails im eingestellten Zeitraum (oder
 alle, bei „Alles“) lädt Briefkarsten selbst; die Liste hängt beim Scrollen die
 nächsten von selbst an. Nur bei einem begrenzten Zeitraum erscheint am Ende
