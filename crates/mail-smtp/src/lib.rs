@@ -91,11 +91,23 @@ fn build(from: &Address, draft: &Draft, draft_id: Option<&str>) -> Result<BuiltM
 
     let text = SinglePart::builder().header(ContentType::TEXT_PLAIN).body(draft.text.clone());
     let body = match &draft.html {
-        Some(html) if !html.trim().is_empty() => Some(
-            MultiPart::alternative()
-                .singlepart(text.clone())
-                .singlepart(SinglePart::builder().header(ContentType::TEXT_HTML).body(html.clone())),
-        ),
+        Some(html) if !html.trim().is_empty() => {
+            // Im Editor eingefügte Bilder stehen als data:-Adresse im HTML; viele
+            // Mailprogramme zeigen die nicht an. Deshalb als eingebettete Teile (cid:).
+            let (html, images) = inline_images(html, domain);
+            let html_part = SinglePart::builder().header(ContentType::TEXT_HTML).body(html);
+            let alt = MultiPart::alternative().singlepart(text.clone());
+            Some(if images.is_empty() {
+                alt.singlepart(html_part)
+            } else {
+                let mut related = MultiPart::related().singlepart(html_part);
+                for img in images {
+                    let ct = ContentType::parse(&img.mime).unwrap_or_else(|_| ContentType::parse("application/octet-stream").unwrap());
+                    related = related.singlepart(Attachment::new_inline(img.cid).body(img.data, ct));
+                }
+                alt.multipart(related)
+            })
+        }
         _ => None,
     };
     let message = if draft.attachments.is_empty() {
@@ -123,6 +135,49 @@ fn build(from: &Address, draft: &Draft, draft_id: Option<&str>) -> Result<BuiltM
     // `formatted()` lässt den Bcc-Header weg; die Bcc-Empfänger stehen nur im Umschlag.
     let raw = message.formatted();
     Ok(BuiltMessage { raw, from, recipients })
+}
+
+/// Ein aus dem HTML gelöstes Bild für `multipart/related`.
+struct InlineImage {
+    cid: String,
+    mime: String,
+    data: Vec<u8>,
+}
+
+/// Ersetzt `src="data:image/…;base64,…"` durch `cid:`-Verweise und liefert die Bilder.
+/// Kaputte data:-Adressen bleiben unverändert stehen.
+fn inline_images(html: &str, domain: &str) -> (String, Vec<InlineImage>) {
+    const START: &str = "src=\"data:image/";
+    let mut out = String::with_capacity(html.len().min(64 * 1024));
+    let mut images = Vec::new();
+    let mut rest = html;
+    let tag = random_hex();
+    while let Some(pos) = rest.find(START) {
+        out.push_str(&rest[..pos]);
+        let after = &rest[pos + 5..]; // hinter src="
+        let Some(end) = after.find('"') else {
+            out.push_str(&rest[pos..]);
+            rest = "";
+            break;
+        };
+        let url = &after[..end];
+        let parsed = url
+            .strip_prefix("data:")
+            .and_then(|u| u.split_once(";base64,"))
+            .filter(|(mime, _)| mime.starts_with("image/") && mime.len() < 64 && !mime.contains(';'))
+            .and_then(|(mime, b64)| B64.decode(b64.trim()).ok().map(|d| (mime.to_string(), d)));
+        match parsed {
+            Some((mime, data)) => {
+                let cid = format!("bild{}.{tag}@{domain}", images.len() + 1);
+                out.push_str(&format!("src=\"cid:{cid}\""));
+                images.push(InlineImage { cid, mime, data });
+            }
+            None => out.push_str(&rest[pos..pos + 5 + end + 1]),
+        }
+        rest = &after[end + 1..];
+    }
+    out.push_str(rest);
+    (out, images)
 }
 
 fn chrono_like_now() -> u128 {
@@ -229,6 +284,30 @@ mod tests {
         let parsed = mail_core::parse::parse_body(&m.raw).unwrap();
         assert_eq!(parsed.to[0].name.as_deref(), Some("Anna Müller"));
         assert!(parsed.text_body.unwrap().contains("Passt, bis Donnerstag."));
+    }
+
+    #[test]
+    fn eingefuegte_bilder_werden_eingebettet() {
+        // 1×1-PNG
+        let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+        let draft = Draft {
+            to: vec![addr(None, "anna@firma.de")],
+            subject: "Foto".into(),
+            text: "Foto".into(),
+            html: Some(format!("<p>Hier:</p><img src=\"data:image/png;base64,{png}\" style=\"max-width: 100%;\"><img src=\"data:image/png;base64,kaputt!\">")),
+            ..Default::default()
+        };
+        let m = build_message(&addr(None, "tobi@example.org"), &draft).unwrap();
+        let raw = String::from_utf8_lossy(&m.raw);
+        assert!(raw.contains("multipart/related"));
+        assert!(raw.contains("Content-Disposition: inline"));
+        assert!(raw.contains("Content-ID: <bild1."));
+        let parsed = mail_core::parse::parse_body(&m.raw).unwrap();
+        let html = parsed.html_body.unwrap();
+        assert!(html.contains("src=\"cid:bild1."), "{html}");
+        // Kaputte data:-Adresse bleibt stehen, statt die Mail zu verderben.
+        assert!(html.contains("base64,kaputt!"));
+        assert!(!html.contains(png));
     }
 
     #[test]

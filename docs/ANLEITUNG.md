@@ -95,6 +95,16 @@ Einstellungen › Darstellung › Textgröße ein.
 wird ausgeblendet) und ein eigenes Fenster für die Mail. Angehängte Dateien
 lassen sich vor dem Senden mit einem Klick öffnen oder speichern.
 
+**Schriftfarbe, Bilder und Emojis:** Das „A“ mit Farbbalken färbt den markierten
+Text in der zuletzt gewählten Farbe; der kleine Pfeil daneben öffnet 16
+Standardfarben und „Eigene Farbe …“ mit dem Farbwähler des Systems. Das
+Bild-Symbol fügt ein Bild direkt in den Text ein (höchstens 5 MB je Bild, breite
+Fotos werden auf 640 Pixel verkleinert angezeigt); ein kopiertes Bild oder
+Bildschirmfoto lässt sich auch mit Strg+V einfügen. Beim Senden werden die
+Bilder als eingebettete Bilder mitgeschickt, so dass sie auch in Outlook, Gmail
+und Thunderbird erscheinen. Das Smiley öffnet die Emoji-Auswahl mit Gruppen und
+den zuletzt benutzten Emojis.
+
 **Empfänger-Verlauf:** In den Feldern An, Cc und Bcc stehen die Adressen oben,
 an die das gewählte Absenderkonto schon geschrieben hat (aus seinem
 Gesendet-Ordner, mit Uhr-Symbol). Klickst du in ein leeres Feld, zeigt die Liste

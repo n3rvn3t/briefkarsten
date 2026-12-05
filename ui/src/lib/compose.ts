@@ -309,3 +309,11 @@ export function ownText(editor: HTMLElement): string {
   c.querySelectorAll("blockquote, [data-signature]").forEach((e) => e.remove());
   return c.textContent ?? "";
 }
+
+/** 16 Standardfarben für die Schriftfarbe: Grautöne, dann Farbkreis, dann dunkle Töne. */
+export const TEXT_COLORS = [
+  "#000000", "#5f6368", "#9aa0a6", "#ffffff",
+  "#c50f1f", "#e8590c", "#f2c200", "#2f9e44",
+  "#0b7a75", "#1971c2", "#3b5bdb", "#7048e8",
+  "#ae3ec9", "#d6336c", "#8b5a2b", "#1b3a6b",
+];

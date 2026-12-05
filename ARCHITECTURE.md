@@ -160,6 +160,11 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
    geschriebenen Text (ohne Zitat und Signatur), `attachmentWord` sucht darin
    Wörter wie „anbei“ oder „Anhang“. Der Editor zeigt dann einen Hinweis und
    fragt vor dem Senden nach, solange keine Datei angehängt ist.
+10. Bilder im Text: Der Editor fügt sie als `data:`-Adresse ein. `mail-smtp`
+    (`inline_images`) löst sie beim Bauen der Nachricht heraus und hängt sie als
+    `multipart/related` mit `cid:`-Verweisen an; beim Lesen macht
+    `mail_core::html` daraus wieder `data:`-Adressen. Emojis und die
+    16 Schriftfarben stehen in `ui/src/lib/emoji.ts` und `compose.ts`.
 
 ## Avatare im Detail
 
