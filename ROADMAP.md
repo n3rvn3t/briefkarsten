@@ -18,7 +18,7 @@ Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 | Kontakte | Adressbuch (lokal, verschlüsselt) mit „Häufig verwendet“ und Kontaktauswahl ✅ |
 | Import | Outlook-Datendateien (.pst) mit Ordnerstruktur 🟡 (eingebaut, Test mit echten Dateien steht aus) |
 | Sicherheit | TLS/STARTTLS, Schlüsselbund oder Tresor mit Master-Passwort, verschlüsselter Cache (SQLCipher), HTML-Bereinigung, Linkprüfung mit Warnung vor Täuschungen, Phishing-Hinweis (Anzeigename gegen Absender-Domain, SPF/DKIM/DMARC aus Authentication-Results), signierte Updates ✅ |
-| Oberfläche | Hell/Dunkel, Stil Modern/Klassisch, frei wählbare Akzentfarbe, alle Menüs anpassbar, Befehlspalette, Textgröße, Statusanzeige neben der Suche, Tray und Benachrichtigungen, Auto-Update, Minispiel „Briefkarsten Simulator“ (scharf in jeder Größe), Schnellaktionen nur beim Überfahren ✅ |
+| Oberfläche | Hell/Dunkel, Stil Modern/Klassisch, frei wählbare Akzentfarbe, alle Menüs anpassbar, Befehlspalette, Textgröße, Statusanzeige neben der Suche, Tray und Benachrichtigungen, Auto-Update, Minispiel „Briefkarsten Simulator“ (scharf in jeder Größe, startbar über Strg+K), Schnellaktionen nur beim Überfahren ✅ |
 | Pakete | Windows-Setup und portable ZIP, AppImage, deb, Arch-Paket ✅ |
 
 ## Als Nächstes

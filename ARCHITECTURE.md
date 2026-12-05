@@ -120,7 +120,8 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
 - **Befehlspalette** (Strg+K) für fast alle Befehle. Der Mailrahmen (iframe) reicht
   Kürzel mit Strg/Cmd und Esc an die App weiter (`ui/src/lib/shortcuts.ts`), sonst
   gingen sie verloren, sobald die Mail den Fokus hat. Doppelte Befehlskennungen
-  filtert die Palette heraus.
+  filtert die Palette heraus. Auch das Minispiel startet von dort („Starte
+  Briefkarsten Simulator“).
 
 ## Datenfluss
 
