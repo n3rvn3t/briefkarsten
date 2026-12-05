@@ -159,7 +159,10 @@ nächsten von selbst an. Nur bei einem begrenzten Zeitraum erscheint am Ende
 **Phishing-Hinweis:** Gibt sich ein Absender im Namen als bekannte Firma aus
 (etwa „DHL Paket“, „PayPal“, eine Bank), schreibt aber von einer anderen Domain,
 oder nennt der Name eine fremde Adresse, zeigt die Liste vor dem Namen ein rotes
-Schild. Im Lesebereich erscheint dann ein roter Kasten mit den Gründen, die
+Schild. Volksbanken, Raiffeisenbanken und Sparkassen schreiben oft von
+regionalen Domains (etwa „vbkraichgau.de“ oder „ksk-reutlingen.de“); eine
+deutsche oder österreichische Domain mit dem üblichen Kürzel am Anfang gilt
+deshalb als echt. Im Lesebereich erscheint dann ein roter Kasten mit den Gründen, die
 Absenderadresse ist rot unterstrichen. Ebenso, wenn dein Mailserver die
 Absenderprüfung als fehlgeschlagen meldet (DMARC, oder SPF ohne gültige
 DKIM-Signatur). „In Junk verschieben“ verschiebt die Mail, „Absender vertrauen“

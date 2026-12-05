@@ -206,7 +206,9 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
   (DHL, PayPal, Banken …) oder nennt eine fremde Domain, oder meldet der eigene
   Mailserver im obersten „Authentication-Results“ DMARC fehlgeschlagen (bzw. SPF
   fehlgeschlagen ohne gültige DKIM-Signatur), zeigt der Lesebereich einen roten
-  Hinweis, die Liste ein Schild. Ausnahmen je Absender unter Einstellungen › Datenschutz.
+  Hinweis, die Liste ein Schild. Für Volksbanken, Raiffeisenbanken und
+  Sparkassen (`REGIONAL`) gelten auch regionale .de/.at-Domains mit üblichem
+  Kürzel am Anfang („vb…“, „vr…“, „ksk…“). Ausnahmen je Absender unter Einstellungen › Datenschutz.
 - **Anhänge speichern**: Ein Systemdialog (`tauri-plugin-dialog`) fragt nach dem
   Ziel; der zuletzt gewählte Ordner gilt für die laufende Sitzung als Vorgabe.
   „Im Ordner zeigen“ öffnet nur den Download-Ordner oder Dateien, die in dieser
