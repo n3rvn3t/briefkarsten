@@ -126,6 +126,11 @@ den Empfänger als Absender sehen („Vorname Nachname <adresse>“), eine Farbe
 Offline-Speicher. Die Akzentfarbe der Oberfläche lässt sich unter
 Einstellungen › Darstellung ebenfalls frei wählen.
 
+**Mailliste und Offline-Zeitraum:** Alle Mails im eingestellten Zeitraum (oder
+alle, bei „Alles“) lädt Briefkarsten selbst; die Liste hängt beim Scrollen die
+nächsten von selbst an. Nur bei einem begrenzten Zeitraum erscheint am Ende
+„Ältere Nachrichten vom Server laden“ für Mails, die älter sind.
+
 **Phishing-Hinweis:** Gibt sich ein Absender im Namen als bekannte Firma aus
 (etwa „DHL Paket“, „PayPal“, eine Bank), schreibt aber von einer anderen Domain,
 oder nennt der Name eine fremde Adresse, zeigt die Liste vor dem Namen ein rotes

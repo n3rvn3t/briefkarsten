@@ -506,8 +506,11 @@
   async function loadMessages() {
     if (results) return;
     if (unified) {
-      const lists = await Promise.all(inboxes().map((i) => api.listMessages(i.account, i.folder)));
-      if (unified && !results) messages = lists.flat().sort((a, b) => b.date.localeCompare(a.date));
+      const lists = await Promise.all(inboxes().map((i) => api.listMessages(i.account, i.folder, 0, listLimit)));
+      if (unified && !results) {
+        messages = lists.flat().sort((a, b) => b.date.localeCompare(a.date));
+        localMore = lists.some((l) => l.length >= listLimit);
+      }
       return;
     }
     if (!current) return;
@@ -517,6 +520,7 @@
       return;
     }
     const list = await api.listMessages(account, folder, 0, listLimit);
+    if (current?.account === account && current.folder === folder) localMore = list.length >= listLimit;
     if (!results && current?.account === account && current.folder === folder) messages = list;
     if (isSnoozeFolder(account, folder)) {
       const labels = await api.snoozeLabels(account, folder).catch(() => []);
@@ -543,12 +547,36 @@
     return `${d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" })} ${time}`;
   }
 
-  // Liste seitenweise: erst weitere lokal gespeicherte, danach ältere vom Server.
+  // Liste seitenweise: Lokal gespeicherte Mails (im eingestellten Offline-Zeitraum) lädt die
+  // Liste beim Scrollen von selbst nach. Der Knopf „Ältere Nachrichten laden“ erscheint erst,
+  // wenn lokal nichts mehr da ist, und holt dann Mails außerhalb des Zeitraums vom Server.
   let listLimit = $state(200);
   let olderDone = $state(false);
   let loadingMore = $state(false);
+  /** Die letzte Abfrage war voll: lokal liegen vermutlich weitere Mails. */
+  let localMore = $state(false);
   const currentFolderInfo = $derived(current ? folders[current.account]?.find((f) => f.path === current!.folder) : undefined);
-  const canLoadMore = $derived(!!current && !unified && !results && !olderDone && (currentFolderInfo?.total ?? 0) > messages.length);
+  /** Offline-Zeitraum „alles“: Der Abgleich holt ohnehin jede Mail, ein Knopf wäre überflüssig. */
+  const keepsAll = $derived(!!current && accounts.find((a) => a.id === current!.account)?.offline_months === 0);
+  const canLoadMore = $derived(!!current && !unified && !results && !olderDone && !localMore && !keepsAll
+    && (currentFolderInfo?.total ?? 0) > messages.length);
+  async function loadLocalMore() {
+    if (!localMore || loadingMore || results) return;
+    loadingMore = true;
+    try {
+      listLimit += 200;
+      await loadMessages();
+    } catch (e) {
+      show(e);
+    } finally {
+      loadingMore = false;
+    }
+  }
+  /** Kurz vor dem Ende der Liste die nächsten lokal gespeicherten Mails anhängen. */
+  function listScroll(e: Event) {
+    const el = e.currentTarget as HTMLElement;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 600) void loadLocalMore();
+  }
   async function loadMore() {
     if (!current || loadingMore) return;
     const { account, folder } = current;
@@ -2201,7 +2229,7 @@
         </div>
       {:else}
         <div class="main {settings.readingPane}" class:composemax={composeMax && !!compose}>
-          <section class="list" aria-label="Nachrichten"
+          <section class="list" aria-label="Nachrichten" onscroll={listScroll}
             style:width={settings.readingPane === "right" ? `${settings.listWidth}px` : null}
             style:height={settings.readingPane === "bottom" ? `${settings.listHeight}px` : null}>
             {#if results}
@@ -2376,7 +2404,7 @@
             {/key}
             {#if canLoadMore && messages.length}
               <button class="more" onclick={loadMore} disabled={loadingMore}>
-                {loadingMore ? "Wird geladen …" : `Ältere Nachrichten laden (${(currentFolderInfo?.total ?? 0) - messages.length} weitere auf dem Server)`}
+                {loadingMore ? "Wird geladen …" : `Ältere Nachrichten vom Server laden (${(currentFolderInfo?.total ?? 0) - messages.length} außerhalb des Offline-Zeitraums)`}
               </button>
             {/if}
           </section>

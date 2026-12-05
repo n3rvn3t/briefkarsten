@@ -133,7 +133,11 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
    `mail://sync` für Beginn und Ende eines Abgleichs, `mail://error`) ans Frontend.
 3. Das Frontend liest per Tauri-Command (`list_folders`, `list_messages`,
    `get_message` …) aus dem Cache; Änderungen wie Ordner anlegen oder löschen
-   gehen zum Server und werden danach nur lokal nachgetragen.
+   gehen zum Server und werden danach nur lokal nachgetragen. Die Mailliste holt
+   je 200 Mails und lädt beim Scrollen die nächsten lokal gespeicherten nach.
+   Erst wenn lokal nichts mehr kommt und der Offline-Zeitraum begrenzt ist, holt
+   „Ältere Nachrichten vom Server laden“ (`load_older`) Mails außerhalb des
+   Zeitraums.
 4. Avatare: Rust liefert je Absender Favicon-Adressen der Domain oder Initialen;
    das Favicon holt der Command `favicon` einmal und hebt es verschlüsselt auf
    (abschaltbar, dann nur Initialen).
