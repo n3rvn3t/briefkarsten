@@ -100,7 +100,8 @@ Editor) fragt ein Dialog, wohin. Er schlägt den Dateinamen vor und startet im
 zuletzt gewählten Ordner, beim ersten Mal in Downloads. „Abbrechen“ speichert
 nichts. Danach zeigt „Im Ordner zeigen“ die Datei im Dateimanager.
 Ob die Signatur auch beim Antworten eingefügt wird, stellst du je Konto unter
-Einstellungen › Konten ein.
+Einstellungen › Konten ein. Der Editor speichert alle 20 Sekunden einen Entwurf; „Verwerfen“
+entfernt ihn wieder aus dem Entwürfe-Ordner, auch wenn gerade gespeichert wird.
 
 **Tags:** Rechtsklick auf eine Mail › Tag. Tags sind farbige
 Markierungen und liegen als IMAP-Schlüsselwörter auf dem Server, sind also auf

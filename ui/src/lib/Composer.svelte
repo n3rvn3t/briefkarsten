@@ -243,9 +243,15 @@
 
   const isEmpty = () => !to.trim() && !cc.trim() && !bcc.trim() && !subject.trim() && !(editor?.innerText ?? "").trim() && !files.length;
 
+  /** Laufendes Speichern, damit „Verwerfen“ darauf warten kann. */
+  let pendingSave: Promise<void> | null = null;
   /** Als Entwurf auf dem Server ablegen (ersetzt die vorige Fassung). */
-  async function save(quiet = false): Promise<void> {
-    if (saving || finished || !editor || isEmpty()) return;
+  function save(quiet = false): Promise<void> {
+    if (saving || finished || !editor || isEmpty()) return pendingSave ?? Promise.resolve();
+    pendingSave = saveNow(quiet).finally(() => (pendingSave = null));
+    return pendingSave;
+  }
+  async function saveNow(quiet: boolean): Promise<void> {
     const { draft } = buildDraft(start, to, cc, bcc, subject, editor, files.map(({ name, mime, data }) => ({ name, mime, data })));
     saving = true;
     dirty = false;
@@ -282,6 +288,8 @@
 
   async function discard() {
     finished = true;
+    // Speichert gerade der Autosave, erst abwarten: sonst bliebe die neue Fassung liegen.
+    if (pendingSave) await pendingSave.catch(() => {});
     if (savedOnce || replaceId) {
       try {
         await discardDraft(savedAccount ?? accountId, draftId, replaceId);
