@@ -1076,21 +1076,23 @@ async fn send_message(
     replace_id: Option<String>,
 ) -> Result<Option<String>, String> {
     let engine = state.engine()?;
-    let mut warning = engine.send(&account_id, draft).await?;
+    // Sofort in den Postausgang, damit der Editor gleich schließt; gesendet wird im Hintergrund.
+    let id = engine.queue(&account_id, &draft)?;
     Events(app.clone()).outbox(&account_id);
-    if let Some(id) = draft_id {
-        if let Err(e) = engine.discard_draft(&account_id, &id, replace_id).await {
-            warning.get_or_insert(format!("Gesendet, aber der Entwurf konnte nicht entfernt werden: {e}"));
-        }
-    }
-    // „Gesendete Elemente“ im Hintergrund nachziehen.
     tauri::async_runtime::spawn(async move {
         let notify = Events(app);
+        engine.deliver_queued(&account_id, id, &notify).await;
+        if let Some(d) = draft_id {
+            if let Err(e) = engine.discard_draft(&account_id, &d, replace_id).await {
+                notify.error(&account_id, &format!("Gesendet, aber der Entwurf konnte nicht entfernt werden: {e}"));
+            }
+        }
+        // „Gesendete Elemente“ nachziehen.
         if let Err(e) = engine.sync_account(&account_id, &notify).await {
             notify.error(&account_id, &e);
         }
     });
-    Ok(warning)
+    Ok(None)
 }
 
 #[tauri::command]
@@ -1238,8 +1240,8 @@ fn start_idle(app: AppHandle, engine: Arc<Engine>) {
     use std::collections::HashSet;
     let running: Arc<std::sync::Mutex<HashSet<String>>> = Arc::default();
     tauri::async_runtime::spawn(async move {
-        // Erst den ersten Abgleich laufen lassen.
-        tokio::time::sleep(Duration::from_secs(20)).await;
+        // Kurz warten, bis die App steht; IDLE hat eine eigene Verbindung.
+        tokio::time::sleep(Duration::from_secs(5)).await;
         loop {
             for a in engine.accounts() {
                 if running.lock().unwrap().insert(a.id.clone()) {
@@ -1251,7 +1253,9 @@ fn start_idle(app: AppHandle, engine: Arc<Engine>) {
     });
 }
 
-const IDLE_TIMEOUT: Duration = Duration::from_secs(25 * 60);
+/// IDLE nach spätestens fünf Minuten erneuern: Router und NAT kappen ruhende Verbindungen
+/// oft still, dann kämen keine Meldungen mehr an, bis die Verbindung neu aufgebaut wird.
+const IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
 async fn idle_loop(app: AppHandle, engine: Arc<Engine>, id: String, running: Arc<std::sync::Mutex<std::collections::HashSet<String>>>) {
     let notify = Events(app);
@@ -1267,8 +1271,11 @@ async fn idle_loop(app: AppHandle, engine: Arc<Engine>, id: String, running: Arc
                 continue;
             }
         };
+        // Nach (Wieder-)Verbinden einmal nachsehen: Während die Verbindung weg war, kann
+        // etwas angekommen sein, das IDLE nicht mehr gemeldet hat.
+        let _ = engine.sync_inbox(&id, &notify).await;
         // Einige Runden auf derselben Verbindung, dann frisch anmelden (OAuth-Token).
-        for _ in 0..4 {
+        for _ in 0..12 {
             match backend.idle(&inbox, IDLE_TIMEOUT).await {
                 Ok(true) => {
                     backoff = Duration::from_secs(10);

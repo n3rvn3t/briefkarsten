@@ -125,26 +125,31 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
 
 ## Datenfluss
 
-1. Die Engine in `src-tauri` gleicht jedes Konto ab (IMAP IDLE für den
+1. Senden legt die Mail sofort in den Postausgang (`Engine::queue`) und sendet sie
+   im Hintergrund (`deliver_queued`); ein Eintrag wird nie doppelt gesendet.
+   Meldet IDLE Neues, holt `sync_inbox` die Kopfdaten über die Bedien-Verbindung,
+   damit ein laufender Hintergrund-Abgleich nicht bremst; ein Schloss je Ordner
+   verhindert doppelte Abgleiche. IDLE wird alle fünf Minuten erneuert.
+2. Die Engine in `src-tauri` gleicht jedes Konto ab (IMAP IDLE für den
    Posteingang, sonst alle fünf Minuten und beim Öffnen eines Ordners). Je Konto
    gibt es eine Verbindung für Benutzeraktionen und eine für den Hintergrund.
-2. Neue Mails landen über `mail-store` im verschlüsselten Cache; die App sendet
+3. Neue Mails landen über `mail-store` im verschlüsselten Cache; die App sendet
    Events (`mail://changed`, `mail://new`, `mail://progress`, `mail://outbox`,
    `mail://sync` für Beginn und Ende eines Abgleichs, `mail://error`) ans Frontend.
-3. Das Frontend liest per Tauri-Command (`list_folders`, `list_messages`,
+4. Das Frontend liest per Tauri-Command (`list_folders`, `list_messages`,
    `get_message` …) aus dem Cache; Änderungen wie Ordner anlegen oder löschen
    gehen zum Server und werden danach nur lokal nachgetragen. Die Mailliste holt
    je 200 Mails und lädt beim Scrollen die nächsten lokal gespeicherten nach.
    Erst wenn lokal nichts mehr kommt und der Offline-Zeitraum begrenzt ist, holt
    „Ältere Nachrichten vom Server laden“ (`load_older`) Mails außerhalb des
    Zeitraums.
-4. Avatare: Rust liefert je Absender Favicon-Adressen der Domain oder Initialen;
+5. Avatare: Rust liefert je Absender Favicon-Adressen der Domain oder Initialen;
    das Favicon holt der Command `favicon` einmal und hebt es verschlüsselt auf
    (abschaltbar, dann nur Initialen).
-5. Phishing-Hinweis: `get_message` liefert Gründe aus `mail_core::phishing`
+6. Phishing-Hinweis: `get_message` liefert Gründe aus `mail_core::phishing`
    (Anzeigename gegen Absender-Domain, oberster Kopf „Authentication-Results“);
    die Mailliste bekommt je Mail `suspicious` (nur Namensprüfung).
-6. HTML-Mails werden bereinigt und in einem abgeschotteten Rahmen ohne Skripte
+7. HTML-Mails werden bereinigt und in einem abgeschotteten Rahmen ohne Skripte
    angezeigt, externe Bilder erst nach Freigabe.
 
 ## Avatare im Detail

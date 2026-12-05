@@ -397,7 +397,7 @@
   function sent(warning: string | null) {
     compose = null;
     if (paneOff) fullView = false;
-    notice = warning ?? "Nachricht gesendet.";
+    notice = warning ?? "Nachricht liegt im Postausgang und wird gesendet.";
   }
 
   const icons: Record<FolderRole, typeof Inbox> = {
@@ -1736,7 +1736,7 @@
     outboxBusy = true;
     try {
       const warning = await api.sendOutboxItem(m.account_id, outboxNo(m));
-      notice = warning ?? "Nachricht gesendet.";
+      notice = warning ?? "Nachricht liegt im Postausgang und wird gesendet.";
     } catch (e) {
       show(e);
     } finally {

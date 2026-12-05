@@ -58,9 +58,11 @@ filtert nach einem oder mehreren Tags.
 Ordner zu einer Zeile zusammen. Der Zähler vor dem Betreff klappt die übrigen
 Mails darunter auf. Gilt bei Sortierung nach Datum.
 
-**Postausgang:** Ist der Postausgangsserver beim Senden nicht erreichbar, landet
-die fertige Mail im Postausgang (verschlüsselt in der Kontodatei) und wird beim
-nächsten Abgleich automatisch gesendet. Jedes Konto hat dafür einen Ordner
+**Postausgang:** Beim Senden schließt der Editor sofort, die Mail wandert in den
+Postausgang (verschlüsselt in der Kontodatei) und geht von dort im Hintergrund
+raus; danach verschwindet sie aus dem Postausgang. Ist der Postausgangsserver
+nicht erreichbar, bleibt sie dort und wird beim nächsten Abgleich automatisch
+gesendet. Jedes Konto hat dafür einen Ordner
 „Postausgang“ unter „Gesendet“, mit der Zahl wartender Mails. Er verhält sich
 wie ein normaler Ordner: Die Liste zeigt Empfänger, Betreff und Zeit, eine
 geöffnete Mail lässt sich mit „Jetzt senden“ sofort verschicken, mit
@@ -196,8 +198,10 @@ Bei Gmail wird die Anfrage in Gmails eigene Suchsprache übersetzt.
 
 ![Suche in allen Ordnern](search.png)
 
-Gelesen und Markierung aus anderen Programmen kommen für den Posteingang
-per IMAP IDLE an, für den angezeigten Ordner außerdem beim Öffnen, wenn das
+Neue Mails im Posteingang erscheinen per IMAP IDLE sofort, auch wenn im
+Hintergrund gerade ein langer Abgleich läuft; die Verbindung wird alle fünf
+Minuten erneuert, damit Router sie nicht still kappen. Gelesen und Markierung
+aus anderen Programmen kommen für den Posteingang ebenfalls per IMAP IDLE an, für den angezeigten Ordner außerdem beim Öffnen, wenn das
 Fenster in den Vordergrund kommt, und alle zwei Minuten.
 
 ## Portable Windows-Version
