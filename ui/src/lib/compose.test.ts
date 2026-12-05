@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { htmlToText, initCompose, parseAddresses, splitAddresses, suggestAddresses, swapSignature, fontOptions, cssFamily, FALLBACK_FONTS } from "./compose";
+import { withSentHistory, htmlToText, initCompose, parseAddresses, splitAddresses, suggestAddresses, swapSignature, fontOptions, cssFamily, FALLBACK_FONTS } from "./compose";
 import type { Account, Message } from "./types";
 
 const me: Account = {
@@ -97,6 +97,23 @@ describe("Empfänger-Chips", () => {
     expect(suggestAddresses("max", pool, ["max@web.de"]).map((s) => s.email)).toEqual(["info@maxpower.de"]);
     expect(suggestAddresses("firma", pool).map((s) => s.email)).toEqual(["tom@firma.de"]);
     expect(suggestAddresses("  ", pool)).toEqual([]);
+  });
+
+  it("zieht den Empfänger-Verlauf des Absenderkontos vor und zeigt ihn ohne Eingabe", () => {
+    const base = [
+      { name: "Max Mustermann", email: "max@web.de", count: 40 },
+      { name: "Mia", email: "mia@web.de", count: 2 },
+    ];
+    const pool = withSentHistory(base, [
+      { name: null, email: "MIA@web.de", count: 3 },
+      { name: "Moritz", email: "moritz@firma.de", count: 1 },
+    ]);
+    expect(pool.find((p) => p.email === "mia@web.de")?.sent).toBe(3);
+    expect(suggestAddresses("m", pool).map((s) => s.email)).toEqual(["mia@web.de", "moritz@firma.de", "max@web.de"]);
+    expect(suggestAddresses("", pool).map((s) => s.email)).toEqual(["mia@web.de", "moritz@firma.de"]);
+    expect(suggestAddresses("", base)).toEqual([]);
+    // Anderes Konto ohne Verlauf: Zähler verschwinden wieder.
+    expect(withSentHistory(pool, []).every((p) => !p.sent)).toBe(true);
   });
 });
 

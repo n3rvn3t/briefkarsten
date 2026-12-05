@@ -504,6 +504,34 @@ impl Store {
         Ok(out)
     }
 
+    /// Empfänger-Verlauf eines Kontos: alle Adressen aus seinem Gesendet-Ordner,
+    /// nach Anzahl der Mails, die an sie gingen. Eigene Adressen fallen weg.
+    pub fn sent_addresses(&self, account_id: &str, own: &[String], limit: usize) -> Result<Vec<FrequentAddress>> {
+        let mut counts: std::collections::HashMap<String, (Option<String>, String, u32)> = Default::default();
+        let mut st = self.conn.prepare(
+            "SELECT m.recipients FROM messages m JOIN folders f ON f.account_id = m.account_id AND f.path = m.folder
+             WHERE f.role = 'sent' AND m.account_id = ?1",
+        )?;
+        for row in st.query_map([account_id], |r| r.get::<_, String>(0))? {
+            for a in decode_addrs(&row?) {
+                let key = a.email.trim().to_lowercase();
+                if key.is_empty() || !key.contains('@') || own.iter().any(|o| o.eq_ignore_ascii_case(&key)) {
+                    continue;
+                }
+                let e = counts.entry(key).or_insert((None, a.email.trim().to_string(), 0));
+                e.2 += 1;
+                if e.0.is_none() {
+                    e.0 = a.name.filter(|n| !n.trim().is_empty());
+                }
+            }
+        }
+        let mut out: Vec<FrequentAddress> =
+            counts.into_values().map(|(name, email, count)| FrequentAddress { name, email, count }).collect();
+        out.sort_by(|a, b| b.count.cmp(&a.count).then(a.email.cmp(&b.email)));
+        out.truncate(limit);
+        Ok(out)
+    }
+
     // ---------- Kalender ----------
 
     /// Termine, die den Zeitraum [from, to) berühren, nach Beginn sortiert.
@@ -1182,5 +1210,30 @@ mod tests {
         let f = s.frequent_addresses(&[], 10).unwrap();
         assert!(f.iter().any(|a| a.email == "x@y.de"));
         assert!(!f.iter().any(|a| a.email == "spam@evil.test"));
+    }
+
+    #[test]
+    fn empfaenger_verlauf_je_konto() {
+        let mut s = Store::in_memory().unwrap();
+        let sent = Folder { path: "Sent".into(), name: "Gesendet".into(), role: FolderRole::Sent, ..inbox() };
+        s.replace_folders("a", &[inbox(), sent.clone()]).unwrap();
+        s.replace_folders("b", &[Folder { account_id: "b".into(), ..sent }]).unwrap();
+        let mut m1 = msg("1", 100, false);
+        m1.folder = "Sent".into();
+        let mut m2 = msg("2", 200, false);
+        m2.folder = "Sent".into();
+        m2.to = vec![Address { name: None, email: "Anna@Example.net".into() }, Address { name: None, email: "ich@a.de".into() }];
+        let mut other = msg("3", 300, false);
+        other.account_id = "b".into();
+        other.folder = "Sent".into();
+        other.to = vec![Address { name: None, email: "nur-b@x.de".into() }];
+        // Posteingang zählt nicht: dort hat das Konto nichts gesendet.
+        let mut inb = msg("4", 400, false);
+        inb.to = vec![Address { name: None, email: "fremd@x.de".into() }];
+        s.upsert(&[m1, m2, other, inb]).unwrap();
+        let f = s.sent_addresses("a", &["ich@a.de".into()], 10).unwrap();
+        assert_eq!(f.iter().map(|a| (a.email.to_lowercase(), a.count)).collect::<Vec<_>>(), [("anna@example.net".to_string(), 2), ("b@c.de".to_string(), 1)]);
+        assert_eq!(f[0].name.as_deref(), Some("Anna"));
+        assert_eq!(s.sent_addresses("b", &[], 10).unwrap().len(), 1);
     }
 }

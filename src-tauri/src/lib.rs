@@ -649,6 +649,11 @@ fn delete_contact(state: State<'_, AppState>, id: i64) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn sent_addresses(state: State<'_, AppState>, account_id: String, limit: Option<usize>) -> Result<Vec<mail_core::FrequentAddress>, String> {
+    state.engine()?.sent_addresses(&account_id, limit.unwrap_or(500).clamp(1, 2000))
+}
+
+#[tauri::command]
 fn frequent_addresses(state: State<'_, AppState>, limit: Option<usize>) -> Result<Vec<mail_core::FrequentAddress>, String> {
     state.engine()?.frequent_addresses(limit.unwrap_or(50).clamp(1, 500))
 }
@@ -1388,6 +1393,7 @@ pub fn run() {
             save_contact,
             delete_contact,
             frequent_addresses,
+            sent_addresses,
             set_microsoft_app,
             add_oauth_account,
             cancel_oauth,

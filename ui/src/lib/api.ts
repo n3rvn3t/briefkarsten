@@ -148,6 +148,7 @@ export const listContacts = () => call<Contact[]>("list_contacts");
 export const saveContact = (contact: Contact) => call<number>("save_contact", { contact });
 export const deleteContact = (id: number) => call<void>("delete_contact", { id });
 export const frequentAddresses = (limit = 50) => call<FrequentAddress[]>("frequent_addresses", { limit });
+export const sentAddresses = (accountId: string, limit = 500) => call<FrequentAddress[]>("sent_addresses", { accountId, limit });
 export type MicrosoftApp = { client_id: string; tenant: string };
 export const getMicrosoftApp = () => call<MicrosoftApp>("get_microsoft_app");
 export const setMicrosoftApp = (app: MicrosoftApp) => call<void>("set_microsoft_app", { app });

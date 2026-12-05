@@ -151,6 +151,11 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
    die Mailliste bekommt je Mail `suspicious` (nur Namensprüfung).
 7. HTML-Mails werden bereinigt und in einem abgeschotteten Rahmen ohne Skripte
    angezeigt, externe Bilder erst nach Freigabe.
+8. Adressvorschläge im Editor: `frequent_addresses` zählt Absender und
+   Gesendet-Empfänger aller Konten, `sent_addresses` liefert den
+   Empfänger-Verlauf des gewählten Absenderkontos (nur dessen Gesendet-Ordner).
+   `withSentHistory` in `compose.ts` legt beides zusammen; Adressen aus dem
+   Verlauf stehen in `suggestAddresses` vorn und erscheinen auch ohne Eingabe.
 
 ## Avatare im Detail
 

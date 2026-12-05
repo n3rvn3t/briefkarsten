@@ -432,6 +432,12 @@ impl Engine {
         Ok(list)
     }
 
+    /// Empfänger-Verlauf eines Kontos: Adressen, an die es schon geschrieben hat.
+    pub fn sent_addresses(&self, account_id: &str, limit: usize) -> R<Vec<mail_core::FrequentAddress>> {
+        let own: Vec<String> = self.accounts().iter().map(|a| a.email.to_lowercase()).collect();
+        self.db(account_id)?.lock().unwrap().sent_addresses(account_id, &own, limit).map_err(err)
+    }
+
     pub fn reorder_accounts(&self, ids: &[String]) -> R<()> {
         let mut list = self.accounts.write().unwrap();
         let mut sorted = list.clone();

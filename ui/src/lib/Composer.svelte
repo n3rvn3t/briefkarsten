@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { discardDraft, frequentAddresses, holdOutbox, listContacts, openFile, removeOutbox, saveDraft, saveFile, sendMessage, systemFonts } from "./api";
+  import { discardDraft, frequentAddresses, holdOutbox, listContacts, openFile, removeOutbox, saveDraft, sentAddresses, saveFile, sendMessage, systemFonts } from "./api";
   import { onDestroy } from "svelte";
   import Save from "@lucide/svelte/icons/save";
   import Bold from "@lucide/svelte/icons/bold";
@@ -16,7 +16,7 @@
   import Minimize2 from "@lucide/svelte/icons/minimize-2";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Download from "@lucide/svelte/icons/download";
-  import { buildDraft, fontOptions, swapSignature, type ComposeInit } from "./compose";
+  import { buildDraft, fontOptions, swapSignature, withSentHistory, type ComposeInit } from "./compose";
   import ContactPicker from "./ContactPicker.svelte";
   import RecipientInput from "./RecipientInput.svelte";
   import type { Suggestion } from "./compose";
@@ -63,10 +63,18 @@
   // Kontaktauswahl, geöffnet über die Beschriftung An/Cc/Bcc.
   let picking = $state<"to" | "cc" | "bcc" | null>(null);
   // Vorschläge für die Empfängerfelder: Kontakte und bisher genutzte Adressen.
-  let pool = $state<Suggestion[]>([]);
+  let basePool = $state<Suggestion[]>([]);
   Promise.all([listContacts().catch(() => []), frequentAddresses(300).catch(() => [])]).then(([c, f]) => {
-    pool = [...c.map((x) => ({ name: x.name || null, email: x.email, count: 1000 })), ...f];
+    basePool = [...c.map((x) => ({ name: x.name || null, email: x.email, count: 1000 })), ...f];
   });
+  // Empfänger-Verlauf des gewählten Absenderkontos: diese Adressen kommen zuerst
+  // und erscheinen schon ohne Eingabe. Wechselt das Konto, wechselt der Verlauf.
+  let sentHistory = $state<{ name: string | null; email: string; count: number }[]>([]);
+  $effect(() => {
+    const id = accountId;
+    sentAddresses(id).then((h) => { if (id === accountId) sentHistory = h; }).catch(() => (sentHistory = []));
+  });
+  const pool = $derived(withSentHistory(basePool, sentHistory));
   const join = (current: string, added: string[]) =>
     added.length ? [current.trim().replace(/[;,]\s*$/, ""), ...added].filter(Boolean).join("; ") : current;
   function picked(a: Record<"to" | "cc" | "bcc", string[]>) {

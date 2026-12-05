@@ -95,6 +95,11 @@ Einstellungen › Darstellung › Textgröße ein.
 wird ausgeblendet) und ein eigenes Fenster für die Mail. Angehängte Dateien
 lassen sich vor dem Senden mit einem Klick öffnen oder speichern.
 
+**Empfänger-Verlauf:** In den Feldern An, Cc und Bcc stehen die Adressen oben,
+an die das gewählte Absenderkonto schon geschrieben hat (aus seinem
+Gesendet-Ordner, mit Uhr-Symbol). Klickst du in ein leeres Feld, zeigt die Liste
+diesen Verlauf sofort. Wechselst du oben das Konto, wechselt auch der Verlauf.
+
 **Anhänge speichern:** Beim Speichern eines Anhangs (im Lesebereich wie im
 Editor) fragt ein Dialog, wohin. Er schlägt den Dateinamen vor und startet im
 zuletzt gewählten Ordner, beim ersten Mal in Downloads. „Abbrechen“ speichert

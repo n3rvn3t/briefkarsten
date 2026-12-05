@@ -201,15 +201,17 @@ export function splitAddresses(input: string): string[] {
   return (input.match(/("[^"]*"|[^,;])+/g) ?? []).map((p) => p.trim()).filter(Boolean);
 }
 
-export interface Suggestion { name: string | null; email: string; count: number }
+/** `sent`: so viele Mails gingen vom gewählten Absenderkonto an diese Adresse. */
+export interface Suggestion { name: string | null; email: string; count: number; sent?: number }
 
 /**
  * Vorschläge fürs Empfängerfeld: Treffer im Namen oder in der Adresse, Wortanfänge
- * zuerst, dann nach Häufigkeit. Schon eingetragene Adressen fallen weg.
+ * zuerst, dann Adressen, an die das Absenderkonto schon geschrieben hat, dann nach
+ * Häufigkeit. Ohne Eingabe kommt der Empfänger-Verlauf des Kontos. Schon
+ * eingetragene Adressen fallen weg.
  */
 export function suggestAddresses(query: string, pool: Suggestion[], exclude: string[] = [], limit = 8): Suggestion[] {
   const q = query.trim().toLowerCase();
-  if (!q) return [];
   const skip = new Set(exclude.map((e) => e.toLowerCase()));
   const scored: { s: Suggestion; score: number }[] = [];
   const seen = new Set<string>();
@@ -218,7 +220,8 @@ export function suggestAddresses(query: string, pool: Suggestion[], exclude: str
     if (skip.has(email) || seen.has(email)) continue;
     const name = (s.name ?? "").toLowerCase();
     let score = -1;
-    if (email.startsWith(q)) score = 3;
+    if (!q) score = s.sent ? 0 : -1;
+    else if (email.startsWith(q)) score = 3;
     else if (name.split(/[\s.,-]+/).some((w) => w.startsWith(q))) score = 3;
     else if (email.split(/[@.]/).some((w) => w.startsWith(q))) score = 2;
     else if (email.includes(q) || name.includes(q)) score = 1;
@@ -226,7 +229,25 @@ export function suggestAddresses(query: string, pool: Suggestion[], exclude: str
     seen.add(email);
     scored.push({ s, score });
   }
-  return scored.sort((a, b) => b.score - a.score || b.s.count - a.s.count).slice(0, limit).map((x) => x.s);
+  return scored
+    .sort((a, b) => b.score - a.score || (b.s.sent ?? 0) - (a.s.sent ?? 0) || b.s.count - a.s.count)
+    .slice(0, limit)
+    .map((x) => x.s);
+}
+
+/**
+ * Legt den Empfänger-Verlauf eines Kontos über die allgemeinen Vorschläge: gleiche
+ * Adressen bekommen ihren `sent`-Zähler, neue kommen dazu.
+ */
+export function withSentHistory(pool: Suggestion[], sent: { name: string | null; email: string; count: number }[]): Suggestion[] {
+  const byMail = new Map(sent.map((s) => [s.email.toLowerCase(), s]));
+  const out = pool.map((p) => {
+    const h = byMail.get(p.email.toLowerCase());
+    return h ? { ...p, name: p.name ?? h.name, sent: h.count } : { ...p, sent: undefined };
+  });
+  const known = new Set(pool.map((p) => p.email.toLowerCase()));
+  for (const h of sent) if (!known.has(h.email.toLowerCase())) out.push({ name: h.name, email: h.email, count: h.count, sent: h.count });
+  return out;
 }
 
 /** Schriften, die die Auswahl zeigt, wenn das System keine Liste liefert. */

@@ -235,6 +235,13 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
         { name: "Max Mustermann", email: "max.mustermann@web.de", count: 7 },
         { name: "Rechnungsstelle", email: "rechnung@stadtwerke.example", count: 3 },
       ];
+    case "sent_addresses":
+      return (args as { accountId: string }).accountId === account.id
+        ? [
+            { name: "Max Mustermann", email: "max.mustermann@web.de", count: 9 },
+            { name: "Paula Schmidt", email: "paula.schmidt@example.org", count: 4 },
+          ]
+        : [{ name: "Team Vertrieb", email: "vertrieb@firma.example", count: 6 }];
     case "get_microsoft_app":
       return { client_id: "", tenant: "" };
     case "set_microsoft_app":
