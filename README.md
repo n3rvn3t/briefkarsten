@@ -32,6 +32,7 @@
 - **Schreiben:** Schriftart, -größe und -farbe, Bilder im Text, Emojis, eigenes Fenster, Anhänge (Speichern fragt nach dem Ziel), Signaturen und Anzeigename je Konto, Empfänger-Verlauf je Konto, Anhang-Erinnerung, Postausgang ohne Verbindung
 - **Suchen:** Sofortfilter, Volltext auf dem Server, alle Ordner, Operatoren wie `from:` oder `has:attachment`
 - **Cache:** Größe je Konto unter Einstellungen › Konten, mit „Komprimieren“ und „Cache leeren“
+- **Sparsam:** Mailliste rendert nur die sichtbaren Zeilen, unter Linux ohne Hardwarebeschleunigung (abschaltbar), im Infobereich ohne geladene Oberfläche. Gemessen etwa 280 MB statt 680 MB nach dem Start und 136 MB im Infobereich
 - **Außerdem:** Kalender mit Einladungen, Adressbuch, PST-Import, Drucken und PDF, Befehlspalette (Strg+K), Statusanzeige neben der Suche, einklappbare Ordnerleiste, Schnellaktionen beim Überfahren, helles und dunkles Design mit frei wählbarer Akzentfarbe, Tray und Benachrichtigungen, automatische Updates
 - **Sicherheit:** Zugangsdaten im Schlüsselbund des Systems oder in einem Tresor mit Master-Passwort, Offline-Speicher (auch zwischengespeicherte Absender-Logos) mit SQLCipher verschlüsselt, nur TLS
 

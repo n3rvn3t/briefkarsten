@@ -266,6 +266,7 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "sync_now":
     case "sync_folder":
     case "test_notification":
+    case "set_hardware_acceleration":
     case "set_background":
     case "set_unread":
     case "watch_folder":
@@ -325,6 +326,8 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     }
     case "undo_move":
       return null;
+    case "hardware_acceleration":
+      return false;
     case "get_message": {
       const summary = messages.find((m) => m.id === args.id)!;
       return { summary, to: [{ name: "Tobi", email: "tobi@example.org" }], cc: [], reply_to: [], text_body: summary.preview, html: summary.from.name?.startsWith("DHL") ? mockLinkHtml : null, blocked_remote: false,

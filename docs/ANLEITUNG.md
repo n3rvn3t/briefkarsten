@@ -256,6 +256,22 @@ Briefkarsten trägt sie beim Start unter
 keine Administratorrechte). Unter Einstellungen › Darstellung lässt sich eine
 Probe-Benachrichtigung senden.
 
+## Arbeitsspeicher
+
+Briefkarsten hält den Speicherbedarf klein: Die Mailliste zeichnet nur die
+Zeilen, die gerade zu sehen sind, auch bei tausenden Mails im Ordner.
+
+**Im Hintergrund weiterlaufen** (Einstellungen › Allgemein): Schließt du das
+Fenster, entfernt Briefkarsten die Oberfläche ganz aus dem Speicher. Abruf,
+Benachrichtigungen und der rote Punkt am Symbol im Infobereich laufen weiter.
+Ein Klick auf das Symbol baut das Fenster in etwa einer Sekunde wieder auf; dabei
+öffnet sich der Posteingang neu.
+
+**Hardwarebeschleunigung** (nur Linux, Einstellungen › Darstellung): Standard ist
+aus, weil die Grafikkarte für die Oberfläche und jede geöffnete Mail zusätzlichen
+Speicher belegt. Ruckelt das Scrollen auf deinem Rechner, schalte sie ein; die
+Änderung wirkt sofort.
+
 ## Updates
 
 Ab Version 0.2.0 sucht Briefkarsten selbst nach Updates. Unter

@@ -447,6 +447,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tokio",
  "url",
+ "webkit2gtk",
  "winreg",
  "zbus 5.19.0",
 ]

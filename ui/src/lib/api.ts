@@ -66,6 +66,9 @@ export const removeAccount = (accountId: string) => call<void>("remove_account",
 export const testNotification = () => call<void>("test_notification");
 /** Im Hintergrund weiterlaufen (Symbol im Infobereich, Schließen versteckt nur). */
 export const setBackground = (enabled: boolean) => call<void>("set_background", { enabled });
+/** Hardwarebeschleunigung der WebView; `null`, wo es die Einstellung nicht gibt (nur Linux). */
+export const hardwareAcceleration = () => call<boolean | null>("hardware_acceleration");
+export const setHardwareAcceleration = (enabled: boolean) => call<void>("set_hardware_acceleration", { enabled });
 /** Ungelesene Mails in den Posteingängen: Hinweis an Taskleisten- und Tray-Symbol. */
 export const setUnread = (count: number) => call<void>("set_unread", { count });
 export const syncNow = () => call<void>("sync_now");

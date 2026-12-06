@@ -3,6 +3,7 @@ mod cache;
 mod engine;
 mod favicons;
 mod fonts;
+mod memory;
 mod paths;
 mod tray;
 mod update;
@@ -74,6 +75,10 @@ impl Notify for Events {
         // Nur melden, wenn Briefkarsten nicht ohnehin im Vordergrund ist.
         if self.0.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false) {
             return;
+        }
+        // Ohne Oberfläche (im Infobereich) zählt das Tray-Symbol selbst mit.
+        if self.0.get_webview_window("main").is_none() {
+            tray::add_unread(&self.0, messages.len() as u32);
         }
         let (title, body) = match messages {
             [m] => (
@@ -255,7 +260,14 @@ fn new_window(app: &AppHandle, label: &str, url: tauri::WebviewUrl, title: &str,
     if let Some(dir) = paths::webview_dir() {
         window = window.data_directory(dir);
     }
-    window.build()
+    let window = window.build()?;
+    memory::apply(&window);
+    Ok(window)
+}
+
+/// Das Hauptfenster neu aufbauen, nachdem es beim Schließen in den Infobereich entfernt wurde.
+pub(crate) fn open_main(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
+    new_window(app, "main", tauri::WebviewUrl::default(), "Briefkarsten", (1280.0, 800.0), (900.0, 560.0))
 }
 
 /// Den Mail-Editor in einem eigenen Fenster öffnen. Der Inhalt bleibt bis zur Übergabe im Speicher.
@@ -1205,6 +1217,14 @@ fn start(app: &AppHandle, state: &AppState, engine: Result<Arc<Engine>, String>)
         }
     });
     start_idle(app.clone(), engine.clone());
+    // Abgleiche (auch per IDLE und beim Öffnen von Ordnern) hinterlassen freien, aber
+    // nicht zurückgegebenen Speicher; alle 30 Sekunden ans System zurückgeben.
+    tauri::async_runtime::spawn(async {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+            memory::trim();
+        }
+    });
     tauri::async_runtime::spawn(watch_loop(app.clone(), engine, state.watched.subscribe()));
     Ok(())
 }
@@ -1337,6 +1357,7 @@ async fn idle_loop(app: AppHandle, engine: Arc<Engine>, id: String, running: Arc
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    memory::limit_arenas();
     tauri::Builder::default()
         // Zweiter Start (etwa während die App im Infobereich läuft): vorhandenes Fenster zeigen.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main(app)))
@@ -1346,17 +1367,22 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().pubkey(update::pubkey()).build())
         .manage(tray::TrayState::default())
         .on_window_event(|window, event| {
-            // Im Hintergrund weiterlaufen: Schließen versteckt nur das Fenster.
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" && tray::keep_running(window.app_handle()) {
-                    api.prevent_close();
-                    let _ = window.hide();
+            // Im Hintergrund weiterlaufen: Schließen entfernt die Oberfläche samt WebView aus dem
+            // Speicher, nur Abgleich, IDLE und Tray bleiben (siehe `run`, ExitRequested).
+            // Der zusätzliche IDLE-Zugang auf den zuletzt angezeigten Ordner wird beendet.
+            if let tauri::WindowEvent::Destroyed = event {
+                if window.label() == "main" {
+                    if let Some(state) = window.app_handle().try_state::<AppState>() {
+                        let _ = state.watched.send(None);
+                    }
+                    memory::trim();
                 }
             }
         })
         .setup(|app| {
             let handle = app.handle().clone();
-            new_window(app.handle(), "main", tauri::WebviewUrl::default(), "Briefkarsten", (1280.0, 800.0), (900.0, 560.0))?;
+            memory::init(&handle);
+            open_main(&handle)?;
             paths::clear_temp(&handle);
             if let Ok(dir) = paths::data_dir(&handle) {
                 let _ = winnotify::register(&handle.config().identifier, &dir);
@@ -1384,6 +1410,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_status,
             favicons::favicon,
+            memory::hardware_acceleration,
+            memory::set_hardware_acceleration,
             fonts::system_fonts,
             update::check_update,
             update::download_update,
@@ -1472,8 +1500,17 @@ pub fn run() {
             save_draft,
             discard_draft
         ])
-        .run(tauri::generate_context!())
-        .expect("Briefkarsten konnte nicht gestartet werden");
+        .build(tauri::generate_context!())
+        .expect("Briefkarsten konnte nicht gestartet werden")
+        .run(|app, event| {
+            // Letztes Fenster zu, aber „im Hintergrund weiterlaufen“ ist an: nicht beenden.
+            // „Beenden“ im Menü ruft `exit(0)` und trägt deshalb einen Code.
+            if let tauri::RunEvent::ExitRequested { code: None, api, .. } = event {
+                if tray::keep_running(app) {
+                    api.prevent_exit();
+                }
+            }
+        });
 }
 
 #[cfg(test)]

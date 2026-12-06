@@ -1,5 +1,5 @@
 //! Hinweis auf ungelesene Mails in Taskleiste und Infobereich (Tray) sowie
-//! „im Hintergrund weiterlaufen“: Schließen versteckt dann nur das Fenster.
+//! „im Hintergrund weiterlaufen“: Schließen entfernt dann die Oberfläche, die App läuft im Infobereich weiter.
 //!
 //! Die Oberfläche meldet die Zahl ungelesener Mails in den Posteingängen
 //! (`set_unread`) und die Einstellung (`set_background`).
@@ -9,7 +9,7 @@ use std::sync::Mutex;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Manager};
 
 const TRAY: &[u8] = include_bytes!("../icons/tray.png");
 const TRAY_NEW: &[u8] = include_bytes!("../icons/tray-new.png");
@@ -24,13 +24,27 @@ pub struct TrayState {
     icon: Mutex<Option<TrayIcon>>,
 }
 
-/// Holt das Hauptfenster nach vorn (auch wenn es versteckt oder minimiert ist).
-pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.show();
-        let _ = w.unminimize();
-        let _ = w.set_focus();
-    }
+/// Holt das Hauptfenster nach vorn (auch wenn es minimiert ist). Wurde es in den
+/// Infobereich geschlossen, baut es die Oberfläche neu auf.
+pub fn show_main(app: &AppHandle) {
+    let w = match app.get_webview_window("main") {
+        Some(w) => w,
+        None => match crate::open_main(app) {
+            Ok(w) => w,
+            Err(_) => return,
+        },
+    };
+    let _ = w.show();
+    let _ = w.unminimize();
+    let _ = w.set_focus();
+}
+
+/// Neue Mails, während keine Oberfläche läuft: Zähler am Tray-Symbol erhöhen.
+/// Öffnet man das Fenster wieder, übernimmt die Oberfläche den Zähler.
+pub fn add_unread(app: &AppHandle, n: u32) {
+    let state = app.state::<TrayState>();
+    let count = state.unread.load(Ordering::Relaxed).saturating_add(n);
+    set_unread(app.clone(), state, count);
 }
 
 /// Soll das Schließen des Fensters nur verstecken?

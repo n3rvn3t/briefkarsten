@@ -36,6 +36,7 @@
   import { autoRoot, rootCandidates } from "./folders";
   import { chooseDataDir, dataLocation, setDataDir, type DataLocation } from "./api";
   import { cacheInfo, clearCache, compactCache, type CacheInfo } from "./api";
+  import { hardwareAcceleration, setHardwareAcceleration } from "./api";
   import { formatBytes } from "./format";
   import { getMicrosoftApp, removeAccount, setDisplayName, reorderAccounts, setMicrosoftApp, setOfflineMonths, setNotifications, setBackground, testNotification } from "./api";
   import type { Account, Folder } from "./types";
@@ -184,6 +185,9 @@
   ] as const;
   let newTrusted = $state("");
   let testResult = $state<string | null>(null);
+  /** Hardwarebeschleunigung; `null` = gibt es auf diesem System nicht. */
+  let gpu = $state<boolean | null>(null);
+  hardwareAcceleration().then((v) => (gpu = v)).catch(() => {});
 
 
   let error = $state<string | null>(null);
@@ -284,7 +288,7 @@
       </section>
       <section>
         <label class="toggle"><span><strong>Im Hintergrund weiterlaufen</strong>
-          <small>Briefkarsten zeigt ein Symbol im Infobereich der Taskleiste. Beim Schließen wird nur das Fenster ausgeblendet; neue Mails werden weiter abgerufen und am Symbol mit einem roten Punkt angezeigt. Vollständig beenden lässt sich Briefkarsten über „Beenden“ im Menü des Symbols.</small></span>
+          <small>Briefkarsten zeigt ein Symbol im Infobereich der Taskleiste. Beim Schließen verschwindet das Fenster samt Oberfläche aus dem Arbeitsspeicher; neue Mails werden weiter abgerufen, gemeldet und am Symbol mit einem roten Punkt angezeigt. Ein Klick auf das Symbol baut das Fenster in etwa einer Sekunde wieder auf. Vollständig beenden lässt sich Briefkarsten über „Beenden“ im Menü des Symbols.</small></span>
           <input type="checkbox" class="switch" bind:checked={settings.background}
             onchange={() => { save(); setBackground(settings.background).catch(() => {}); }} /></label>
       </section>
@@ -382,6 +386,14 @@
           <input type="checkbox" class="switch" bind:checked={settings.animFolders} onchange={update} /></label>
         <p class="hint">Ist im Betriebssystem „Bewegung reduzieren“ aktiviert, bleiben Animationen immer ausgeschaltet.</p>
       </section>
+      {#if gpu !== null}
+      <section>
+        <label class="toggle"><span><strong>Hardwarebeschleunigung</strong>
+          <small>Lässt die Grafikkarte die Oberfläche zeichnen. Das braucht deutlich mehr Arbeitsspeicher, besonders mit vielen geöffneten Mails. Nur einschalten, wenn das Scrollen ohne sie ruckelt.</small></span>
+          <input type="checkbox" class="switch" checked={gpu}
+            onchange={(e) => { const on = e.currentTarget.checked; gpu = on; setHardwareAcceleration(on).catch(() => {}); }} /></label>
+      </section>
+      {/if}
     {:else if tab === "ribbon"}
       <p class="hint top">Lege für jedes Menü fest, welche Einträge in welcher Reihenfolge erscheinen und ob sie zusätzlich zum Symbol beschriftet sind.</p>
       <MenuEditor title="Obere Menüleiste" hint="Die Schaltflächen in der oberen Menüleiste." all={RIBBON_ITEMS} items={settings.ribbon} text={settings.ribbonText}

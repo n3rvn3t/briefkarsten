@@ -548,7 +548,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   [data-motion-mail="on"] .reader .enter { animation: bk-enter 180ms ease-out; }
   [data-motion-mail="on"] .composer { animation: bk-rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   [data-motion-mail="on"] .reader .bulk { animation: bk-fade 140ms ease-out; }
-  [data-motion-folders="on"] .list .group, [data-motion-folders="on"] .list .rowwrap { animation: bk-fade 160ms ease-out; }
+  /* Nur beim Wechsel des Ordners, nicht bei jedem nachgerenderten Block der virtuellen Liste. */
+  [data-motion-folders="on"] .list.fresh .group, [data-motion-folders="on"] .list.fresh .rowwrap { animation: bk-fade 160ms ease-out; }
   [data-motion-folders="on"] .folders .marker.ready { transition: top 220ms cubic-bezier(0.2, 0.8, 0.2, 1), height 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 }
 

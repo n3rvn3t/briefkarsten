@@ -105,6 +105,43 @@ ein Klick zeigt den Stand je Konto.
 Schrift ist die mitgelieferte Variable Font Inter (OFL), wahlweise die
 Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
 
+## Arbeitsspeicher
+
+Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
+
+- **Virtuelle Mailliste** (`ui/src/lib/vlist.ts`): Gruppenköpfe und Mails bilden
+  eine flache Folge in Blöcken zu 25 Einträgen. Nur Blöcke im sichtbaren Bereich
+  plus 600 Pixel Puffer stehen im DOM, die übrigen ersetzen Platzhalter mit
+  gemessener oder geschätzter Höhe. Egal wie viele Mails geladen sind, stehen etwa
+  25 bis 30 Zeilen im DOM. Schnellaktionen und das Auswahlkästchen werden nur für
+  die Zeile unter der Maus oder mit Fokus gerendert. Die Pfeiltasten scrollen zu
+  Zeilen außerhalb des gerenderten Bereichs (`revealRow`). Beim Scrollen hängt die
+  Liste nur die nächsten 200 Mails an, statt alle neu zu laden.
+- **Hardwarebeschleunigung** (nur Linux, `src-tauri/src/memory.rs`): Standard ist
+  aus (`HardwareAccelerationPolicy::Never`); WebKit legt dann für Oberfläche und
+  jede geöffnete Mail keine eigenen Grafikpuffer an. Einschaltbar unter
+  Einstellungen › Darstellung, gemerkt in der Datei `hardware-acceleration` im
+  Datenordner und sofort auf alle Fenster angewendet. Dazu das Cache-Modell
+  „Dokumentbetrachter“ (kein Seiten-Cache, kleiner Speicher-Cache).
+- **Infobereich**: Mit „Im Hintergrund weiterlaufen“ zerstört Schließen das
+  Hauptfenster samt WebView, statt es zu verstecken; `RunEvent::ExitRequested`
+  ohne Code wird dann abgefangen. Abgleich, IDLE, Benachrichtigungen und Tray laufen
+  im Rust-Teil weiter, der Tray zählt neue Mails selbst (`tray::add_unread`). Ein
+  Klick auf das Symbol baut das Fenster neu auf (`open_main`).
+- **Rust-Teil** (Linux mit glibc): höchstens zwei malloc-Arenen (`mallopt`) und alle
+  30 Sekunden `malloc_trim`, damit Abgleiche mit tausenden Flag-Zeilen keinen
+  Speicher dauerhaft belegen.
+
+Messung mit `tools/speicher` (Xvfb, Dovecot mit 10.500 Testmails, PSS aller Prozesse,
+Linux/WebKitGTK 2.52). Windows (WebView2) ist nicht gemessen.
+
+| Szenario | 0.3.4-RC1 | jetzt |
+|---|---|---|
+| Start, Posteingang offen (nach 60 s) | 676 MB | 280 MB |
+| 20 Mails geöffnet | 767 MB | 310 MB |
+| Posteingang mit 5000 Mails ganz durchgescrollt | 3.399 MB | 383 MB |
+| Fenster in den Infobereich geschlossen | (Oberfläche bleibt geladen) | 136 MB |
+
 ## Menüs
 
 - **Hauptmenü** (☰ links oben): Konto hinzufügen, PST-Import, Einstellungen,
@@ -283,7 +320,7 @@ sondern dieser schlanke Neubau, aus dem wir gezielt Bausteine übernehmen.
 Selbst gebaut wurde, was Velo nicht hat: POP3 (Grundgerüst),
 Microsoft-365-Firmenkonten, Favicon-Avatare, Outlook-Ordnerbaum mit
 Datumsgruppen, IMAP IDLE und die Synchronisation komplett im Rust-Teil
-(läuft weiter, auch wenn das Fenster geschlossen ist und nur das Tray-Symbol bleibt).
+(läuft weiter, auch wenn das Fenster samt Oberfläche geschlossen ist und nur das Tray-Symbol bleibt).
 
 ## Stand
 

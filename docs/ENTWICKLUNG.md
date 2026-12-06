@@ -117,6 +117,9 @@ BRIEFKARSTEN_TEST_SMTP_OAUTH=localhost:587:starttls:benutzer:token:empfaenger@ex
 npm --prefix ui test      # Oberflächen-Logik (Editor, Statusanzeige, Minispiel …)
 ```
 
+Arbeitsspeicher messen (Linux, Dovecot mit Testmails, automatisiert über
+tauri-driver): siehe [tools/speicher/README.md](../tools/speicher/README.md).
+
 Schnappschuss der Mail-Auswertung (`crates/mail-core/fixtures/parse_snapshot.txt`)
 nach gewollten Änderungen neu schreiben:
 `UPDATE_SNAPSHOT=1 cargo test -p mail-core --test parse_snapshot`.

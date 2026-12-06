@@ -2,6 +2,7 @@
   import { tick, untrack } from "svelte";
   import CommandPalette from "./lib/CommandPalette.svelte";
   import { isPaletteKey } from "./lib/shortcuts";
+  import { BLOCK, averageItemHeight, blockOffset, chunk, visibleWindow } from "./lib/vlist";
   import type { Command } from "./lib/palette";
   import Minigame from "./lib/Minigame.svelte";
   import { secretWatcher } from "./lib/minigame";
@@ -466,6 +467,77 @@
   /** Was die Liste in dieser Reihenfolge zeigt (für Tastatur, Bereichsauswahl usw.). */
   const shown = $derived(threaded ? threaded.list : sorted);
   const groups = $derived(groupMessages(shown, settings.sortBy, group, (m) => threaded?.info.get(keyOf(m))?.head ?? m));
+
+  // Virtuelle Liste: Gruppenköpfe und Mails als flache Folge, in Blöcken gerendert.
+  // Nur Blöcke im sichtbaren Bereich (plus Puffer) stehen im DOM, siehe lib/vlist.ts.
+  type ListItem = { group: string; key: string } | { m: MessageSummary; key: string };
+  const flat = $derived(groups.flatMap((g): ListItem[] => [{ group: g.label, key: `g\u0000${g.key}` }, ...g.items.map((m) => ({ m, key: keyOf(m) }))]));
+  const blocks = $derived(chunk(flat));
+  const blockCounts = $derived(blocks.map((b) => b.length));
+  const blockList = $derived(blocks.map((items, i) => ({ i, items })));
+  let listEl = $state<HTMLElement | null>(null);
+  let rowsEl = $state<HTMLElement | null>(null);
+  let listScrollTop = $state(0);
+  let listView = $state(900);
+  /** Abstand der ersten Zeile vom Anfang des scrollbaren Bereichs (Suchleiste, Sortierung …). */
+  let rowsTop = $state(0);
+  let blockHeights = $state<Record<number, number>>({});
+  const vwin = $derived(visibleWindow(blockCounts, blockHeights, listScrollTop - rowsTop, listView));
+  // Neuer Ordner oder neue Suche: Messungen verwerfen, Liste blendet einmal ein.
+  let listFresh = $state(true);
+  $effect(() => {
+    void listKey;
+    untrack(() => (blockHeights = {}));
+    listFresh = true;
+    const t = setTimeout(() => (listFresh = false), 400);
+    return () => clearTimeout(t);
+  });
+  function measureList() {
+    if (!listEl) return;
+    listScrollTop = listEl.scrollTop;
+    listView = listEl.clientHeight;
+    if (rowsEl) rowsTop = rowsEl.getBoundingClientRect().top - listEl.getBoundingClientRect().top + listEl.scrollTop;
+  }
+  $effect(() => {
+    if (!listEl) return;
+    const el = listEl;
+    const rows = rowsEl;
+    const ro = new ResizeObserver(measureList);
+    ro.observe(el);
+    if (rows) ro.observe(rows);
+    return () => ro.disconnect();
+  });
+  /** Gerenderten Block messen; die Höhe ersetzt die Schätzung für den Platzhalter. */
+  function measureBlock(b: number) {
+    return (el: HTMLElement) => {
+      const ro = new ResizeObserver(() => {
+        const h = el.offsetHeight;
+        if (h > 0 && blockHeights[b] !== h) blockHeights[b] = h;
+      });
+      ro.observe(el);
+      return () => ro.disconnect();
+    };
+  }
+  /** Zeile zu einer Mail sichtbar machen, auch wenn ihr Block gerade nicht gerendert ist. */
+  async function revealRow(key: string): Promise<HTMLElement | null> {
+    const find = () => document.querySelector<HTMLElement>(`.list .row[data-key="${CSS.escape(key)}"]`);
+    let row = find();
+    if (!row && listEl) {
+      const i = flat.findIndex((x) => x.key === key);
+      if (i < 0) return null;
+      const b = Math.floor(i / BLOCK);
+      const avg = averageItemHeight(blockCounts, blockHeights);
+      listEl.scrollTop = rowsTop + blockOffset(blockCounts, blockHeights, b) + (i % BLOCK) * avg - listEl.clientHeight / 2;
+      measureList();
+      await tick();
+      row = find();
+    }
+    row?.scrollIntoView({ block: "nearest" });
+    return row;
+  }
+  /** Schnellaktionen und Auswahlkästchen nur für die Zeile unter der Maus bzw. mit Fokus. */
+  let hoverKey = $state<string | null>(null);
+  let focusKey = $state<string | null>(null);
   function toggleThread(t: string) {
     const next = new Set(expandedThreads);
     if (next.has(t)) next.delete(t); else next.add(t);
@@ -565,7 +637,20 @@
     loadingMore = true;
     try {
       listLimit += 200;
-      await loadMessages();
+      const cur = current;
+      if (unified || !cur || cur.folder === api.OUTBOX) {
+        await loadMessages();
+        return;
+      }
+      // Nur die nächste Seite holen und anhängen, statt die ganze Liste neu zu laden:
+      // Bei tausenden Mails entstünde sonst bei jedem Nachladen eine komplette Kopie,
+      // die die WebView lange im Speicher hält.
+      const { account, folder } = cur;
+      const more = await api.listMessages(account, folder, messages.length, 200);
+      if (results || current?.account !== account || current.folder !== folder) return;
+      const have = new Set(messages.map(keyOf));
+      messages = [...messages, ...more.filter((m) => !have.has(keyOf(m)))];
+      localMore = more.length >= 200;
     } catch (e) {
       show(e);
     } finally {
@@ -575,6 +660,7 @@
   /** Kurz vor dem Ende der Liste die nächsten lokal gespeicherten Mails anhängen. */
   function listScroll(e: Event) {
     const el = e.currentTarget as HTMLElement;
+    measureList();
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 600) void loadLocalMore();
   }
   async function loadMore() {
@@ -1597,11 +1683,7 @@
     if (checked.length) clearChecked();
     if (paneOff) selectedId = keyOf(next);
     else selectMessage(next);
-    tick().then(() => {
-      const row = document.querySelector<HTMLElement>(`.list .row[data-key="${CSS.escape(keyOf(next))}"]`);
-      row?.scrollIntoView({ block: "nearest" });
-      row?.focus({ preventScroll: true });
-    });
+    tick().then(() => revealRow(keyOf(next))).then((row) => row?.focus({ preventScroll: true }));
     return true;
   }
 
@@ -2229,7 +2311,7 @@
         </div>
       {:else}
         <div class="main {settings.readingPane}" class:composemax={composeMax && !!compose}>
-          <section class="list" aria-label="Nachrichten" onscroll={listScroll}
+          <section class="list" class:fresh={listFresh} aria-label="Nachrichten" onscroll={listScroll} bind:this={listEl}
             style:width={settings.readingPane === "right" ? `${settings.listWidth}px` : null}
             style:height={settings.readingPane === "bottom" ? `${settings.listHeight}px` : null}>
             {#if results}
@@ -2321,15 +2403,23 @@
                 <button onclick={() => { quick = "all"; catFilter = []; }}>Filter zurücksetzen</button></p>
             {/if}
             {#key listKey}
-            {#each groups as g (g.key)}
-              <div class="group">{g.label}</div>
-              {#each g.items as m (keyOf(m))}
+            {#if flat.length}
+            <div class="vrows" bind:this={rowsEl} style:padding-top="{vwin.top}px" style:padding-bottom="{vwin.bottom}px">
+            {#each blockList.slice(vwin.first, vwin.last + 1) as blk (blk.i)}
+              <div class="vblock" {@attach measureBlock(blk.i)}>
+              {#each blk.items as it (it.key)}
+                {#if "group" in it}<div class="group">{it.group}</div>{:else}
+                {@const m = it.m}
+                {@const k = it.key}
+                {@const lit = hoverKey === k || focusKey === k}
                 {@const rcpt = showsRecipients(m)}
                 {@const isChecked = checkedSet.has(keyOf(m))}
                 {@const ai = unified && !results ? accounts.findIndex((x) => x.id === m.account_id) : -1}
                 {@const ti = threaded?.info.get(keyOf(m))}
                 {@const open_ = ti ? expandedThreads.has(ti.thread) : false}
-                <div class="rowwrap" class:threadchild={ti?.child}>
+                <div class="rowwrap" class:threadchild={ti?.child} role="presentation"
+                  onmouseenter={() => (hoverKey = k)} onmouseleave={() => { if (hoverKey === k) hoverKey = null; }}
+                  onfocusin={() => (focusKey = k)} onfocusout={() => { if (focusKey === k) focusKey = null; }}>
                   <button class="row" data-key={keyOf(m)} class:unread={!m.seen || (!!ti && !open_ && ti.unread > 0)} class:selected={multi ? isChecked : keyOf(m) === selectedId}
                     class:picking={checked.length > 0}
                     draggable="true" ondragstart={(e) => dragStart(e, m)} ondragend={() => { dragged = null; draggedMany = []; dropTarget = null; }}
@@ -2343,7 +2433,7 @@
                         onclick={(e) => { e.stopPropagation(); toggleChecked(m); }}
                         onkeydown={(e) => { if (e.key === " ") { e.preventDefault(); e.stopPropagation(); toggleChecked(m); } }}
                         ondblclick={(e) => e.stopPropagation()}>
-                        {#if isChecked}<SquareCheck size={20} />{:else}<Square size={20} />{/if}
+                        {#if isChecked}<SquareCheck size={20} />{:else if lit || checked.length}<Square size={20} />{/if}
                       </span>
                     </span>
                     <span class="text">
@@ -2376,6 +2466,7 @@
                       {/if}
                     </span>
                   </button>
+                  {#if lit}
                   <span class="actions">
                     {#if isOutbox(m)}
                     <button onclick={() => sendOutboxNow(m)} disabled={outboxBusy} title="Jetzt senden" aria-label="Jetzt senden"><Send size={15} /></button>
@@ -2396,11 +2487,16 @@
                     {/each}
                     {/if}
                   </span>
+                  {/if}
                 </div>
+                {/if}
               {/each}
+              </div>
+            {/each}
+            </div>
             {:else}
               <div class="empty">{results ? "Keine Treffer." : current?.folder === api.OUTBOX ? "Der Postausgang ist leer. Hier warten Mails, die ohne Verbindung noch nicht gesendet werden konnten." : current || unified ? "Keine Elemente in diesem Ordner." : ""}</div>
-            {/each}
+            {/if}
             {/key}
             {#if canLoadMore && messages.length}
               <button class="more" onclick={loadMore} disabled={loadingMore}>
