@@ -35,11 +35,27 @@ Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 - ⬜ Vorlagen für häufige Nachrichten
 - ⬜ Zeitversetzt senden
 - ⬜ Lesebestätigung anfordern und beantworten
+- ⬜ Senden rückgängig: Mail wartet nach „Senden“ einige Sekunden mit „Rückgängig“
+- ⬜ Erinnern, wenn auf eine gesendete Mail keine Antwort kommt
+- ⬜ Mehrere Absenderadressen (Aliase) je Konto mit Auswahl im Editor
+- ⬜ Wichtigkeit hoch oder niedrig setzen und in der Liste anzeigen
+- ⬜ Automatisches Cc oder Bcc je Konto
+- ⬜ Große Anhänge als Link (Nextcloud, OneDrive, Google Drive)
+- ⬜ Große Fotos beim Senden verkleinern
 
 **Ordnen und Finden**
 - ⬜ Gespeicherte Suchen als virtuelle Ordner
 - ⬜ Regeln und Abwesenheitsnotiz auf dem Server (Sieve)
 - ⬜ POP3 mit lokalen Ordnern vollständig
+- ⬜ Newsletter mit einem Klick abbestellen (List-Unsubscribe)
+- ⬜ Absender blockieren, Mails gehen in allen Konten in den Spam
+- ⬜ Papierkorb und Spam nach einstellbarer Zeit automatisch leeren
+- ⬜ Profile: Konten zu Gruppen wie „Arbeit“ und „Privat“ bündeln
+- ⬜ Download-Umfang je Konto (nur Kopfzeilen, Mails, mit Anhängen) und Ordner vom Abgleich ausnehmen
+
+**Import, Export und Sicherung**
+- ⬜ Import aus Thunderbird, mbox und .eml, Export als mbox
+- ⬜ Sicherung von Einstellungen und Konten (ohne Passwörter)
 
 **Sicherheit**
 - ⬜ S/MIME und OpenPGP: signieren, prüfen, verschlüsseln
@@ -53,6 +69,7 @@ Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 - ⬜ Aufgaben mit Fälligkeit und Erinnerung, aus einer Mail eine Aufgabe machen
 
 **Für (viel) später**
+- ⬜ Übersetzen (DeepL oder LibreTranslate), KI-Zusammenfassung mit eigenem Server, Proxy-Einstellungen, Tabs
 - ⬜ Weitere Sprachen für Oberfläche und Anleitung, zuerst Englisch
 
 ## Laufend
