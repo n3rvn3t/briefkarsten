@@ -28,6 +28,7 @@ Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 - 🟡 PST-Import mit echten Outlook-Dateien testen
 - 🟡 Microsoft-Anmeldung mit echtem Konto testen
 - 🟡 Google-Anmeldung von Google freigeben lassen
+- ⬜ Fix Tray-Symbol: Linksklick öffnet Briefkarsten, Rechtsklick zeigt das Menü (Öffnen, Beenden). Bisher erscheint das Menü auch beim Linksklick. Unter Linux meldet der Infobereich (AppIndicator) Klicks nicht einzeln, dort ist zu prüfen, was machbar ist
 - ⬜ Arbeitsspeicher unter Windows (WebView2) messen und dort gezielt senken, etwa mit niedrigerem Speicherziel der WebView bei minimiertem Fenster
 
 ## Später
