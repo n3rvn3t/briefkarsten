@@ -5,6 +5,7 @@
   import MailPlus from "@lucide/svelte/icons/mail-plus";
   import UserPlus from "@lucide/svelte/icons/user-plus";
   import Avatar from "./Avatar.svelte";
+  import { colorFor, initials } from "./avatar";
   import { deleteContact, frequentAddresses, listContacts, saveContact, type Contact, type FrequentAddress } from "./api";
   import type { Avatar as AvatarT } from "./types";
 
@@ -34,14 +35,9 @@
   const shownFrequent = $derived(frequent.filter((f) => !query.trim() ||
     `${f.name ?? ""} ${f.email}`.toLowerCase().includes(query.trim().toLowerCase())));
 
-  // Gleiche Farben wie die Avatare der Mailliste (Initialen, nichts aus dem Netz).
-  const COLORS = ["#0f6cbd", "#038387", "#107c10", "#8764b8", "#c239b3", "#c50f1f", "#ca5010", "#4f6bed"];
+  // Initialen in denselben Farben wie die Mailliste (hier nichts aus dem Netz laden).
   function avatar(name: string | null, email: string): AvatarT {
-    const src = (name || email.split("@")[0]).replace(/[^\p{L}\p{N} ]/gu, " ").trim().split(/\s+/);
-    const text = ((src[0]?.[0] ?? "?") + (src.length > 1 ? src[src.length - 1][0] : "")).toUpperCase();
-    let h = 0;
-    for (const ch of email.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-    return { kind: "initials", text, color: COLORS[h % COLORS.length] } as AvatarT;
+    return { kind: "initials", text: initials(name, email), color: colorFor(email) };
   }
 
   function startNew(from?: FrequentAddress) {

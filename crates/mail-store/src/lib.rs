@@ -22,7 +22,7 @@ pub type Result<T> = std::result::Result<T, StoreError>;
 /// Länge des Rohschlüssels in Bytes (256 Bit).
 pub const KEY_LEN: usize = 32;
 
-const SCHEMA_VERSION: i32 = 4;
+const SCHEMA_VERSION: i32 = 5;
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS folders (
@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS messages (
     attachments  INTEGER NOT NULL DEFAULT 0,
     recipients   TEXT NOT NULL DEFAULT '',
     keywords     TEXT NOT NULL DEFAULT '',
+    importance   INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (account_id, folder, id)
 );
 CREATE INDEX IF NOT EXISTS messages_by_date ON messages(account_id, folder, date DESC);
@@ -189,12 +190,12 @@ fn hex(key: &[u8; KEY_LEN]) -> String {
 }
 
 const SUMMARY_COLS: &str =
-    "account_id, folder, id, from_name, from_email, subject, preview, date, seen, flagged, attachments, recipients, keywords";
+    "account_id, folder, id, from_name, from_email, subject, preview, date, seen, flagged, attachments, recipients, keywords, importance";
 
 /// Wie `SUMMARY_COLS`, aber zum Lesen: Tags vom Server und nur lokal gespeicherte zusammen.
 const READ_COLS: &str = "account_id, folder, id, from_name, from_email, subject, preview, date, seen, flagged, attachments, recipients,
     keywords || ' ' || coalesce((SELECT group_concat(t.keyword, ' ') FROM local_tags t
-        WHERE t.account_id = messages.account_id AND t.folder = messages.folder AND t.id = messages.id), '')";
+        WHERE t.account_id = messages.account_id AND t.folder = messages.folder AND t.id = messages.id), ''), importance";
 
 /// Empfänger als Text: Einträge durch U+001E getrennt, Name und Adresse durch U+001F.
 fn encode_addrs(list: &[Address]) -> String {
@@ -237,6 +238,7 @@ fn summary_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<MessageSummary> {
             }
             out
         },
+        importance: mail_core::Importance::from_i64(r.get(13)?),
     })
 }
 
@@ -282,6 +284,11 @@ impl Store {
             // Version 4: Tags (IMAP-Schlüsselwörter). Rein additiv; der nächste
             // Abgleich liest die Flags ohnehin neu und füllt die Spalte.
             conn.execute_batch("ALTER TABLE messages ADD COLUMN keywords TEXT NOT NULL DEFAULT '';")?;
+        }
+        if (1..5).contains(&version) {
+            // Version 5: Wichtigkeit (hoch/niedrig). Rein additiv; bereits gespeicherte
+            // Mails gelten als normal, neue bringen den Wert aus den Kopfzeilen mit.
+            conn.execute_batch("ALTER TABLE messages ADD COLUMN importance INTEGER NOT NULL DEFAULT 0;")?;
         }
         // Neue Tabellen sind rein additiv; bei jedem Start sicherstellen (idempotent),
         // so fehlt auch nach einem Zwischenstand keine.
@@ -419,13 +426,13 @@ impl Store {
                 }
             }
             let mut ins = tx.prepare(
-                &format!("INSERT INTO messages ({SUMMARY_COLS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+                &format!("INSERT INTO messages ({SUMMARY_COLS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)
                  ON CONFLICT(account_id, folder, id) DO UPDATE SET seen=excluded.seen, flagged=excluded.flagged, keywords=excluded.keywords"),
             )?;
             for m in &sync.new_messages {
                 ins.execute(params![
                     account_id, folder, m.id, m.from.name, m.from.email, m.subject, m.preview,
-                    m.date.timestamp(), m.seen, m.flagged, m.has_attachments, encode_addrs(&m.to), m.keywords.join(" ")
+                    m.date.timestamp(), m.seen, m.flagged, m.has_attachments, encode_addrs(&m.to), m.keywords.join(" "), m.importance.as_i64()
                 ])?;
             }
             if let Some(st) = sync.state {
@@ -599,13 +606,13 @@ impl Store {
         let tx = self.conn.transaction()?;
         {
             let mut stmt = tx.prepare(
-                &format!("INSERT INTO messages ({SUMMARY_COLS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+                &format!("INSERT INTO messages ({SUMMARY_COLS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)
                  ON CONFLICT(account_id, folder, id) DO UPDATE SET seen=excluded.seen, flagged=excluded.flagged, keywords=excluded.keywords"),
             )?;
             for m in items {
                 stmt.execute(params![
                     m.account_id, m.folder, m.id, m.from.name, m.from.email, m.subject, m.preview,
-                    m.date.timestamp(), m.seen, m.flagged, m.has_attachments, encode_addrs(&m.to), m.keywords.join(" ")
+                    m.date.timestamp(), m.seen, m.flagged, m.has_attachments, encode_addrs(&m.to), m.keywords.join(" "), m.importance.as_i64()
                 ])?;
             }
         }
@@ -972,6 +979,18 @@ mod tests {
     use super::*;
     use mail_core::FlagUpdate;
 
+    #[test]
+    fn merkt_wichtigkeit() {
+        let mut s = Store::in_memory().unwrap();
+        let mut hoch = msg("1", 100, false);
+        hoch.importance = mail_core::Importance::High;
+        let mut niedrig = msg("2", 200, false);
+        niedrig.importance = mail_core::Importance::Low;
+        s.upsert(&[hoch, niedrig]).unwrap();
+        assert_eq!(s.summary("a", "INBOX", "1").unwrap().unwrap().importance, mail_core::Importance::High);
+        assert_eq!(s.summary("a", "INBOX", "2").unwrap().unwrap().importance, mail_core::Importance::Low);
+    }
+
     fn msg(id: &str, ts: i64, seen: bool) -> MessageSummary {
         MessageSummary {
             id: id.into(),
@@ -986,6 +1005,7 @@ mod tests {
             has_attachments: false,
             to: vec![Address { name: Some("Anna".into()), email: "anna@example.net".into() }, Address { name: None, email: "b@c.de".into() }],
             keywords: vec![],
+            importance: Default::default(),
         }
     }
 
@@ -1072,7 +1092,8 @@ mod tests {
             conn.execute_batch(&format!("PRAGMA key = \"x'{}'\";", hex(&key))).unwrap();
             let v1 = SCHEMA
                 .replace("    recipients   TEXT NOT NULL DEFAULT '',\n", "")
-                .replace("    keywords     TEXT NOT NULL DEFAULT '',\n", "");
+                .replace("    keywords     TEXT NOT NULL DEFAULT '',\n", "")
+                .replace("    importance   INTEGER NOT NULL DEFAULT 0,\n", "");
             assert_ne!(v1, SCHEMA);
             conn.execute_batch(&v1).unwrap();
             conn.execute_batch(
@@ -1087,6 +1108,7 @@ mod tests {
         let old = s.summary("a", "Sent", "1").unwrap().unwrap();
         assert!(old.to.is_empty());
         assert!(old.keywords.is_empty());
+        assert_eq!(old.importance, mail_core::Importance::Normal);
         s.set_keyword("a", "Sent", "1", "$label1", true).unwrap();
         s.set_keyword("a", "Sent", "1", "projekt", true).unwrap();
         s.set_keyword("a", "Sent", "1", "$Label1", false).unwrap();

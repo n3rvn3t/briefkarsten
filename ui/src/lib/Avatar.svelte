@@ -2,6 +2,7 @@
   import type { Avatar } from "./types";
   import { settings } from "./settings.svelte";
   import { favicon, faviconKnown } from "./api";
+  import { darkLogo } from "./avatar";
 
   // `offline`: nie aus dem Internet laden (z. B. bei Junk-Mails, damit kein Abruf
   // beim Absender verrät, dass die Mail angesehen wurde).
@@ -10,6 +11,8 @@
   // Das Backend holt das Website-Symbol einmal und hebt es verschlüsselt auf;
   // ohne Symbol (oder bis es da ist) zeigen wir Initialen.
   let src = $state<string | null>(null);
+  // Überwiegend dunkles Logo: bekommt im dunklen Modus einen hellen Kreis (siehe app.css).
+  let dark = $state(false);
   const initials = $derived(avatar.kind === "favicon" ? avatar.fallback : avatar);
   const wanted = $derived(avatar.kind === "favicon" && !offline && settings.avatars !== "initials" ? avatar : null);
 
@@ -25,8 +28,9 @@
 </script>
 
 {#if src}
-  <span class="avatar favicon" style:width="{size}px" style:height="{size}px">
-    <img {src} alt="" width={size * 0.6} height={size * 0.6} onerror={() => (src = null)} />
+  <span class="avatar favicon" class:dark-logo={dark} style:width="{size}px" style:height="{size}px">
+    <img {src} alt="" width={size * 0.6} height={size * 0.6} onerror={() => (src = null)}
+      onload={(e) => (dark = darkLogo(e.currentTarget as HTMLImageElement))} />
   </span>
 {:else}
   <span class="avatar" style:width="{size}px" style:height="{size}px" style:background={initials.color}

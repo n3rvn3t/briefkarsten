@@ -74,7 +74,8 @@ fn build_tray(app: &AppHandle, unread: u32) -> tauri::Result<TrayIcon> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, e| match e.id.as_ref() {
             "open" => show_main(app),
-            "quit" => app.exit(0),
+            // Beenden mit Rückfrage, falls Mails im Postausgang liegen oder Editoren offen sind.
+            "quit" => crate::request_quit(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, e| {

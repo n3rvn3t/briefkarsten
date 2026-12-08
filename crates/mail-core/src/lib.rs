@@ -176,6 +176,29 @@ pub struct MessageSummary {
     /// IMAP-Schlüsselwörter (Tags), ohne Systemflags.
     #[serde(default)]
     pub keywords: Vec<String>,
+    /// Wichtigkeit laut Kopfzeilen (`Importance`, `X-Priority`, `Priority`).
+    #[serde(default)]
+    pub importance: Importance,
+}
+
+/// Wichtigkeit einer Mail, wie Outlook sie setzt und anzeigt.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Importance {
+    Low,
+    #[default]
+    Normal,
+    High,
+}
+
+impl Importance {
+    /// Für die Speicherung als Zahl: −1 niedrig, 0 normal, 1 hoch.
+    pub fn as_i64(self) -> i64 {
+        match self { Self::Low => -1, Self::Normal => 0, Self::High => 1 }
+    }
+    pub fn from_i64(v: i64) -> Self {
+        match v.signum() { -1 => Self::Low, 1 => Self::High, _ => Self::Normal }
+    }
 }
 
 /// Prüft ein IMAP-Schlüsselwort (RFC 3501 „atom“, nicht mit „\“ beginnend).
@@ -238,6 +261,9 @@ pub struct Draft {
     pub references: Vec<String>,
     #[serde(default)]
     pub attachments: Vec<OutgoingAttachment>,
+    /// Wichtigkeit (hoch/niedrig setzt `Importance`, `X-Priority` und `Priority`).
+    #[serde(default)]
+    pub importance: Importance,
 }
 
 /// Anhang einer zu sendenden Nachricht, Inhalt Base64-kodiert aus der Oberfläche.

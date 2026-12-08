@@ -250,6 +250,7 @@ mod tests {
             has_attachments: true,
             to: vec![Address { name: None, email: "tobi@example.de".into() }],
             keywords: vec![],
+            importance: Default::default(),
         };
         for yes in ["rechnung", "from:müller", "from:firma.de to:tobi", "has:attachment is:unread", "after:2024-03-15 before:2024-03-16", "-werbung"] {
             assert!(Query::parse(yes).matches(&m), "{yes}");

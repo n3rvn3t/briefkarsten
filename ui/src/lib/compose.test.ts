@@ -152,3 +152,16 @@ describe("Anhang-Erinnerung", () => {
     expect(attachmentWord(ownText(ed))).toBe("Anbei");
   });
 });
+
+describe("Wichtigkeit", () => {
+  it("geht in den Entwurf und kommt aus einem gespeicherten Entwurf zurück", async () => {
+    const { buildDraft, initFromDraft } = await import("./compose");
+    const ed = document.createElement("div");
+    ed.innerHTML = "<p>Hallo</p>";
+    const init = { accountId: "a1", to: "", cc: "", subject: "x", bodyHtml: "", inReplyTo: null, references: [] };
+    expect(buildDraft(init, "a@b.de", "", "", "x", ed, [], "high").draft.importance).toBe("high");
+    expect(buildDraft(init, "a@b.de", "", "", "x", ed).draft.importance).toBe("normal");
+    const m = { summary: { account_id: "a1", folder: "Drafts", id: "1", subject: "x", importance: "low" }, to: [], cc: [], references: [], text_body: "t", draft: null } as unknown as Message;
+    expect(initFromDraft(m).importance).toBe("low");
+  });
+});

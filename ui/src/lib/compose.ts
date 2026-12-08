@@ -1,5 +1,5 @@
 // Hilfsfunktionen für den Editor: Adressen lesen, Antworten und Weiterleitungen vorbereiten.
-import type { Account, Address, Draft, Message, OutgoingAttachment } from "./types";
+import type { Account, Address, Draft, Importance, Message, OutgoingAttachment } from "./types";
 
 export type ComposeMode = "new" | "reply" | "reply_all" | "forward";
 
@@ -20,6 +20,8 @@ export interface ComposeInit {
   files?: OutgoingAttachment[];
   /** Eintrag im Postausgang, der durch diese Fassung ersetzt wird. */
   outbox?: { accountId: string; id: number } | null;
+  /** Wichtigkeit (hoch/niedrig); fehlt = normal. */
+  importance?: Importance;
 }
 
 /** Einen gespeicherten Entwurf weiterbearbeiten. */
@@ -38,6 +40,7 @@ export function initFromDraft(m: Message): ComposeInit {
     draftId: m.draft?.id ?? null,
     // Fremde Entwürfe (ohne unsere Kennung) werden beim Speichern ersetzt.
     replaceId: m.draft?.id ? null : m.summary.id,
+    importance: m.summary.importance ?? "normal",
   };
 }
 
@@ -184,13 +187,13 @@ export function htmlToText(root: Node): string {
 }
 
 export function buildDraft(init: ComposeInit, to: string, cc: string, bcc: string, subject: string, editor: HTMLElement,
-  attachments: OutgoingAttachment[] = []): { draft: Draft; bad: string[] } {
+  attachments: OutgoingAttachment[] = [], importance: Importance = "normal"): { draft: Draft; bad: string[] } {
   const t = parseAddresses(to), c = parseAddresses(cc), b = parseAddresses(bcc);
   const html = `<!doctype html><html><body style="font-family: Segoe UI, Arial, sans-serif; font-size: 11pt">${editor.innerHTML}</body></html>`;
   return {
     draft: {
       to: t.ok, cc: c.ok, bcc: b.ok, subject, text: htmlToText(editor), html,
-      in_reply_to: init.inReplyTo, references: init.references, attachments,
+      in_reply_to: init.inReplyTo, references: init.references, attachments, importance,
     },
     bad: [...t.bad, ...c.bad, ...b.bad],
   };

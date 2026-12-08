@@ -4,6 +4,7 @@ mod engine;
 mod favicons;
 mod fonts;
 mod memory;
+mod notify_avatar;
 mod paths;
 mod tray;
 mod update;
@@ -35,6 +36,8 @@ struct AppState {
     engine: RwLock<Result<Arc<Engine>, String>>,
     /// Desktop-Benachrichtigungen bei neuer Mail (Einstellung der Oberfläche).
     notifications: std::sync::atomic::AtomicBool,
+    /// Avatare als Logo (Favicon) statt nur Initialen (Einstellung „Avatare“).
+    avatar_logos: std::sync::atomic::AtomicBool,
     pending: RwLock<Option<Pending>>,
     portable: bool,
     oauth_cancel: Arc<tokio::sync::Notify>,
@@ -59,6 +62,58 @@ fn show_notification(app: &AppHandle, title: &str, body: &str) -> Result<(), Str
     app.notification().builder().title(title).body(body).show().map_err(|e| e.to_string())
 }
 
+/// Benachrichtigung mit Absenderbild (PNG-Datei). Unter Windows über einen eigenen Toast,
+/// weil das Plugin dort kein Symbol weitergibt; geht das schief, ohne Bild.
+fn show_notification_with_image(app: &AppHandle, title: &str, body: &str, image: &std::path::Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use tauri_winrt_notification::{IconCrop, Toast};
+        // Gleiche App-ID wie das Plugin: im installierten Programm der Identifier.
+        let exe_dir = tauri::utils::platform::current_exe().ok().and_then(|e| e.parent().map(|p| p.display().to_string())).unwrap_or_default();
+        let dev = exe_dir.ends_with(r"\target\debug") || exe_dir.ends_with(r"\target\release");
+        let identifier = app.config().identifier.clone();
+        let app_id = if dev { Toast::POWERSHELL_APP_ID } else { identifier.as_str() };
+        let shown = Toast::new(app_id).title(title).text1(body).icon(image, IconCrop::Circular, "").show();
+        if shown.is_ok() { Ok(()) } else { show_notification(app, title, body) }
+    }
+    #[cfg(not(windows))]
+    {
+        use tauri_plugin_notification::NotificationExt;
+        app.notification().builder().title(title).body(body).icon(image.display().to_string()).show().map_err(|e| e.to_string())
+    }
+}
+
+/// Avatar des Absenders als PNG im Cache-Ordner ablegen: Logo der Domain, wenn „Logos“
+/// eingestellt ist und es eines gibt, sonst Initialen.
+async fn notification_avatar(app: &AppHandle, from: &Address) -> Option<std::path::PathBuf> {
+    let state = app.state::<AppState>();
+    let logos = state.avatar_logos.load(std::sync::atomic::Ordering::Relaxed);
+    let av = avatar::avatar_for(from.name.as_deref(), &from.email);
+    let (fallback, logo) = match av {
+        avatar::Avatar::Favicon { domain, candidates, fallback } if logos => {
+            let bytes = match state.engine() {
+                Ok(engine) => favicons::load(&engine, &domain, &candidates).await.ok().flatten().map(|(_, b)| b),
+                Err(_) => None,
+            };
+            (fallback, bytes)
+        }
+        avatar::Avatar::Favicon { fallback, .. } => (fallback, None),
+        avatar::Avatar::Initials(i) => (i, None),
+    };
+    let img = logo.as_deref().and_then(notify_avatar::logo).unwrap_or_else(|| notify_avatar::initials(&fallback.text, &fallback.color));
+    let bytes = notify_avatar::png(&img)?;
+    let dir = app.path().app_cache_dir().ok()?.join("notification-avatars");
+    std::fs::create_dir_all(&dir).ok()?;
+    // Ein Bild je Absender, Name ohne die Adresse selbst.
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in from.email.to_ascii_lowercase().bytes().chain([logo.is_some() as u8]) {
+        h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+    }
+    let path = dir.join(format!("{h:016x}.png"));
+    std::fs::write(&path, bytes).ok()?;
+    Some(path)
+}
+
 /// Für die Einstellungen: eine Probe-Benachrichtigung, auch im Vordergrund.
 #[tauri::command]
 fn test_notification(app: AppHandle) -> Result<(), String> {
@@ -81,10 +136,20 @@ impl Notify for Events {
             tray::add_unread(&self.0, messages.len() as u32);
         }
         let (title, body) = match messages {
-            [m] => (
-                m.from.name.clone().unwrap_or_else(|| m.from.email.clone()),
-                if m.subject.is_empty() { "(kein Betreff)".to_string() } else { m.subject.clone() },
-            ),
+            [m] => {
+                let title = m.from.name.clone().unwrap_or_else(|| m.from.email.clone());
+                let body = if m.subject.is_empty() { "(kein Betreff)".to_string() } else { m.subject.clone() };
+                // Eine einzelne Mail: mit Absenderbild (Logo oder Initialen, je nach Einstellung).
+                let app = self.0.clone();
+                let from = m.from.clone();
+                tauri::async_runtime::spawn(async move {
+                    match notification_avatar(&app, &from).await {
+                        Some(path) => { let _ = show_notification_with_image(&app, &title, &body, &path); }
+                        None => { let _ = show_notification(&app, &title, &body); }
+                    }
+                });
+                return;
+            }
             many => {
                 let mut names: Vec<String> = many.iter().map(|m| m.from.name.clone().unwrap_or_else(|| m.from.email.clone())).collect();
                 names.dedup();
@@ -331,6 +396,7 @@ fn get_outbox_message(state: State<'_, AppState>, account_id: String, id: i64) -
         has_attachments: head.has_attachments,
         to: head.to.into_iter().take(5).collect(),
         keywords: Vec::new(),
+        importance: head.importance,
     };
     let m = mail_core::parse::to_message(summary, &raw);
     let images = || mail_core::parse::inline_images(&raw).into_iter().map(|(cid, mime, data)| (cid, (mime, data))).collect();
@@ -603,10 +669,41 @@ async fn update_account(state: State<'_, AppState>, account_id: String, input: N
     engine.update_account(account, input.password).await
 }
 
-/// „Beenden“ im Hauptmenü: schließt die App ganz, auch das Tray-Symbol.
+/// „Beenden“ im Hauptmenü: schließt die App ganz, auch das Tray-Symbol. Die Oberfläche
+/// ruft das erst nach ihrer Rückfrage auf (offene Editoren, Postausgang).
 #[tauri::command]
 fn quit_app(app: AppHandle) {
     app.exit(0);
+}
+
+/// „Beenden“ aus dem Infobereich, solange die Oberfläche fragen soll.
+static QUIT_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Beenden über das Tray-Menü. Läuft die Oberfläche, fragt sie wie beim Beenden aus dem
+/// Hauptmenü nach. Ohne Oberfläche wird nur dann eine geöffnet, wenn es etwas zu fragen
+/// gibt (Mails im Postausgang oder offene Editor-Fenster); sonst sofort beenden.
+pub(crate) fn request_quit(app: &AppHandle) {
+    if app.get_webview_window("main").is_some() {
+        tray::show_main(app);
+        let _ = app.emit_to("main", "app://quit-request", ());
+        return;
+    }
+    let editors = app.webview_windows().keys().any(|l| l.starts_with("compose-"));
+    let outbox = app.state::<AppState>().engine().ok().is_some_and(|e| {
+        e.accounts().iter().any(|a| e.outbox(&a.id).is_ok_and(|o| !o.is_empty()))
+    });
+    if !editors && !outbox {
+        app.exit(0);
+        return;
+    }
+    QUIT_PENDING.store(true, std::sync::atomic::Ordering::Relaxed);
+    tray::show_main(app);
+}
+
+/// Beim Start der Oberfläche: Soll sie gleich die Beenden-Frage zeigen?
+#[tauri::command]
+fn take_quit_request() -> bool {
+    QUIT_PENDING.swap(false, std::sync::atomic::Ordering::Relaxed)
 }
 
 #[tauri::command]
@@ -1160,8 +1257,11 @@ async fn empty_folder(state: State<'_, AppState>, account_id: String, folder: St
 }
 
 #[tauri::command]
-fn set_notifications(state: State<'_, AppState>, enabled: bool) {
+fn set_notifications(state: State<'_, AppState>, enabled: bool, logos: Option<bool>) {
     state.notifications.store(enabled, std::sync::atomic::Ordering::Relaxed);
+    if let Some(l) = logos {
+        state.avatar_logos.store(l, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 #[tauri::command]
@@ -1393,6 +1493,7 @@ pub fn run() {
                 engine: RwLock::new(Err("Speicher nicht geöffnet".into())),
                 pending: RwLock::new(pending),
                 notifications: std::sync::atomic::AtomicBool::new(true),
+                avatar_logos: std::sync::atomic::AtomicBool::new(true),
                 portable: paths::portable_dir().is_some(),
                 oauth_cancel: Arc::new(tokio::sync::Notify::new()),
                 folder_syncs: Default::default(),
@@ -1480,6 +1581,7 @@ pub fn run() {
             set_offline_months,
             set_display_name,
             quit_app,
+            take_quit_request,
             get_message,
             search_messages,
             set_seen,

@@ -93,6 +93,8 @@ export interface MessageSummary {
   to_avatar?: Avatar | null;
   /** IMAP-Schlüsselwörter (Tags). */
   keywords?: string[];
+  /** Wichtigkeit laut Kopfzeilen; fehlt bei älteren Einträgen (dann normal). */
+  importance?: Importance;
   /** Anzeigename gibt einen anderen Absender vor als die Adresse (möglicher Phishing-Versuch). */
   suspicious?: boolean;
 }
@@ -134,6 +136,9 @@ export interface OutgoingAttachment {
   data: string;
 }
 
+/** Wichtigkeit einer Mail (Kopfzeilen Importance/X-Priority). */
+export type Importance = "low" | "normal" | "high";
+
 export interface Draft {
   to: Address[];
   cc: Address[];
@@ -144,6 +149,7 @@ export interface Draft {
   in_reply_to: string | null;
   references: string[];
   attachments: OutgoingAttachment[];
+  importance?: Importance;
 }
 
 /** Termin; Zeiten in Unix-Sekunden (UTC). Ganztägig: Mitternacht UTC, Ende exklusiv. */

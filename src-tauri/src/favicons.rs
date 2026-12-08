@@ -61,11 +61,16 @@ fn data_url(mime: &str, bytes: &[u8]) -> String {
 #[tauri::command]
 pub async fn favicon(state: State<'_, AppState>, domain: String, candidates: Vec<String>) -> Result<Option<String>, String> {
     let engine = state.engine()?;
+    Ok(load(&engine, &domain, &candidates).await?.map(|(m, b)| data_url(&m, &b)))
+}
+
+/// Symbol aus dem Speicher oder (wenn veraltet) frisch aus dem Netz: Bildtyp und Bytes.
+pub async fn load(engine: &crate::engine::Engine, domain: &str, candidates: &[String]) -> Result<Option<(String, Vec<u8>)>, String> {
     let domain = domain.to_ascii_lowercase();
     let now = mail_auth::oauth::now();
     let cached = engine.cached_favicon(&domain)?;
     if !stale(cached.as_ref(), now) {
-        return Ok(cached.and_then(|c| c.image).map(|(m, b)| data_url(&m, &b)));
+        return Ok(cached.and_then(|c| c.image));
     }
     let mut offline = false;
     for url in candidates.iter().filter(|c| allowed(&domain, c)) {
@@ -73,7 +78,7 @@ pub async fn favicon(state: State<'_, AppState>, domain: String, candidates: Vec
             Ok(Some((_, bytes))) => {
                 if let Some(mime) = sniff(&bytes) {
                     engine.put_favicon(&domain, now, Some((mime, &bytes)))?;
-                    return Ok(Some(data_url(mime, &bytes)));
+                    return Ok(Some((mime.to_string(), bytes)));
                 }
             }
             Ok(None) => {}
@@ -82,7 +87,7 @@ pub async fn favicon(state: State<'_, AppState>, domain: String, candidates: Vec
     }
     if offline {
         // Keine Verbindung: Altes behalten und später nochmal versuchen.
-        return Ok(cached.and_then(|c| c.image).map(|(m, b)| data_url(&m, &b)));
+        return Ok(cached.and_then(|c| c.image));
     }
     engine.put_favicon(&domain, now, None)?;
     Ok(None)

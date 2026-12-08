@@ -109,6 +109,7 @@ mod tests {
             has_attachments: att,
             to: vec![],
             keywords: vec![],
+            importance: Default::default(),
         }
     }
 

@@ -30,7 +30,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 /// So viele der neuesten Mails lädt der erste Abgleich eines Ordners sofort.
 const FIRST_BATCH: usize = 200;
 
-const SUMMARY_ITEMS: &str = "(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE CONTENT-TYPE)])";
+const SUMMARY_ITEMS: &str = "(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE CONTENT-TYPE IMPORTANCE X-PRIORITY PRIORITY)])";
 
 pub struct ImapBackend {
     account: Account,
@@ -423,9 +423,9 @@ fn summary_from_fetch(account: &str, folder: &str, f: &Fetch) -> Option<MessageS
         .and_then(|h| h.date)
         .or_else(|| f.internal_date().map(|d| d.with_timezone(&chrono::Utc)))
         .unwrap_or_default();
-    let (from, to, subject, has_attachments) = match header {
-        Some(h) => (h.from, h.to, h.subject, h.has_attachments),
-        None => (Address { name: None, email: String::new() }, Vec::new(), String::new(), false),
+    let (from, to, subject, has_attachments, importance) = match header {
+        Some(h) => (h.from, h.to, h.subject, h.has_attachments, h.importance),
+        None => (Address { name: None, email: String::new() }, Vec::new(), String::new(), false, Default::default()),
     };
     Some(MessageSummary {
         id: uid.to_string(),
@@ -440,6 +440,7 @@ fn summary_from_fetch(account: &str, folder: &str, f: &Fetch) -> Option<MessageS
         has_attachments,
         to,
         keywords: keywords(&flags),
+        importance,
     })
 }
 

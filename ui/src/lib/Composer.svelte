@@ -1,7 +1,9 @@
 <script lang="ts">
   import { discardDraft, frequentAddresses, holdOutbox, listContacts, openFile, removeOutbox, saveDraft, sentAddresses, saveFile, sendMessage, systemFonts } from "./api";
   import { onDestroy } from "svelte";
+  import { registerComposer } from "./quit";
   import Save from "@lucide/svelte/icons/save";
+  import ArrowDown from "@lucide/svelte/icons/arrow-down";
   import Bold from "@lucide/svelte/icons/bold";
   import Italic from "@lucide/svelte/icons/italic";
   import Underline from "@lucide/svelte/icons/underline";
@@ -27,7 +29,7 @@
   import RecipientInput from "./RecipientInput.svelte";
   import type { Suggestion } from "./compose";
   import { settings } from "./settings.svelte";
-  import type { Account, OutgoingAttachment } from "./types";
+  import type { Account, Importance, OutgoingAttachment } from "./types";
 
   let { init, accounts, onclose, onsent, ondiscarded, maximized = false, onmaximize, ondetach }: {
     init: ComposeInit;
@@ -66,6 +68,12 @@
   let cc = $state(start.cc);
   let bcc = $state(start.bcc ?? "");
   let showBcc = $state(!!start.bcc);
+  // Wichtigkeit wie in Outlook: hoch (rotes Ausrufezeichen) oder niedrig (blauer Pfeil).
+  let importance = $state<Importance>(start.importance ?? "normal");
+  function setImportance(v: Importance) {
+    importance = importance === v ? "normal" : v;
+    dirty = true;
+  }
   // Kontaktauswahl, geöffnet über die Beschriftung An/Cc/Bcc.
   let picking = $state<"to" | "cc" | "bcc" | null>(null);
   // Vorschläge für die Empfängerfelder: Kontakte und bisher genutzte Adressen.
@@ -340,7 +348,7 @@
     return pendingSave;
   }
   async function saveNow(quiet: boolean): Promise<void> {
-    const { draft } = buildDraft(start, to, cc, bcc, subject, editor, files.map(({ name, mime, data }) => ({ name, mime, data })));
+    const { draft } = buildDraft(start, to, cc, bcc, subject, editor, files.map(({ name, mime, data }) => ({ name, mime, data })), importance);
     saving = true;
     dirty = false;
     try {
@@ -360,6 +368,10 @@
       saving = false;
     }
   }
+
+  // Beim Beenden der App: Entwurf speichern (siehe quit.ts).
+  const unregister = registerComposer(() => save(true));
+  onDestroy(unregister);
 
   // Alle 20 Sekunden speichern, wenn sich etwas geändert hat.
   $effect(() => {
@@ -416,7 +428,7 @@
       error = `Die Anhänge sind zusammen ${formatSize(total)} groß. Viele Server nehmen höchstens 25 MB an.`;
       return;
     }
-    const { draft, bad } = buildDraft(start, to, cc, bcc, subject, editor, files.map(({ name, mime, data }) => ({ name, mime, data })));
+    const { draft, bad } = buildDraft(start, to, cc, bcc, subject, editor, files.map(({ name, mime, data }) => ({ name, mime, data })), importance);
     if (bad.length) {
       error = `Diese Adressen sind ungültig: ${bad.join(", ")}`;
       return;
@@ -455,6 +467,12 @@
     <button class="primary" onclick={send} disabled={busy} title="Senden (Strg+Enter)"><SendIcon size={16} /> {busy ? "Wird gesendet …" : "Senden"}</button>
     <button onclick={() => save()} disabled={busy || saving} title="Als Entwurf speichern (Strg+S)"><Save size={16} /> Speichern</button>
     <button onclick={discard} disabled={busy}>Verwerfen</button>
+    <span class="importance" role="group" aria-label="Wichtigkeit">
+      <button class="imp high" aria-pressed={importance === "high"} onclick={() => setImportance("high")}
+        title="Wichtigkeit: hoch"><span class="bang" aria-hidden="true">!</span><span class="sr">Wichtigkeit hoch</span></button>
+      <button class="imp low" aria-pressed={importance === "low"} onclick={() => setImportance("low")}
+        title="Wichtigkeit: niedrig"><ArrowDown size={16} /><span class="sr">Wichtigkeit niedrig</span></button>
+    </span>
     <span class="right">
       {#if saving}<span class="state" role="status">Speichert …</span>
       {:else if savedAt}<span class="state" title="Wird beim Schreiben automatisch gespeichert">Entwurf gespeichert {savedAt.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</span>{/if}
@@ -662,6 +680,14 @@
   .bar { display: flex; align-items: center; gap: 4px; padding: 8px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
   .bar button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 6px; }
   .bar button:hover { background: var(--hover); }
+  .importance { display: inline-flex; gap: 2px; margin-left: 4px; padding-left: 6px; border-left: 1px solid var(--border); }
+  .imp { width: 30px; justify-content: center; }
+  .imp[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
+  .imp.high .bang { font-weight: 800; font-size: 16px; line-height: 16px; color: #d13438; }
+  .imp.low { color: #0f6cbd; }
+  :global([data-theme="dark"]) .imp.high .bang { color: #ff8c8f; }
+  :global([data-theme="dark"]) .imp.low { color: #6cb4ff; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .bar .primary { background: var(--accent-base); color: #fff; padding: 6px 16px; }
   .bar .primary:hover { background: var(--accent-base); filter: brightness(1.1); }
   .bar .state { color: var(--muted); font-size: 12px; margin: 0 6px; white-space: nowrap; }

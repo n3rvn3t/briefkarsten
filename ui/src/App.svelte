@@ -12,6 +12,8 @@
   import Composer from "./lib/Composer.svelte";
   import { initCompose, initFromDraft, type ComposeInit, type ComposeMode } from "./lib/compose";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
+  import QuitDialog from "./lib/QuitDialog.svelte";
+  import { detachedComposers, openComposerCount, quitQuestion, saveDetached, saveOpenComposers } from "./lib/quit";
   import UpdateBar from "./lib/UpdateBar.svelte";
   import SyncStatus from "./lib/SyncStatus.svelte";
   import { onSync, onError as onSyncError, type AcctSync, type LoadProgress } from "./lib/syncstatus";
@@ -44,6 +46,7 @@
   import Trash from "@lucide/svelte/icons/trash";
   import FolderIcon from "@lucide/svelte/icons/folder";
   import Paperclip from "@lucide/svelte/icons/paperclip";
+  import ArrowDown from "@lucide/svelte/icons/arrow-down";
   import Flag from "@lucide/svelte/icons/flag";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import X from "@lucide/svelte/icons/x";
@@ -1878,8 +1881,10 @@
 
   async function init() {
     status = await api.appStatus();
-    api.setNotifications(settings.notifications).catch(() => {});
+    api.setNotifications(settings.notifications, settings.avatars !== "initials").catch(() => {});
     api.setBackground(settings.background).catch(() => {});
+    // „Beenden“ im Infobereich hat die Oberfläche geöffnet, damit sie nachfragt.
+    if (await api.takeQuitRequest().catch(() => false)) void requestQuit();
     if (!status.ready) return;
     await reloadAll();
     if (accounts.length === 0) showDialog = true;
@@ -1909,8 +1914,45 @@
         else loading[i] = p;
       }),
     ];
+    offs.push(api.on("app://quit-request", () => void requestQuit()));
     init().catch(show);
     return () => offs.forEach((p) => p.then((off) => off()));
+  });
+
+  // Beenden (Hauptmenü, Tray, Fenster schließen): offene Editoren als Entwurf speichern und
+  // bei offenen Editoren oder Mails im Postausgang nachfragen (siehe quit.ts).
+  let quitAsk = $state<{ lines: string[]; countdown: boolean } | null>(null);
+  let quitBusy = false;
+  async function requestQuit() {
+    if (quitAsk || quitBusy) return;
+    quitBusy = true;
+    try {
+      const detached = await detachedComposers().catch(() => []);
+      const editors = openComposerCount() + detached.length;
+      if (editors) {
+        await saveOpenComposers();
+        await saveDetached(detached);
+      }
+      const outbox = (await api.listOutbox().catch(() => [])).length;
+      const q = quitQuestion(editors, outbox);
+      if (q) quitAsk = q;
+      else await api.quitApp();
+    } finally {
+      quitBusy = false;
+    }
+  }
+  // Fenster schließen: Läuft die App im Hintergrund weiter, nur die Entwürfe sichern (die
+  // Oberfläche wird entfernt); sonst ist Schließen gleich Beenden, mit derselben Rückfrage.
+  $effect(() => {
+    if (!api.inTauri || new URLSearchParams(location.search).has("compose")) return;
+    let stop: (() => void) | undefined;
+    void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
+      getCurrentWindow().onCloseRequested(async (e) => {
+        if (settings.background) { await saveOpenComposers(); return; }
+        e.preventDefault();
+        await requestQuit();
+      })).then((un) => (stop = un));
+    return () => stop?.();
   });
 </script>
 
@@ -2144,7 +2186,7 @@
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "appearance"; }}>
             <Palette size={16} /> Darstellung</button>
           <hr class="menu-sep" />
-          <button role="menuitem" title="Briefkarsten ganz beenden, auch im Infobereich (Tray)" onclick={() => { menuOpen = false; void api.quitApp(); }}>
+          <button role="menuitem" title="Briefkarsten ganz beenden, auch im Infobereich (Tray)" onclick={() => { menuOpen = false; void requestQuit(); }}>
             <Power size={16} /> Beenden</button>
         </div>
       {/if}
@@ -2440,6 +2482,8 @@
                       <span class="line">
                         <span class="from">{#if !rcpt && suspicious(m)}<span class="phish-tag" title="Möglicher Phishing-Versuch"><ShieldAlert size={13} /></span>{/if}{rcpt ? recipientLine(m) : (m.from.name ?? m.from.email)}</span>
                         <span class="meta">
+                          {#if m.importance === "high"}<span class="imp-high" title="Wichtigkeit: hoch" aria-label="Wichtigkeit hoch">!</span>
+                          {:else if m.importance === "low"}<span class="imp-low" title="Wichtigkeit: niedrig"><ArrowDown size={13} aria-label="Wichtigkeit niedrig" /></span>{/if}
                           {#if m.has_attachments}<Paperclip size={13} aria-label="Anhang" />{/if}
                           {#if m.flagged}<span class="flag"><Flag size={13} aria-label="Markiert" /></span>{/if}
                           {#if m.keywords?.length}{@const cats = categoriesOf(m.keywords, settings.categories)}
@@ -2533,6 +2577,10 @@
     onremoved={async () => { current = null; open = null; messages = []; await reloadAll(); }}
     onedit={(a) => { settingsTab = null; editAccount = a; }} onchanged={reloadAll}
     onadd={() => { settingsTab = null; showDialog = true; }} />
+{/if}
+{#if quitAsk}
+  <QuitDialog lines={quitAsk.lines} countdown={quitAsk.countdown} oncancel={() => (quitAsk = null)}
+    onquit={() => { quitAsk = null; void api.quitApp(); }} />
 {/if}
 
 {#if ctx}
