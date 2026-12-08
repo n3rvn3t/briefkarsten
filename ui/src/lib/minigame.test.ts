@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, ROBOT_H, ROBOT_W, ROBOT_WALK, ROBOT_CHARGE, LASER_SPEED, COMET_CRATER, COMET_WEIGHT, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
+import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, ROBOT_H, ROBOT_W, ROBOT_WALK, ROBOT_CHARGE, LASER_SPEED, COMET_CRATER, COMET_WEIGHT, type Thing, heroAt, heroTitle, nextHero, toHex, tapCounter, GOD_TAPS, W as GW } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -89,6 +89,31 @@ describe("Minispiel", () => {
     step(s, 1 / 60);
     expect(s.hearts).toBe(3);
     expect(s.things[0].knocked).toBeDefined();
+  });
+
+  it("Godmode: kein Schaden, nichts geklaut, kein Sturz in den Gully", () => {
+    const s = newState(0); s.phase = "run"; s.delivered = 20; s.nextSpawn = 1e9; s.god = true;
+    for (const kind of ["dog", "thief"] as const) {
+      s.hurt = 0;
+      s.things.push({ kind, x: 110, y: GROUND - 22, w: 34, h: 22, done: false, vx: 0 });
+      step(s, 1 / 60);
+    }
+    s.things = [{ kind: "manhole", x: 104, y: GROUND, w: 34, h: 44, done: false, vx: 0 }];
+    step(s, 1 / 60);
+    expect(s.hearts).toBe(3);
+    expect(s.delivered).toBe(20);
+    expect(s.phase).toBe("run");
+  });
+
+  it("Godmode schaltet erst beim zehnten G in Folge um", () => {
+    const tap = tapCounter();
+    const hits = Array.from({ length: GOD_TAPS }, (_, i) => tap(i * 200));
+    expect(hits.slice(0, -1).every((h) => !h)).toBe(true);
+    expect(hits.at(-1)).toBe(true);
+    // Zu lange Pause: Zählung beginnt von vorn.
+    const slow = tapCounter();
+    for (let i = 0; i < GOD_TAPS - 1; i++) slow(i * 200);
+    expect(slow(10_000)).toBe(false);
   });
 
   it("drei Treffer beenden das Spiel und merken den Rekord", () => {

@@ -98,6 +98,8 @@ export interface State {
   banner: number;
   /** Restzeit der Postrüstung (Pinguin-Powerup) in Sekunden. */
   shield: number;
+  /** Godmode zum Testen (10× G): kein Schaden, kein Sturz in den Gully, kein Rekord. */
+  god?: boolean;
   /** Restzeit der Vergiftung (Giftbrief) in Sekunden: kein Doppelsprung, alles schwankt. */
   poison: number;
   /** Spielzeit (s), ab der wieder ein Paketkasten kommen darf (Abstand zum letzten Paket). */
@@ -525,7 +527,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
     if (th.kind === "manhole") {
       // Füße über dem Loch und am Boden: hineingefallen, sofort vorbei (auch mit Postrüstung).
       const feet = PX + PW / 2;
-      if (!s.jumping && th.x + 4 < feet && th.x + th.w - 4 > feet) {
+      if (!s.god && !s.jumping && th.x + 4 < feet && th.x + th.w - 4 > feet) {
         th.done = true;
         s.fell = 0;
         s.hearts = 0;
@@ -614,7 +616,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
         s.jumping = true;
         s.doubled = false;
       }
-      if (stomp || s.shield > 0) {
+      if (stomp || s.shield > 0 || s.god) {
         if (ENEMIES.includes(th.kind)) { th.knocked = 0; th.vx = 0; }
         s.pops.push({ x: PX, y: s.y - 8, text: ENEMIES.includes(th.kind) ? "+Umgehauen!" : stomp ? "+Hopp!" : "+Abgeprallt!", t: 0 });
       } else if (th.kind === "thief" || th.kind === "chaser") {
@@ -672,7 +674,7 @@ function levelUp(s: State) {
 }
 
 function damage(s: State, x: number, y: number, text: string) {
-  if (s.shield > 0) return;
+  if (s.shield > 0 || s.god) return;
   s.pops.push({ x, y, text, t: 0 });
   if (s.hurt > 0) return;
   breakStreak(s);
@@ -699,6 +701,24 @@ export interface Game {
   switchHero(dir?: number): void;
   /** Klick auf eine Figur der Auswahl (Spielkoordinaten); true, wenn getroffen. */
   pick(x: number, y: number): boolean;
+  /** Godmode an oder aus; gilt auch für neue Runden. Liefert den neuen Zustand. */
+  toggleGod(): boolean;
+}
+
+/** Wie oft G hintereinander gedrückt werden muss, und die längste Pause zwischen zwei Drücken (ms). */
+export const GOD_TAPS = 10;
+const GOD_GAP = 1500;
+
+/** Zählt Tastendrücke; liefert true beim GOD_TAPS-ten Druck in Folge (ohne zu lange Pause). */
+export function tapCounter(n = GOD_TAPS, gap = GOD_GAP) {
+  let count = 0, last = -Infinity;
+  return (now: number): boolean => {
+    count = now - last <= gap ? count + 1 : 1;
+    last = now;
+    if (count < n) return false;
+    count = 0;
+    return true;
+  };
 }
 
 const BEST_KEY = "briefkarsten.minigame.best";
@@ -739,6 +759,8 @@ export function createGame(canvas: HTMLCanvasElement, pal: Palette): Game {
   const saved = localStorage.getItem(HERO_KEY);
   const known = HEROES.find((h) => h.id === saved)?.id ?? "karsten";
   let s = newState(Number(localStorage.getItem(BEST_KEY)) || 0, known);
+  let god = false;
+  const fresh = () => { const n = newState(s.best, s.hero); n.god = god; return n; };
   const setHero = (h: Hero) => { s.hero = h; localStorage.setItem(HERO_KEY, h); };
   let last = performance.now();
   let raf = 0;
@@ -748,7 +770,7 @@ export function createGame(canvas: HTMLCanvasElement, pal: Palette): Game {
     last = now;
     const before = s.phase;
     step(s, dt);
-    if (before === "run" && s.phase === "over") localStorage.setItem(BEST_KEY, String(s.best));
+    if (before === "run" && s.phase === "over" && !s.god) localStorage.setItem(BEST_KEY, String(s.best));
     draw(ctx, s, pal);
     raf = requestAnimationFrame(frame);
   };
@@ -757,7 +779,7 @@ export function createGame(canvas: HTMLCanvasElement, pal: Palette): Game {
   return {
     press() {
       if (s.phase === "start") s.phase = "run";
-      else if (s.phase === "over") { s = newState(s.best, s.hero); s.phase = "run"; }
+      else if (s.phase === "over") { s = fresh(); s.phase = "run"; }
       else if (s.phase === "pause") s.phase = "run";
       jump(s);
     },
@@ -768,6 +790,7 @@ export function createGame(canvas: HTMLCanvasElement, pal: Palette): Game {
     },
     destroy() { cancelAnimationFrame(raf); ro?.disconnect(); },
     switchHero(dir = 1) { if (choosing(s)) setHero(nextHero(s.hero, dir)); },
+    toggleGod() { god = !god; s.god = god; return god; },
     pick(x, y) {
       const h = choosing(s) ? heroAt(x, y) : null;
       if (h) setHero(h);
@@ -921,6 +944,13 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.fillText(`Rekord ${s.best}`, W - 14, 42);
   ctx.textAlign = "left";
   ctx.fillText(`Stufe ${s.level}`, 14, 42);
+  if (s.god) {
+    ctx.textAlign = "center";
+    ctx.globalAlpha = 0.6;
+    ctx.fillText("Godmode", W / 2, 24);
+    ctx.globalAlpha = 1;
+    ctx.textAlign = "left";
+  }
   if (s.poison > 0) {
     ctx.textAlign = "center";
     ctx.fillStyle = "#3fae49";

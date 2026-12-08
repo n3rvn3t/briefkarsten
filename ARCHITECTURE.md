@@ -99,7 +99,8 @@ Ordner-Symbole in Kontofarbe, Ungelesen-Zahl als Abzeichen, Trennstriche zwische
 Konten, Hinweis-Pfeile beim Scrollen. Schnellaktionen in der Mailliste erscheinen
 nur beim Überfahren oder bei Tastaturfokus. Das Minispiel passt die Pixelgröße
 seines Canvas per ResizeObserver an angezeigte Breite und devicePixelRatio an,
-damit es vergrößert scharf bleibt. Statt einer Statusleiste unten zeigt ein Ring neben
+damit es vergrößert scharf bleibt. Ein Godmode zum Testen (zehnmal G, `tapCounter` in
+`minigame.ts`) setzt `State.god`: kein Schaden, kein Gully-Sturz, kein Rekord. Statt einer Statusleiste unten zeigt ein Ring neben
 der Suche den Abgleich (grün aktuell, gelb drehend beim Abgleich, rot bei Fehler),
 ein Klick zeigt den Stand je Konto.
 

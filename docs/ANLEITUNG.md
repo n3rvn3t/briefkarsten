@@ -230,6 +230,12 @@ eine rote Markierung zeigt den Einschlag. Der Krater brennt danach weiter und mu
 schneller als früher. Das Spiel wird auch im großen Fenster in voller
 Bildschirmauflösung gezeichnet und bleibt scharf.
 
+Zum Testen gibt es einen Godmode: Zehnmal hintereinander G drücken (höchstens
+anderthalb Sekunden Pause dazwischen). Oben in der Mitte steht dann dezent
+„Godmode“. Du bekommst keinen Schaden, Diebe klauen nichts, und in den Gully fällst
+du nicht. Der Rekord wird in dieser Zeit nicht gespeichert. Nochmal zehnmal G schaltet
+ihn wieder aus.
+
 ## Outlook-Datendateien (.pst) importieren
 
 Hauptmenü › „PST-Datei importieren …“ (oder Rechtsklick auf ein IMAP-Konto).

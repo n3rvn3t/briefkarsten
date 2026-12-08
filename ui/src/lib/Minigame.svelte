@@ -1,7 +1,7 @@
 <script lang="ts">
   // Easteregg: Briefkarsten (oder Briefkerstin) stellt Briefe zu. Ein kleines Jump and Run auf einem Canvas.
   import { onMount } from "svelte";
-  import { createGame, toHex, W, H, type Game } from "./minigame";
+  import { createGame, tapCounter, toHex, W, H, type Game } from "./minigame";
 
   let { onclose }: { onclose: () => void } = $props();
   let canvas: HTMLCanvasElement;
@@ -28,6 +28,7 @@
     return () => game?.destroy();
   });
 
+  const godTap = tapCounter();
   function keydown(e: KeyboardEvent) {
     e.stopPropagation();
     if (e.key === "Escape") { e.preventDefault(); onclose(); return; }
@@ -35,6 +36,7 @@
       e.preventDefault();
       if (!e.repeat) game?.press();
     } else if (e.key === "p" || e.key === "P") game?.togglePause();
+    else if ((e.key === "g" || e.key === "G") && !e.repeat) { if (godTap(performance.now())) game?.toggleGod(); }
     else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); game?.switchHero(e.key === "ArrowLeft" ? -1 : 1); }
   }
   function keyup(e: KeyboardEvent) {
