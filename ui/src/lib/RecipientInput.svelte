@@ -5,6 +5,9 @@
   import X from "@lucide/svelte/icons/x";
   import History from "@lucide/svelte/icons/history";
   import { parseAddresses, splitAddresses, suggestAddresses, type Suggestion } from "./compose";
+  import Avatar from "./Avatar.svelte";
+  import { avatarFor } from "./avatar";
+  import { settings } from "./settings.svelte";
 
   let { value = $bindable(""), id, label, pool, placeholder = "", onchange }: {
     value: string;
@@ -138,7 +141,10 @@
         {#each suggestions as s, i (s.email)}
           <li role="option" aria-selected={i === active}>
             <button type="button" tabindex="-1" class:on={i === active} onmousedown={(e) => { e.preventDefault(); take(s); }} onmouseenter={() => (active = i)}>
-              <span class="n">{s.name ?? s.email}{#if s.sent}<span class="h" title="Von diesem Konto {s.sent}× angeschrieben"><History size={11} /></span>{/if}</span>{#if s.name}<span class="e">{s.email}</span>{/if}
+              {#if settings.recipientAvatars}<Avatar avatar={avatarFor(s.name, s.email)} size={28} />{/if}
+              <span class="txt">
+                <span class="n">{s.name ?? s.email}{#if s.sent}<span class="h" title="Von diesem Konto {s.sent}× angeschrieben"><History size={11} /></span>{/if}</span>{#if s.name}<span class="e">{s.email}</span>{/if}
+              </span>
             </button>
           </li>
         {/each}
@@ -168,7 +174,8 @@
     position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; min-width: 280px; max-width: 420px; margin: 0; padding: 4px; list-style: none;
     background: var(--pane); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
   }
-  .list button { display: flex; flex-direction: column; width: 100%; padding: 6px 10px; border-radius: 6px; text-align: left; }
+  .list button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; border-radius: 6px; text-align: left; }
+  .txt { display: flex; flex-direction: column; min-width: 0; }
   .list button.on { background: var(--hover); }
   .n { font-size: 13px; display: flex; align-items: center; gap: 6px; }
   .h { display: inline-flex; color: var(--muted); }

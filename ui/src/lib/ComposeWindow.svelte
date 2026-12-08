@@ -4,6 +4,7 @@
   import { inTauri, listAccounts, takeComposeInit } from "./api";
   import type { ComposeInit } from "./compose";
   import { applyAppearance } from "./settings.svelte";
+  import { answerSaveRequests, saveOpenComposers } from "./quit";
   import type { Account } from "./types";
 
   let init = $state<ComposeInit | null>(null);
@@ -19,6 +20,14 @@
       else failed = true;
     })
     .catch(() => (failed = true));
+
+  // Beendet das Hauptfenster die App, speichert dieses Fenster vorher seinen Entwurf.
+  $effect(() => {
+    const label = new URLSearchParams(location.search).get("compose") ?? "";
+    let stop: (() => void) | undefined;
+    void answerSaveRequests(label, saveOpenComposers).then((un) => (stop = un));
+    return () => stop?.();
+  });
 
   async function closeWindow() {
     if (inTauri) {

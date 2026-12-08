@@ -14,7 +14,7 @@ use base64::Engine as _;
 use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart};
 use lettre::transport::smtp::authentication::{Credentials as SmtpCredentials, Mechanism};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
-use mail_core::{Address, Credentials, Draft, MailError, MailSender, Result, Security, ServerConfig};
+use mail_core::{Address, Credentials, Draft, Importance, MailError, MailSender, Result, Security, ServerConfig};
 use std::time::Duration;
 
 pub struct SmtpSender {
@@ -61,6 +61,29 @@ pub fn build_draft(from: &Address, draft: &Draft, draft_id: &str) -> Result<Vec<
     Ok(raw)
 }
 
+/// Kopfzeilen für die Wichtigkeit. Outlook liest `Importance` und `X-Priority`,
+/// andere Programme teils nur `X-Priority` oder `Priority`; daher alle drei.
+macro_rules! text_header {
+    ($t:ident, $name:literal) => {
+        #[derive(Clone)]
+        struct $t(&'static str);
+        impl lettre::message::header::Header for $t {
+            fn name() -> lettre::message::header::HeaderName {
+                lettre::message::header::HeaderName::new_from_ascii_str($name)
+            }
+            fn parse(_: &str) -> std::result::Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+                Err("nur zum Schreiben".into())
+            }
+            fn display(&self) -> lettre::message::header::HeaderValue {
+                lettre::message::header::HeaderValue::new(Self::name(), self.0.to_string())
+            }
+        }
+    };
+}
+text_header!(ImportanceHeader, "Importance");
+text_header!(XPriorityHeader, "X-Priority");
+text_header!(PriorityHeader, "Priority");
+
 fn build(from: &Address, draft: &Draft, draft_id: Option<&str>) -> Result<BuiltMessage> {
     let mut b = lettre::Message::builder().from(mailbox(from)?).subject(draft.subject.clone());
     if draft_id.is_some() {
@@ -84,6 +107,15 @@ fn build(from: &Address, draft: &Draft, draft_id: Option<&str>) -> Result<BuiltM
             refs.push(angle(id));
         }
         b = b.references(refs.join(" "));
+    }
+    match draft.importance {
+        Importance::High => {
+            b = b.header(ImportanceHeader("high")).header(XPriorityHeader("1 (Highest)")).header(PriorityHeader("urgent"));
+        }
+        Importance::Low => {
+            b = b.header(ImportanceHeader("low")).header(XPriorityHeader("5 (Lowest)")).header(PriorityHeader("non-urgent"));
+        }
+        Importance::Normal => {}
     }
     b = b.user_agent(format!("Briefkarsten {}", env!("CARGO_PKG_VERSION")));
     let domain = from.email.rsplit_once('@').map(|(_, d)| d).unwrap_or("localhost");
@@ -257,6 +289,20 @@ mod tests {
     }
 
     #[test]
+    fn wichtigkeit_steht_in_den_kopfzeilen() {
+        for (imp, want) in [(Importance::High, "Importance: high"), (Importance::Low, "Importance: low")] {
+            let draft = Draft { to: vec![addr(None, "anna@firma.de")], subject: "x".into(), text: "y".into(), importance: imp, ..Default::default() };
+            let m = build_message(&addr(None, "tobi@example.org"), &draft).unwrap();
+            let raw = String::from_utf8_lossy(&m.raw);
+            assert!(raw.contains(want), "{raw}");
+            assert_eq!(mail_core::parse::parse_header(&m.raw).unwrap().importance, imp);
+        }
+        let plain = Draft { to: vec![addr(None, "anna@firma.de")], subject: "x".into(), text: "y".into(), ..Default::default() };
+        let raw = build_message(&addr(None, "tobi@example.org"), &plain).unwrap().raw;
+        assert!(!String::from_utf8_lossy(&raw).contains("Importance:"));
+    }
+
+    #[test]
     fn builds_reply_with_bcc_only_in_envelope() {
         let draft = Draft {
             to: vec![addr(Some("Anna Müller"), "anna@firma.de")],
@@ -268,6 +314,7 @@ mod tests {
             in_reply_to: Some("abc@firma.de".into()),
             references: vec!["r1@x".into()],
             attachments: vec![],
+            importance: Default::default(),
         };
         let m = build_message(&addr(Some("Tobi"), "tobi@example.org"), &draft).unwrap();
         let raw = String::from_utf8_lossy(&m.raw);

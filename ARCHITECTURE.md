@@ -28,7 +28,8 @@ briefkarsten/
 │   ├── mail-imap     IMAP4rev1/rev2 über async-imap + tokio-rustls, IDLE, XOAUTH2
 │   ├── mail-pop3     POP3 (bisher nur Grundgerüst; geplant: lokale Ordner,
 │   │                 „Kopie auf Server lassen“)
-│   ├── mail-smtp     Versand über lettre (STARTTLS/SSL, PLAIN/LOGIN/XOAUTH2)
+│   ├── mail-smtp     Versand über lettre (STARTTLS/SSL, PLAIN/LOGIN/XOAUTH2);
+│   │                 Wichtigkeit als `Importance`, `X-Priority` und `Priority`
 │   ├── mail-auth     Google- und Microsoft-OAuth2 (Auth-Code + PKCE, Loopback-Redirect),
 │   │                 Token-Refresh, Passwörter/Tokens im OS-Schlüsselbund (keyring),
 │   │                 kleine HTTPS-Abrufe (`web`, z. B. Favicons)
@@ -105,10 +106,65 @@ ein Klick zeigt den Stand je Konto.
 Schrift ist die mitgelieferte Variable Font Inter (OFL), wahlweise die
 Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
 
+HTML-Mails im dunklen Modus (`ui/src/lib/darkmail.ts`): Kein CSS-Filter mehr über
+der ganzen Mail. Stattdessen liest die App die berechneten Farben jedes Elements im
+Mail-iframe und setzt dunkle Entsprechungen als Inline-Stil: Helligkeit im OKLab-Farbraum
+umgekehrt, Farbton und Sättigung bleiben. Weiß, Grau und Pastell werden dunkel, kräftige
+Markenfarben (Knöpfe, Balken) bleiben, Text behält seine Originalfarbe, wenn sie auf dem
+neuen Hintergrund besser lesbar ist, und wird sonst bis zum Kontrast 4,5:1 aufgehellt.
+Bilder, Videos, SVG und alles in Elementen mit Hintergrundbild bleiben unverändert, daher
+sehen Logos und Fotos echt aus. Sonne/Mond nimmt nur die eigenen Inline-Werte zurück.
+
+Avatare mit Logo stehen im dunklen Modus auf einem dunklen Kreis; überwiegend dunkle
+Logos (mittlere Helligkeit der deckenden Pixel unter 30 %, gemessen über ein 32×32-Canvas)
+bekommen einen hellen Kreis (`ui/src/lib/avatar.ts`, `isDarkLogo`).
+
+Das Einstellungsfenster schließt nur über X oder Esc, lässt sich an der Kopfzeile
+verschieben (die Kopfzeile bleibt im Bild) und an der Ecke unten rechts in der Größe
+ändern; Lage und Größe gelten bis zum Neustart (`ui/src/lib/dialogbox.ts`).
+
+## Arbeitsspeicher
+
+Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
+
+- **Virtuelle Mailliste** (`ui/src/lib/vlist.ts`): Gruppenköpfe und Mails bilden
+  eine flache Folge in Blöcken zu 25 Einträgen. Nur Blöcke im sichtbaren Bereich
+  plus 600 Pixel Puffer stehen im DOM, die übrigen ersetzen Platzhalter mit
+  gemessener oder geschätzter Höhe. Egal wie viele Mails geladen sind, stehen etwa
+  25 bis 30 Zeilen im DOM. Schnellaktionen und das Auswahlkästchen werden nur für
+  die Zeile unter der Maus oder mit Fokus gerendert. Die Pfeiltasten scrollen zu
+  Zeilen außerhalb des gerenderten Bereichs (`revealRow`). Beim Scrollen hängt die
+  Liste nur die nächsten 200 Mails an, statt alle neu zu laden.
+- **Hardwarebeschleunigung** (nur Linux, `src-tauri/src/memory.rs`): Standard ist
+  aus (`HardwareAccelerationPolicy::Never`); WebKit legt dann für Oberfläche und
+  jede geöffnete Mail keine eigenen Grafikpuffer an. Einschaltbar unter
+  Einstellungen › Darstellung, gemerkt in der Datei `hardware-acceleration` im
+  Datenordner und sofort auf alle Fenster angewendet. Dazu das Cache-Modell
+  „Dokumentbetrachter“ (kein Seiten-Cache, kleiner Speicher-Cache).
+- **Infobereich**: Mit „Im Hintergrund weiterlaufen“ zerstört Schließen das
+  Hauptfenster samt WebView, statt es zu verstecken; `RunEvent::ExitRequested`
+  ohne Code wird dann abgefangen. Abgleich, IDLE, Benachrichtigungen und Tray laufen
+  im Rust-Teil weiter, der Tray zählt neue Mails selbst (`tray::add_unread`). Ein
+  Klick auf das Symbol baut das Fenster neu auf (`open_main`).
+- **Rust-Teil** (Linux mit glibc): höchstens zwei malloc-Arenen (`mallopt`) und alle
+  30 Sekunden `malloc_trim`, damit Abgleiche mit tausenden Flag-Zeilen keinen
+  Speicher dauerhaft belegen.
+
+Messung mit `tools/speicher` (Xvfb, Dovecot mit 10.500 Testmails, PSS aller Prozesse,
+Linux/WebKitGTK 2.52). Windows (WebView2) ist nicht gemessen.
+
+| Szenario | 0.3.4-RC1 | 0.3.5-RC1 |
+|---|---|---|
+| Start, Posteingang offen (nach 60 s) | 676 MB | 280 MB |
+| 20 Mails geöffnet | 767 MB | 310 MB |
+| Posteingang mit 5000 Mails ganz durchgescrollt | 3.399 MB | 383 MB |
+| Fenster in den Infobereich geschlossen | (Oberfläche bleibt geladen) | 136 MB |
+
 ## Menüs
 
 - **Hauptmenü** (☰ links oben): Konto hinzufügen, PST-Import, Einstellungen,
-  Darstellung, Beenden (schließt auch das Tray-Symbol). Tags und Regeln liegen in
+  Darstellung, Beenden (schließt auch das Tray-Symbol, mit Rückfrage bei offenen
+  Editoren oder Mails im Postausgang). Tags und Regeln liegen in
   den Einstellungen.
 - **Anpassbar** unter Einstellungen › Menüs: obere Menüleiste, Symbolleiste im
   Lesebereich, Schnellaktionen der Mailliste, Mehrfachauswahl und Kontextmenü.
@@ -170,6 +226,21 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
     über `pragma_freelist_count`). `compact_cache` ruft `VACUUM` auf,
     `clear_cache` löscht Mails und Texte des Kontos, setzt den Abgleichstand der
     Ordner zurück und stößt einen neuen Abgleich an.
+12. Wichtigkeit: Der Editor setzt `Draft.importance`, `mail-smtp` schreibt daraus
+    `Importance`, `X-Priority` und `Priority`. Beim Abgleich holt IMAP diese Köpfe mit
+    den übrigen Kopfdaten, `parse::importance_of` wertet sie aus (`Importance` vor
+    `X-Priority` 1–2/4–5 vor `Priority`), `mail-store` speichert sie als Zahl
+    (Schema 5, Spalte `importance`). Schon gespeicherte Mails gelten als normal.
+13. Beenden (`ui/src/lib/quit.ts`): Jeder Editor meldet sich mit seiner Speicherfunktion
+    an; losgelöste Editor-Fenster bekommen das Ereignis `bk://save-drafts` und antworten
+    mit `bk://drafts-saved` (höchstens 5 Sekunden Wartezeit). Danach fragt die App, wenn
+    Editoren offen waren oder der Postausgang (`list_outbox`) nicht leer ist; mit Mails im
+    Postausgang beendet sie sich nach 20 Sekunden von selbst. Wege dorthin: „Beenden“ im
+    Hauptmenü, Schließen des Hauptfensters (`onCloseRequested`; läuft die App im
+    Hintergrund weiter, werden nur die Entwürfe gesichert) und „Beenden“ im Tray
+    (`request_quit`): Läuft die Oberfläche, bekommt sie `app://quit-request`; ohne
+    Oberfläche wird sie nur geöffnet, wenn es etwas zu fragen gibt (`take_quit_request`),
+    sonst endet die App sofort.
 
 ## Avatare im Detail
 
@@ -183,6 +254,19 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
   liegt in der Tabelle `favicons` von `local.db` (SQLCipher): gefundene Symbole
   30 Tage, „keins gefunden“ 7 Tage; offline bleibt das alte Symbol. Die
   Oberfläche bekommt eine data:-URL, je Sitzung ein Aufruf pro Domain.
+- Für Adressen ohne Mail (Vorschläge im Empfängerfeld) rechnet die Oberfläche dieselben
+  Regeln in `ui/src/lib/avatar.ts` nach (gleiche Freemail-Liste, Farben und Initialen;
+  `avatar.test.ts` prüft gegen die Werte des Rust-Crates). Abschaltbar unter
+  Einstellungen › Darstellung › Avatare.
+- Desktop-Benachrichtigung bei genau einer neuen Mail: `src-tauri/src/notify_avatar.rs`
+  zeichnet ein 96×96-PNG, entweder das Favicon (über `favicons::load`, also aus dem
+  verschlüsselten Speicher oder einmal frisch geladen) auf weißem Kreis oder die
+  Initialen weiß auf der Avatar-Farbe (fette Systemschrift über fontdb, gezeichnet mit
+  ab_glyph). SVG-Favicons fallen auf Initialen zurück. Die Datei liegt im Cache-Ordner
+  der App (`notification-avatars/`, Name aus einem Hash der Adresse). Linux reicht sie
+  als Symbol an den Benachrichtigungsdienst, unter Windows baut die App den Toast selbst
+  (tauri-winrt-notification, rund zugeschnitten), weil das Plugin dort kein Bild
+  weitergibt. „Nur Initialen“ gilt auch hier.
 - BIMI-Logos sind geplant.
 - Unter Einstellungen › Darstellung lässt sich „nur Initialen“ wählen (Datenschutz:
   der Abruf verrät, dass man Mails einer Domain hat). Kein Dritt-Dienst wie die
@@ -283,7 +367,7 @@ sondern dieser schlanke Neubau, aus dem wir gezielt Bausteine übernehmen.
 Selbst gebaut wurde, was Velo nicht hat: POP3 (Grundgerüst),
 Microsoft-365-Firmenkonten, Favicon-Avatare, Outlook-Ordnerbaum mit
 Datumsgruppen, IMAP IDLE und die Synchronisation komplett im Rust-Teil
-(läuft weiter, auch wenn das Fenster geschlossen ist und nur das Tray-Symbol bleibt).
+(läuft weiter, auch wenn das Fenster samt Oberfläche geschlossen ist und nur das Tray-Symbol bleibt).
 
 ## Stand
 

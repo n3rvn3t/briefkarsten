@@ -2,6 +2,7 @@
   import { tick, untrack } from "svelte";
   import CommandPalette from "./lib/CommandPalette.svelte";
   import { isPaletteKey } from "./lib/shortcuts";
+  import { BLOCK, averageItemHeight, blockOffset, chunk, visibleWindow } from "./lib/vlist";
   import type { Command } from "./lib/palette";
   import Minigame from "./lib/Minigame.svelte";
   import { secretWatcher } from "./lib/minigame";
@@ -11,6 +12,8 @@
   import Composer from "./lib/Composer.svelte";
   import { initCompose, initFromDraft, type ComposeInit, type ComposeMode } from "./lib/compose";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
+  import QuitDialog from "./lib/QuitDialog.svelte";
+  import { detachedComposers, openComposerCount, quitQuestion, saveDetached, saveOpenComposers } from "./lib/quit";
   import UpdateBar from "./lib/UpdateBar.svelte";
   import SyncStatus from "./lib/SyncStatus.svelte";
   import { onSync, onError as onSyncError, type AcctSync, type LoadProgress } from "./lib/syncstatus";
@@ -43,6 +46,7 @@
   import Trash from "@lucide/svelte/icons/trash";
   import FolderIcon from "@lucide/svelte/icons/folder";
   import Paperclip from "@lucide/svelte/icons/paperclip";
+  import ArrowDown from "@lucide/svelte/icons/arrow-down";
   import Flag from "@lucide/svelte/icons/flag";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import X from "@lucide/svelte/icons/x";
@@ -466,6 +470,77 @@
   /** Was die Liste in dieser Reihenfolge zeigt (für Tastatur, Bereichsauswahl usw.). */
   const shown = $derived(threaded ? threaded.list : sorted);
   const groups = $derived(groupMessages(shown, settings.sortBy, group, (m) => threaded?.info.get(keyOf(m))?.head ?? m));
+
+  // Virtuelle Liste: Gruppenköpfe und Mails als flache Folge, in Blöcken gerendert.
+  // Nur Blöcke im sichtbaren Bereich (plus Puffer) stehen im DOM, siehe lib/vlist.ts.
+  type ListItem = { group: string; key: string } | { m: MessageSummary; key: string };
+  const flat = $derived(groups.flatMap((g): ListItem[] => [{ group: g.label, key: `g\u0000${g.key}` }, ...g.items.map((m) => ({ m, key: keyOf(m) }))]));
+  const blocks = $derived(chunk(flat));
+  const blockCounts = $derived(blocks.map((b) => b.length));
+  const blockList = $derived(blocks.map((items, i) => ({ i, items })));
+  let listEl = $state<HTMLElement | null>(null);
+  let rowsEl = $state<HTMLElement | null>(null);
+  let listScrollTop = $state(0);
+  let listView = $state(900);
+  /** Abstand der ersten Zeile vom Anfang des scrollbaren Bereichs (Suchleiste, Sortierung …). */
+  let rowsTop = $state(0);
+  let blockHeights = $state<Record<number, number>>({});
+  const vwin = $derived(visibleWindow(blockCounts, blockHeights, listScrollTop - rowsTop, listView));
+  // Neuer Ordner oder neue Suche: Messungen verwerfen, Liste blendet einmal ein.
+  let listFresh = $state(true);
+  $effect(() => {
+    void listKey;
+    untrack(() => (blockHeights = {}));
+    listFresh = true;
+    const t = setTimeout(() => (listFresh = false), 400);
+    return () => clearTimeout(t);
+  });
+  function measureList() {
+    if (!listEl) return;
+    listScrollTop = listEl.scrollTop;
+    listView = listEl.clientHeight;
+    if (rowsEl) rowsTop = rowsEl.getBoundingClientRect().top - listEl.getBoundingClientRect().top + listEl.scrollTop;
+  }
+  $effect(() => {
+    if (!listEl) return;
+    const el = listEl;
+    const rows = rowsEl;
+    const ro = new ResizeObserver(measureList);
+    ro.observe(el);
+    if (rows) ro.observe(rows);
+    return () => ro.disconnect();
+  });
+  /** Gerenderten Block messen; die Höhe ersetzt die Schätzung für den Platzhalter. */
+  function measureBlock(b: number) {
+    return (el: HTMLElement) => {
+      const ro = new ResizeObserver(() => {
+        const h = el.offsetHeight;
+        if (h > 0 && blockHeights[b] !== h) blockHeights[b] = h;
+      });
+      ro.observe(el);
+      return () => ro.disconnect();
+    };
+  }
+  /** Zeile zu einer Mail sichtbar machen, auch wenn ihr Block gerade nicht gerendert ist. */
+  async function revealRow(key: string): Promise<HTMLElement | null> {
+    const find = () => document.querySelector<HTMLElement>(`.list .row[data-key="${CSS.escape(key)}"]`);
+    let row = find();
+    if (!row && listEl) {
+      const i = flat.findIndex((x) => x.key === key);
+      if (i < 0) return null;
+      const b = Math.floor(i / BLOCK);
+      const avg = averageItemHeight(blockCounts, blockHeights);
+      listEl.scrollTop = rowsTop + blockOffset(blockCounts, blockHeights, b) + (i % BLOCK) * avg - listEl.clientHeight / 2;
+      measureList();
+      await tick();
+      row = find();
+    }
+    row?.scrollIntoView({ block: "nearest" });
+    return row;
+  }
+  /** Schnellaktionen und Auswahlkästchen nur für die Zeile unter der Maus bzw. mit Fokus. */
+  let hoverKey = $state<string | null>(null);
+  let focusKey = $state<string | null>(null);
   function toggleThread(t: string) {
     const next = new Set(expandedThreads);
     if (next.has(t)) next.delete(t); else next.add(t);
@@ -565,7 +640,20 @@
     loadingMore = true;
     try {
       listLimit += 200;
-      await loadMessages();
+      const cur = current;
+      if (unified || !cur || cur.folder === api.OUTBOX) {
+        await loadMessages();
+        return;
+      }
+      // Nur die nächste Seite holen und anhängen, statt die ganze Liste neu zu laden:
+      // Bei tausenden Mails entstünde sonst bei jedem Nachladen eine komplette Kopie,
+      // die die WebView lange im Speicher hält.
+      const { account, folder } = cur;
+      const more = await api.listMessages(account, folder, messages.length, 200);
+      if (results || current?.account !== account || current.folder !== folder) return;
+      const have = new Set(messages.map(keyOf));
+      messages = [...messages, ...more.filter((m) => !have.has(keyOf(m)))];
+      localMore = more.length >= 200;
     } catch (e) {
       show(e);
     } finally {
@@ -575,6 +663,7 @@
   /** Kurz vor dem Ende der Liste die nächsten lokal gespeicherten Mails anhängen. */
   function listScroll(e: Event) {
     const el = e.currentTarget as HTMLElement;
+    measureList();
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 600) void loadLocalMore();
   }
   async function loadMore() {
@@ -1597,11 +1686,7 @@
     if (checked.length) clearChecked();
     if (paneOff) selectedId = keyOf(next);
     else selectMessage(next);
-    tick().then(() => {
-      const row = document.querySelector<HTMLElement>(`.list .row[data-key="${CSS.escape(keyOf(next))}"]`);
-      row?.scrollIntoView({ block: "nearest" });
-      row?.focus({ preventScroll: true });
-    });
+    tick().then(() => revealRow(keyOf(next))).then((row) => row?.focus({ preventScroll: true }));
     return true;
   }
 
@@ -1796,8 +1881,10 @@
 
   async function init() {
     status = await api.appStatus();
-    api.setNotifications(settings.notifications).catch(() => {});
+    api.setNotifications(settings.notifications, settings.avatars !== "initials").catch(() => {});
     api.setBackground(settings.background).catch(() => {});
+    // „Beenden“ im Infobereich hat die Oberfläche geöffnet, damit sie nachfragt.
+    if (await api.takeQuitRequest().catch(() => false)) void requestQuit();
     if (!status.ready) return;
     await reloadAll();
     if (accounts.length === 0) showDialog = true;
@@ -1827,8 +1914,45 @@
         else loading[i] = p;
       }),
     ];
+    offs.push(api.on("app://quit-request", () => void requestQuit()));
     init().catch(show);
     return () => offs.forEach((p) => p.then((off) => off()));
+  });
+
+  // Beenden (Hauptmenü, Tray, Fenster schließen): offene Editoren als Entwurf speichern und
+  // bei offenen Editoren oder Mails im Postausgang nachfragen (siehe quit.ts).
+  let quitAsk = $state<{ lines: string[]; countdown: boolean } | null>(null);
+  let quitBusy = false;
+  async function requestQuit() {
+    if (quitAsk || quitBusy) return;
+    quitBusy = true;
+    try {
+      const detached = await detachedComposers().catch(() => []);
+      const editors = openComposerCount() + detached.length;
+      if (editors) {
+        await saveOpenComposers();
+        await saveDetached(detached);
+      }
+      const outbox = (await api.listOutbox().catch(() => [])).length;
+      const q = quitQuestion(editors, outbox);
+      if (q) quitAsk = q;
+      else await api.quitApp();
+    } finally {
+      quitBusy = false;
+    }
+  }
+  // Fenster schließen: Läuft die App im Hintergrund weiter, nur die Entwürfe sichern (die
+  // Oberfläche wird entfernt); sonst ist Schließen gleich Beenden, mit derselben Rückfrage.
+  $effect(() => {
+    if (!api.inTauri || new URLSearchParams(location.search).has("compose")) return;
+    let stop: (() => void) | undefined;
+    void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
+      getCurrentWindow().onCloseRequested(async (e) => {
+        if (settings.background) { await saveOpenComposers(); return; }
+        e.preventDefault();
+        await requestQuit();
+      })).then((un) => (stop = un));
+    return () => stop?.();
   });
 </script>
 
@@ -2062,7 +2186,7 @@
           <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "appearance"; }}>
             <Palette size={16} /> Darstellung</button>
           <hr class="menu-sep" />
-          <button role="menuitem" title="Briefkarsten ganz beenden, auch im Infobereich (Tray)" onclick={() => { menuOpen = false; void api.quitApp(); }}>
+          <button role="menuitem" title="Briefkarsten ganz beenden, auch im Infobereich (Tray)" onclick={() => { menuOpen = false; void requestQuit(); }}>
             <Power size={16} /> Beenden</button>
         </div>
       {/if}
@@ -2229,7 +2353,7 @@
         </div>
       {:else}
         <div class="main {settings.readingPane}" class:composemax={composeMax && !!compose}>
-          <section class="list" aria-label="Nachrichten" onscroll={listScroll}
+          <section class="list" class:fresh={listFresh} aria-label="Nachrichten" onscroll={listScroll} bind:this={listEl}
             style:width={settings.readingPane === "right" ? `${settings.listWidth}px` : null}
             style:height={settings.readingPane === "bottom" ? `${settings.listHeight}px` : null}>
             {#if results}
@@ -2321,15 +2445,23 @@
                 <button onclick={() => { quick = "all"; catFilter = []; }}>Filter zurücksetzen</button></p>
             {/if}
             {#key listKey}
-            {#each groups as g (g.key)}
-              <div class="group">{g.label}</div>
-              {#each g.items as m (keyOf(m))}
+            {#if flat.length}
+            <div class="vrows" bind:this={rowsEl} style:padding-top="{vwin.top}px" style:padding-bottom="{vwin.bottom}px">
+            {#each blockList.slice(vwin.first, vwin.last + 1) as blk (blk.i)}
+              <div class="vblock" {@attach measureBlock(blk.i)}>
+              {#each blk.items as it (it.key)}
+                {#if "group" in it}<div class="group">{it.group}</div>{:else}
+                {@const m = it.m}
+                {@const k = it.key}
+                {@const lit = hoverKey === k || focusKey === k}
                 {@const rcpt = showsRecipients(m)}
                 {@const isChecked = checkedSet.has(keyOf(m))}
                 {@const ai = unified && !results ? accounts.findIndex((x) => x.id === m.account_id) : -1}
                 {@const ti = threaded?.info.get(keyOf(m))}
                 {@const open_ = ti ? expandedThreads.has(ti.thread) : false}
-                <div class="rowwrap" class:threadchild={ti?.child}>
+                <div class="rowwrap" class:threadchild={ti?.child} role="presentation"
+                  onmouseenter={() => (hoverKey = k)} onmouseleave={() => { if (hoverKey === k) hoverKey = null; }}
+                  onfocusin={() => (focusKey = k)} onfocusout={() => { if (focusKey === k) focusKey = null; }}>
                   <button class="row" data-key={keyOf(m)} class:unread={!m.seen || (!!ti && !open_ && ti.unread > 0)} class:selected={multi ? isChecked : keyOf(m) === selectedId}
                     class:picking={checked.length > 0}
                     draggable="true" ondragstart={(e) => dragStart(e, m)} ondragend={() => { dragged = null; draggedMany = []; dropTarget = null; }}
@@ -2343,13 +2475,15 @@
                         onclick={(e) => { e.stopPropagation(); toggleChecked(m); }}
                         onkeydown={(e) => { if (e.key === " ") { e.preventDefault(); e.stopPropagation(); toggleChecked(m); } }}
                         ondblclick={(e) => e.stopPropagation()}>
-                        {#if isChecked}<SquareCheck size={20} />{:else}<Square size={20} />{/if}
+                        {#if isChecked}<SquareCheck size={20} />{:else if lit || checked.length}<Square size={20} />{/if}
                       </span>
                     </span>
                     <span class="text">
                       <span class="line">
                         <span class="from">{#if !rcpt && suspicious(m)}<span class="phish-tag" title="Möglicher Phishing-Versuch"><ShieldAlert size={13} /></span>{/if}{rcpt ? recipientLine(m) : (m.from.name ?? m.from.email)}</span>
                         <span class="meta">
+                          {#if m.importance === "high"}<span class="imp-high" title="Wichtigkeit: hoch" aria-label="Wichtigkeit hoch">!</span>
+                          {:else if m.importance === "low"}<span class="imp-low" title="Wichtigkeit: niedrig"><ArrowDown size={13} aria-label="Wichtigkeit niedrig" /></span>{/if}
                           {#if m.has_attachments}<Paperclip size={13} aria-label="Anhang" />{/if}
                           {#if m.flagged}<span class="flag"><Flag size={13} aria-label="Markiert" /></span>{/if}
                           {#if m.keywords?.length}{@const cats = categoriesOf(m.keywords, settings.categories)}
@@ -2376,6 +2510,7 @@
                       {/if}
                     </span>
                   </button>
+                  {#if lit}
                   <span class="actions">
                     {#if isOutbox(m)}
                     <button onclick={() => sendOutboxNow(m)} disabled={outboxBusy} title="Jetzt senden" aria-label="Jetzt senden"><Send size={15} /></button>
@@ -2396,11 +2531,16 @@
                     {/each}
                     {/if}
                   </span>
+                  {/if}
                 </div>
+                {/if}
               {/each}
+              </div>
+            {/each}
+            </div>
             {:else}
               <div class="empty">{results ? "Keine Treffer." : current?.folder === api.OUTBOX ? "Der Postausgang ist leer. Hier warten Mails, die ohne Verbindung noch nicht gesendet werden konnten." : current || unified ? "Keine Elemente in diesem Ordner." : ""}</div>
-            {/each}
+            {/if}
             {/key}
             {#if canLoadMore && messages.length}
               <button class="more" onclick={loadMore} disabled={loadingMore}>
@@ -2437,6 +2577,10 @@
     onremoved={async () => { current = null; open = null; messages = []; await reloadAll(); }}
     onedit={(a) => { settingsTab = null; editAccount = a; }} onchanged={reloadAll}
     onadd={() => { settingsTab = null; showDialog = true; }} />
+{/if}
+{#if quitAsk}
+  <QuitDialog lines={quitAsk.lines} countdown={quitAsk.countdown} oncancel={() => (quitAsk = null)}
+    onquit={() => { quitAsk = null; void api.quitApp(); }} />
 {/if}
 
 {#if ctx}

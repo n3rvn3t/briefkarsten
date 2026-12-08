@@ -117,11 +117,23 @@ BRIEFKARSTEN_TEST_SMTP_OAUTH=localhost:587:starttls:benutzer:token:empfaenger@ex
 npm --prefix ui test      # Oberflächen-Logik (Editor, Statusanzeige, Minispiel …)
 ```
 
+Arbeitsspeicher messen (Linux, Dovecot mit Testmails, automatisiert über
+tauri-driver): siehe [tools/speicher/README.md](../tools/speicher/README.md).
+
 Schnappschuss der Mail-Auswertung (`crates/mail-core/fixtures/parse_snapshot.txt`)
 nach gewollten Änderungen neu schreiben:
 `UPDATE_SNAPSHOT=1 cargo test -p mail-core --test parse_snapshot`.
 Die Phishing-Prüfung hat eigene Tests in `crates/mail-core/src/phishing.rs`,
-der Favicon-Cache in `src-tauri/src/favicons.rs`.
+der Favicon-Cache in `src-tauri/src/favicons.rs`, das Absenderbild der
+Benachrichtigungen in `src-tauri/src/notify_avatar.rs`, die Wichtigkeit in
+`crates/mail-core/src/parse.rs` und `crates/mail-smtp/src/lib.rs`. In der Oberfläche
+prüfen `darkmail.test.ts` (dunkler Modus für Mails, mit jsdom), `avatar.test.ts`
+(gleiche Avatare wie das Rust-Crate), `quit.test.ts` (Beenden mit Rückfrage) und
+`dialogbox.test.ts` (Einstellungsfenster verschieben).
+
+Die Mock-Daten im Browser-Modus enthalten eine Mail mit hoher und eine mit niedriger
+Wichtigkeit; „Beenden“ im Hauptmenü zeigt dort die Rückfrage, weil der Mock-Postausgang
+zwei Mails hat.
 
 Im Browser-Modus (`npm --prefix ui run dev`) lassen sich Ereignisse nachstellen,
 etwa für die Statusanzeige:

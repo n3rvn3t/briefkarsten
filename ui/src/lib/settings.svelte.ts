@@ -103,6 +103,8 @@ export interface Settings {
   phishTrusted: string[];
   /** Avatare: Logo (Favicon) der Absender-Domain oder immer Initialen. */
   avatars: "logos" | "initials";
+  /** Avatare auch in den Vorschlägen des Empfängerfelds (Verlauf, Kontakte) zeigen. */
+  recipientAvatars: boolean;
   /** Animationen beim Öffnen und Schreiben von Mails. */
   animMail: boolean;
   /** Animationen beim Ordnerwechsel (Liste und rutschende Markierung in der Ordnerleiste). */
@@ -175,6 +177,7 @@ export const DEFAULTS: Settings = {
   signatureOnReply: true,
   replySignature: {},
   avatars: "logos",
+  recipientAvatars: true,
   animMail: true,
   animFolders: true,
   calView: "month",

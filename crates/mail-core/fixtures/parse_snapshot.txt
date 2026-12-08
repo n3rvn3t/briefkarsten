@@ -25,6 +25,7 @@ header: Some(
             2026-12-01T08:15:00Z,
         ),
         has_attachments: false,
+        importance: Normal,
     },
 )
 draft: DraftInfo {
@@ -99,6 +100,7 @@ header: Some(
             2026-12-03T07:59:59Z,
         ),
         has_attachments: false,
+        importance: Normal,
     },
 )
 draft: DraftInfo {
@@ -152,6 +154,7 @@ header: Some(
             2026-12-02T08:00:00Z,
         ),
         has_attachments: false,
+        importance: Normal,
     },
 )
 draft: DraftInfo {
@@ -207,6 +210,7 @@ header: Some(
             2026-11-30T13:00:00Z,
         ),
         has_attachments: true,
+        importance: Normal,
     },
 )
 draft: DraftInfo {
@@ -288,6 +292,7 @@ header: Some(
             2026-11-29T09:00:00Z,
         ),
         has_attachments: false,
+        importance: Normal,
     },
 )
 draft: DraftInfo {
@@ -343,6 +348,7 @@ header: Some(
             2026-12-01T11:00:00Z,
         ),
         has_attachments: true,
+        importance: Normal,
     },
 )
 draft: DraftInfo {
@@ -418,6 +424,7 @@ header: Some(
             2026-12-01T12:00:00Z,
         ),
         has_attachments: true,
+        importance: Normal,
     },
 )
 draft: DraftInfo {
@@ -479,6 +486,7 @@ header: Some(
             2026-12-01T12:00:00Z,
         ),
         has_attachments: false,
+        importance: Normal,
     },
 )
 draft: DraftInfo {
@@ -534,6 +542,7 @@ header: Some(
         subject: "Kaputte Kopfzeilen �{ږ'",
         date: None,
         has_attachments: true,
+        importance: Normal,
     },
 )
 draft: DraftInfo {
@@ -583,6 +592,7 @@ header: Some(
             2026-11-27T07:30:00Z,
         ),
         has_attachments: false,
+        importance: Normal,
     },
 )
 draft: DraftInfo {
@@ -644,6 +654,7 @@ header: Some(
             2026-12-01T12:00:00Z,
         ),
         has_attachments: false,
+        importance: Normal,
     },
 )
 draft: DraftInfo {
@@ -686,6 +697,7 @@ header: Some(
         subject: "Nur Betreff",
         date: None,
         has_attachments: false,
+        importance: Normal,
     },
 )
 draft: DraftInfo {

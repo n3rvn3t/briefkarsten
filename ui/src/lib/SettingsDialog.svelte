@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { clampOffset, settingsBox } from "./dialogbox";
   import Rows2 from "@lucide/svelte/icons/rows-2";
   import Rows4 from "@lucide/svelte/icons/rows-4";
   import LayoutDashboard from "@lucide/svelte/icons/layout-dashboard";
@@ -36,6 +37,7 @@
   import { autoRoot, rootCandidates } from "./folders";
   import { chooseDataDir, dataLocation, setDataDir, type DataLocation } from "./api";
   import { cacheInfo, clearCache, compactCache, type CacheInfo } from "./api";
+  import { hardwareAcceleration, setHardwareAcceleration } from "./api";
   import { formatBytes } from "./format";
   import { getMicrosoftApp, removeAccount, setDisplayName, reorderAccounts, setMicrosoftApp, setOfflineMonths, setNotifications, setBackground, testNotification } from "./api";
   import type { Account, Folder } from "./types";
@@ -184,6 +186,9 @@
   ] as const;
   let newTrusted = $state("");
   let testResult = $state<string | null>(null);
+  /** Hardwarebeschleunigung; `null` = gibt es auf diesem System nicht. */
+  let gpu = $state<boolean | null>(null);
+  hardwareAcceleration().then((v) => (gpu = v)).catch(() => {});
 
 
   let error = $state<string | null>(null);
@@ -231,14 +236,50 @@
       error = String(e);
     }
   }
+
+  // Fenster verschieben (an der Kopfzeile ziehen) und in der Größe ändern (Ecke unten rechts).
+  // Lage und Größe bleiben bis zum Neustart erhalten (siehe dialogbox.ts).
+  let box = $state<HTMLDivElement>();
+  let pos = $state(settingsBox.pos);
+  let size = $state(settingsBox.size);
+  function clampPos(p: { x: number; y: number }) {
+    if (!box) return p;
+    const r = box.getBoundingClientRect();
+    return clampOffset(p, { w: r.width, h: r.height }, { w: innerWidth, h: innerHeight });
+  }
+  function startDrag(e: PointerEvent) {
+    if (e.button !== 0 || (e.target as Element).closest("button")) return;
+    e.preventDefault();
+    const sx = e.clientX - pos.x, sy = e.clientY - pos.y;
+    const move = (m: PointerEvent) => { pos = clampPos({ x: m.clientX - sx, y: m.clientY - sy }); };
+    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); settingsBox.pos = pos; };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", up);
+  }
+  // Größe merken, wenn sie über den Anfasser geändert wurde.
+  $effect(() => {
+    if (!box) return;
+    const el = box;
+    const ro = new ResizeObserver(() => {
+      // Nur nach Ziehen am Anfasser (dann setzt der Browser width/height am Element).
+      if (!el.style.width && !el.style.height) return;
+      const r = el.getBoundingClientRect();
+      settingsBox.size = { w: Math.round(r.width), h: Math.round(r.height) };
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
 </script>
 
-<svelte:window onkeydown={(e) => e.key === "Escape" && onclose()} />
+<svelte:window onresize={() => (pos = clampPos(pos))} onkeydown={(e) => e.key === "Escape" && onclose()} />
 
-<div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && onclose()}>
-  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+<!-- Ein Klick daneben schließt das Fenster nicht mehr; nur das X oder Esc. -->
+<div class="backdrop" role="presentation">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" bind:this={box}
+    style:transform="translate({pos.x}px, {pos.y}px)" style:width={size ? `${size.w}px` : null} style:height={size ? `${size.h}px` : null}>
     <nav class="side">
-      <h2 id="settings-title">Einstellungen</h2>
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <h2 id="settings-title" class="grab" onpointerdown={startDrag}>Einstellungen</h2>
       <div role="tablist" aria-orientation="vertical">
         {#each TABS as t (t.id)}
           <button role="tab" aria-selected={tab === t.id} onclick={() => (tab = t.id)}><t.icon size={16} /> {t.label}</button>
@@ -246,7 +287,8 @@
       </div>
     </nav>
     <div class="pane">
-      <header>
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <header class="grab" onpointerdown={startDrag}>
         <h3 class="title">{TABS.find((t) => t.id === tab)?.label}</h3>
         <button class="icon" onclick={onclose} aria-label="Schließen"><X size={18} /></button>
       </header>
@@ -275,16 +317,16 @@
       </section>
       <section>
         <label class="toggle"><span><strong>Desktop-Benachrichtigungen</strong>
-          <small>Bei neuen Mails, während Briefkarsten im Hintergrund ist. Angezeigt werden Absender und Betreff.</small></span>
+          <small>Bei neuen Mails, während Briefkarsten im Hintergrund ist. Angezeigt werden Absender und Betreff, bei einer einzelnen Mail auch das Absenderbild (Logo oder Initialen, wie unter „Avatare“ eingestellt).</small></span>
           <input type="checkbox" class="switch" bind:checked={settings.notifications}
-            onchange={() => { save(); setNotifications(settings.notifications).catch(() => {}); }} /></label>
+            onchange={() => { save(); setNotifications(settings.notifications, settings.avatars !== "initials").catch(() => {}); }} /></label>
         <button class="link" onclick={() => testNotification().then(() => (testResult = "Gesendet. Wird nichts angezeigt, sind Benachrichtigungen für Briefkarsten in den Systemeinstellungen vermutlich deaktiviert.")).catch((e) => (testResult = `Fehler: ${e}`))}>
           Probe-Benachrichtigung senden</button>
         {#if testResult}<p class="hint">{testResult}</p>{/if}
       </section>
       <section>
         <label class="toggle"><span><strong>Im Hintergrund weiterlaufen</strong>
-          <small>Briefkarsten zeigt ein Symbol im Infobereich der Taskleiste. Beim Schließen wird nur das Fenster ausgeblendet; neue Mails werden weiter abgerufen und am Symbol mit einem roten Punkt angezeigt. Vollständig beenden lässt sich Briefkarsten über „Beenden“ im Menü des Symbols.</small></span>
+          <small>Briefkarsten zeigt ein Symbol im Infobereich der Taskleiste. Beim Schließen verschwindet das Fenster samt Oberfläche aus dem Arbeitsspeicher; neue Mails werden weiter abgerufen, gemeldet und am Symbol mit einem roten Punkt angezeigt. Ein Klick auf das Symbol baut das Fenster in etwa einer Sekunde wieder auf. Vollständig beenden lässt sich Briefkarsten über „Beenden“ im Menü des Symbols.</small></span>
           <input type="checkbox" class="switch" bind:checked={settings.background}
             onchange={() => { save(); setBackground(settings.background).catch(() => {}); }} /></label>
       </section>
@@ -369,10 +411,13 @@
       <section>
         <h4>Avatare</h4>
         <div class="seg-lg" role="group" aria-label="Avatare">
-          <button aria-pressed={settings.avatars !== "initials"} onclick={() => { settings.avatars = "logos"; save(); }}><Globe size={16} strokeWidth={1.75} />Logos der Absender</button>
-          <button aria-pressed={settings.avatars === "initials"} onclick={() => { settings.avatars = "initials"; save(); }}><CaseUpper size={16} strokeWidth={1.75} />Initialen</button>
+          <button aria-pressed={settings.avatars !== "initials"} onclick={() => { settings.avatars = "logos"; save(); setNotifications(settings.notifications, true).catch(() => {}); }}><Globe size={16} strokeWidth={1.75} />Logos der Absender</button>
+          <button aria-pressed={settings.avatars === "initials"} onclick={() => { settings.avatars = "initials"; save(); setNotifications(settings.notifications, false).catch(() => {}); }}><CaseUpper size={16} strokeWidth={1.75} />Initialen</button>
         </div>
         <p class="hint">Logos sind die Website-Symbole (Favicons) der Absender-Domain, außer bei Freemail-Anbietern. Dafür wird die Website der Domain abgefragt. „Initialen“ lädt nichts aus dem Internet.</p>
+        <label class="toggle"><span>Avatare in den Empfänger-Vorschlägen
+          <small>Beim Schreiben zeigen die Vorschläge aus Verlauf und Kontakten das Logo oder die Initialen.</small></span>
+          <input type="checkbox" class="switch" bind:checked={settings.recipientAvatars} onchange={save} /></label>
       </section>
       <section>
         <h4>Animationen</h4>
@@ -382,6 +427,14 @@
           <input type="checkbox" class="switch" bind:checked={settings.animFolders} onchange={update} /></label>
         <p class="hint">Ist im Betriebssystem „Bewegung reduzieren“ aktiviert, bleiben Animationen immer ausgeschaltet.</p>
       </section>
+      {#if gpu !== null}
+      <section>
+        <label class="toggle"><span><strong>Hardwarebeschleunigung</strong>
+          <small>Lässt die Grafikkarte die Oberfläche zeichnen. Das braucht deutlich mehr Arbeitsspeicher, besonders mit vielen geöffneten Mails. Nur einschalten, wenn das Scrollen ohne sie ruckelt.</small></span>
+          <input type="checkbox" class="switch" checked={gpu}
+            onchange={(e) => { const on = e.currentTarget.checked; gpu = on; setHardwareAcceleration(on).catch(() => {}); }} /></label>
+      </section>
+      {/if}
     {:else if tab === "ribbon"}
       <p class="hint top">Lege für jedes Menü fest, welche Einträge in welcher Reihenfolge erscheinen und ob sie zusätzlich zum Symbol beschriftet sind.</p>
       <MenuEditor title="Obere Menüleiste" hint="Die Schaltflächen in der oberen Menüleiste." all={RIBBON_ITEMS} items={settings.ribbon} text={settings.ribbonText}
@@ -610,6 +663,8 @@
   }
   .dialog {
     width: min(780px, 94vw); height: min(640px, 88vh); display: flex; overflow: hidden;
+    /* In der Größe änderbar über die Ecke unten rechts. */
+    resize: both; min-width: 560px; min-height: 360px; max-width: 98vw; max-height: 96vh;
     background: var(--pane); color: var(--text); border-radius: 12px;
     box-shadow: 0 12px 40px rgb(0 0 0 / 0.3);
   }
@@ -617,6 +672,7 @@
     width: 190px; flex: none; padding: 18px 10px; display: flex; flex-direction: column; gap: 14px;
     background: color-mix(in srgb, var(--accent-base) 4%, var(--bg)); border-right: 1px solid var(--border);
   }
+  .grab { cursor: move; user-select: none; }
   .side h2 { margin: 0 8px; font-size: 16px; font-weight: 600; }
   .side [role="tablist"] { display: flex; flex-direction: column; gap: 2px; }
   .side [role="tab"] {

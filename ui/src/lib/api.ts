@@ -66,6 +66,9 @@ export const removeAccount = (accountId: string) => call<void>("remove_account",
 export const testNotification = () => call<void>("test_notification");
 /** Im Hintergrund weiterlaufen (Symbol im Infobereich, Schließen versteckt nur). */
 export const setBackground = (enabled: boolean) => call<void>("set_background", { enabled });
+/** Hardwarebeschleunigung der WebView; `null`, wo es die Einstellung nicht gibt (nur Linux). */
+export const hardwareAcceleration = () => call<boolean | null>("hardware_acceleration");
+export const setHardwareAcceleration = (enabled: boolean) => call<void>("set_hardware_acceleration", { enabled });
 /** Ungelesene Mails in den Posteingängen: Hinweis an Taskleisten- und Tray-Symbol. */
 export const setUnread = (count: number) => call<void>("set_unread", { count });
 export const syncNow = () => call<void>("sync_now");
@@ -81,6 +84,8 @@ export const loadOlder = (accountId: string, folder: string) =>
 /** Offline-Zeitraum in Monaten, 0 = alles. */
 /** Beendet die App ganz, auch wenn sie im Infobereich (Tray) weiterlaufen würde. */
 export const quitApp = () => call<void>("quit_app");
+/** Hat „Beenden“ im Infobereich die Oberfläche geöffnet? Dann gleich nachfragen. */
+export const takeQuitRequest = () => call<boolean>("take_quit_request");
 /** Anzeigename des Kontos, den Empfänger sehen (leer: die Mailadresse). */
 export const setDisplayName = (accountId: string, name: string) => call<Account>("set_display_name", { accountId, name });
 export const setOfflineMonths = (accountId: string, months: number) =>
@@ -156,7 +161,8 @@ export const sentAddresses = (accountId: string, limit = 500) => call<FrequentAd
 export type MicrosoftApp = { client_id: string; tenant: string };
 export const getMicrosoftApp = () => call<MicrosoftApp>("get_microsoft_app");
 export const setMicrosoftApp = (app: MicrosoftApp) => call<void>("set_microsoft_app", { app });
-export const setNotifications = (enabled: boolean) => call<void>("set_notifications", { enabled });
+/** Benachrichtigungen ein/aus; `logos`: Absenderbild als Logo (sonst Initialen). */
+export const setNotifications = (enabled: boolean, logos: boolean) => call<void>("set_notifications", { enabled, logos });
 export type DataLocation = { path: string; custom: boolean; movable: boolean; error: string | null };
 export const dataLocation = () => call<DataLocation>("data_location");
 export const chooseDataDir = () => call<string | null>("choose_data_dir");

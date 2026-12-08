@@ -36,13 +36,20 @@ tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-single-instance = "2"
 fontdb = "0.24"
+# Avatar-Bild für Desktop-Benachrichtigungen (Favicon dekodieren, Initialen zeichnen).
+image = { version = "0.25", default-features = false, features = ["png", "ico", "jpeg", "gif", "webp"] }
+ab_glyph = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Zähler am Starter (KDE Plasma, Dash to Dock u. a.) über das Unity-LauncherEntry-Signal.
 zbus = "5"
+# Speicher sparen: Hardwarebeschleunigung und Cache-Modell der WebView (gleiche Version wie in wry).
+webkit2gtk = { version = "3.1", features = ["v2_40"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
+# Toast mit rundem Absenderbild; das Benachrichtigungs-Plugin reicht unter Windows kein Symbol durch.
+tauri-winrt-notification = "0.8"
 
 [dev-dependencies]
 async-trait.workspace = true

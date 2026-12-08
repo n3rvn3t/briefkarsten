@@ -548,7 +548,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   [data-motion-mail="on"] .reader .enter { animation: bk-enter 180ms ease-out; }
   [data-motion-mail="on"] .composer { animation: bk-rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   [data-motion-mail="on"] .reader .bulk { animation: bk-fade 140ms ease-out; }
-  [data-motion-folders="on"] .list .group, [data-motion-folders="on"] .list .rowwrap { animation: bk-fade 160ms ease-out; }
+  /* Nur beim Wechsel des Ordners, nicht bei jedem nachgerenderten Block der virtuellen Liste. */
+  [data-motion-folders="on"] .list.fresh .group, [data-motion-folders="on"] .list.fresh .rowwrap { animation: bk-fade 160ms ease-out; }
   [data-motion-folders="on"] .folders .marker.ready { transition: top 220ms cubic-bezier(0.2, 0.8, 0.2, 1), height 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 }
 
@@ -704,3 +705,22 @@ input[type="checkbox"]:not(.switch) { accent-color: var(--accent-base); }
 [data-theme="dark"] .addr.phish { color: #ff8c8f; }
 .phish-tag { display: inline-flex; vertical-align: -2px; margin-right: 5px; color: #d13438; }
 [data-theme="dark"] .phish-tag { color: #ff8c8f; }
+
+/* Avatar-Logos im dunklen Modus: dunkler Kreis; überwiegend dunkle Logos (etwa schwarze
+   Symbole) bekommen einen hellen, damit sie nicht untergehen (siehe Avatar.svelte). */
+[data-theme="dark"] .avatar.favicon { background: var(--hover); }
+[data-theme="dark"] .avatar.favicon.dark-logo { background: #d6d7db; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .avatar.favicon { background: var(--hover); }
+  :root:not([data-theme="light"]) .avatar.favicon.dark-logo { background: #d6d7db; }
+}
+
+/* Wichtigkeit in der Mailliste: rotes Ausrufezeichen (hoch), blauer Pfeil (niedrig), wie in Outlook. */
+.meta .imp-high { font-weight: 800; font-size: 13px; color: #d13438; padding: 0 2px; }
+.meta .imp-low { display: inline-flex; color: #0f6cbd; }
+[data-theme="dark"] .meta .imp-high { color: #ff8c8f; }
+[data-theme="dark"] .meta .imp-low { color: #6cb4ff; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .meta .imp-high { color: #ff8c8f; }
+  :root:not([data-theme="light"]) .meta .imp-low { color: #6cb4ff; }
+}

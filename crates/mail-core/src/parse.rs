@@ -1,6 +1,6 @@
 //! MIME-Auswertung mit `mail-parser`, gemeinsam für IMAP und POP3.
 
-use crate::{Address, Attachment, Message, MessageSummary};
+use crate::{Address, Attachment, Importance, Message, MessageSummary};
 use chrono::{DateTime, Utc};
 use mail_parser::{AddressList, MessageParser, PartKind};
 
@@ -30,6 +30,34 @@ pub struct ParsedHeader {
     pub subject: String,
     pub date: Option<DateTime<Utc>>,
     pub has_attachments: bool,
+    pub importance: Importance,
+}
+
+/// Wichtigkeit aus den Kopfzeilen: `Importance: high|low`, sonst `X-Priority: 1–5`
+/// (1 und 2 hoch, 4 und 5 niedrig), sonst `Priority: urgent|non-urgent`.
+pub fn importance_of(msg: &mail_parser::Message<'_>) -> Importance {
+    let get = |name: &str| {
+        msg.headers()
+            .iter()
+            .find(|h| h.raw_name().eq_ignore_ascii_case(name))
+            .map(|h| String::from_utf8_lossy(h.raw_value()).trim().to_ascii_lowercase())
+    };
+    if let Some(v) = get("Importance") {
+        if v.starts_with("high") { return Importance::High; }
+        if v.starts_with("low") { return Importance::Low; }
+    }
+    if let Some(v) = get("X-Priority") {
+        match v.chars().find(|c| !c.is_whitespace()) {
+            Some('1' | '2') => return Importance::High,
+            Some('4' | '5') => return Importance::Low,
+            _ => {}
+        }
+    }
+    match get("Priority").as_deref() {
+        Some(v) if v.starts_with("urgent") => Importance::High,
+        Some(v) if v.starts_with("non-urgent") => Importance::Low,
+        _ => Importance::Normal,
+    }
 }
 
 fn addresses(list: Option<AddressList<'_>>) -> Vec<Address> {
@@ -90,6 +118,7 @@ pub fn parse_header(raw: &[u8]) -> Option<ParsedHeader> {
         subject: msg.subject().unwrap_or("").trim().to_string(),
         date,
         has_attachments,
+        importance: importance_of(&msg),
     })
 }
 
@@ -259,6 +288,20 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn wichtigkeit_aus_kopfzeilen() {
+        let imp = |h: &str| parse_header(format!("From: a@b.de\r\nSubject: x\r\n{h}\r\n\r\nText").as_bytes()).unwrap().importance;
+        assert_eq!(imp("Importance: High"), Importance::High);
+        assert_eq!(imp("Importance: low"), Importance::Low);
+        assert_eq!(imp("X-Priority: 1 (Highest)"), Importance::High);
+        assert_eq!(imp("X-Priority: 2"), Importance::High);
+        assert_eq!(imp("X-Priority: 3 (Normal)"), Importance::Normal);
+        assert_eq!(imp("X-Priority: 5"), Importance::Low);
+        assert_eq!(imp("Priority: urgent"), Importance::High);
+        assert_eq!(imp("Priority: non-urgent"), Importance::Low);
+        assert_eq!(imp("X-Mailer: x"), Importance::Normal);
+    }
 
     const MAIL: &[u8] = b"From: =?UTF-8?Q?Anna_M=C3=BCller?= <anna@firma.de>\r\n\
 To: Tobi <tobi@example.org>, b@example.org\r\n\

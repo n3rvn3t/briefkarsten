@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, ROBOT_H, ROBOT_W, ROBOT_WALK, ROBOT_CHARGE, LASER_SPEED, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
+import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, ROBOT_H, ROBOT_W, ROBOT_WALK, ROBOT_CHARGE, LASER_SPEED, COMET_CRATER, COMET_WEIGHT, type Thing, heroAt, heroTitle, nextHero, toHex, W as GW } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -285,17 +285,48 @@ describe("Minispiel: Warnung, Drohnen, Pinguin", () => {
     jump(t); step(t, 0.01);
     expect(t.hearts).toBe(3);
   });
-  it("Komet trifft im Flug, schlägt sonst ein und bleibt als harmloser Krater", () => {
+  it("Komet trifft im Flug, schlägt sonst ein und bleibt als brennender Krater", () => {
     const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
     s.things.push({ kind: "comet", x: 600, y: 0, w: 22, h: 22, done: false, vx: 0, fall: 400 });
     for (let i = 0; i < 100; i++) step(s, 0.01);
     const c = s.things.find((t) => t.kind === "comet")!;
     expect(c.impact).toBeDefined();
+    expect(c.w).toBe(COMET_CRATER);
     expect(s.hearts).toBe(3);
     const t = newState(); t.phase = "run"; t.nextSpawn = 1e9;
     t.things.push({ kind: "comet", x: 112, y: GROUND - 60, w: 22, h: 22, done: false, vx: 0, fall: 400 });
     step(t, 0.02);
     expect(t.hearts).toBe(2);
+  });
+  it("Krater brennt: wer hineinläuft, verliert ein Herz, wer springt, nicht", () => {
+    const crater = (): Thing => ({ kind: "comet", x: 160, y: GROUND - 22, w: COMET_CRATER, h: 22, done: false, vx: 0, fall: 300, impact: 0 });
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.speed = 300;
+    s.things.push(crater());
+    for (let i = 0; i < 60; i++) step(s, 1 / 60);
+    expect(s.hearts).toBe(2);
+    const j = newState(); j.phase = "run"; j.nextSpawn = 1e9; j.speed = 300;
+    j.things.push(crater());
+    jump(j);
+    for (let i = 0; i < 60; i++) step(j, 1 / 60);
+    expect(j.hearts).toBe(3);
+  });
+  it("Kometen in Stufe 9 kommen wirklich an", () => {
+    // Früher startete der Komet rechts außerhalb und wurde sofort aussortiert.
+    const s = newState(); s.phase = "run"; s.t = (UNLOCK.comet - 1) * LEVEL_SECS + 10; s.level = UNLOCK.comet; s.banner = 99;
+    s.shield = 1e9;
+    let seen = 0, landed = 0;
+    const rnd = (() => { let x = 7; return () => ((x = (x * 16807) % 2147483647) / 2147483647); })();
+    for (let i = 0; i < 60 * 60; i++) {
+      step(s, 1 / 60, rnd);
+      s.hearts = 3; s.phase = "run";
+      for (const th of s.things) if (th.kind === "comet") {
+        if (th.x < W && th.y > 0) seen++;
+        if (th.impact !== undefined && th.impact < 1 / 60 + 1e-9) landed++;
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+    expect(landed).toBeGreaterThan(2);
+    expect(spawnTable(UNLOCK.comet).find(([k]) => k === "comet")![1]).toBe(COMET_WEIGHT);
   });
   it("Figurenauswahl: Briefkarsten links, Briefkerstin rechts", () => {
     expect(newState().hero).toBe("karsten");
@@ -756,6 +787,24 @@ describe("Minispiel: Kampfroboter (Stufe 10)", () => {
     expect(l.bx!).toBeLessThan(0);
     expect(l.by!).toBeGreaterThan(0);
     expect(Math.hypot(l.bx!, l.by!)).toBeCloseTo(LASER_SPEED, 0);
+  });
+
+  it("Laserschweif bleibt am Auge, solange er herauskommt", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.speed = 600; s.t = 0;
+    s.things.push(robot(W - 10 - ROBOT_W));
+    const r = s.things[0];
+    let l: Thing | undefined;
+    for (let i = 0; i < 120 && !l; i++) { step(s, 1 / 60); l = s.things.find((t) => t.kind === "laser"); }
+    expect(l).toBeDefined();
+    // Schweifanfang wie beim Zeichnen: auf der Linie relativ zum Roboter.
+    for (let i = 0; i < 6; i++) {
+      step(s, 1 / 60);
+      const rx = l!.bx! - l!.rx!, ry = l!.by!, len = Math.hypot(rx, ry);
+      const tail = Math.min(150, l!.flown!);
+      if (tail >= 150) break;
+      expect(l!.x - (rx / len) * tail).toBeCloseTo(r.x + 23, 0);
+      expect(l!.y - (ry / len) * tail).toBeCloseTo(r.y + 25, 0);
+    }
   });
 
   it("Laser trifft, wer stehen bleibt", () => {

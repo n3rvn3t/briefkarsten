@@ -20,7 +20,21 @@ Mailliste (unter anderem Tag) und die Schaltflächen der Mehrfachauswahl. Jedes
 Menü lässt sich dort aufklappen. Je Eintrag: ein- oder ausblenden, umsortieren,
 nur Symbol oder Symbol und Text. Beim Kontextmenü lassen sich Einträge ein- und
 ausblenden und umsortieren. Das Hauptmenü (☰) führt zu Konten, PST-Import,
-Einstellungen und Darstellung (Tags und Regeln liegen in den Einstellungen); „Beenden“ schließt Briefkarsten ganz, auch im Infobereich (Tray). Fast alles geht auch über
+Einstellungen und Darstellung (Tags und Regeln liegen in den Einstellungen); „Beenden“ schließt Briefkarsten ganz, auch im Infobereich (Tray).
+
+**Beenden:** Sind beim Beenden noch Mails zum Schreiben offen, speichert Briefkarsten
+sie vorher als Entwurf. Liegen Mails im Postausgang oder waren Editoren offen, fragt
+Briefkarsten „Trotzdem beenden“ oder „Nicht beenden“. Mit Mails im Postausgang zählt
+„Trotzdem beenden“ 20 Sekunden herunter und beendet dann von selbst; die Mails bleiben
+im Postausgang und gehen beim nächsten Start raus. Das gilt für „Beenden“ im Hauptmenü,
+für „Beenden“ im Infobereich und für das Schließen des Fensters (läuft Briefkarsten im
+Hintergrund weiter, werden beim Schließen nur die Entwürfe gesichert).
+
+**Einstellungsfenster:** Es schließt nur über das X oder Esc, nicht mehr bei einem
+Klick daneben. An der Kopfzeile lässt es sich verschieben, an der Ecke unten rechts
+größer oder kleiner ziehen. Lage und Größe bleiben bis zum nächsten Start.
+
+Fast alles geht auch über
 die Befehlspalette (Strg+K). Strg+K, Strg+P, Strg+U und Esc wirken auch, wenn
 du vorher in den Mailtext geklickt hast; Strg+K schließt die Palette wieder.
 
@@ -125,6 +139,17 @@ Ob die Signatur auch beim Antworten eingefügt wird, stellst du je Konto unter
 Einstellungen › Konten ein. Der Editor speichert alle 20 Sekunden einen Entwurf; „Verwerfen“
 entfernt ihn wieder aus dem Entwürfe-Ordner, auch wenn gerade gespeichert wird.
 
+**Wichtigkeit:** In der Leiste des Editors setzt das rote Ausrufezeichen die
+Wichtigkeit auf hoch, der blaue Pfeil auf niedrig; ein zweiter Klick nimmt sie
+zurück. Empfänger mit Outlook, Thunderbird und den meisten anderen Programmen
+sehen das. In der Mailliste steht bei wichtigen Mails ein rotes Ausrufezeichen,
+bei unwichtigen ein blauer Pfeil. Mails, die vor Version 0.3.5 schon geladen waren,
+zeigen keine Wichtigkeit.
+
+**Empfänger-Vorschläge mit Avatar:** Die Vorschläge im Feld An, Cc und Bcc zeigen
+Logo oder Initialen. Ausschalten lässt sich das unter Einstellungen › Darstellung ›
+Avatare.
+
 **Tags:** Rechtsklick auf eine Mail › Tag. Tags sind farbige
 Markierungen und liegen als IMAP-Schlüsselwörter auf dem Server, sind also auf
 allen Geräten gleich. Die fünf Standard-Tags entsprechen den Schlagwörtern
@@ -137,6 +162,10 @@ Server, die keine eigenen Schlüsselwörter speichern, melden das beim Setzen.
 Datum, Anhänge). Als PDF speichern geht über den Druckdialog des Systems
 (Windows: „Microsoft Print to PDF“, Linux: „In Datei drucken“). Externe Bilder
 erscheinen nur, wenn sie für die Mail geladen wurden.
+
+**Dunkler Modus für Mails:** Briefkarsten färbt Text, Hintergründe und Rahmen einer
+HTML-Mail dunkel um. Bilder und Logos bleiben dabei in ihren echten Farben, ebenso
+kräftig farbige Knöpfe. Zu blasse Schrift wird heller gemacht, damit sie lesbar bleibt.
 
 **Mail hell anzeigen:** Im dunklen Modus werden HTML-Mails abgedunkelt. Ist
 eine Mail so schlecht lesbar, zeigt die Sonne rechts in der Leiste über der Mail
@@ -180,7 +209,9 @@ Einstellungen › Datenschutz), „Details“ zeigt das Prüfergebnis des Server
 **Absender-Logos:** Die Website-Symbole (Favicons) der Absender-Domains werden
 einmal geladen und verschlüsselt im lokalen Speicher aufgehoben, gefundene
 30 Tage, fehlende 7 Tage. Unter Einstellungen › Darstellung lässt sich „nur
-Initialen“ wählen, dann wird nichts geladen.
+Initialen“ wählen, dann wird nichts geladen. Im dunklen Modus stehen die Logos auf
+einem dunklen Kreis; sehr dunkle Logos (etwa schwarze) bekommen automatisch einen
+hellen Kreis, damit sie zu sehen sind.
 
 **Minispiel:** Das versteckte Spiel heißt „Briefkarsten Simulator“. Starten
 lässt es sich auch über die Befehlspalette: Strg+K, dann „Starte Briefkarsten
@@ -191,7 +222,10 @@ stehen auf dem Startbildschirm und im Pausenbildschirm (P). In späteren Stufen
 fahren Autos entgegen, knurrende Hunde rennen weiter und springen im Bogen auf
 den Postboten zu. In Stufe 10 stapfen Kampfroboter heran: Erst glüht ihr Auge rot,
 dann schießen sie einen Laser schräg herab auf die Stelle, an der du stehst. Über
-den Roboter selbst kommst du nur mit Doppelsprung. Das Spiel beginnt etwas
+den Roboter selbst kommst du nur mit Doppelsprung. Der Laserstrahl kommt sichtbar
+aus dem Auge und bleibt dort, solange er herausschießt. Ab Stufe 9 fallen Kometen;
+eine rote Markierung zeigt den Einschlag. Der Krater brennt danach weiter und muss
+übersprungen werden, sonst kostet er ein Herz. Das Spiel beginnt etwas
 schneller als früher. Das Spiel wird auch im großen Fenster in voller
 Bildschirmauflösung gezeichnet und bleibt scharf.
 
@@ -253,8 +287,27 @@ die WebView2-Laufzeit, die bei Windows 10 und 11 dabei ist.
 Windows zeigt Benachrichtigungen nur für Apps mit registrierter AppUserModelID.
 Briefkarsten trägt sie beim Start unter
 `HKCU\Software\Classes\AppUserModelId\org.briefkarsten.app` ein (Name und Symbol,
-keine Administratorrechte). Unter Einstellungen › Darstellung lässt sich eine
+keine Administratorrechte). Unter Einstellungen › Allgemein lässt sich eine
 Probe-Benachrichtigung senden.
+
+Kommt genau eine neue Mail, zeigt die Benachrichtigung (unter Windows und Linux) das
+Absenderbild: das Logo der Domain oder die Initialen, je nach Einstellung „Avatare“.
+
+## Arbeitsspeicher
+
+Briefkarsten hält den Speicherbedarf klein: Die Mailliste zeichnet nur die
+Zeilen, die gerade zu sehen sind, auch bei tausenden Mails im Ordner.
+
+**Im Hintergrund weiterlaufen** (Einstellungen › Allgemein): Schließt du das
+Fenster, entfernt Briefkarsten die Oberfläche ganz aus dem Speicher. Abruf,
+Benachrichtigungen und der rote Punkt am Symbol im Infobereich laufen weiter.
+Ein Klick auf das Symbol baut das Fenster in etwa einer Sekunde wieder auf; dabei
+öffnet sich der Posteingang neu.
+
+**Hardwarebeschleunigung** (nur Linux, Einstellungen › Darstellung): Standard ist
+aus, weil die Grafikkarte für die Oberfläche und jede geöffnete Mail zusätzlichen
+Speicher belegt. Ruckelt das Scrollen auf deinem Rechner, schalte sie ein; die
+Änderung wirkt sofort.
 
 ## Updates
 

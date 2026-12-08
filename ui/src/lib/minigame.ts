@@ -45,7 +45,7 @@ export interface Thing {
   coat?: number;
   /** Komet: Fallgeschwindigkeit (gleichmäßig, ohne Schwerkraft). */
   fall?: number;
-  /** Komet eingeschlagen bzw. Laser am Boden: Sekunden seitdem (brennt kurz nach). */
+  /** Komet eingeschlagen (brennender Krater) bzw. Laser am Boden: Sekunden seitdem. */
   impact?: number;
   /** Roboter: Sekunden, die das Auge schon glüht (Aufladen vor dem Schuss). */
   charge?: number;
@@ -54,7 +54,10 @@ export interface Thing {
   /** Laser: Geschwindigkeit in Bildschirm-Pixeln je Sekunde (fliegt unabhängig vom Boden). */
   bx?: number;
   by?: number;
-  /** Laser: zurückgelegte Strecke (für die Länge des Schweifs). */
+  /** Laser: Geschwindigkeit des Roboters beim Schuss (Bildschirm-Pixel je Sekunde). Der Schweif
+   *  wird relativ zum Roboter gerechnet, damit er am Auge hängt, solange er aus ihm herauskommt. */
+  rx?: number;
+  /** Laser: zurückgelegte Strecke relativ zum Roboter (für die Länge des Schweifs). */
   flown?: number;
 }
 /** Spielfigur: Briefkarsten (Postbote), Briefkerstin (Postbotin) oder Briefbot (Postroboter). */
@@ -115,6 +118,10 @@ export const BANNER_SECS = 3;
 export const bannerShown = (s: State) => s.level > 1 && s.banner < BANNER_SECS;
 /** Ab diesen Stufen kommen neue Gegner und Pakete dazu. */
 export const UNLOCK = { senior: 2, tux: 2, car: 2, wideFence: 2, manhole: 3, longFence: 4, parcel: 3, thief: 3, chaser: 4, drone: 5, carDrive: 5, pigeon: 6, volcano: 7, lava: 8, comet: 9, robot: 10 } as const;
+/** Gewicht der Kometen in der Auswahl ab Stufe 9 (zum Vergleich: Briefkasten 50, Lava 18). */
+export const COMET_WEIGHT = 28;
+/** Breite des brennenden Kraters nach dem Einschlag. */
+export const COMET_CRATER = 40;
 /** Kampfroboter: so hoch, dass nur der Doppelsprung drüber reicht (ein einfacher Sprung schafft etwa 130 Pixel). */
 export const ROBOT_H = 150;
 export const ROBOT_W = 64;
@@ -125,7 +132,7 @@ export const ROBOT_WALK = 250;
 /** Geschwindigkeit des Laserschusses (Pixel je Sekunde). */
 export const LASER_SPEED = 1000;
 /** Augenposition relativ zur linken oberen Ecke des Roboters. */
-const ROBOT_EYE = { x: 18, y: 25 } as const;
+const ROBOT_EYE = { x: 23, y: 25 } as const;
 /** So lange schützt die Postrüstung. */
 export const SHIELD_SECS = 5;
 /** So lange vor seinem Auftauchen warnt ein Ausrufezeichen vor dem Verfolger. */
@@ -226,7 +233,7 @@ export function spawnTable(level: number): [Kind, number][] {
   if (level >= UNLOCK.tux) t.push(["tux", 5]);
   if (level >= UNLOCK.pigeon) t.push(["pigeon", 4 + level]);
   if (level >= UNLOCK.lava) t.push(["lava", 18]);
-  if (level >= UNLOCK.comet) t.push(["comet", 16]);
+  if (level >= UNLOCK.comet) t.push(["comet", COMET_WEIGHT]);
   if (level >= UNLOCK.robot) t.push(["robot", 14]);
   return t;
 }
@@ -399,7 +406,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       // Im Flug: Bildschirmkoordinaten, unabhängig vom Boden.
       th.x += dx + th.bx! * dt;
       th.y += th.by! * dt;
-      th.flown = (th.flown ?? 0) + Math.hypot(th.bx!, th.by!) * dt;
+      th.flown = (th.flown ?? 0) + Math.hypot(th.bx! - (th.rx ?? 0), th.by!) * dt;
       if (hit(me, { x: th.x - 3, y: th.y - 3, w: 6, h: 6 })) {
         th.done = true;
         th.impact = 0;
@@ -422,23 +429,38 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
           const tx = PX + PW / 2, ty = GROUND;
           const len = Math.hypot(tx - ex, ty - ey) || 1;
           dropped.push({ kind: "laser", x: ex, y: ey, w: 6, h: 6, done: false, vx: 0,
-            bx: ((tx - ex) / len) * LASER_SPEED, by: ((ty - ey) / len) * LASER_SPEED });
+            bx: ((tx - ex) / len) * LASER_SPEED, by: ((ty - ey) / len) * LASER_SPEED, rx: -(s.speed + th.vx) });
         }
       }
     }
     if (th.kind === "comet") {
-      if (th.impact !== undefined) { th.impact += dt; continue; }
+      if (th.impact !== undefined) {
+        // Brennender Krater: wie die Lavagrube drüberspringen, sonst verbrennt man sich.
+        th.impact += dt;
+        const feet = PX + PW / 2;
+        if (!th.done && !s.jumping && th.x + 4 < feet && th.x + th.w - 4 > feet) {
+          th.done = true;
+          s.vy = JUMP * 0.85;
+          s.jumping = true;
+          s.doubled = true;
+          damage(s, PX, s.y - 8, "Verbrannt!");
+        }
+        continue;
+      }
       th.y += th.fall! * dt;
       if (hit(me, { x: th.x + 3, y: th.y + 3, w: th.w - 6, h: th.h - 6 }) && !th.done) {
         th.done = true;
         damage(s, PX, s.y - 8, "Komet!");
       }
       if (th.y >= GROUND - th.h) {
-        // Einschlag: bleibt als brennender Krater liegen und zieht mit dem Boden vorbei.
+        // Einschlag: bleibt als brennender Krater liegen, zieht mit dem Boden vorbei und
+        // muss übersprungen werden.
+        th.x += th.w / 2 - COMET_CRATER / 2;
+        th.w = COMET_CRATER;
         th.y = GROUND - th.h;
         th.impact = 0;
         th.vx = 0;
-        th.done = true;
+        th.done = false;
       }
       continue;
     }
@@ -609,7 +631,10 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
     }
   }
   s.things.push(...dropped);
-  s.things = s.things.filter((th) => (th.kind === "chaser" && !th.done ? true : th.x + th.w > -20) && th.x < W + 120);
+  // Fallende Kometen starten weit rechts außerhalb und schweben erst ins Bild; sie dürfen dort
+  // nicht gleich wieder aussortiert werden (deshalb kam früher nie einer an).
+  s.things = s.things.filter((th) => (th.kind === "chaser" && !th.done ? true : th.x + th.w > -20)
+    && (th.x < W + 120 || (th.kind === "comet" && th.impact === undefined)));
 }
 
 /** Kommt gleich ein Verfolger von hinten? Dann warnt ein Ausrufezeichen über dem Postboten. */
@@ -1289,7 +1314,7 @@ export const NEWS: Record<number, { icon: NewsIcon; label: string; hint: string;
   ],
   [UNLOCK.volcano]: [{ icon: "volcano", label: "Vulkan", hint: "raucht schon, bald bricht er aus" }],
   [UNLOCK.lava]: [{ icon: "lava", label: "Lava", hint: "glühende Brocken ausweichen" }],
-  [UNLOCK.comet]: [{ icon: "comet", label: "Kometen", hint: "rote Markierung zeigt den Einschlag" }],
+  [UNLOCK.comet]: [{ icon: "comet", label: "Kometen", hint: "Markierung zeigt den Einschlag, Krater überspringen" }],
   [UNLOCK.robot]: [
     { icon: "robot", label: "Kampfroboter", hint: "nur mit Doppelsprung drüber" },
     { icon: "laser", label: "Laseraugen", hint: "rotes Glühen warnt, springen" },
@@ -1962,14 +1987,14 @@ function drawRobot(ctx: CanvasRenderingContext2D, x: number, y: number, t: numbe
   if (glow > 0) {
     ctx.save();
     ctx.globalAlpha = 0.35 * glow; ctx.fillStyle = "#ff3b2f";
-    ctx.beginPath(); ctx.arc(x + ROBOT_EYE.x + 5, y + ROBOT_EYE.y, 14 + glow * 8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + ROBOT_EYE.x, y + ROBOT_EYE.y, 14 + glow * 8, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
     ctx.save();
     ctx.shadowColor = "#ff2a1f"; ctx.shadowBlur = 10 + glow * 26;
     ctx.fillStyle = "#ff3b2f"; rr(x + 16, y + 22, 14, 7, 3);
     ctx.fillStyle = "#fff1ee"; rr(x + 19, y + 24, 8, 3, 1.5);
     ctx.restore();
-    drawAlert(ctx, x + ROBOT_EYE.x + 5, y - 22, t);
+    drawAlert(ctx, x + ROBOT_EYE.x, y - 22, t);
   } else {
     ctx.fillStyle = "#7a1d18"; rr(x + 16, y + 22, 14, 7, 3);
   }
@@ -2003,10 +2028,13 @@ function drawLaser(ctx: CanvasRenderingContext2D, th: Thing, s: State) {
     ctx.restore();
     return;
   }
-  const len = Math.hypot(th.bx!, th.by!) || 1;
-  // Der Schweif beginnt am Auge und wird höchstens 150 Pixel lang.
+  // Der Schweif beginnt am Auge und wird höchstens 150 Pixel lang. Er liegt auf der Linie,
+  // die der Schuss vom mitlaufenden Roboter aus nimmt: So bleibt er am Auge, solange er
+  // herauskommt, statt stehen zu bleiben, während der Roboter weiterstapft.
+  const rx = th.bx! - (th.rx ?? 0), ry = th.by!;
+  const len = Math.hypot(rx, ry) || 1;
   const tail = Math.min(150, th.flown ?? 0);
-  drawBeam(ctx, th.x - (th.bx! / len) * tail, th.y - (th.by! / len) * tail, th.x, th.y);
+  drawBeam(ctx, th.x - (rx / len) * tail, th.y - (ry / len) * tail, th.x, th.y);
   void s;
 }
 
@@ -2014,10 +2042,10 @@ function drawComet(ctx: CanvasRenderingContext2D, th: Thing, s: State) {
   const cx = th.x + th.w / 2;
   const cy = th.y + th.h / 2;
   if (th.impact !== undefined) {
-    // Krater mit kurzem Nachbrennen.
+    // Krater, der weiterbrennt, bis er aus dem Bild ist.
     ctx.fillStyle = "#2a1a14";
-    ctx.beginPath(); ctx.ellipse(cx, GROUND + 3, 20, 5, 0, 0, Math.PI * 2); ctx.fill();
-    if (th.impact < 1.6) drawFlames(ctx, cx, GROUND, 26, s.t * 1.3 + th.x);
+    ctx.beginPath(); ctx.ellipse(cx, GROUND + 3, th.w / 2, 5, 0, 0, Math.PI * 2); ctx.fill();
+    drawFlames(ctx, cx, GROUND, 26, s.t * 1.3 + th.x);
     if (th.impact < 0.3) {
       ctx.globalAlpha = 1 - th.impact / 0.3;
       ctx.fillStyle = "#ffcf4a";

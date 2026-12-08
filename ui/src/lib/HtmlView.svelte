@@ -12,6 +12,7 @@
   import { checkLink, type LinkCheck } from "./linkcheck";
   import { forwardKey } from "./shortcuts";
   import { settings } from "./settings.svelte";
+  import { setDark } from "./darkmail";
 
   let { html, onlink, oncontext, spam = false, zoom = 100, light = false }: {
     html: string; onlink: (href: string, text: string) => void; spam?: boolean;
@@ -98,8 +99,9 @@
     });
   }
 
-  // Dunkler Modus: Mail abdunkeln (Farben umkehren, Farbtöne erhalten), Bilder zurückdrehen,
-  // damit Fotos und Logos echt aussehen. Abschaltbar mit „Mails immer mit weißem Hintergrund“.
+  // Dunkler Modus: Text-, Hintergrund- und Rahmenfarben der Mail bekommen eine dunkle
+  // Entsprechung, Bilder und Logos bleiben unverändert (siehe darkmail.ts).
+  // Abschaltbar mit „Mails immer mit weißem Hintergrund“ oder je Mail per Sonne/Mond.
   const media = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
   let sysDark = $state(media?.matches ?? false);
   $effect(() => {
@@ -110,16 +112,8 @@
   });
   const darkMail = $derived(!light && !settings.mailWhite && (settings.theme === "dark" || (settings.theme === "system" && sysDark)));
 
-  const DARK_CSS = `html.bk-dark { filter: invert(1) hue-rotate(180deg) contrast(0.9); background: transparent; }
-html.bk-dark img, html.bk-dark video, html.bk-dark picture, html.bk-dark svg image, html.bk-dark [style*="background-image"] { filter: invert(1) hue-rotate(180deg); }`;
   function applyDark(doc: Document) {
-    if (!doc.getElementById("bk-dark")) {
-      const st = doc.createElement("style");
-      st.id = "bk-dark";
-      st.textContent = DARK_CSS;
-      doc.head?.appendChild(st);
-    }
-    doc.documentElement.classList.toggle("bk-dark", darkMail);
+    setDark(doc, darkMail);
   }
   $effect(() => {
     void darkMail;
