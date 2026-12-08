@@ -93,15 +93,28 @@ export function darken(c: Rgba): Rgba {
 
 /** Ab dieser Buntheit (OKLab-Chroma) gilt ein Hintergrund als Markenfarbe, etwa ein Knopf. */
 const BRAND_CHROMA = 0.1;
+/** Ab dieser Buntheit bleibt eine kleine Fläche (Knopf, Etikett) in ihrer Originalfarbe. */
+const BUTTON_CHROMA = 0.04;
 
 /**
- * Hintergrund- oder Rahmenfarbe für den dunklen Modus: Weiß, Grau und Pastelltöne werden
- * umgekehrt, kräftige Farben (Knöpfe, Balken in Markenfarbe) bleiben, wie der Absender sie
- * gestaltet hat. Die Schrift darauf behält dann ebenfalls ihre Farbe (siehe darkText).
+ * Hintergrund- oder Rahmenfarbe für den dunklen Modus: Weiß und Grau werden umgekehrt,
+ * kräftige Farben (Knöpfe, Balken in Markenfarbe) bleiben, wie der Absender sie gestaltet hat.
+ * Pastelltöne werden dunkel, behalten aber sichtbar ihren Farbton und bleiben etwas heller als
+ * reines Grau, damit farbige Abschnitte nicht im Schwarz versinken. Kleine Flächen wie Knöpfe
+ * (small = true) behalten schon ab leichter Buntheit ihre Farbe. Die Schrift darauf passt
+ * darkText an.
  */
-export function darkBg(c: Rgba): Rgba {
-  const [, a, b] = toOklab(c[0], c[1], c[2]);
-  return Math.hypot(a, b) > BRAND_CHROMA ? c : darken(c);
+export function darkBg(c: Rgba, small = false): Rgba {
+  const [L, a, b] = toOklab(c[0], c[1], c[2]);
+  const chroma = Math.hypot(a, b);
+  if (chroma > BRAND_CHROMA || (small && chroma > BUTTON_CHROMA)) return c;
+  if (chroma < 0.01) return darken(c);
+  // Pastell: Farbton kräftiger, Helligkeit etwas über dem Grau-Ton.
+  const k = Math.min(1, chroma / BRAND_CHROMA);
+  const L2 = L_DARK + 0.06 * k + (L_LIGHT - L_DARK) * (1 - Math.max(0, Math.min(1, L)));
+  const boost = 1 + 1.5 * k;
+  const [r, g, bl] = fromOklab(L2, a * boost, b * boost);
+  return [r, g, bl, c[3]];
 }
 
 /** Relative Leuchtdichte nach WCAG. */
@@ -189,7 +202,7 @@ export function setDark(doc: Document, on: boolean): void {
   type Change = { el: HTMLElement; props: [string, string][] };
   const changes: Change[] = [];
 
-  const visit = (el: Element, parent: { color: string; bg: Rgba } | null) => {
+  const visit = (el: Element, parent: { bg: Rgba } | null) => {
     if (KEEP.has(el.tagName.toUpperCase()) || el.namespaceURI === "http://www.w3.org/2000/svg") return;
     const cs = view.getComputedStyle(el);
     const props: [string, string][] = [];
@@ -200,30 +213,29 @@ export function setDark(doc: Document, on: boolean): void {
     if (image && image !== "none" && /url\(/i.test(image)) return;
     let bg = parent?.bg ?? DARK_BASE;
     const bgc = parseColor(cs.backgroundColor);
-    let ownBg = false;
     if (bgc && bgc[3] > 0) {
-      const d = darkBg(bgc);
+      const box = el.getBoundingClientRect();
+      const small = box.width > 0 && box.height > 0 && box.width <= 400 && box.height <= 80;
+      const d = darkBg(bgc, small);
       props.push(["background-color", formatColor(d)]);
       bg = over(d, bg);
-      ownBg = true;
     }
     if (image && image !== "none" && /gradient/i.test(image)) {
       props.push(["background-image", darkenAll(image)]);
-      ownBg = true;
     }
     for (const side of SIDES) {
       if (cs.getPropertyValue(`border-${side}-style`) === "none" || parseFloat(cs.getPropertyValue(`border-${side}-width`)) <= 0) continue;
       const bc = parseColor(cs.getPropertyValue(`border-${side}-color`));
       if (bc && bc[3] > 0) props.push([`border-${side}-color`, formatColor(darkBg(bc))]);
     }
-    // Textfarbe nur setzen, wo sie sich ändert; sonst erbt das Element sie vom Elternteil.
+    // Textfarbe an jedem Element setzen: Auch bei gleicher Farbe wie beim Elternteil kann sie
+    // aus einer eigenen Stilregel stammen (etwa „td { color: #000 }“) und würde dann die
+    // umgefärbte Farbe des Elternteils nicht erben, sondern schwarz bleiben.
     const color = cs.color;
-    if (!parent || ownBg || color !== parent.color) {
-      const c = parseColor(color);
-      if (c) props.push(["color", formatColor(darkText(c, bg))]);
-    }
+    const c = parseColor(color);
+    if (c) props.push(["color", formatColor(darkText(c, bg))]);
     if (props.length && "style" in el) changes.push({ el: el as HTMLElement, props });
-    const mine = { color, bg };
+    const mine = { bg };
     for (const child of Array.from(el.children)) visit(child, mine);
   };
   visit(root, null);

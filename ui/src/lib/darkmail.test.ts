@@ -39,6 +39,19 @@ describe("Farben für den dunklen Modus", () => {
     expect(contrast(t, DARK_BASE)).toBeGreaterThan(7);
   });
 
+  it("lässt kleine Knöpfe in hellen Farben stehen und Pastellflächen farbig", () => {
+    // Blasses Gelb als Knopf bleibt, als große Fläche wird es dunkel.
+    expect(darkBg([252, 236, 185, 1], true)).toEqual([252, 236, 185, 1]);
+    expect(L(darkBg([252, 236, 185, 1]))).toBeLessThan(90);
+    // Hellblauer Abschnitt wird dunkel, bleibt aber erkennbar blau und heller als Grau.
+    const blue = darkBg([225, 236, 248, 1]);
+    const grey = darkBg([240, 240, 240, 1]);
+    expect(blue[2]).toBeGreaterThan(blue[0] + 10);
+    expect(L(blue)).toBeGreaterThan(L(grey));
+    // Weiß und Grau bleiben neutral, auch als kleine Fläche.
+    expect(L(darkBg([255, 255, 255, 1], true))).toBeLessThan(45);
+  });
+
   it("dunkelt Farbverläufe ab", () => {
     expect(darkenAll("linear-gradient(rgb(255, 255, 255), rgb(0, 0, 0))")).not.toContain("rgb(255, 255, 255)");
   });
@@ -77,6 +90,21 @@ describe("Mail abdunkeln", () => {
     expect(box.style.getPropertyValue("color")).toBe("rgb(0, 0, 0)");
     expect(d.documentElement.style.getPropertyValue("zoom")).toBe("1.2");
     expect(d.documentElement.classList.contains("bk-dark")).toBe(false);
+  });
+});
+
+describe("Schrift aus Stilregeln", () => {
+  it("färbt auch Text um, dessen schwarze Farbe aus einer eigenen Regel stammt", () => {
+    const f = document.createElement("iframe");
+    document.body.appendChild(f);
+    const d = f.contentDocument!;
+    d.head.innerHTML = "<style>td, p { color: #000000 }</style>";
+    d.body.innerHTML = `<div style="color: #000000; background-color: #e6eef5"><table><tr><td id="cell"><p id="text">Schön, dass Sie da sind</p></td></tr></table></div>`;
+    setDark(d, true);
+    for (const id of ["cell", "text"]) {
+      const c = parseColor(d.getElementById(id)!.style.getPropertyValue("color"))!;
+      expect(L(c)).toBeGreaterThan(180);
+    }
   });
 });
 

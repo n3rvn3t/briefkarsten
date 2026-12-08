@@ -109,8 +109,11 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
 HTML-Mails im dunklen Modus (`ui/src/lib/darkmail.ts`): Kein CSS-Filter mehr über
 der ganzen Mail. Stattdessen liest die App die berechneten Farben jedes Elements im
 Mail-iframe und setzt dunkle Entsprechungen als Inline-Stil: Helligkeit im OKLab-Farbraum
-umgekehrt, Farbton und Sättigung bleiben. Weiß, Grau und Pastell werden dunkel, kräftige
-Markenfarben (Knöpfe, Balken) bleiben, Text behält seine Originalfarbe, wenn sie auf dem
+umgekehrt, Farbton und Sättigung bleiben. Weiß und Grau werden dunkel, Pastellflächen
+ebenfalls, behalten aber verstärkt ihren Farbton und bleiben etwas heller als Grau. Kräftige
+Markenfarben (Knöpfe, Balken) bleiben, kleine Flächen bis 400×80 Pixel (Knöpfe, Etiketten)
+schon ab leichter Buntheit. Die Textfarbe wird an jedem Element gesetzt, weil eine eigene
+Stilregel (etwa `td { color: #000 }`) sonst die umgefärbte Farbe des Elternteils verdeckt. Text behält seine Originalfarbe, wenn sie auf dem
 neuen Hintergrund besser lesbar ist, und wird sonst bis zum Kontrast 4,5:1 aufgehellt.
 Bilder, Videos, SVG und alles in Elementen mit Hintergrundbild bleiben unverändert, daher
 sehen Logos und Fotos echt aus. Sonne/Mond nimmt nur die eigenen Inline-Werte zurück.
