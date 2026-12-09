@@ -110,8 +110,11 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
 HTML-Mails im dunklen Modus (`ui/src/lib/darkmail.ts`): Kein CSS-Filter mehr über
 der ganzen Mail. Stattdessen liest die App die berechneten Farben jedes Elements im
 Mail-iframe und setzt dunkle Entsprechungen als Inline-Stil: Helligkeit im OKLab-Farbraum
-umgekehrt, Farbton bleibt. Grundsatz: jede Fläche dunkel, jede Schrift hell. Weiß und Grau
-werden dunkel, Pastellflächen ebenfalls, behalten aber verstärkt ihren Farbton und bleiben
+umgekehrt, Farbton bleibt. Grundsatz: jede Fläche dunkel, jede Schrift hell. Flächen, die
+schon dunkel sind (OKLab-Helligkeit bis 0,44, etwa ein schwarzer Block), bleiben unverändert;
+Rahmen auf ursprünglich dunklem Grund ebenso, auf hellem Grund wird ihre Helligkeit
+umgekehrt (`darkBorder`). Schon gut lesbare helle oder kräftige Schrift bleibt in ihrer
+Farbe (4,5:1, große Schrift 3:1). Weiß und Grau werden dunkel, Pastellflächen ebenfalls, behalten aber verstärkt ihren Farbton und bleiben
 etwas heller als Grau. Kräftige Markenfarben (Knöpfe, Balken) behalten Farbton und
 Sättigung, werden aber höchstens OKLab-Helligkeit 0,44 hell. Schrift wird immer hell
 (mindestens OKLab 0,82, Schwarz wird fast Weiß, farbige behält ihren Farbton) und so weit

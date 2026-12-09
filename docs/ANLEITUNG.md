@@ -167,7 +167,8 @@ erscheinen nur, wenn sie für die Mail geladen wurden.
 HTML-Mails dunkel um. Bilder und Logos bleiben dabei in ihren echten Farben.
 Grundsatz ist helle Schrift auf dunklem Grund: Jede Fläche wird dunkel, auch farbige
 Knöpfe und Abschnitte (sie behalten ihren Farbton), und jede Schrift wird hell genug, um
-sich klar abzuheben.
+sich klar abzuheben. Was schon dunkel gestaltet ist, etwa ein schwarzer Block mit weißer
+Schrift, bleibt so, wie der Absender ihn gestaltet hat.
 
 **Mail hell anzeigen:** Im dunklen Modus werden HTML-Mails abgedunkelt. Ist
 eine Mail so schlecht lesbar, zeigt die Sonne rechts in der Leiste über der Mail

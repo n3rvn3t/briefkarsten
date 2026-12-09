@@ -54,6 +54,13 @@ describe("Farben für den dunklen Modus", () => {
     expect(contrast(t, DARK_BASE)).toBeGreaterThan(7);
   });
 
+  it("lässt rote Überschrift auf Schwarz rot, wenn sie groß genug ist", () => {
+    const red: Rgba = [204, 0, 0, 1];
+    expect(darkText(red, [0, 0, 0, 1], true)).toEqual(red);
+    // Kleine Schrift in derselben Farbe wird für 7:1 aufgehellt.
+    expect(contrast(darkText(red, [0, 0, 0, 1]), [0, 0, 0, 1])).toBeGreaterThanOrEqual(7);
+  });
+
   it("dunkelt Farbverläufe ab", () => {
     expect(darkenAll("linear-gradient(rgb(255, 255, 255), rgb(0, 0, 0))")).not.toContain("rgb(255, 255, 255)");
   });
@@ -107,6 +114,26 @@ describe("Schrift aus Stilregeln", () => {
       const c = parseColor(d.getElementById(id)!.style.getPropertyValue("color"))!;
       expect(L(c)).toBeGreaterThan(180);
     }
+  });
+});
+
+describe("Dunkle Blöcke", () => {
+  it("lässt schwarze Flächen mit weißer Schrift und weißem Rahmen, wie sie sind", () => {
+    expect(darkBg([0, 0, 0, 1])).toEqual([0, 0, 0, 1]);
+    expect(darkBg([40, 10, 10, 1])).toEqual([40, 10, 10, 1]);
+    const f = document.createElement("iframe");
+    document.body.appendChild(f);
+    const d = f.contentDocument!;
+    d.body.innerHTML = `<div style="background-color: #f5f5f5"><div id="block" style="background-color: #000000; color: #ffffff">
+      Spare jetzt 22%! <a id="btn" style="border: 1px solid #ffffff; color: #ffffff">Jetzt Rabatt abräumen</a></div>
+      <div id="light" style="border: 1px solid #000000">Hell</div></div>`;
+    setDark(d, true);
+    const get = (id: string, prop: string) => parseColor(d.getElementById(id)!.style.getPropertyValue(prop))!;
+    expect(get("block", "background-color")).toEqual([0, 0, 0, 1]);
+    expect(L(get("block", "color"))).toBeGreaterThan(220);
+    expect(L(get("btn", "border-top-color"))).toBeGreaterThan(220);
+    // Schwarzer Rahmen auf heller Fläche wird hell, damit er sichtbar bleibt.
+    expect(L(get("light", "border-top-color"))).toBeGreaterThan(180);
   });
 });
 
