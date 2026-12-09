@@ -188,6 +188,8 @@ export const TORNADO_SWIRL = 1.8;
 /** Schwarzes Loch: Schwerkraft-Faktor, solange es im Bild ist, und seine Driftgeschwindigkeit. */
 export const BLACKHOLE_GRAVITY = 0.4;
 export const BLACKHOLE_DRIFT = 70;
+/** Nach einem Treffer so lange unverwundbar (Sekunden), die Figur blinkt solange. */
+export const HURT_SECS = 3;
 /** So lange schützt die Postrüstung. */
 export const SHIELD_SECS = 5;
 /** Strompinguin: so lange zucken Blitze aus dem Postboten, so weit reichen sie, so oft kommt einer. */
@@ -915,7 +917,7 @@ function damage(s: State, x: number, y: number, text: string) {
   if (s.hurt > 0) return;
   breakStreak(s);
   s.hearts--;
-  s.hurt = 1;
+  s.hurt = HURT_SECS;
   if (s.hearts <= 0) {
     s.phase = "over";
     s.best = Math.max(s.best, s.delivered);
@@ -2674,8 +2676,8 @@ function drawDust(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
   ctx.save();
   const g = ctx.createLinearGradient(th.x, 0, th.x + th.w, 0);
   g.addColorStop(0, "rgba(190,140,80,0)");
-  g.addColorStop(0.08, "rgba(190,140,80,0.96)");
-  g.addColorStop(0.92, "rgba(190,140,80,0.96)");
+  g.addColorStop(0.08, "rgba(190,140,80,0.72)");
+  g.addColorStop(0.92, "rgba(190,140,80,0.72)");
   g.addColorStop(1, "rgba(190,140,80,0)");
   ctx.fillStyle = g;
   ctx.fillRect(th.x, 0, th.w, H);
@@ -2756,10 +2758,13 @@ function drawZapAura(ctx: CanvasRenderingContext2D, s: State) {
   const blink = s.zap! < 2 && Math.floor(s.zap! * 10) % 2;
   if (blink) return;
   ctx.save();
-  ctx.strokeStyle = "rgba(79,180,255,0.7)";
-  ctx.lineWidth = 2;
-  ctx.shadowColor = "#4fb4ff"; ctx.shadowBlur = 12;
+  // Leuchten als breiter, durchsichtiger Strich: shadowBlur ist auf vielen Rechnern zu langsam.
+  ctx.strokeStyle = "rgba(79,180,255,0.25)";
+  ctx.lineWidth = 7;
   ctx.beginPath(); ctx.ellipse(PX + 12, s.y + 20, 20, 26, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = "rgba(79,180,255,0.8)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
   ctx.strokeStyle = "#e6f6ff"; ctx.lineWidth = 1.5;
   ctx.beginPath();
   for (let i = 0; i < 2; i++) {
@@ -2775,8 +2780,7 @@ function drawZapAura(ctx: CanvasRenderingContext2D, s: State) {
 function drawZapBolt(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, alpha: number, t: number) {
   ctx.save();
   ctx.globalAlpha = Math.max(0, alpha);
-  ctx.shadowColor = "#4fb4ff"; ctx.shadowBlur = 14;
-  ctx.strokeStyle = "#e6f6ff"; ctx.lineWidth = 3; ctx.lineJoin = "round";
+  ctx.lineJoin = "round";
   ctx.beginPath(); ctx.moveTo(x0, y0);
   const n = 7;
   for (let i = 1; i < n; i++) {
@@ -2784,7 +2788,8 @@ function drawZapBolt(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: 
     ctx.lineTo(x0 + (x1 - x0) * k + Math.sin(t * 40 + i * 2.3) * 4, y0 + (y1 - y0) * k + Math.cos(t * 37 + i * 1.7) * 9);
   }
   ctx.lineTo(x1, y1);
-  ctx.stroke();
+  ctx.strokeStyle = "rgba(79,180,255,0.35)"; ctx.lineWidth = 9; ctx.stroke();
+  ctx.strokeStyle = "#e6f6ff"; ctx.lineWidth = 3; ctx.stroke();
   ctx.strokeStyle = "#4fb4ff"; ctx.lineWidth = 1.2; ctx.stroke();
   ctx.restore();
 }
