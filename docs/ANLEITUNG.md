@@ -201,7 +201,9 @@ oder nennt der Name eine fremde Adresse, zeigt die Liste vor dem Namen ein rotes
 Schild. Volksbanken, Raiffeisenbanken und Sparkassen schreiben oft von
 regionalen Domains (etwa „vbkraichgau.de“ oder „ksk-reutlingen.de“); eine
 deutsche oder österreichische Domain mit dem üblichen Kürzel am Anfang gilt
-deshalb als echt. Im Lesebereich erscheint dann ein roter Kasten mit den Gründen, die
+deshalb als echt. Ebenso Mails von Endungen, die nur die Firma selbst vergeben darf
+(etwa Microsoft Teams von „teams.mail.microsoft“), und von Länderdomains mit genau
+dem Firmennamen wie „amazon.at“ oder „paypal.ch“. Im Lesebereich erscheint dann ein roter Kasten mit den Gründen, die
 Absenderadresse ist rot unterstrichen. Ebenso, wenn dein Mailserver die
 Absenderprüfung als fehlgeschlagen meldet (DMARC, oder SPF ohne gültige
 DKIM-Signatur). „In Junk verschieben“ verschiebt die Mail, „Absender vertrauen“

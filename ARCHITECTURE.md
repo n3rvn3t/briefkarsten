@@ -319,7 +319,10 @@ Task-Manager oben.
   fehlgeschlagen ohne gültige DKIM-Signatur), zeigt der Lesebereich einen roten
   Hinweis, die Liste ein Schild. Für Volksbanken, Raiffeisenbanken und
   Sparkassen (`REGIONAL`) gelten auch regionale .de/.at-Domains mit üblichem
-  Kürzel am Anfang („vb…“, „vr…“, „ksk…“). Ausnahmen je Absender unter Einstellungen › Datenschutz.
+  Kürzel am Anfang („vb…“, „vr…“, „ksk…“). Als echt gelten außerdem Marken-Endungen,
+  die nur die Marke selbst vergibt (`BRAND_TLDS`, etwa „teams.mail.microsoft“, „.dhl“),
+  und Länderdomains mit genau dem Markennamen bei verbreiteten Endungen („amazon.at“,
+  „paypal.ch“; nur Marken ab fünf Buchstaben). Ausnahmen je Absender unter Einstellungen › Datenschutz.
 - **Anhänge speichern**: Ein Systemdialog (`tauri-plugin-dialog`) fragt nach dem
   Ziel; der zuletzt gewählte Ordner gilt für die laufende Sitzung als Vorgabe.
   „Im Ordner zeigen“ öffnet nur den Download-Ordner oder Dateien, die in dieser

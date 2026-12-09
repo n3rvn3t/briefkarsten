@@ -17,7 +17,7 @@ Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 | Kalender | Lokal und verschlüsselt: Tag, Arbeitswoche, Woche, Monat, Termine per Ziehen anlegen und verschieben, Einladungen aus Mails übernehmen ✅ |
 | Kontakte | Adressbuch (lokal, verschlüsselt) mit „Häufig verwendet“ und Kontaktauswahl ✅ |
 | Import | Outlook-Datendateien (.pst) mit Ordnerstruktur 🟡 (eingebaut, Test mit echten Dateien steht aus) |
-| Sicherheit | TLS/STARTTLS, Schlüsselbund oder Tresor mit Master-Passwort, verschlüsselter Cache (SQLCipher), HTML-Bereinigung, Linkprüfung mit Warnung vor Täuschungen, Phishing-Hinweis (Anzeigename gegen Absender-Domain, SPF/DKIM/DMARC aus Authentication-Results), signierte Updates ✅ |
+| Sicherheit | TLS/STARTTLS, Schlüsselbund oder Tresor mit Master-Passwort, verschlüsselter Cache (SQLCipher), HTML-Bereinigung, Linkprüfung mit Warnung vor Täuschungen, Phishing-Hinweis (Anzeigename gegen Absender-Domain inklusive Marken-Endungen wie „.microsoft“, SPF/DKIM/DMARC aus Authentication-Results), signierte Updates ✅ |
 | Oberfläche | Hell/Dunkel, Stil Modern/Klassisch, frei wählbare Akzentfarbe, alle Menüs anpassbar, Befehlspalette, Textgröße, Statusanzeige neben der Suche, Tray (Linksklick öffnet, Rechtsklick zeigt das Menü, unter Linux als StatusNotifierItem) und Benachrichtigungen (einzelne Mail mit Absenderbild), Avatare im dunklen Modus auf dunklem Kreis (dunkle Logos hell), Einstellungsfenster verschiebbar und in der Größe änderbar, Auto-Update, Minispiel „Briefkarsten Simulator“ (scharf in jeder Größe, startbar über Strg+K, 10 Stufen bis zu Kampfrobotern mit Laseraugen, brennende Kometenkrater zum Überspringen, Godmode zum Testen mit zehnmal G), Schnellaktionen nur beim Überfahren ✅ |
 | Pakete | Windows-Setup und portable ZIP, AppImage, deb, Arch-Paket ✅ |
 | Speicher | Virtuelle Mailliste (nur sichtbare Zeilen im DOM), Nachladen seitenweise, Hardwarebeschleunigung unter Linux und Windows einschaltbar (Standard aus), unter Windows niedriges WebView2-Speicherziel bei minimiertem Fenster, Oberfläche im Infobereich entladen, Rust-Teil gibt freien Speicher zurück; rund 280 statt 680 MB nach dem Start ✅ · Nachmessung unter Windows mit 0.3.5-RC2 ⬜ |
@@ -50,6 +50,7 @@ Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 - ⬜ POP3 mit lokalen Ordnern vollständig
 - ⬜ Newsletter mit einem Klick abbestellen (List-Unsubscribe)
 - ⬜ Absender blockieren, Mails gehen in allen Konten in den Spam
+- ⬜ Links in Mails gegen öffentliche Phishing-Listen prüfen (abschaltbar, Standard aus): Liste herunterladen (etwa URLhaus von abuse.ch), Abgleich nur lokal, damit keine Links oder Adressen das Gerät verlassen. DNS-Blocklisten für Absender-IPs (etwa Spamhaus) funktionieren über öffentliche DNS-Server nicht zuverlässig und verraten der Liste, wer einem schreibt; deshalb vorerst nicht
 - ⬜ Papierkorb und Spam nach einstellbarer Zeit automatisch leeren
 - ⬜ Profile: Konten zu Gruppen wie „Arbeit“ und „Privat“ bündeln
 - ⬜ Download-Umfang je Konto (nur Kopfzeilen, Mails, mit Anhängen) und Ordner vom Abgleich ausnehmen
