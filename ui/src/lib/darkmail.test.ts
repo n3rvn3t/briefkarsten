@@ -28,13 +28,28 @@ describe("Farben für den dunklen Modus", () => {
     expect(blue[2]).toBeGreaterThan(blue[0] + 60);
   });
 
-  it("lässt Knöpfe in Markenfarbe und ihre helle Schrift stehen", () => {
-    const button = darkBg([0, 120, 212, 1]);
-    expect(button).toEqual([0, 120, 212, 1]);
-    // Pastellkasten wird dunkel.
-    expect(L(darkBg([255, 243, 205, 1]))).toBeLessThan(70);
-    expect(darkText([255, 255, 255, 1], button)).toEqual([255, 255, 255, 1]);
-    // Schwarzer Text ohne eigenen Hintergrund wird hell.
+  it("dunkelt jede Fläche ab, Knöpfe behalten ihren Farbton", () => {
+    for (const c of [[0, 120, 212, 1], [255, 210, 0, 1], [252, 236, 185, 1], [255, 255, 255, 1], [225, 236, 248, 1]] as Rgba[]) {
+      // Weiße Schrift ist auf jeder abgedunkelten Fläche gut lesbar.
+      expect(contrast([255, 255, 255, 1], darkBg(c))).toBeGreaterThan(5.5);
+    }
+    const blue = darkBg([0, 120, 212, 1]);
+    expect(blue[2]).toBeGreaterThan(blue[0] + 80);
+    const yellow = darkBg([255, 210, 0, 1]);
+    expect(yellow[0]).toBeGreaterThan(yellow[2] + 60);
+    // Hellblauer Abschnitt bleibt erkennbar blau und heller als Grau.
+    const section = darkBg([225, 236, 248, 1]);
+    expect(section[2]).toBeGreaterThan(section[0] + 10);
+    expect(L(section)).toBeGreaterThan(L(darkBg([240, 240, 240, 1])));
+  });
+
+  it("Schrift ist immer hell, auch Schwarz auf Gelb oder Weiß auf Blau", () => {
+    for (const [text, bg] of [[[0, 0, 0, 1], [255, 210, 0, 1]], [[255, 255, 255, 1], [0, 120, 212, 1]], [[0, 0, 0, 1], [255, 255, 255, 1]], [[90, 90, 90, 1], [230, 238, 245, 1]]] as [Rgba, Rgba][]) {
+      const b = darkBg(bg);
+      const t = darkText(text, b);
+      expect(L(t)).toBeGreaterThan(190);
+      expect(contrast(t, b)).toBeGreaterThanOrEqual(7);
+    }
     const t = darkText([0, 0, 0, 1], DARK_BASE);
     expect(contrast(t, DARK_BASE)).toBeGreaterThan(7);
   });
@@ -77,6 +92,21 @@ describe("Mail abdunkeln", () => {
     expect(box.style.getPropertyValue("color")).toBe("rgb(0, 0, 0)");
     expect(d.documentElement.style.getPropertyValue("zoom")).toBe("1.2");
     expect(d.documentElement.classList.contains("bk-dark")).toBe(false);
+  });
+});
+
+describe("Schrift aus Stilregeln", () => {
+  it("färbt auch Text um, dessen schwarze Farbe aus einer eigenen Regel stammt", () => {
+    const f = document.createElement("iframe");
+    document.body.appendChild(f);
+    const d = f.contentDocument!;
+    d.head.innerHTML = "<style>td, p { color: #000000 }</style>";
+    d.body.innerHTML = `<div style="color: #000000; background-color: #e6eef5"><table><tr><td id="cell"><p id="text">Schön, dass Sie da sind</p></td></tr></table></div>`;
+    setDark(d, true);
+    for (const id of ["cell", "text"]) {
+      const c = parseColor(d.getElementById(id)!.style.getPropertyValue("color"))!;
+      expect(L(c)).toBeGreaterThan(180);
+    }
   });
 });
 

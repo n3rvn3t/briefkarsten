@@ -4,23 +4,23 @@ Was schon da ist und was noch kommt. Die Reihenfolge der offenen Punkte kann sic
 
 Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 
-## Stand (Dezember 2026, Version 0.3.5-RC1)
+## Stand (Dezember 2026, Version 0.3.5-RC1, RC2 in Arbeit)
 
 | Bereich | Stand |
 |---|---|
 | Konten | Cache-Größe je Konto mit „Komprimieren“ und „Cache leeren“ ✅ · IMAP und SMTP mit Passwort ✅ · Gmail per OAuth2 ✅ (Google-Freigabe steht aus, bis dahin nur Testkonten) · Microsoft per OAuth2 🟡 (eingebaut, Test mit echtem Konto steht aus) · POP3 🟡 (nur Grundgerüst) · mehrere Konten mit „Alle Posteingänge“, Reihenfolge per Ziehen in der Ordnerleiste, Anzeigename, Farbe und Signatur je Konto ✅ |
 | Ordner | Sonderordner mit Rollen und Symbolen, Stammordner wählbar, anlegen, umbenennen, verschieben, löschen, Farben, ausblenden, Konten und Ordner einklappbar, ganze Ordnerleiste zur schmalen Symbolleiste einklappbar (fester Ausklapp-Pfeil oben) ✅ |
-| Lesen | Lesebereich rechts/unten/aus, sichere HTML-Ansicht, externe Bilder je Absender erlauben, Linkprüfung, Phishing-Hinweis, Unterhaltungen, Zoom, Quellcode anzeigen, dunkle Mails im dunklen Modus mit farbechten Bildern und Logos (Text, Hintergründe und Rahmen werden umgefärbt), einzelne Mail per Sonne/Mond hell zeigen (gemerkt je Mail), Wichtigkeit hoch/niedrig in der Mailliste ✅ |
+| Lesen | Lesebereich rechts/unten/aus, sichere HTML-Ansicht, externe Bilder je Absender erlauben, Linkprüfung, Phishing-Hinweis, Unterhaltungen, Zoom, Quellcode anzeigen, dunkle Mails im dunklen Modus mit farbechten Bildern und Logos (Text, Hintergründe und Rahmen werden umgefärbt, immer helle Schrift auf dunklem Grund, Knöpfe und farbige Abschnitte behalten ihren Farbton; 0.3.5-RC2), einzelne Mail per Sonne/Mond hell zeigen (gemerkt je Mail), Wichtigkeit hoch/niedrig in der Mailliste ✅ |
 | Schreiben | Formatierter Text, Schriftart, -größe und -farbe (16 Standardfarben und eigene), Bilder direkt im Text, Emoji-Auswahl, Anhänge, Weiterleiten mit Anhängen, Speichern mit Zielauswahl, Entwürfe, Signaturen je Konto, Adressvorschläge mit Empfänger-Verlauf je Konto und Avataren (abschaltbar), Wichtigkeit hoch oder niedrig, Anhang-Erinnerung („anbei“ ohne Anhang), Postausgang ohne Verbindung, eigenes Editor-Fenster, beim Beenden Entwürfe sichern und bei offenem Editor oder vollem Postausgang nachfragen (20-Sekunden-Timer) ✅ |
 | Ordnen | Verschieben und Kopieren per Drag & Drop, Archivieren, Mehrfachauswahl mit Rückgängig, Tags (IMAP-Schlüsselwörter, bei Microsoft lokal), Wiedervorlage, Regeln für neue Mails (einklappbar) ✅ |
 | Suche | Sofortfilter, Volltext auf dem Server, alle Ordner, Operatoren (`from:`, `has:attachment`, `after:` …), Schnellfilter und Tag-Filter, Suchfeld wird beim Tippen breiter ✅ |
 | Kalender | Lokal und verschlüsselt: Tag, Arbeitswoche, Woche, Monat, Termine per Ziehen anlegen und verschieben, Einladungen aus Mails übernehmen ✅ |
 | Kontakte | Adressbuch (lokal, verschlüsselt) mit „Häufig verwendet“ und Kontaktauswahl ✅ |
 | Import | Outlook-Datendateien (.pst) mit Ordnerstruktur 🟡 (eingebaut, Test mit echten Dateien steht aus) |
-| Sicherheit | TLS/STARTTLS, Schlüsselbund oder Tresor mit Master-Passwort, verschlüsselter Cache (SQLCipher), HTML-Bereinigung, Linkprüfung mit Warnung vor Täuschungen, Phishing-Hinweis (Anzeigename gegen Absender-Domain, SPF/DKIM/DMARC aus Authentication-Results), signierte Updates ✅ |
-| Oberfläche | Hell/Dunkel, Stil Modern/Klassisch, frei wählbare Akzentfarbe, alle Menüs anpassbar, Befehlspalette, Textgröße, Statusanzeige neben der Suche, Tray und Benachrichtigungen (einzelne Mail mit Absenderbild), Avatare im dunklen Modus auf dunklem Kreis (dunkle Logos hell), Einstellungsfenster verschiebbar und in der Größe änderbar, Auto-Update, Minispiel „Briefkarsten Simulator“ (scharf in jeder Größe, startbar über Strg+K, 10 Stufen bis zu Kampfrobotern mit Laseraugen, brennende Kometenkrater zum Überspringen), Schnellaktionen nur beim Überfahren ✅ |
+| Sicherheit | TLS/STARTTLS, Schlüsselbund oder Tresor mit Master-Passwort, verschlüsselter Cache (SQLCipher), HTML-Bereinigung, Linkprüfung mit Warnung vor Täuschungen, Phishing-Hinweis (Anzeigename gegen Absender-Domain inklusive Marken-Endungen wie „.microsoft“, SPF/DKIM/DMARC aus Authentication-Results), signierte Updates ✅ |
+| Oberfläche | Hell/Dunkel, Stil Modern/Klassisch, frei wählbare Akzentfarbe, alle Menüs anpassbar, Befehlspalette, Textgröße, Statusanzeige neben der Suche, Tray (Linksklick öffnet, Rechtsklick zeigt das Menü, unter Linux als StatusNotifierItem) und Benachrichtigungen (einzelne Mail mit Absenderbild), Avatare im dunklen Modus auf dunklem Kreis (dunkle Logos hell), Einstellungsfenster verschiebbar und in der Größe änderbar, Auto-Update, Minispiel „Briefkarsten Simulator“ (scharf in jeder Größe, startbar über Strg+K, 10 Stufen bis zu Kampfrobotern mit Laseraugen, brennende Kometenkrater zum Überspringen, Godmode zum Testen mit zehnmal G), Schnellaktionen nur beim Überfahren ✅ |
 | Pakete | Windows-Setup und portable ZIP, AppImage, deb, Arch-Paket ✅ |
-| Speicher | Virtuelle Mailliste (nur sichtbare Zeilen im DOM), Nachladen seitenweise, Hardwarebeschleunigung unter Linux abschaltbar (Standard aus), Oberfläche im Infobereich entladen, Rust-Teil gibt freien Speicher zurück; rund 280 statt 680 MB nach dem Start ✅ · Messung unter Windows (WebView2) ⬜ |
+| Speicher | Virtuelle Mailliste (nur sichtbare Zeilen im DOM), Nachladen seitenweise, Hardwarebeschleunigung unter Linux und Windows einschaltbar (Standard aus), unter Windows niedriges WebView2-Speicherziel bei minimiertem Fenster, Oberfläche im Infobereich entladen, Rust-Teil gibt freien Speicher zurück; rund 280 statt 680 MB nach dem Start ✅ · Nachmessung unter Windows mit 0.3.5-RC2 ⬜ |
 
 ## Als Nächstes
 
@@ -28,8 +28,7 @@ Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 - 🟡 PST-Import mit echten Outlook-Dateien testen
 - 🟡 Microsoft-Anmeldung mit echtem Konto testen
 - 🟡 Google-Anmeldung von Google freigeben lassen
-- ⬜ Fix Tray-Symbol: Linksklick öffnet Briefkarsten, Rechtsklick zeigt das Menü (Öffnen, Beenden). Unter Windows ist das so eingestellt (`show_menu_on_left_click(false)`); unter Linux meldet der Infobereich (AppIndicator) Klicks nicht einzeln, dort zeigt jeder Klick das Menü. Abhilfe wäre ein eigenes StatusNotifierItem (etwa über das Crate ksni), noch zu prüfen
-- ⬜ Arbeitsspeicher unter Windows (WebView2) messen und dort gezielt senken, etwa mit niedrigerem Speicherziel der WebView bei minimiertem Fenster
+- ⬜ Arbeitsspeicher unter Windows mit 0.3.5-RC2 nachmessen (GPU-Prozess sollte kleiner sein oder fehlen) und je nach Ergebnis weiter senken
 
 ## Später
 
@@ -51,6 +50,7 @@ Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 - ⬜ POP3 mit lokalen Ordnern vollständig
 - ⬜ Newsletter mit einem Klick abbestellen (List-Unsubscribe)
 - ⬜ Absender blockieren, Mails gehen in allen Konten in den Spam
+- ⬜ Links in Mails gegen öffentliche Phishing-Listen prüfen (abschaltbar, Standard aus): Liste herunterladen (etwa URLhaus von abuse.ch), Abgleich nur lokal, damit keine Links oder Adressen das Gerät verlassen. DNS-Blocklisten für Absender-IPs (etwa Spamhaus) funktionieren über öffentliche DNS-Server nicht zuverlässig und verraten der Liste, wer einem schreibt; deshalb vorerst nicht
 - ⬜ Papierkorb und Spam nach einstellbarer Zeit automatisch leeren
 - ⬜ Profile: Konten zu Gruppen wie „Arbeit“ und „Privat“ bündeln
 - ⬜ Download-Umfang je Konto (nur Kopfzeilen, Mails, mit Anhängen) und Ordner vom Abgleich ausnehmen

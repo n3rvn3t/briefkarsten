@@ -21,8 +21,12 @@ const BRANDS: &[(&str, &[&str])] = &[
     ("comdirect", &["comdirect.de"]),
     ("n26", &["n26.com"]),
     ("apple", &["apple.com", "icloud.com", "email.apple.com"]),
-    ("microsoft", &["microsoft.com", "office.com", "outlook.com", "live.com", "microsoftonline.com"]),
-    ("google", &["google.com", "gmail.com", "accounts.google.com"]),
+    ("microsoft", &[
+        "microsoft.com", "office.com", "office365.com", "outlook.com", "live.com", "hotmail.com", "microsoftonline.com",
+        "microsoft365.com", "sharepoint.com", "skype.com", "xbox.com", "bing.com", "azure.com", "microsoftstoreemail.com",
+        "microsoftsupport.com", "windows.com",
+    ]),
+    ("google", &["google.com", "gmail.com", "googlemail.com", "youtube.com", "accounts.google.com"]),
     ("netflix", &["netflix.com"]),
     ("telekom", &["telekom.de", "t-online.de", "telekom.com"]),
     ("vodafone", &["vodafone.de", "vodafone.com"]),
@@ -73,9 +77,31 @@ fn has_word(name: &str, word: &str) -> bool {
     false
 }
 
-fn official(host: &str, domains: &[&str]) -> bool {
+/// Marken mit eigener Top-Level-Domain: Diese Endungen vergibt nur die Marke selbst
+/// (etwa „teams.mail.microsoft“, „news.dhl“, „mail.google“).
+const BRAND_TLDS: &[&str] = &["microsoft", "google", "amazon", "apple", "dhl", "ups", "fedex", "ebay", "netflix", "comcast", "bing", "office", "xbox", "skype", "youtube", "gmail", "teams", "outlook"];
+
+fn official(host: &str, word: &str, domains: &[&str]) -> bool {
     let host = host.to_ascii_lowercase();
-    domains.iter().any(|d| host == *d || host.ends_with(&format!(".{d}")))
+    if domains.iter().any(|d| host == *d || host.ends_with(&format!(".{d}"))) {
+        return true;
+    }
+    let brand: String = word.chars().filter(|c| c.is_alphanumeric()).collect();
+    let tld = host.rsplit('.').next().unwrap_or_default();
+    // Eigene Top-Level-Domain der Marke („.microsoft“): nur für die Marke selbst vergeben.
+    if BRAND_TLDS.contains(&tld) && (tld == brand || domains.iter().any(|d| d.split('.').next() == Some(tld))) {
+        return true;
+    }
+    // Länderdomain mit genau dem Markennamen („amazon.at“, „paypal.ch“, „google.fr“);
+    // kurze Namen wie „ing“ oder „ups“ sind zu allgemein dafür.
+    let base = base_domain(&host);
+    let (label, rest) = base.split_once('.').unwrap_or_default();
+    // Nur verbreitete Länderendungen, deren Markendomains die Marken selbst halten.
+    let country = matches!(
+        rest,
+        "de" | "at" | "ch" | "fr" | "it" | "es" | "nl" | "be" | "lu" | "pl" | "se" | "dk" | "no" | "fi" | "ie" | "pt" | "cz" | "co.uk" | "ca" | "com.au" | "co.jp" | "com.br"
+    );
+    brand.len() >= 5 && country && label == brand && domains.iter().any(|d| d.split('.').next() == Some(label))
 }
 
 /// Genossenschaftsbanken und Sparkassen haben Hunderte regionale Domains
@@ -113,7 +139,7 @@ pub fn name_mismatch(name: Option<&str>, email: &str) -> Option<String> {
         }
     }
     for (word, domains) in BRANDS {
-        if has_word(name, word) && !official(&domain, domains) && !regional(&domain, word) {
+        if has_word(name, word) && !official(&domain, word, domains) && !regional(&domain, word) {
             return Some(format!("Der Name „{name}“ passt nicht zur Absenderadresse {domain}."));
         }
     }
@@ -196,6 +222,26 @@ mod tests {
         assert!(name_mismatch(None, "x@y.de").is_none());
         // Wortgrenzen: „Ingrid“ ist nicht „ING“, „Mandhla“ nicht „DHL“.
         assert!(name_mismatch(Some("Ingrid Mandhla"), "ingrid@gmx.de").is_none());
+    }
+
+    #[test]
+    fn marken_domains_und_eigene_endungen() {
+        // Fehlalarm aus 0.3.5-RC1: Microsoft verschickt Teams-Mails von seiner eigenen Endung.
+        assert!(name_mismatch(Some("Microsoft Teams"), "no-reply@teams.mail.microsoft").is_none());
+        assert!(name_mismatch(Some("Microsoft"), "account-security-noreply@accountprotection.microsoft.com").is_none());
+        assert!(name_mismatch(Some("Microsoft Outlook"), "no-reply@outlook.com").is_none());
+        assert!(name_mismatch(Some("Google"), "no-reply@accounts.google.com").is_none());
+        assert!(name_mismatch(Some("Amazon.at"), "bestellbestaetigung@amazon.at").is_none());
+        assert!(name_mismatch(Some("PayPal"), "service@paypal.ch").is_none());
+        // Fremde Endungen, Tippfehler-Domains und offene Microsoft-Mandanten bleiben verdächtig.
+        assert!(name_mismatch(Some("Microsoft Teams"), "no-reply@teams-mail.microsoft-login.com").is_some());
+        assert!(name_mismatch(Some("Microsoft"), "admin@contoso.onmicrosoft.com").is_some());
+        assert!(name_mismatch(Some("Microsoft Teams"), "no-reply@teams.mail.microsoft.xyz").is_some());
+        assert!(name_mismatch(Some("PayPal"), "service@paypal-sicherheit.de").is_some());
+        assert!(name_mismatch(Some("DHL"), "paket@zustellung.dhl").is_none());
+        assert!(name_mismatch(Some("ING"), "info@ing.xyz").is_some());
+        // Allgemeine Wörter wie „Teams“ allein sind keine Marke.
+        assert!(name_mismatch(Some("Sales Teams Weekly"), "news@firma.de").is_none());
     }
 
     #[test]

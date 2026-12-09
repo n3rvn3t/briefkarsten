@@ -325,6 +325,10 @@ fn new_window(app: &AppHandle, label: &str, url: tauri::WebviewUrl, title: &str,
     if let Some(dir) = paths::webview_dir() {
         window = window.data_directory(dir);
     }
+    #[cfg(windows)]
+    {
+        window = window.additional_browser_args(memory::browser_args(app));
+    }
     let window = window.build()?;
     memory::apply(&window);
     Ok(window)
@@ -1467,6 +1471,12 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().pubkey(update::pubkey()).build())
         .manage(tray::TrayState::default())
         .on_window_event(|window, event| {
+            // Minimiert: WebView2 soll Speicher freigeben (nur Windows, siehe memory.rs).
+            if let tauri::WindowEvent::Resized(_) = event {
+                if let Some(w) = window.app_handle().get_webview_window(window.label()) {
+                    memory::set_low_memory(&w, window.is_minimized().unwrap_or(false));
+                }
+            }
             // Im Hintergrund weiterlaufen: Schließen entfernt die Oberfläche samt WebView aus dem
             // Speicher, nur Abgleich, IDLE und Tray bleiben (siehe `run`, ExitRequested).
             // Der zusätzliche IDLE-Zugang auf den zuletzt angezeigten Ordner wird beendet.

@@ -163,9 +163,11 @@ Datum, Anhänge). Als PDF speichern geht über den Druckdialog des Systems
 (Windows: „Microsoft Print to PDF“, Linux: „In Datei drucken“). Externe Bilder
 erscheinen nur, wenn sie für die Mail geladen wurden.
 
-**Dunkler Modus für Mails:** Briefkarsten färbt Text, Hintergründe und Rahmen einer
-HTML-Mail dunkel um. Bilder und Logos bleiben dabei in ihren echten Farben, ebenso
-kräftig farbige Knöpfe. Zu blasse Schrift wird heller gemacht, damit sie lesbar bleibt.
+**Dunkler Modus für Mails:** Briefkarsten färbt Text, Hintergründe und Rahmen von
+HTML-Mails dunkel um. Bilder und Logos bleiben dabei in ihren echten Farben.
+Grundsatz ist helle Schrift auf dunklem Grund: Jede Fläche wird dunkel, auch farbige
+Knöpfe und Abschnitte (sie behalten ihren Farbton), und jede Schrift wird hell genug, um
+sich klar abzuheben.
 
 **Mail hell anzeigen:** Im dunklen Modus werden HTML-Mails abgedunkelt. Ist
 eine Mail so schlecht lesbar, zeigt die Sonne rechts in der Leiste über der Mail
@@ -199,7 +201,9 @@ oder nennt der Name eine fremde Adresse, zeigt die Liste vor dem Namen ein rotes
 Schild. Volksbanken, Raiffeisenbanken und Sparkassen schreiben oft von
 regionalen Domains (etwa „vbkraichgau.de“ oder „ksk-reutlingen.de“); eine
 deutsche oder österreichische Domain mit dem üblichen Kürzel am Anfang gilt
-deshalb als echt. Im Lesebereich erscheint dann ein roter Kasten mit den Gründen, die
+deshalb als echt. Ebenso Mails von Endungen, die nur die Firma selbst vergeben darf
+(etwa Microsoft Teams von „teams.mail.microsoft“), und von Länderdomains mit genau
+dem Firmennamen wie „amazon.at“ oder „paypal.ch“. Im Lesebereich erscheint dann ein roter Kasten mit den Gründen, die
 Absenderadresse ist rot unterstrichen. Ebenso, wenn dein Mailserver die
 Absenderprüfung als fehlgeschlagen meldet (DMARC, oder SPF ohne gültige
 DKIM-Signatur). „In Junk verschieben“ verschiebt die Mail, „Absender vertrauen“
@@ -228,6 +232,12 @@ eine rote Markierung zeigt den Einschlag. Der Krater brennt danach weiter und mu
 übersprungen werden, sonst kostet er ein Herz. Das Spiel beginnt etwas
 schneller als früher. Das Spiel wird auch im großen Fenster in voller
 Bildschirmauflösung gezeichnet und bleibt scharf.
+
+Zum Testen gibt es einen Godmode: Zehnmal hintereinander G drücken (höchstens
+anderthalb Sekunden Pause dazwischen). Oben in der Mitte steht dann dezent
+„Godmode“. Du bekommst keinen Schaden, Diebe klauen nichts, und in den Gully fällst
+du nicht. Der Rekord wird in dieser Zeit nicht gespeichert. Nochmal zehnmal G schaltet
+ihn wieder aus.
 
 ## Outlook-Datendateien (.pst) importieren
 
@@ -301,13 +311,18 @@ Zeilen, die gerade zu sehen sind, auch bei tausenden Mails im Ordner.
 **Im Hintergrund weiterlaufen** (Einstellungen › Allgemein): Schließt du das
 Fenster, entfernt Briefkarsten die Oberfläche ganz aus dem Speicher. Abruf,
 Benachrichtigungen und der rote Punkt am Symbol im Infobereich laufen weiter.
-Ein Klick auf das Symbol baut das Fenster in etwa einer Sekunde wieder auf; dabei
+Ein Linksklick auf das Symbol öffnet Briefkarsten, ein Rechtsklick zeigt das Menü
+mit „Briefkarsten öffnen“ und „Beenden“, auch unter Linux (KDE Plasma, GNOME mit
+AppIndicator-Erweiterung, Xfce, Cinnamon). Das Öffnen baut das Fenster in etwa einer Sekunde wieder auf; dabei
 öffnet sich der Posteingang neu.
 
-**Hardwarebeschleunigung** (nur Linux, Einstellungen › Darstellung): Standard ist
-aus, weil die Grafikkarte für die Oberfläche und jede geöffnete Mail zusätzlichen
-Speicher belegt. Ruckelt das Scrollen auf deinem Rechner, schalte sie ein; die
-Änderung wirkt sofort.
+**Hardwarebeschleunigung** (Linux und Windows, Einstellungen › Darstellung): Standard
+ist aus, weil die Grafikkarte für die Oberfläche und jede geöffnete Mail zusätzlichen
+Speicher belegt (unter Windows der „WebView2 GPU-Prozess“ im Task-Manager). Ruckelt
+das Scrollen auf deinem Rechner, schalte sie ein. Unter Linux wirkt die Änderung
+sofort, unter Windows nach einem Neustart von Briefkarsten.
+
+Unter Windows gibt Briefkarsten außerdem Speicher frei, solange das Fenster minimiert ist.
 
 ## Updates
 

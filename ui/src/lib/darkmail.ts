@@ -8,10 +8,9 @@
 //
 // Jetzt bleiben Bilder, Videos und SVG-Grafiken unangetastet. Stattdessen bekommen Text-,
 // Hintergrund- und Rahmenfarben eine dunkle Entsprechung: Die Helligkeit wird im OKLab-Farbraum
-// umgekehrt, Farbton und Sättigung bleiben erhalten. Kräftig farbige Hintergründe (Knöpfe,
-// Balken in Markenfarbe) bleiben wie gestaltet. Für Text gilt: Hat die Originalfarbe auf dem
-// neuen Hintergrund mehr Kontrast (etwa weiße Schrift auf einem blauen Knopf), bleibt sie
-// stehen, und zu schwacher Kontrast wird im selben Farbton auf 4,5:1 angehoben.
+// umgekehrt, der Farbton bleibt erhalten. Jede Fläche wird dunkel, auch Knöpfe in Markenfarbe
+// (die nur so weit, dass weiße Schrift gut lesbar ist), und jede Schrift wird hell, mit
+// mindestens 7:1 Kontrast zu ihrem Hintergrund.
 
 /** Farbe mit Kanälen 0–255 und Deckkraft 0–1. */
 export type Rgba = [number, number, number, number];
@@ -91,17 +90,29 @@ export function darken(c: Rgba): Rgba {
   return [r, g, bl, c[3]];
 }
 
-/** Ab dieser Buntheit (OKLab-Chroma) gilt ein Hintergrund als Markenfarbe, etwa ein Knopf. */
-const BRAND_CHROMA = 0.1;
+/** Höchste Helligkeit (OKLab L) eines Hintergrunds im dunklen Modus, auch für Knöpfe in Markenfarbe. */
+const BG_MAX_L = 0.44;
 
 /**
- * Hintergrund- oder Rahmenfarbe für den dunklen Modus: Weiß, Grau und Pastelltöne werden
- * umgekehrt, kräftige Farben (Knöpfe, Balken in Markenfarbe) bleiben, wie der Absender sie
- * gestaltet hat. Die Schrift darauf behält dann ebenfalls ihre Farbe (siehe darkText).
+ * Hintergrund- oder Rahmenfarbe für den dunklen Modus. Jede Fläche wird dunkel, damit helle
+ * Schrift darauf immer lesbar ist: Weiß und Grau werden umgekehrt, Pastelltöne werden dunkel,
+ * behalten aber verstärkt ihren Farbton und bleiben etwas heller als Grau. Kräftige Farben
+ * (Knöpfe, Balken in Markenfarbe) behalten Farbton und Sättigung und werden nur so weit
+ * abgedunkelt, dass weiße Schrift darauf gut lesbar ist.
  */
 export function darkBg(c: Rgba): Rgba {
-  const [, a, b] = toOklab(c[0], c[1], c[2]);
-  return Math.hypot(a, b) > BRAND_CHROMA ? c : darken(c);
+  const [L, a, b] = toOklab(c[0], c[1], c[2]);
+  const chroma = Math.hypot(a, b);
+  if (chroma < 0.01) return darken(c);
+  const k = Math.min(1, chroma / 0.1);
+  // Pastell (wenig Farbe): Helligkeit umkehren wie bei Grau, Farbton verstärken.
+  const inverted = L_DARK + 0.06 * k + (L_LIGHT - L_DARK) * (1 - Math.max(0, Math.min(1, L)));
+  // Kräftige Farbe: Helligkeit behalten, aber höchstens BG_MAX_L.
+  const kept = Math.min(L, BG_MAX_L);
+  const L2 = inverted * (1 - k) + Math.max(inverted, kept) * k;
+  const boost = k < 1 ? 1 + 1.5 * k : 1;
+  const [r, g, bl] = fromOklab(Math.min(L2, BG_MAX_L), a * boost, b * boost);
+  return [r, g, bl, c[3]];
 }
 
 /** Relative Leuchtdichte nach WCAG. */
@@ -121,26 +132,25 @@ export function over(c: Rgba, bg: Rgba): Rgba {
   return [c[0] * a + bg[0] * (1 - a), c[1] * a + bg[1] * (1 - a), c[2] * a + bg[2] * (1 - a), 1];
 }
 
-/** Mindestkontrast für Text nach WCAG AA. */
-const MIN_CONTRAST = 4.5;
+/** Mindestkontrast für Text; über WCAG AA (4,5:1), damit Schrift im dunklen Modus klar hervortritt. */
+const MIN_CONTRAST = 7;
+/** Mindesthelligkeit (OKLab L) von Text im dunklen Modus. */
+const TEXT_MIN_L = 0.82;
 
 /**
- * Textfarbe für den dunklen Modus: die umgekehrte, außer das Original ist auf dem neuen
- * Hintergrund besser lesbar. Reicht der Kontrast nicht (etwa Markenrot als Überschrift),
- * wird die Farbe im selben Farbton heller beziehungsweise dunkler, bis er reicht.
+ * Textfarbe für den dunklen Modus: immer hell. Dunkle Schrift wird umgekehrt (Schwarz wird
+ * fast Weiß), helle bleibt hell, farbige behält ihren Farbton. Reicht der Kontrast zum
+ * Hintergrund nicht, wird sie weiter aufgehellt, notfalls bis Weiß.
  */
 export function darkText(orig: Rgba, bg: Rgba): Rgba {
-  const mapped = darken(orig);
-  const pick = contrast(over(orig, bg), bg) > contrast(over(mapped, bg), bg) ? orig : mapped;
-  if (contrast(over(pick, bg), bg) >= MIN_CONTRAST) return pick;
-  const [L, a, b] = toOklab(pick[0], pick[1], pick[2]);
-  const up = luminance(bg) < 0.18;
-  let best = pick;
-  for (let i = 1; i <= 20; i++) {
-    const L2 = up ? L + (1 - L) * i / 20 : L * (1 - i / 20);
-    const [r, g, bl] = fromOklab(L2, a, b);
-    best = [r, g, bl, 1];
-    if (contrast(best, bg) >= MIN_CONTRAST) break;
+  const [L, a, b] = toOklab(orig[0], orig[1], orig[2]);
+  const inv = L_DARK + (L_LIGHT - L_DARK) * (1 - Math.max(0, Math.min(1, L)));
+  let L2 = Math.max(TEXT_MIN_L, L, inv);
+  let best: Rgba = [...fromOklab(L2, a, b), 1];
+  for (let i = 1; i <= 20 && contrast(best, bg) < MIN_CONTRAST; i++) {
+    L2 = Math.min(1, L2 + 0.02);
+    const fade = 1 - i / 20;
+    best = [...fromOklab(L2, a * fade, b * fade), 1];
   }
   return best;
 }
@@ -189,7 +199,7 @@ export function setDark(doc: Document, on: boolean): void {
   type Change = { el: HTMLElement; props: [string, string][] };
   const changes: Change[] = [];
 
-  const visit = (el: Element, parent: { color: string; bg: Rgba } | null) => {
+  const visit = (el: Element, parent: { bg: Rgba } | null) => {
     if (KEEP.has(el.tagName.toUpperCase()) || el.namespaceURI === "http://www.w3.org/2000/svg") return;
     const cs = view.getComputedStyle(el);
     const props: [string, string][] = [];
@@ -200,30 +210,31 @@ export function setDark(doc: Document, on: boolean): void {
     if (image && image !== "none" && /url\(/i.test(image)) return;
     let bg = parent?.bg ?? DARK_BASE;
     const bgc = parseColor(cs.backgroundColor);
-    let ownBg = false;
     if (bgc && bgc[3] > 0) {
       const d = darkBg(bgc);
       props.push(["background-color", formatColor(d)]);
       bg = over(d, bg);
-      ownBg = true;
     }
     if (image && image !== "none" && /gradient/i.test(image)) {
       props.push(["background-image", darkenAll(image)]);
-      ownBg = true;
     }
     for (const side of SIDES) {
       if (cs.getPropertyValue(`border-${side}-style`) === "none" || parseFloat(cs.getPropertyValue(`border-${side}-width`)) <= 0) continue;
       const bc = parseColor(cs.getPropertyValue(`border-${side}-color`));
       if (bc && bc[3] > 0) props.push([`border-${side}-color`, formatColor(darkBg(bc))]);
     }
-    // Textfarbe nur setzen, wo sie sich ändert; sonst erbt das Element sie vom Elternteil.
-    const color = cs.color;
-    if (!parent || ownBg || color !== parent.color) {
-      const c = parseColor(color);
-      if (c) props.push(["color", formatColor(darkText(c, bg))]);
-    }
+    // Textfarbe an jedem Element setzen: Auch bei gleicher Farbe wie beim Elternteil kann sie
+    // aus einer eigenen Stilregel stammen (etwa „td { color: #000 }“) und würde dann die
+    // umgefärbte Farbe des Elternteils nicht erben, sondern schwarz bleiben.
+    // Unbekannte Farbschreibweisen (etwa oklch()) gelten als Schwarz und werden damit hell.
+    const c = parseColor(cs.color) ?? [0, 0, 0, 1];
+    const text = formatColor(darkText(c, bg));
+    props.push(["color", text]);
+    // Manche Mails färben Schrift über -webkit-text-fill-color; die würde „color“ überdecken.
+    const fill = cs.getPropertyValue("-webkit-text-fill-color");
+    if (fill && fill !== cs.color && fill !== "currentcolor") props.push(["-webkit-text-fill-color", text]);
     if (props.length && "style" in el) changes.push({ el: el as HTMLElement, props });
-    const mine = { color, bg };
+    const mine = { bg };
     for (const child of Array.from(el.children)) visit(child, mine);
   };
   visit(root, null);

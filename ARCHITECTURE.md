@@ -99,7 +99,8 @@ Ordner-Symbole in Kontofarbe, Ungelesen-Zahl als Abzeichen, Trennstriche zwische
 Konten, Hinweis-Pfeile beim Scrollen. Schnellaktionen in der Mailliste erscheinen
 nur beim Überfahren oder bei Tastaturfokus. Das Minispiel passt die Pixelgröße
 seines Canvas per ResizeObserver an angezeigte Breite und devicePixelRatio an,
-damit es vergrößert scharf bleibt. Statt einer Statusleiste unten zeigt ein Ring neben
+damit es vergrößert scharf bleibt. Ein Godmode zum Testen (zehnmal G, `tapCounter` in
+`minigame.ts`) setzt `State.god`: kein Schaden, kein Gully-Sturz, kein Rekord. Statt einer Statusleiste unten zeigt ein Ring neben
 der Suche den Abgleich (grün aktuell, gelb drehend beim Abgleich, rot bei Fehler),
 ein Klick zeigt den Stand je Konto.
 
@@ -109,9 +110,15 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
 HTML-Mails im dunklen Modus (`ui/src/lib/darkmail.ts`): Kein CSS-Filter mehr über
 der ganzen Mail. Stattdessen liest die App die berechneten Farben jedes Elements im
 Mail-iframe und setzt dunkle Entsprechungen als Inline-Stil: Helligkeit im OKLab-Farbraum
-umgekehrt, Farbton und Sättigung bleiben. Weiß, Grau und Pastell werden dunkel, kräftige
-Markenfarben (Knöpfe, Balken) bleiben, Text behält seine Originalfarbe, wenn sie auf dem
-neuen Hintergrund besser lesbar ist, und wird sonst bis zum Kontrast 4,5:1 aufgehellt.
+umgekehrt, Farbton bleibt. Grundsatz: jede Fläche dunkel, jede Schrift hell. Weiß und Grau
+werden dunkel, Pastellflächen ebenfalls, behalten aber verstärkt ihren Farbton und bleiben
+etwas heller als Grau. Kräftige Markenfarben (Knöpfe, Balken) behalten Farbton und
+Sättigung, werden aber höchstens OKLab-Helligkeit 0,44 hell. Schrift wird immer hell
+(mindestens OKLab 0,82, Schwarz wird fast Weiß, farbige behält ihren Farbton) und so weit
+aufgehellt, dass der Kontrast zum Hintergrund mindestens 7:1 beträgt. Die Textfarbe wird an
+jedem Element gesetzt, weil eine eigene Stilregel (etwa `td { color: #000 }`) sonst die
+umgefärbte Farbe des Elternteils verdeckt; `-webkit-text-fill-color` wird mit umgefärbt,
+unbekannte Farbschreibweisen gelten als Schwarz.
 Bilder, Videos, SVG und alles in Elementen mit Hintergrundbild bleiben unverändert, daher
 sehen Logos und Fotos echt aus. Sonne/Mond nimmt nur die eigenen Inline-Werte zurück.
 
@@ -135,7 +142,15 @@ Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
   die Zeile unter der Maus oder mit Fokus gerendert. Die Pfeiltasten scrollen zu
   Zeilen außerhalb des gerenderten Bereichs (`revealRow`). Beim Scrollen hängt die
   Liste nur die nächsten 200 Mails an, statt alle neu zu laden.
-- **Hardwarebeschleunigung** (nur Linux, `src-tauri/src/memory.rs`): Standard ist
+- **Windows (WebView2)**, ebenfalls `memory.rs`: Ohne Hardwarebeschleunigung (Standard)
+  startet WebView2 mit `--disable-gpu` (dazu die Vorgabe von wry, `msWebOOUI` usw. aus).
+  Die Argumente werden beim ersten Fenster festgelegt, weil WebView2 für alle Fenster
+  dieselben verlangt; eine Änderung gilt nach einem Neustart. Ist ein Fenster minimiert,
+  setzt `set_low_memory` das Speicherziel der WebView auf „niedrig“
+  (`ICoreWebView2_19::SetMemoryUsageTargetLevel`, Crate `webview2-com`), beim
+  Wiederherstellen wieder auf „normal“. Tobis Messung unter 0.3.5-RC1 (Fenster offen):
+  WebView2 gesamt 179 MB, davon Renderer 70 MB, GPU-Prozess 70 MB, Manager 27 MB.
+- **Hardwarebeschleunigung** (Linux, `src-tauri/src/memory.rs`): Standard ist
   aus (`HardwareAccelerationPolicy::Never`); WebKit legt dann für Oberfläche und
   jede geöffnete Mail keine eigenen Grafikpuffer an. Einschaltbar unter
   Einstellungen › Darstellung, gemerkt in der Datei `hardware-acceleration` im
@@ -146,12 +161,19 @@ Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
   ohne Code wird dann abgefangen. Abgleich, IDLE, Benachrichtigungen und Tray laufen
   im Rust-Teil weiter, der Tray zählt neue Mails selbst (`tray::add_unread`). Ein
   Klick auf das Symbol baut das Fenster neu auf (`open_main`).
+- **Tray-Symbol**: Linksklick öffnet Briefkarsten, Rechtsklick zeigt das Menü (Öffnen,
+  Beenden). Unter Windows über Tauri (`show_menu_on_left_click(false)`). Unter Linux meldet
+  das AppIndicator-Symbol von Tauri Klicks nicht einzeln; deshalb meldet sich Briefkarsten
+  dort selbst als StatusNotifierItem an (Crate `ksni`, Modul `tray::sni`): `Activate`
+  (Linksklick) öffnet das Fenster, das Menü kommt über D-Bus. Gibt es keinen
+  StatusNotifierWatcher, bleibt es beim Tauri-Symbol.
 - **Rust-Teil** (Linux mit glibc): höchstens zwei malloc-Arenen (`mallopt`) und alle
   30 Sekunden `malloc_trim`, damit Abgleiche mit tausenden Flag-Zeilen keinen
   Speicher dauerhaft belegen.
 
 Messung mit `tools/speicher` (Xvfb, Dovecot mit 10.500 Testmails, PSS aller Prozesse,
-Linux/WebKitGTK 2.52). Windows (WebView2) ist nicht gemessen.
+Linux/WebKitGTK 2.52). Unter Windows (WebView2) gibt es bisher nur die Messung aus dem
+Task-Manager oben.
 
 | Szenario | 0.3.4-RC1 | 0.3.5-RC1 |
 |---|---|---|
@@ -297,7 +319,10 @@ Linux/WebKitGTK 2.52). Windows (WebView2) ist nicht gemessen.
   fehlgeschlagen ohne gültige DKIM-Signatur), zeigt der Lesebereich einen roten
   Hinweis, die Liste ein Schild. Für Volksbanken, Raiffeisenbanken und
   Sparkassen (`REGIONAL`) gelten auch regionale .de/.at-Domains mit üblichem
-  Kürzel am Anfang („vb…“, „vr…“, „ksk…“). Ausnahmen je Absender unter Einstellungen › Datenschutz.
+  Kürzel am Anfang („vb…“, „vr…“, „ksk…“). Als echt gelten außerdem Marken-Endungen,
+  die nur die Marke selbst vergibt (`BRAND_TLDS`, etwa „teams.mail.microsoft“, „.dhl“),
+  und Länderdomains mit genau dem Markennamen bei verbreiteten Endungen („amazon.at“,
+  „paypal.ch“; nur Marken ab fünf Buchstaben). Ausnahmen je Absender unter Einstellungen › Datenschutz.
 - **Anhänge speichern**: Ein Systemdialog (`tauri-plugin-dialog`) fragt nach dem
   Ziel; der zuletzt gewählte Ordner gilt für die laufende Sitzung als Vorgabe.
   „Im Ordner zeigen“ öffnet nur den Download-Ordner oder Dateien, die in dieser
