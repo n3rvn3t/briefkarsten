@@ -21,7 +21,9 @@ export const PIGEON_HEART = 0.2;
 export const PIGEON_DROP = [430, 670] as const;
 
 export type Kind = "box" | "parcel" | "pickup" | "dog" | "fence" | "senior" | "chaser" | "thief" | "drone" | "monitor" | "bluescreen" | "tux"
-  | "rollator" | "pigeon" | "poison" | "heart" | "lava" | "comet" | "car" | "manhole" | "lizard" | "robot" | "laser";
+  | "rollator" | "pigeon" | "poison" | "heart" | "lava" | "comet" | "car" | "manhole" | "lizard" | "robot" | "laser"
+  // Katastrophen ab Stufe 11
+  | "quake" | "debris" | "wave" | "cloud" | "scorch" | "hail" | "boulder" | "dust" | "ufo" | "tornado" | "blackhole";
 export interface Thing {
   kind: Kind; x: number; y: number; w: number; h: number; done: boolean; vx: number;
   /** Fallgeschwindigkeit (abgeworfener Elektroschrott). */
@@ -59,6 +61,10 @@ export interface Thing {
   rx?: number;
   /** Laser: zurückgelegte Strecke relativ zum Roboter (für die Länge des Schweifs). */
   flown?: number;
+  /** Laser aus dem Ufo: grün statt rot. */
+  green?: boolean;
+  /** Gewitterwolke: schlägt mit einem Blitz ein, sobald sie diese x-Position erreicht. */
+  strikeAt?: number;
 }
 /** Spielfigur: Briefkarsten (Postbote), Briefkerstin (Postbotin) oder Briefbot (Postroboter). */
 export type Hero = "karsten" | "kerstin" | "bot";
@@ -108,18 +114,21 @@ export interface State {
   lizards: number[];
   /** In einen Gully gefallen: Sekunden seit dem Sturz (für das Versinken). */
   fell?: number;
+  /** Erdbeben: Restzeit des Wackelns in Sekunden. */
+  shake?: number;
 }
 
 /** Jede Stufe dauert gleich lang (Sekunden Laufzeit), egal wie viele Punkte es gibt. */
 export const LEVEL_SECS = 30;
 /** Grundgeschwindigkeit zu Beginn (Pixel je Sekunde); danach wird es stetig schneller. */
 export const START_SPEED = 300;
-export const MAX_LEVEL = 10;
+export const MAX_LEVEL = 20;
 /** So lange bleibt die Einblendung einer neuen Stufe stehen (Sekunden); solange kommt nichts Neues. */
 export const BANNER_SECS = 3;
 export const bannerShown = (s: State) => s.level > 1 && s.banner < BANNER_SECS;
 /** Ab diesen Stufen kommen neue Gegner und Pakete dazu. */
-export const UNLOCK = { senior: 2, tux: 2, car: 2, wideFence: 2, manhole: 3, longFence: 4, parcel: 3, thief: 3, chaser: 4, drone: 5, carDrive: 5, pigeon: 6, volcano: 7, lava: 8, comet: 9, robot: 10 } as const;
+export const UNLOCK = { senior: 2, tux: 2, car: 2, wideFence: 2, manhole: 3, longFence: 4, parcel: 3, thief: 3, chaser: 4, drone: 5, carDrive: 5, pigeon: 6, volcano: 7, lava: 8, comet: 9, robot: 10,
+  quake: 11, storm: 12, flood: 13, thunder: 14, hail: 15, boulder: 16, sand: 17, ufo: 18, tornado: 19, blackhole: 20 } as const;
 /** Gewicht der Kometen in der Auswahl ab Stufe 9 (zum Vergleich: Briefkasten 50, Lava 18). */
 export const COMET_WEIGHT = 28;
 /** Kometen sind verschieden groß (Durchmesser in Pixeln). */
@@ -140,6 +149,27 @@ export const ROBOT_WALK = 250;
 export const LASER_SPEED = 1000;
 /** Augenposition relativ zur linken oberen Ecke des Roboters. */
 const ROBOT_EYE = { x: 23, y: 25 } as const;
+/** Erdspalten (Breite min/max) und wie lange der Boden beim Aufreißen wackelt. */
+export const QUAKE_W = [50, 90] as const;
+export const QUAKE_SHAKE = 0.8;
+/** Sturmtrümmer fliegen entweder hoch (geduckt bleiben, also nicht springen) oder tief (springen). */
+export const DEBRIS_HIGH = GROUND - 92;
+export const DEBRIS_LOW = GROUND - 24;
+/** Gewitter: so lange vor dem Einschlag flackert die Wolke (in Pixeln vor dem Blitzpunkt). */
+export const CLOUD_WARN = 160;
+/** Breite der Strompfütze nach dem Blitz. */
+export const SCORCH_W = 50;
+/** Hagel: Körner je Schauer (min/max). */
+export const HAIL_COUNT = [3, 5] as const;
+/** Ufo: so lange leuchtet es grün, bevor der Strahl kommt (Sekunden). */
+export const UFO_CHARGE = 0.6;
+/** Ufo schwebt mit dieser Geschwindigkeit über den Bildschirm (Pixel je Sekunde). */
+export const UFO_DRIFT = 160;
+/** Tornado: so hoch wie der Kampfroboter, nur mit Doppelsprung zu überwinden. */
+export const TORNADO_H = 150;
+/** Schwarzes Loch: Schwerkraft-Faktor, solange es im Bild ist, und seine Driftgeschwindigkeit. */
+export const BLACKHOLE_GRAVITY = 0.7;
+export const BLACKHOLE_DRIFT = 70;
 /** So lange schützt die Postrüstung. */
 export const SHIELD_SECS = 5;
 /** So lange vor seinem Auftauchen warnt ein Ausrufezeichen vor dem Verfolger. */
@@ -242,6 +272,16 @@ export function spawnTable(level: number): [Kind, number][] {
   if (level >= UNLOCK.lava) t.push(["lava", 18]);
   if (level >= UNLOCK.comet) t.push(["comet", COMET_WEIGHT]);
   if (level >= UNLOCK.robot) t.push(["robot", 14]);
+  if (level >= UNLOCK.quake) t.push(["quake", 16]);
+  if (level >= UNLOCK.storm) t.push(["debris", 18]);
+  if (level >= UNLOCK.flood) t.push(["wave", 14]);
+  if (level >= UNLOCK.thunder) t.push(["cloud", 12]);
+  if (level >= UNLOCK.hail) t.push(["hail", 10]);
+  if (level >= UNLOCK.boulder) t.push(["boulder", 16]);
+  if (level >= UNLOCK.sand) t.push(["dust", 6]);
+  if (level >= UNLOCK.ufo) t.push(["ufo", 10]);
+  if (level >= UNLOCK.tornado) t.push(["tornado", 10]);
+  if (level >= UNLOCK.blackhole) t.push(["blackhole", 5]);
   return t;
 }
 
@@ -262,6 +302,8 @@ function spawn(s: State, rnd: () => number) {
   // Der Kasten kommt nicht direkt hinter dem Paket, sondern erst nach einer zufälligen Strecke.
   if (kind === "parcel" && s.t < (s.parcelFrom ?? 0)) kind = "box";
   // Uhr läuft ab dem ersten Paket seit der letzten Abgabe.
+  // Nur ein Schwarzes Loch zur Zeit.
+  if (kind === "blackhole" && s.things.some((th) => th.kind === "blackhole")) kind = "box";
   if (kind === "pickup" && pending === 0) s.parcelFrom = s.t + PARCEL_GAP[0] + rnd() * (PARCEL_GAP[1] - PARCEL_GAP[0]);
   const x = W + 20;
   let thing: Thing;
@@ -355,6 +397,68 @@ function spawn(s: State, rnd: () => number) {
       // Kampfroboter: stapft mit, lädt sein Auge auf und schießt einmal mit dem Laser.
       thing = { kind, x, y: GROUND - ROBOT_H, w: ROBOT_W, h: ROBOT_H, done: false, vx: -ROBOT_WALK };
       break;
+    case "quake":
+      // Erdbeben: Der Boden wackelt und reißt auf. Die Spalte wie eine Lavagrube überspringen.
+      thing = { kind, x, y: GROUND, w: QUAKE_W[0] + rnd() * (QUAKE_W[1] - QUAKE_W[0]), h: H - GROUND, done: false, vx: 0 };
+      s.shake = QUAKE_SHAKE;
+      s.pops.push({ x: W - 160, y: 70, text: "Erdbeben!", t: 0 });
+      break;
+    case "debris": {
+      // Sturm: Trümmer fliegen entgegen, entweder hoch (unten bleiben) oder tief (springen).
+      const high = rnd() < 0.45;
+      thing = { kind, x, y: high ? DEBRIS_HIGH : DEBRIS_LOW, w: 26, h: 18, done: false, vx: 240 };
+      thing.coat = Math.floor(rnd() * 3) % 3;
+      break;
+    }
+    case "wave": {
+      // Hochwasser: Flutwelle rollt entgegen.
+      const h = 40 + rnd() * 14;
+      thing = { kind, x, y: GROUND - h, w: 70, h, done: false, vx: 110 };
+      break;
+    }
+    case "cloud":
+      // Gewitterwolke: zieht langsam heran, flackert und schlägt dann mit einem Blitz ein.
+      thing = { kind, x, y: 18, w: 90, h: 36, done: false, vx: -(s.speed - 220), strikeAt: PX + 150 + rnd() * 250 };
+      break;
+    case "hail": {
+      // Hagelschauer: mehrere Körner, deren Schatten am Boden zeigen, wo sie einschlagen.
+      const n = HAIL_COUNT[0] + Math.floor(rnd() * (HAIL_COUNT[1] - HAIL_COUNT[0] + 1));
+      const stones: Thing[] = [];
+      for (let i = 0; i < n; i++) {
+        const size = 10 + rnd() * 6;
+        const fall = 330 + rnd() * 120;
+        const y = -20 - rnd() * 120;
+        const target = PX + 60 + rnd() * 420;
+        const secs = (GROUND - size - y) / fall;
+        stones.push({ kind, x: target + s.speed * secs, y, w: size, h: size, done: false, vx: 0, fall });
+      }
+      thing = stones.pop()!;
+      s.things.push(...stones);
+      break;
+    }
+    case "boulder": {
+      // Felslawine: Felsbrocken rollen heran.
+      const d = 36 + rnd() * 20;
+      thing = { kind, x, y: GROUND - d, w: d, h: d, done: false, vx: 160 };
+      break;
+    }
+    case "dust":
+      // Sandsturm: Eine Staubwand zieht durchs Bild und nimmt die Sicht. Tut selbst nicht weh.
+      thing = { kind, x, y: 0, w: 420, h: GROUND, done: false, vx: 180 };
+      break;
+    case "ufo":
+      // Ufo: schwebt langsam herüber, leuchtet grün auf und schießt einen Strahl.
+      thing = { kind, x, y: 40, w: 60, h: 22, done: false, vx: -(s.speed - UFO_DRIFT) };
+      break;
+    case "tornado":
+      // Tornado: so hoch, dass nur der Doppelsprung reicht.
+      thing = { kind, x, y: GROUND - TORNADO_H, w: 60, h: TORNADO_H, done: false, vx: 90 };
+      break;
+    case "blackhole":
+      // Schwarzes Loch am Himmel: driftet langsam vorbei, solange ist die Schwerkraft schwächer.
+      thing = { kind, x, y: 30, w: 46, h: 46, done: false, vx: -(s.speed - BLACKHOLE_DRIFT) };
+      s.pops.push({ x: W - 180, y: 90, text: "Schwerkraft lässt nach!", t: 0 });
+      break;
     case "manhole":
       // Offener Gullideckel: wer hineinfällt, hat sofort Feierabend.
       thing = { kind, x, y: GROUND, w: MANHOLE_W[0] + rnd() * (MANHOLE_W[1] - MANHOLE_W[0]), h: H - GROUND, done: false, vx: 0 };
@@ -367,8 +471,9 @@ function spawn(s: State, rnd: () => number) {
   }
   s.things.push(thing);
   // Höhere Stufe: dichter. Nach einem Verfolger kurz Luft lassen.
-  const dense = 1 - (s.level - 1) * 0.06;
-  const gap = (220 + rnd() * 260) * dense + (kind === "chaser" ? 260 : kind === "robot" ? 320 : 0);
+  const dense = Math.max(0.42, 1 - (s.level - 1) * 0.06);
+  const extra: Partial<Record<Kind, number>> = { chaser: 260, robot: 320, tornado: 300, ufo: 200, hail: 120, cloud: 120 };
+  const gap = (220 + rnd() * 260) * dense + (extra[kind] ?? 0);
   s.nextSpawn = gap * (s.speed / 260);
 }
 
@@ -380,17 +485,21 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   s.t += dt;
   s.banner += dt;
   levelUp(s);
-  s.speed = Math.min(520 + s.level * 20, START_SPEED + s.t * 4 + s.level * 18);
+  // Ab Stufe 12 wird es nicht mehr schneller; die Katastrophen reichen.
+  s.speed = Math.min(520 + Math.min(s.level, 12) * 20, START_SPEED + s.t * 4 + s.level * 18);
   const dx = s.speed * dt;
   s.dist += dx;
 
   const prevBottom = s.y + PH;
-  s.vy += GRAVITY * dt;
+  // Schwarzes Loch im Bild: schwächere Schwerkraft, alles schwebt länger.
+  const pull = s.things.some((th) => th.kind === "blackhole" && th.x < W && th.x + th.w > 0) ? BLACKHOLE_GRAVITY : 1;
+  s.vy += GRAVITY * pull * dt;
   s.y += s.vy * dt;
   if (s.y >= GROUND - PH) { s.y = GROUND - PH; s.vy = 0; s.jumping = false; s.doubled = false; }
   if (s.hurt > 0) s.hurt -= dt;
   if (s.shield > 0) s.shield = Math.max(0, s.shield - dt);
   if (s.poison > 0) s.poison = Math.max(0, s.poison - dt);
+  if (s.shake) s.shake = Math.max(0, s.shake - dt);
 
   s.nextSpawn -= dx;
   // Während der Stufen-Einblendung kommt nichts Neues dazu.
@@ -417,7 +526,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       if (hit(me, { x: th.x - 3, y: th.y - 3, w: 6, h: 6 })) {
         th.done = true;
         th.impact = 0;
-        damage(s, PX, s.y - 8, "Laser!");
+        damage(s, PX, s.y - 8, th.green ? "Ufo-Strahl!" : "Laser!");
       } else if (th.y >= GROUND) {
         th.y = GROUND;
         th.done = true;
@@ -425,21 +534,50 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       }
       continue;
     }
-    if (th.kind === "robot" && !th.fired) {
+    if ((th.kind === "robot" || th.kind === "ufo") && !th.fired) {
+      const ufo = th.kind === "ufo";
       if (th.charge === undefined && th.x + th.w <= W - 10) th.charge = 0;
       else if (th.charge !== undefined) {
         th.charge += dt;
-        if (th.charge >= ROBOT_CHARGE) {
-          // Schuss aus dem Auge auf die Stelle, an der der Postbote gerade steht.
+        if (th.charge >= (ufo ? UFO_CHARGE : ROBOT_CHARGE)) {
+          // Schuss aus dem Auge (beim Ufo von unten) auf die Stelle, an der der Postbote gerade steht.
           th.fired = true;
-          const ex = th.x + ROBOT_EYE.x, ey = th.y + ROBOT_EYE.y;
+          const ex = th.x + (ufo ? th.w / 2 : ROBOT_EYE.x), ey = th.y + (ufo ? th.h : ROBOT_EYE.y);
           const tx = PX + PW / 2, ty = GROUND;
           const len = Math.hypot(tx - ex, ty - ey) || 1;
-          dropped.push({ kind: "laser", x: ex, y: ey, w: 6, h: 6, done: false, vx: 0,
+          dropped.push({ kind: "laser", x: ex, y: ey, w: 6, h: 6, done: false, vx: 0, green: ufo || undefined,
             bx: ((tx - ex) / len) * LASER_SPEED, by: ((ty - ey) / len) * LASER_SPEED, rx: -(s.speed + th.vx) });
         }
       }
     }
+    // Ufo, Staubwand und Wolke selbst tun nicht weh; Schwarzes Loch nur bei Berührung.
+    if (th.kind === "ufo" || th.kind === "dust") continue;
+    if (th.kind === "cloud") {
+      if (!th.done && th.x + th.w / 2 <= th.strikeAt!) {
+        // Blitz: schlägt senkrecht unter der Wolke ein und hinterlässt eine Strompfütze.
+        th.done = true;
+        const cx = th.x + th.w / 2;
+        const feet = PX + PW / 2;
+        if (!s.jumping && Math.abs(cx - feet) < SCORCH_W / 2) damage(s, PX, s.y - 8, "Blitz!");
+        dropped.push({ kind: "scorch", x: cx - SCORCH_W / 2, y: GROUND, w: SCORCH_W, h: H - GROUND, done: false, vx: 0, impact: 0, by: th.y + th.h });
+      }
+      continue;
+    }
+    if (th.kind === "hail") {
+      if (th.impact !== undefined) { th.impact += dt; continue; }
+      th.y += th.fall! * dt;
+      if (!th.done && hit(me, th)) { th.done = true; th.impact = 0; damage(s, PX, s.y - 8, "Hagel!"); continue; }
+      if (th.y >= GROUND - th.h) { th.y = GROUND - th.h; th.impact = 0; th.done = true; }
+      continue;
+    }
+    if (th.kind === "blackhole") {
+      if (!th.done && hit(me, { x: th.x + 8, y: th.y + 8, w: th.w - 16, h: th.h - 16 })) {
+        th.done = true;
+        damage(s, PX, s.y - 8, "Spaghettifiziert!");
+      }
+      continue;
+    }
+    if (th.kind === "scorch") th.impact = (th.impact ?? 0) + dt;
     if (th.kind === "comet") {
       if (th.impact !== undefined) {
         // Brennender Krater: wie die Lavagrube drüberspringen, sonst verbrennt man sich.
@@ -543,7 +681,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       }
       continue;
     }
-    if (th.kind === "lava") {
+    if (th.kind === "lava" || th.kind === "quake" || th.kind === "scorch") {
       // Nur wer am Boden steht und mit den Füßen über der Grube ist, fällt hinein.
       const feet = PX + PW / 2;
       if (!s.jumping && th.x + 6 < feet && th.x + th.w - 6 > feet) {
@@ -551,7 +689,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
         s.vy = JUMP * 0.85;
         s.jumping = true;
         s.doubled = true;
-        damage(s, PX, s.y - 8, "Heiß!");
+        damage(s, PX, s.y - 8, th.kind === "lava" ? "Heiß!" : th.kind === "quake" ? "Erdspalte!" : "Stromschlag!");
       }
       continue;
     }
@@ -642,7 +780,8 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   // Fallende Kometen starten weit rechts außerhalb und schweben erst ins Bild; sie dürfen dort
   // nicht gleich wieder aussortiert werden (deshalb kam früher nie einer an).
   s.things = s.things.filter((th) => (th.kind === "chaser" && !th.done ? true : th.x + th.w > -20)
-    && (th.x < W + 120 || (th.kind === "comet" && th.impact === undefined)));
+    && (th.x < W + 120 || ((th.kind === "comet" || th.kind === "hail") && th.impact === undefined))
+    && !(th.kind === "hail" && (th.impact ?? 0) > 0.4));
 }
 
 /** Kommt gleich ein Verfolger von hinten? Dann warnt ein Ausrufezeichen über dem Postboten. */
@@ -670,6 +809,7 @@ function breakStreak(s: State) {
 const OUCH: Partial<Record<Kind, string>> = {
   dog: "Wuff!", senior: "Na hören Sie mal!", chaser: "Erwischt!", rollator: "Rollator!",
   monitor: "Update fehlgeschlagen!", bluescreen: "Bluescreen!", car: "Blech!", fence: "Autsch, Zaun!", robot: "Blechkoloss!",
+  debris: "Sturmtrümmer!", wave: "Nass!", boulder: "Steinschlag!", tornado: "Herumgewirbelt!",
 };
 
 function levelUp(s: State) {
@@ -818,15 +958,27 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     ctx.scale(zoom + Math.sin(s.t * 3.1) * 0.025 * trip, zoom + Math.cos(s.t * 2.7) * 0.03 * trip);
     ctx.translate(-W / 2 + Math.sin(s.t * 1.7) * 10 * trip, -H / 2 + Math.cos(s.t * 2.1) * 5 * trip);
   }
-  // Himmel: ab dem Vulkan rauchig-rot, mit den Kometen nachtschwarz mit Sternen.
+  // Erdbeben: Die ganze Welt wackelt kurz.
+  if (s.shake) {
+    const k = Math.min(1, s.shake / QUAKE_SHAKE) * 5;
+    ctx.translate(Math.sin(s.t * 71) * k, Math.cos(s.t * 53) * k * 0.6);
+  }
+  // Himmel: ab dem Vulkan rauchig-rot, mit den Kometen nachtschwarz mit Sternen,
+  // im Sturm (Stufe 12 bis 16) grau mit Regen, im Sandsturm staubig gelb.
   const volcano = s.level >= UNLOCK.lava;
-  const space = s.level >= UNLOCK.comet;
+  const weather = skyWeather(s.level);
+  const space = s.level >= UNLOCK.comet && !weather;
   const sky = ctx.createLinearGradient(0, 0, 0, GROUND);
-  sky.addColorStop(0, space ? "#0b0d1c" : volcano ? (dark ? "#2a1418" : "#5a2a26") : dark ? "#1d2533" : "#dcecff");
-  sky.addColorStop(1, space ? "#3a1c1c" : volcano ? (dark ? "#5a2a18" : "#e08a4a") : dark ? "#2b3446" : "#f6fbff");
+  sky.addColorStop(0, weather === "storm" ? "#151b26" : weather === "sand" ? "#5e4122" : space ? "#0b0d1c" : volcano ? (dark ? "#2a1418" : "#5a2a26") : dark ? "#1d2533" : "#dcecff");
+  sky.addColorStop(1, weather === "storm" ? "#3d4a5c" : weather === "sand" ? "#b9874e" : space ? "#3a1c1c" : volcano ? (dark ? "#5a2a18" : "#e08a4a") : dark ? "#2b3446" : "#f6fbff");
   ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(-20, -20, W + 40, H + 40);
   if (space) drawStars(ctx, s);
+  // Wetterleuchten ab dem Gewitter.
+  if (weather === "storm" && s.level >= UNLOCK.thunder && Math.sin(s.t * 1.3) > 0.97) {
+    ctx.fillStyle = "rgba(220,230,255,0.25)";
+    ctx.fillRect(0, 0, W, GROUND);
+  }
   if (s.level >= UNLOCK.volcano) drawVolcano(ctx, s, volcano);
 
   // Häuser im Hintergrund (Parallaxe)
@@ -888,9 +1040,23 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     else if (th.kind === "car") drawCar(ctx, th, dark);
     else if (th.kind === "manhole") drawManhole(ctx, th, dark);
     else if (th.kind === "lizard") { if (!th.done) drawLizard(ctx, th, s.t); }
+    else if (th.kind === "quake") drawQuake(ctx, th);
+    else if (th.kind === "debris") drawDebris(ctx, th, s.t);
+    else if (th.kind === "wave") drawWave(ctx, th, s.t);
+    else if (th.kind === "cloud") drawCloud(ctx, th, s.t);
+    else if (th.kind === "scorch") drawScorch(ctx, th, s.t);
+    else if (th.kind === "hail") drawHail(ctx, th);
+    else if (th.kind === "boulder") drawBoulder(ctx, th);
+    else if (th.kind === "ufo") drawUfo(ctx, th, s.t, robotGlow(th, UFO_CHARGE));
+    else if (th.kind === "tornado") drawTornado(ctx, th, s.t);
+    else if (th.kind === "blackhole") drawBlackhole(ctx, th, s.t);
+    else if (th.kind === "dust") { /* Staubwand kommt erst nach allen Dingen. */ }
     else drawFence(ctx, th, dark);
     if (fallen) ctx.restore();
   }
+  // Regen im Sturm, Staubwand im Sandsturm: liegen über allem außer der Spielfigur.
+  if (weather === "storm") drawRain(ctx, s);
+  for (const th of s.things) if (th.kind === "dust") drawDust(ctx, th, s.t);
   // Warnpfeil, solange ein Verfolger noch links außerhalb ist.
   if (s.things.some((th) => th.kind === "chaser" && !th.done && th.x < 0) && Math.floor(s.t * 6) % 2) {
     ctx.fillStyle = "#d13438";
@@ -1355,6 +1521,16 @@ export const NEWS: Record<number, { icon: NewsIcon; label: string; hint: string;
     { icon: "robot", label: "Kampfroboter", hint: "nur mit Doppelsprung drüber" },
     { icon: "laser", label: "Laseraugen", hint: "rotes Glühen warnt, springen" },
   ],
+  [UNLOCK.quake]: [{ icon: "quake", label: "Erdbeben", hint: "der Boden reißt auf, Spalten überspringen" }],
+  [UNLOCK.storm]: [{ icon: "debris", label: "Sturm", hint: "Trümmer fliegen tief (springen) oder hoch (unten bleiben)" }],
+  [UNLOCK.flood]: [{ icon: "wave", label: "Hochwasser", hint: "Flutwellen rollen heran, drüberspringen" }],
+  [UNLOCK.thunder]: [{ icon: "cloud", label: "Gewitter", hint: "flackernde Wolke warnt, Strompfützen meiden" }],
+  [UNLOCK.hail]: [{ icon: "hail", label: "Hagel", hint: "Schatten am Boden zeigen den Einschlag" }],
+  [UNLOCK.boulder]: [{ icon: "boulder", label: "Felslawine", hint: "rollende Felsen überspringen" }],
+  [UNLOCK.sand]: [{ icon: "dust", label: "Sandsturm", hint: "Staubwände nehmen die Sicht" }],
+  [UNLOCK.ufo]: [{ icon: "ufo", label: "Ufos", hint: "grünes Leuchten warnt vor dem Strahl" }],
+  [UNLOCK.tornado]: [{ icon: "tornado", label: "Tornados", hint: "nur mit Doppelsprung drüber" }],
+  [UNLOCK.blackhole]: [{ icon: "blackhole", label: "Schwarzes Loch", hint: "schwache Schwerkraft, nicht hineinspringen" }],
 };
 
 const ICON = 28;
@@ -1454,6 +1630,36 @@ function drawNewsIcon(ctx: CanvasRenderingContext2D, icon: NewsIcon, x: number, 
       break;
     }
     case "robot": sprite(ROBOT_W + 20, ROBOT_H + 6, () => drawRobot(ctx, 10, GROUND - ROBOT_H, t, 0)); break;
+    case "quake":
+      ctx.translate(x + 1, y + 6); ctx.scale(0.42, 0.42); ctx.translate(0, -GROUND);
+      ctx.fillStyle = "#8a8580"; ctx.fillRect(-4, GROUND - 2, 70, 4);
+      drawQuake(ctx, { kind: "quake", x: 20, y: GROUND, w: 26, h: H - GROUND, done: false, vx: 0 });
+      break;
+    case "debris": sprite(30, 30, (th) => drawDebris(ctx, { ...th, x: 2, y: th.y + 6, w: 26, h: 18, coat: 2 }, 0)); break;
+    case "wave": sprite(120, 60, (th) => drawWave(ctx, { ...th, w: 60, y: th.y + 6, h: 54 }, t)); break;
+    case "cloud":
+      sprite(90, 60, (th) => {
+        drawCloud(ctx, { ...th, h: 36, done: true }, t);
+        drawBolt(ctx, 45, th.y + 34, GROUND, 1);
+      });
+      break;
+    case "hail":
+      for (const [hx, hy, r] of [[8, 9, 5], [19, 6, 4], [15, 19, 5.5]]) {
+        ctx.fillStyle = "#e8f6ff"; ctx.strokeStyle = "#5f8fb6"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(x + hx, y + hy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      break;
+    case "boulder": sprite(46, 46, (th) => drawBoulder(ctx, th)); break;
+    case "dust":
+      ctx.strokeStyle = "#a8743a"; ctx.lineWidth = 3; ctx.lineCap = "round";
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath(); ctx.moveTo(x + 2 + i * 3, y + 7 + i * 7); ctx.lineTo(x + 22 - i * 2, y + 7 + i * 7);
+        ctx.arc(x + 22 - i * 2, y + 4 + i * 7, 3, Math.PI / 2, -Math.PI / 2, true); ctx.stroke();
+      }
+      break;
+    case "ufo": sprite(60, 26, (th) => drawUfo(ctx, { ...th, h: 22 }, 0, 0)); break;
+    case "tornado": sprite(80, TORNADO_H, (th) => drawTornado(ctx, { ...th, x: 10, w: 60 }, t)); break;
+    case "blackhole": sprite(70, 70, (th) => drawBlackhole(ctx, { ...th, x: 12, y: th.y + 12, w: 46, h: 46 }, t)); break;
     case "laser": {
       ctx.restore(); ctx.save();
       drawBeam(ctx, x + 24, y + 4, x + 4, y + 24, 0.6);
@@ -1982,7 +2188,7 @@ function drawLava(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
 }
 
 /** Glühen des Roboterauges: 0 aus, bis 1 kurz vor dem Schuss. */
-const robotGlow = (th: Thing) => (th.fired || th.charge === undefined ? 0 : Math.min(1, th.charge / ROBOT_CHARGE));
+const robotGlow = (th: Thing, secs = ROBOT_CHARGE) => (th.fired || th.charge === undefined ? 0 : Math.min(1, th.charge / secs));
 
 /** Großer Kampfroboter (ROBOT_W × ROBOT_H) mit Visier; das Auge glüht vor dem Schuss rot auf. */
 function drawRobot(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, glow: number) {
@@ -2038,11 +2244,11 @@ function drawRobot(ctx: CanvasRenderingContext2D, x: number, y: number, t: numbe
 }
 
 /** Laserstrahl mit Glühen von (x0, y0) nach (x1, y1). */
-function drawBeam(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, width = 1) {
+function drawBeam(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, width = 1, green = false) {
   ctx.save();
   ctx.lineCap = "round";
-  ctx.shadowColor = "#ff2a1f"; ctx.shadowBlur = 16;
-  ctx.strokeStyle = "rgba(255,60,40,0.55)"; ctx.lineWidth = 10 * width;
+  ctx.shadowColor = green ? "#3dff6e" : "#ff2a1f"; ctx.shadowBlur = 16;
+  ctx.strokeStyle = green ? "rgba(60,255,110,0.55)" : "rgba(255,60,40,0.55)"; ctx.lineWidth = 10 * width;
   ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
   ctx.strokeStyle = "#fff1ee"; ctx.lineWidth = 3.5 * width;
   ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
@@ -2070,7 +2276,7 @@ function drawLaser(ctx: CanvasRenderingContext2D, th: Thing, s: State) {
   const rx = th.bx! - (th.rx ?? 0), ry = th.by!;
   const len = Math.hypot(rx, ry) || 1;
   const tail = Math.min(150, th.flown ?? 0);
-  drawBeam(ctx, th.x - (rx / len) * tail, th.y - (ry / len) * tail, th.x, th.y);
+  drawBeam(ctx, th.x - (rx / len) * tail, th.y - (ry / len) * tail, th.x, th.y, 1, th.green);
   void s;
 }
 
@@ -2120,6 +2326,304 @@ function drawComet(ctx: CanvasRenderingContext2D, th: Thing, s: State) {
   ctx.fillStyle = "#ffb02e";
   ctx.beginPath(); ctx.arc(cx - 3 * k, cy + 2 * k, 4 * k, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(cx + 4 * k, cy - 4 * k, 2.5 * k, 0, Math.PI * 2); ctx.fill();
+}
+
+/** Wetter am Himmel: Sturm von Stufe 12 bis 16, Sandsturm auf Stufe 17, sonst keins. */
+export function skyWeather(level: number): "storm" | "sand" | null {
+  if (level >= UNLOCK.storm && level < UNLOCK.sand) return "storm";
+  if (level >= UNLOCK.sand && level < UNLOCK.ufo) return "sand";
+  return null;
+}
+
+/** Schräger Regen über dem ganzen Bild. */
+function drawRain(ctx: CanvasRenderingContext2D, s: State) {
+  ctx.save();
+  ctx.strokeStyle = "rgba(190,210,240,0.45)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = 0; i < 70; i++) {
+    const x = ((i * 113 + 7) % (W + 60)) - ((s.t * 520 + s.dist * 0.4) % (W + 60));
+    const y = ((i * 71) % H + s.t * 640) % H;
+    const xx = (x + W + 60) % (W + 60) - 30;
+    ctx.moveTo(xx, y); ctx.lineTo(xx - 6, y + 14);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Erdspalte: gezackter Riss im Boden mit Geröll an den Rändern. */
+function drawQuake(ctx: CanvasRenderingContext2D, th: Thing) {
+  ctx.fillStyle = "#14100e";
+  ctx.beginPath();
+  ctx.moveTo(th.x - 4, GROUND);
+  const steps = 6;
+  for (let i = 1; i < steps; i++) ctx.lineTo(th.x + (th.w * i) / steps, GROUND + (i % 2 ? 8 : 2));
+  ctx.lineTo(th.x + th.w + 4, GROUND);
+  ctx.lineTo(th.x + th.w - 6, H);
+  ctx.lineTo(th.x + 6, H);
+  ctx.closePath();
+  ctx.fill();
+  // Risse, die in den Gehweg laufen.
+  ctx.strokeStyle = "#14100e";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(th.x - 2, GROUND + 4); ctx.lineTo(th.x - 16, GROUND + 12); ctx.lineTo(th.x - 22, GROUND + 26);
+  ctx.moveTo(th.x + th.w + 2, GROUND + 5); ctx.lineTo(th.x + th.w + 18, GROUND + 16);
+  ctx.stroke();
+  // Abgebrochene Platten am Rand.
+  ctx.fillStyle = "#8a8580";
+  ctx.beginPath(); ctx.moveTo(th.x - 12, GROUND); ctx.lineTo(th.x - 2, GROUND - 7); ctx.lineTo(th.x + 4, GROUND); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(th.x + th.w - 4, GROUND); ctx.lineTo(th.x + th.w + 6, GROUND - 5); ctx.lineTo(th.x + th.w + 14, GROUND); ctx.fill();
+}
+
+/** Sturmtrümmer: wirbeln um sich selbst (Ast, Mülltonnendeckel oder Verkehrsschild). */
+function drawDebris(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
+  ctx.save();
+  ctx.translate(th.x + th.w / 2, th.y + th.h / 2);
+  ctx.rotate(t * 9 + th.x * 0.01);
+  if (th.coat === 1) {
+    ctx.fillStyle = "#4a5560";
+    ctx.beginPath(); ctx.ellipse(0, 0, 14, 9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#6b7884"; ctx.fillRect(-4, -2, 8, 4);
+  } else if (th.coat === 2) {
+    ctx.strokeStyle = "#8a8f98"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 12); ctx.stroke();
+    ctx.fillStyle = "#ffffff"; ctx.strokeStyle = "#d13438"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(11, 6); ctx.lineTo(-11, 6); ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else {
+    ctx.strokeStyle = "#6b4426"; ctx.lineWidth = 4; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(-14, 2); ctx.lineTo(14, -2); ctx.moveTo(2, 0); ctx.lineTo(8, -9); ctx.moveTo(-5, 1); ctx.lineTo(-9, 9); ctx.stroke();
+    ctx.fillStyle = "#3f8a3a";
+    ctx.beginPath(); ctx.arc(9, -10, 4, 0, Math.PI * 2); ctx.arc(-10, 10, 3.5, 0, Math.PI * 2); ctx.arc(14, -2, 3, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  // Windlinien hinter den Trümmern.
+  ctx.strokeStyle = "rgba(220,230,245,0.6)"; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(th.x + th.w + 6, th.y + 4); ctx.lineTo(th.x + th.w + 30, th.y + 4);
+  ctx.moveTo(th.x + th.w + 10, th.y + th.h - 3); ctx.lineTo(th.x + th.w + 40, th.y + th.h - 3);
+  ctx.stroke();
+}
+
+/** Flutwelle mit Schaumkrone. */
+function drawWave(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
+  const g = ctx.createLinearGradient(0, th.y, 0, GROUND);
+  g.addColorStop(0, "#3f8fd6"); g.addColorStop(1, "#1d4f8a");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(th.x, GROUND);
+  ctx.quadraticCurveTo(th.x + 2, th.y + 6, th.x + th.w * 0.35, th.y);
+  ctx.quadraticCurveTo(th.x + th.w * 0.7, th.y - 4, th.x + th.w * 0.55, th.y + th.h * 0.45);
+  ctx.quadraticCurveTo(th.x + th.w * 0.8, th.y + th.h * 0.3, th.x + th.w + 30, GROUND - 8);
+  ctx.lineTo(th.x + th.w + 60, GROUND);
+  ctx.closePath();
+  ctx.fill();
+  // Schaum auf dem Kamm
+  ctx.fillStyle = "#eaf6ff";
+  for (let i = 0; i < 5; i++) {
+    ctx.beginPath();
+    ctx.arc(th.x + th.w * 0.2 + i * 8, th.y + 2 + Math.sin(t * 10 + i) * 1.5 + (i > 2 ? i * 2 : 0), 4 - i * 0.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Wasser am Boden davor
+  ctx.fillStyle = "rgba(63,143,214,0.5)";
+  ctx.fillRect(th.x - 20, GROUND - 3, th.w + 90, 5);
+}
+
+/** Gewitterwolke; flackert vor dem Einschlag. */
+function drawCloud(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
+  const warn = !th.done && th.x + th.w / 2 <= th.strikeAt! + CLOUD_WARN;
+  const flash = warn && Math.floor(t * 14) % 2 === 0;
+  ctx.fillStyle = flash ? "#c9d2e6" : "#3a4252";
+  const x = th.x, y = th.y;
+  ctx.beginPath();
+  ctx.arc(x + 22, y + 22, 16, 0, Math.PI * 2);
+  ctx.arc(x + 44, y + 14, 20, 0, Math.PI * 2);
+  ctx.arc(x + 68, y + 22, 16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(x + 22, y + 22, 46, 14);
+  ctx.fillStyle = flash ? "#a9b4cc" : "#2b313d";
+  ctx.fillRect(x + 12, y + 30, 66, 6);
+  if (warn) drawAlert(ctx, x + th.w / 2, y + th.h + 14, t);
+}
+
+/** Zickzack-Blitz von oben nach unten. */
+function drawBolt(ctx: CanvasRenderingContext2D, x: number, y0: number, y1: number, alpha: number) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.shadowColor = "#bcd4ff"; ctx.shadowBlur = 18;
+  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 4; ctx.lineJoin = "miter";
+  ctx.beginPath();
+  ctx.moveTo(x, y0);
+  const n = 6;
+  for (let i = 1; i <= n; i++) ctx.lineTo(x + (i === n ? 0 : i % 2 ? 12 : -10), y0 + ((y1 - y0) * i) / n);
+  ctx.stroke();
+  ctx.strokeStyle = "#ffe14a"; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.restore();
+}
+
+/** Strompfütze nach dem Blitz, mit Funken. Direkt nach dem Einschlag noch mit Blitz. */
+function drawScorch(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
+  const cx = th.x + th.w / 2;
+  const age = th.impact ?? 1;
+  if (age < 0.25) drawBolt(ctx, cx, th.by ?? 50, GROUND, 1 - age / 0.25);
+  ctx.fillStyle = "#1e3a66";
+  ctx.beginPath(); ctx.ellipse(cx, GROUND + 4, th.w / 2, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "rgba(110,190,255,0.55)";
+  ctx.beginPath(); ctx.ellipse(cx, GROUND + 3, th.w / 2 - 5, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#ffe14a"; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let i = 0; i < 3; i++) {
+    if (Math.floor(t * 12 + i) % 3 === 0) continue;
+    const sx = th.x + 8 + ((i * 17) % (th.w - 14));
+    ctx.moveTo(sx, GROUND + 2); ctx.lineTo(sx + 3, GROUND - 6); ctx.lineTo(sx - 1, GROUND - 9); ctx.lineTo(sx + 2, GROUND - 16);
+  }
+  ctx.stroke();
+}
+
+/** Hagelkorn mit Schatten am Boden; zerspringt beim Aufprall. */
+function drawHail(ctx: CanvasRenderingContext2D, th: Thing) {
+  const cx = th.x + th.w / 2;
+  if (th.impact !== undefined) {
+    ctx.globalAlpha = Math.max(0, 1 - th.impact / 0.4);
+    ctx.fillStyle = "#dff3ff";
+    for (let i = 0; i < 4; i++) ctx.fillRect(cx - 8 + i * 5, GROUND - 3 - (i % 2) * 4 - th.impact * 20, 3, 3);
+    ctx.globalAlpha = 1;
+    return;
+  }
+  // Schatten: wird dunkler und größer, je näher das Korn kommt.
+  const near = Math.min(1, Math.max(0, (th.y + 140) / (GROUND + 140)));
+  ctx.fillStyle = `rgba(0,0,0,${0.15 + near * 0.35})`;
+  ctx.beginPath(); ctx.ellipse(cx, GROUND + 3, 4 + near * th.w * 0.6, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "rgba(220,240,255,0.35)";
+  ctx.fillRect(cx - 1, th.y - 18, 2, 16);
+  ctx.fillStyle = "#e8f6ff";
+  ctx.strokeStyle = "#8fb6d6"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(cx, th.y + th.h / 2, th.w / 2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath(); ctx.arc(cx - th.w * 0.15, th.y + th.h * 0.35, th.w * 0.15, 0, Math.PI * 2); ctx.fill();
+}
+
+/** Rollender Felsbrocken. */
+function drawBoulder(ctx: CanvasRenderingContext2D, th: Thing) {
+  const r = th.w / 2, cx = th.x + r, cy = th.y + r;
+  ctx.fillStyle = "rgba(0,0,0,0.25)";
+  ctx.beginPath(); ctx.ellipse(cx, GROUND + 2, r * 0.9, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(th.x / r);
+  ctx.fillStyle = "#7a6a5c";
+  ctx.beginPath();
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2, k = r * (0.88 + ((i * 7) % 3) * 0.06);
+    if (i === 0) ctx.moveTo(Math.cos(a) * k, Math.sin(a) * k); else ctx.lineTo(Math.cos(a) * k, Math.sin(a) * k);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#5a4c40";
+  ctx.beginPath(); ctx.arc(-r * 0.3, r * 0.2, r * 0.22, 0, Math.PI * 2); ctx.arc(r * 0.35, -r * 0.3, r * 0.15, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#4a3e34"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-r * 0.1, -r * 0.7); ctx.lineTo(r * 0.1, -r * 0.2); ctx.lineTo(-r * 0.05, r * 0.1); ctx.stroke();
+  ctx.restore();
+  // Staub hinter dem Brocken
+  ctx.fillStyle = "rgba(160,140,120,0.4)";
+  for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(th.x + th.w + 8 + i * 10, GROUND - 4 - i * 3, 5 + i * 2, 0, Math.PI * 2); ctx.fill(); }
+}
+
+/** Staubwand im Sandsturm: weiche Ränder, wirbelnde Körner, kaum Durchsicht. */
+function drawDust(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
+  ctx.save();
+  const g = ctx.createLinearGradient(th.x, 0, th.x + th.w, 0);
+  g.addColorStop(0, "rgba(190,140,80,0)");
+  g.addColorStop(0.18, "rgba(190,140,80,0.86)");
+  g.addColorStop(0.82, "rgba(190,140,80,0.86)");
+  g.addColorStop(1, "rgba(190,140,80,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(th.x, 0, th.w, H);
+  ctx.fillStyle = "rgba(120,80,40,0.55)";
+  for (let i = 0; i < 40; i++) {
+    const x = th.x + ((i * 53 + t * 300) % th.w);
+    const y = (i * 37 + Math.sin(t * 3 + i) * 14) % GROUND;
+    ctx.fillRect(x, y, 3, 2);
+  }
+  ctx.restore();
+}
+
+/** Ufo mit Kuppel und Lichtern; leuchtet vor dem Schuss grün. */
+function drawUfo(ctx: CanvasRenderingContext2D, th: Thing, t: number, glow: number) {
+  const cx = th.x + th.w / 2, y = th.y + Math.sin(t * 3 + th.x * 0.02) * 3;
+  if (glow > 0) {
+    ctx.save();
+    ctx.globalAlpha = 0.25 + glow * 0.35;
+    const cone = ctx.createLinearGradient(0, y + th.h, 0, GROUND);
+    cone.addColorStop(0, "rgba(80,255,120,0.9)"); cone.addColorStop(1, "rgba(80,255,120,0)");
+    ctx.fillStyle = cone;
+    ctx.beginPath(); ctx.moveTo(cx - 10, y + th.h); ctx.lineTo(cx + 10, y + th.h); ctx.lineTo(cx + 40, GROUND); ctx.lineTo(cx - 40, GROUND); ctx.fill();
+    ctx.restore();
+    drawAlert(ctx, cx, y - 22, t);
+  }
+  ctx.fillStyle = "rgba(160,240,255,0.85)";
+  ctx.beginPath(); ctx.ellipse(cx, y + 8, 14, 11, 0, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = "#3dbb5a";
+  ctx.beginPath(); ctx.arc(cx, y + 4, 4, 0, Math.PI * 2); ctx.fill();
+  const g = ctx.createLinearGradient(0, y + 6, 0, y + th.h);
+  g.addColorStop(0, "#c8ced8"); g.addColorStop(1, "#6b7380");
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.ellipse(cx, y + 13, th.w / 2, 8, 0, 0, Math.PI * 2); ctx.fill();
+  for (let i = 0; i < 5; i++) {
+    ctx.fillStyle = (Math.floor(t * 6) + i) % 2 ? "#ffd34a" : "#ff6b6b";
+    ctx.beginPath(); ctx.arc(cx - 20 + i * 10, y + 14, 2.2, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = glow > 0 ? "#3dff6e" : "#2e3540";
+  ctx.beginPath(); ctx.ellipse(cx, y + 20, 9, 3, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+/** Tornado: Trichter aus wirbelnden Ringen mit herumfliegendem Kleinkram. */
+function drawTornado(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
+  const cx = th.x + th.w / 2;
+  ctx.save();
+  for (let i = 0; i < 14; i++) {
+    const k = i / 13;
+    const y = th.y + k * th.h;
+    const r = 34 * (1 - k) + 6;
+    const sway = Math.sin(t * 4 + k * 4) * 8 * (1 - k * 0.5);
+    ctx.strokeStyle = `rgba(${110 + i * 4},${115 + i * 4},${125 + i * 3},${0.55 + k * 0.3})`;
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.ellipse(cx + sway, y, r, 5, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.fillStyle = "#6b4426";
+  for (let i = 0; i < 4; i++) {
+    const a = t * 6 + i * 1.6;
+    const k = ((i * 0.27 + t * 0.3) % 1);
+    ctx.fillRect(cx + Math.cos(a) * (36 * (1 - k) + 8), th.y + k * th.h, 5, 3);
+  }
+  ctx.fillStyle = "rgba(140,130,120,0.45)";
+  ctx.beginPath(); ctx.ellipse(cx, GROUND, 26, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+/** Schwarzes Loch mit leuchtender Akkretionsscheibe. */
+function drawBlackhole(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
+  const cx = th.x + th.w / 2, cy = th.y + th.h / 2, r = th.w / 2;
+  ctx.save();
+  const halo = ctx.createRadialGradient(cx, cy, r * 0.4, cx, cy, r * 2.2);
+  halo.addColorStop(0, "rgba(180,120,255,0.55)"); halo.addColorStop(1, "rgba(80,40,160,0)");
+  ctx.fillStyle = halo;
+  ctx.beginPath(); ctx.arc(cx, cy, r * 2.2, 0, Math.PI * 2); ctx.fill();
+  ctx.translate(cx, cy);
+  ctx.rotate(-0.35);
+  for (let i = 0; i < 3; i++) {
+    ctx.strokeStyle = ["#ffb347", "#ff6aa8", "#b47bff"][i];
+    ctx.lineWidth = 3 - i * 0.6;
+    ctx.setLineDash([10, 6]);
+    ctx.lineDashOffset = -t * 60 * (i + 1);
+    ctx.beginPath(); ctx.ellipse(0, 0, r * (1.5 + i * 0.25), r * (0.42 + i * 0.08), 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#000000";
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.75, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "rgba(255,220,180,0.8)"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
 }
 
 /** Berechnete CSS-Farbe („rgb(…)“, „color(srgb …)“ oder „#rrggbb“) als „#rrggbb“. */

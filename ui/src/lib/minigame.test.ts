@@ -865,3 +865,135 @@ describe("Minispiel: Kampfroboter (Stufe 10)", () => {
     expect(s.hearts).toBe(hearts - 1);
   });
 });
+
+describe("Minispiel: Katastrophen ab Stufe 11", () => {
+  const disasters = [
+    ["quake", UNLOCK.quake], ["debris", UNLOCK.storm], ["wave", UNLOCK.flood], ["cloud", UNLOCK.thunder], ["hail", UNLOCK.hail],
+    ["boulder", UNLOCK.boulder], ["dust", UNLOCK.sand], ["ufo", UNLOCK.ufo], ["tornado", UNLOCK.tornado], ["blackhole", UNLOCK.blackhole],
+  ] as const;
+  const ready = (level: number) => {
+    const s = newState(); s.phase = "run"; s.level = level; s.t = (level - 1) * LEVEL_SECS + 5; s.banner = 99; s.nextSpawn = 1e9;
+    return s;
+  };
+  /** Erzwingt ein bestimmtes Ding beim nächsten Spawn: Zufallswert so wählen, dass pick() es trifft. */
+  const spawnKind = (s: ReturnType<typeof newState>, kind: string) => {
+    const t = spawnTable(s.level);
+    const total = t.reduce((n, [, w]) => n + w, 0);
+    let acc = 0;
+    for (const [k, w] of t) { if (k === kind) break; acc += w; }
+    const r = (acc + 0.5) / total;
+    let first = true;
+    s.nextSpawn = 0;
+    step(s, 1 / 60, () => (first ? ((first = false), r) : 0.5));
+  };
+
+  it("geht bis Stufe 20, je Stufe eine neue Katastrophe mit Ankündigung", () => {
+    expect(MAX_LEVEL).toBe(20);
+    expect(levelFor(LEVEL_SECS * 19 + 1)).toBe(20);
+    for (const [kind, level] of disasters) {
+      expect(spawnTable(level - 1).some(([k]) => k === kind), kind).toBe(false);
+      expect(spawnTable(level).some(([k]) => k === kind), kind).toBe(true);
+      expect(NEWS[level].map((n) => n.icon), kind).toContain(kind);
+    }
+  });
+
+  it("jede Katastrophe erscheint wirklich", () => {
+    for (const [kind, level] of disasters) {
+      const s = ready(level);
+      spawnKind(s, kind);
+      expect(s.things.some((t) => t.kind === kind), kind).toBe(true);
+    }
+  });
+
+  it("Abstände bleiben auch auf Stufe 20 positiv, und schneller als auf Stufe 12 wird es nicht", () => {
+    const s = ready(20);
+    for (let i = 0; i < 200; i++) { s.nextSpawn = 0; step(s, 1 / 60, Math.random); expect(s.nextSpawn).toBeGreaterThan(50); s.things = []; }
+    const a = ready(12); a.t = 2000; step(a, 1 / 60);
+    const b = ready(20); b.t = 2000; step(b, 1 / 60);
+    expect(b.speed).toBe(a.speed);
+  });
+
+  it("Erdbeben: Boden wackelt, wer in die Spalte tritt, verliert ein Herz", () => {
+    const s = ready(UNLOCK.quake);
+    spawnKind(s, "quake");
+    expect(s.shake).toBeGreaterThan(0);
+    const q = s.things.find((t) => t.kind === "quake")!;
+    q.x = 110 + 12 - q.w / 2;
+    step(s, 1 / 120);
+    expect(s.hearts).toBe(2);
+  });
+
+  it("Sturm: hohe Trümmer fliegen über den stehenden Postboten, tiefe treffen", () => {
+    for (const [y, hurt] of [[GROUND - 92, false], [GROUND - 24, true]] as const) {
+      const s = ready(UNLOCK.storm);
+      s.things.push({ kind: "debris", x: 140, y, w: 26, h: 18, done: false, vx: 240 });
+      for (let i = 0; i < 20; i++) step(s, 1 / 120);
+      expect(s.hearts < 3, `y ${y}`).toBe(hurt);
+    }
+  });
+
+  it("Gewitter: Blitz schlägt unter der Wolke ein und hinterlässt eine Strompfütze", () => {
+    const s = ready(UNLOCK.thunder);
+    s.things.push({ kind: "cloud", x: 400, y: 18, w: 90, h: 36, done: false, vx: 0, strikeAt: 300 });
+    for (let i = 0; i < 120 && !s.things.some((t) => t.kind === "scorch"); i++) step(s, 1 / 60);
+    const p = s.things.find((t) => t.kind === "scorch")!;
+    expect(p).toBeDefined();
+    expect(Math.abs(p.x + p.w / 2 - 300)).toBeLessThan(15);
+    // Wer hineinläuft, bekommt einen Stromschlag.
+    for (let i = 0; i < 120 && s.hearts === 3; i++) step(s, 1 / 60);
+    expect(s.hearts).toBe(2);
+  });
+
+  it("Hagel: mehrere Körner, die vor dem Postboten im Bild einschlagen", () => {
+    const s = ready(UNLOCK.hail);
+    spawnKind(s, "hail");
+    const stones = s.things.filter((t) => t.kind === "hail");
+    expect(stones.length).toBeGreaterThanOrEqual(3);
+    s.hearts = 99; s.god = true;
+    const landed = new Map<Thing, number>();
+    for (let i = 0; i < 300; i++) {
+      step(s, 1 / 120);
+      for (const h of stones) if (h.impact !== undefined && !landed.has(h)) landed.set(h, h.x);
+    }
+    expect(landed.size).toBe(stones.length);
+    for (const x of landed.values()) { expect(x).toBeGreaterThan(110); expect(x).toBeLessThan(W); }
+  });
+
+  it("Tornado ist zu hoch für den einfachen Sprung", () => {
+    const s = ready(UNLOCK.tornado);
+    spawnKind(s, "tornado");
+    const t = s.things.find((x) => x.kind === "tornado")!;
+    expect(t.h).toBeGreaterThanOrEqual(ROBOT_H);
+  });
+
+  it("Ufo leuchtet und schießt einen grünen Strahl", () => {
+    const s = ready(UNLOCK.ufo);
+    s.things.push({ kind: "ufo", x: W - 80, y: 40, w: 60, h: 22, done: false, vx: -(s.speed - 160) });
+    let l: Thing | undefined;
+    for (let i = 0; i < 120 && !l; i++) { step(s, 1 / 60); l = s.things.find((t) => t.kind === "laser"); }
+    expect(l?.green).toBe(true);
+  });
+
+  it("Sandsturm nimmt nur die Sicht", () => {
+    const s = ready(UNLOCK.sand);
+    s.things.push({ kind: "dust", x: 0, y: 0, w: 420, h: GROUND, done: false, vx: 180 });
+    for (let i = 0; i < 60; i++) step(s, 1 / 60);
+    expect(s.hearts).toBe(3);
+  });
+
+  it("Schwarzes Loch: schwächere Schwerkraft, höher springen, nur eins zur Zeit", () => {
+    const top = (hole: boolean) => {
+      const s = ready(UNLOCK.blackhole);
+      if (hole) s.things.push({ kind: "blackhole", x: 500, y: 30, w: 46, h: 46, done: false, vx: -(s.speed - 70) });
+      jump(s);
+      let y = s.y;
+      for (let i = 0; i < 60; i++) { step(s, 1 / 120); y = Math.min(y, s.y); }
+      return y;
+    };
+    expect(top(true)).toBeLessThan(top(false) - 20);
+    const s = ready(UNLOCK.blackhole);
+    spawnKind(s, "blackhole");
+    spawnKind(s, "blackhole");
+    expect(s.things.filter((t) => t.kind === "blackhole")).toHaveLength(1);
+  });
+});
