@@ -155,7 +155,8 @@ Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
   Wiederherstellen wieder auf „normal“. Tobis Messung unter 0.3.5-RC1 (Fenster offen):
   WebView2 gesamt 179 MB, davon Renderer 70 MB, GPU-Prozess 70 MB, Manager 27 MB.
   Mit 0.3.5-RC2 (ohne Hardwarebeschleunigung, nach dem Öffnen einiger Mails): gesamt
-  166 MB, GPU-Prozess 14 MB, Renderer 111 MB. Eine Messung mit minimiertem Fenster fehlt noch.
+  166 MB, GPU-Prozess 14 MB, Renderer 111 MB. Im Infobereich (Oberfläche entladen, keine
+  WebView2-Prozesse mehr) nur noch 20 MB. Eine Messung mit minimiertem Fenster fehlt noch.
 - **Hardwarebeschleunigung** (Linux, `src-tauri/src/memory.rs`): Standard ist
   aus (`HardwareAccelerationPolicy::Never`); WebKit legt dann für Oberfläche und
   jede geöffnete Mail keine eigenen Grafikpuffer an. Einschaltbar unter
