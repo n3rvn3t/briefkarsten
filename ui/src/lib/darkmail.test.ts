@@ -28,28 +28,30 @@ describe("Farben für den dunklen Modus", () => {
     expect(blue[2]).toBeGreaterThan(blue[0] + 60);
   });
 
-  it("lässt Knöpfe in Markenfarbe und ihre helle Schrift stehen", () => {
-    const button = darkBg([0, 120, 212, 1]);
-    expect(button).toEqual([0, 120, 212, 1]);
-    // Pastellkasten wird dunkel.
-    expect(L(darkBg([255, 243, 205, 1]))).toBeLessThan(70);
-    expect(darkText([255, 255, 255, 1], button)).toEqual([255, 255, 255, 1]);
-    // Schwarzer Text ohne eigenen Hintergrund wird hell.
-    const t = darkText([0, 0, 0, 1], DARK_BASE);
-    expect(contrast(t, DARK_BASE)).toBeGreaterThan(7);
+  it("dunkelt jede Fläche ab, Knöpfe behalten ihren Farbton", () => {
+    for (const c of [[0, 120, 212, 1], [255, 210, 0, 1], [252, 236, 185, 1], [255, 255, 255, 1], [225, 236, 248, 1]] as Rgba[]) {
+      // Weiße Schrift ist auf jeder abgedunkelten Fläche gut lesbar.
+      expect(contrast([255, 255, 255, 1], darkBg(c))).toBeGreaterThan(5.5);
+    }
+    const blue = darkBg([0, 120, 212, 1]);
+    expect(blue[2]).toBeGreaterThan(blue[0] + 80);
+    const yellow = darkBg([255, 210, 0, 1]);
+    expect(yellow[0]).toBeGreaterThan(yellow[2] + 60);
+    // Hellblauer Abschnitt bleibt erkennbar blau und heller als Grau.
+    const section = darkBg([225, 236, 248, 1]);
+    expect(section[2]).toBeGreaterThan(section[0] + 10);
+    expect(L(section)).toBeGreaterThan(L(darkBg([240, 240, 240, 1])));
   });
 
-  it("lässt kleine Knöpfe in hellen Farben stehen und Pastellflächen farbig", () => {
-    // Blasses Gelb als Knopf bleibt, als große Fläche wird es dunkel.
-    expect(darkBg([252, 236, 185, 1], true)).toEqual([252, 236, 185, 1]);
-    expect(L(darkBg([252, 236, 185, 1]))).toBeLessThan(90);
-    // Hellblauer Abschnitt wird dunkel, bleibt aber erkennbar blau und heller als Grau.
-    const blue = darkBg([225, 236, 248, 1]);
-    const grey = darkBg([240, 240, 240, 1]);
-    expect(blue[2]).toBeGreaterThan(blue[0] + 10);
-    expect(L(blue)).toBeGreaterThan(L(grey));
-    // Weiß und Grau bleiben neutral, auch als kleine Fläche.
-    expect(L(darkBg([255, 255, 255, 1], true))).toBeLessThan(45);
+  it("Schrift ist immer hell, auch Schwarz auf Gelb oder Weiß auf Blau", () => {
+    for (const [text, bg] of [[[0, 0, 0, 1], [255, 210, 0, 1]], [[255, 255, 255, 1], [0, 120, 212, 1]], [[0, 0, 0, 1], [255, 255, 255, 1]], [[90, 90, 90, 1], [230, 238, 245, 1]]] as [Rgba, Rgba][]) {
+      const b = darkBg(bg);
+      const t = darkText(text, b);
+      expect(L(t)).toBeGreaterThan(190);
+      expect(contrast(t, b)).toBeGreaterThanOrEqual(7);
+    }
+    const t = darkText([0, 0, 0, 1], DARK_BASE);
+    expect(contrast(t, DARK_BASE)).toBeGreaterThan(7);
   });
 
   it("dunkelt Farbverläufe ab", () => {
