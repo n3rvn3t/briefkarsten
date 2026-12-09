@@ -116,6 +116,8 @@ export interface State {
   fell?: number;
   /** Erdbeben: Restzeit des Wackelns in Sekunden. */
   shake?: number;
+  /** Vom Tornado erfasst: Restzeit des Wirbelns in Sekunden. */
+  swirl?: number;
 }
 
 /** Jede Stufe dauert gleich lang (Sekunden Laufzeit), egal wie viele Punkte es gibt. */
@@ -165,8 +167,11 @@ export const HAIL_COUNT = [3, 5] as const;
 export const UFO_CHARGE = 0.6;
 /** Ufo schwebt mit dieser Geschwindigkeit über den Bildschirm (Pixel je Sekunde). */
 export const UFO_DRIFT = 160;
-/** Tornado: so hoch wie der Kampfroboter, nur mit Doppelsprung zu überwinden. */
+/** Tornado: so hoch wie der Kampfroboter. Wer hineinläuft, wird ohne Schaden weit hochgewirbelt. */
 export const TORNADO_H = 150;
+export const TORNADO_LIFT = -1150;
+/** So lange dreht sich danach das Bild (Sekunden). */
+export const TORNADO_SWIRL = 1.8;
 /** Schwarzes Loch: Schwerkraft-Faktor, solange es im Bild ist, und seine Driftgeschwindigkeit. */
 export const BLACKHOLE_GRAVITY = 0.4;
 export const BLACKHOLE_DRIFT = 70;
@@ -502,6 +507,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   if (s.shield > 0) s.shield = Math.max(0, s.shield - dt);
   if (s.poison > 0) s.poison = Math.max(0, s.poison - dt);
   if (s.shake) s.shake = Math.max(0, s.shake - dt);
+  if (s.swirl) s.swirl = Math.max(0, s.swirl - dt);
 
   s.nextSpawn -= dx;
   // Während der Stufen-Einblendung kommt nichts Neues dazu.
@@ -662,6 +668,18 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       }
     }
     if (th.done) continue;
+    if (th.kind === "tornado") {
+      // Kein Schaden: Der Tornado packt den Postboten und wirbelt ihn weit nach oben.
+      if (hit(me, { x: th.x + 10, y: th.y, w: th.w - 20, h: th.h })) {
+        th.done = true;
+        s.vy = TORNADO_LIFT;
+        s.jumping = true;
+        s.doubled = false;
+        s.swirl = TORNADO_SWIRL;
+        s.pops.push({ x: PX, y: Math.max(40, s.y - 8), text: "+Huiii!", t: 0 });
+      }
+      continue;
+    }
     if (th.kind === "lizard") {
       if (hit(me, th)) {
         th.done = true;
@@ -811,7 +829,7 @@ function breakStreak(s: State) {
 const OUCH: Partial<Record<Kind, string>> = {
   dog: "Wuff!", senior: "Na hören Sie mal!", chaser: "Erwischt!", rollator: "Rollator!",
   monitor: "Update fehlgeschlagen!", bluescreen: "Bluescreen!", car: "Blech!", fence: "Autsch, Zaun!", robot: "Blechkoloss!",
-  debris: "Sturmtrümmer!", wave: "Nass!", boulder: "Steinschlag!", tornado: "Herumgewirbelt!",
+  debris: "Sturmtrümmer!", wave: "Nass!", boulder: "Steinschlag!",
 };
 
 function levelUp(s: State) {
@@ -965,6 +983,16 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     const k = Math.min(1, s.shake / QUAKE_SHAKE) * 5;
     ctx.translate(Math.sin(s.t * 71) * k, Math.cos(s.t * 53) * k * 0.6);
   }
+  // Tornado: Das Bild dreht und verzieht sich, klingt langsam ab.
+  const swirl = s.swirl ? s.swirl / TORNADO_SWIRL : 0;
+  if (swirl > 0) {
+    ctx.translate(W / 2, H / 2);
+    ctx.rotate(Math.sin(s.t * 7) * 0.08 * swirl);
+    // So weit vergrößert, dass beim Drehen keine leeren Ecken sichtbar werden.
+    const zoom = 1 + 0.24 * swirl;
+    ctx.scale(zoom + Math.sin(s.t * 9) * 0.04 * swirl, zoom + Math.cos(s.t * 8) * 0.05 * swirl);
+    ctx.translate(-W / 2, -H / 2);
+  }
   // Himmel: ab dem Vulkan rauchig-rot, mit den Kometen nachtschwarz mit Sternen,
   // im Sturm (Stufe 12 bis 16) grau mit Regen, im Sandsturm staubig gelb.
   const volcano = s.level >= UNLOCK.lava;
@@ -1076,6 +1104,11 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
       drawPostman(ctx, s, pal);
       ctx.restore();
     } else drawPostman(ctx, s, pal);
+    // Hoch aus dem Bild gewirbelt: Pfeil am oberen Rand zeigt, wo der Postbote ist.
+    if (s.y + PH < 0) {
+      ctx.fillStyle = "#ffcc00";
+      ctx.beginPath(); ctx.moveTo(PX + 12, 4); ctx.lineTo(PX + 4, 16); ctx.lineTo(PX + 20, 16); ctx.closePath(); ctx.fill();
+    }
     // Getragene Pakete als Stapel vor dem Bauch.
     for (let i = 0; i < s.carrying; i++) drawPackage(ctx, PX + PW - 4, s.y + 16 - i * 9, 14, 10);
   }
@@ -1095,6 +1128,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   }
   ctx.restore();
   if (trip > 0) drawTrip(ctx, s, trip);
+  if (swirl > 0) drawSwirl(ctx, s, swirl);
 
   ctx.font = "bold 14px system-ui, sans-serif";
   ctx.textAlign = "center";
@@ -1531,7 +1565,7 @@ export const NEWS: Record<number, { icon: NewsIcon; label: string; hint: string;
   [UNLOCK.boulder]: [{ icon: "boulder", label: "Felslawine", hint: "rollende Felsen überspringen" }],
   [UNLOCK.sand]: [{ icon: "dust", label: "Sandsturm", hint: "Staubwände nehmen die Sicht" }],
   [UNLOCK.ufo]: [{ icon: "ufo", label: "Ufos", hint: "grünes Leuchten warnt vor dem Strahl" }],
-  [UNLOCK.tornado]: [{ icon: "tornado", label: "Tornados", hint: "nur mit Doppelsprung drüber" }],
+  [UNLOCK.tornado]: [{ icon: "tornado", label: "Tornados", hint: "wirbeln dich weit nach oben" }],
   [UNLOCK.blackhole]: [{ icon: "blackhole", label: "Schwarzes Loch", hint: "schwache Schwerkraft, nicht hineinspringen" }],
 };
 
@@ -2600,6 +2634,22 @@ function drawTornado(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
   }
   ctx.fillStyle = "rgba(140,130,120,0.45)";
   ctx.beginPath(); ctx.ellipse(cx, GROUND, 26, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+/** Wirbel über dem ganzen Bild, nachdem der Tornado zugeschlagen hat. */
+function drawSwirl(ctx: CanvasRenderingContext2D, s: State, k: number) {
+  ctx.save();
+  ctx.translate(W / 2, H / 2);
+  ctx.rotate(s.t * 5);
+  ctx.lineWidth = 6;
+  ctx.lineCap = "round";
+  for (let i = 0; i < 4; i++) {
+    ctx.strokeStyle = `rgba(200,205,215,${0.35 * k})`;
+    ctx.beginPath();
+    ctx.arc(0, 0, 90 + i * 70, (i * Math.PI) / 2, (i * Math.PI) / 2 + 1.6);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 

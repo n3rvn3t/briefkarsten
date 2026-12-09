@@ -959,11 +959,17 @@ describe("Minispiel: Katastrophen ab Stufe 11", () => {
     for (const x of landed.values()) { expect(x).toBeGreaterThan(110); expect(x).toBeLessThan(W); }
   });
 
-  it("Tornado ist zu hoch für den einfachen Sprung", () => {
+  it("Tornado macht keinen Schaden, sondern wirbelt den Postboten weit hoch", () => {
     const s = ready(UNLOCK.tornado);
-    spawnKind(s, "tornado");
-    const t = s.things.find((x) => x.kind === "tornado")!;
-    expect(t.h).toBeGreaterThanOrEqual(ROBOT_H);
+    s.things.push({ kind: "tornado", x: 120, y: GROUND - 150, w: 60, h: 150, done: false, vx: 90 });
+    step(s, 1 / 120);
+    expect(s.hearts).toBe(3);
+    expect(s.swirl).toBeGreaterThan(0);
+    let top = s.y;
+    for (let i = 0; i < 120; i++) { step(s, 1 / 120); top = Math.min(top, s.y); }
+    expect(s.hearts).toBe(3);
+    // Deutlich höher als ein normaler Sprung (der endet etwa 130 Pixel über dem Boden).
+    expect(GROUND - 42 - top).toBeGreaterThan(200);
   });
 
   it("Ufo leuchtet und schießt einen grünen Strahl", () => {
