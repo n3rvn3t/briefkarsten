@@ -64,5 +64,8 @@ describe("strengere Bewertung typischer Spam-Links", () => {
     expect(lvl("https://www.sparkasse-koelnbonn.de/de/home.html")).toBe("ok");
     expect(lvl("https://accounts.google.com/")).toBe("ok");
     expect(lvl("https://www.de.example.com/")).toBe("ok");
+    // Gewöhnliche Subdomains, die zufällig wie eine Domain aussehen, sind kein Tarnversuch.
+    expect(lvl("https://news.de.shop-canda.com/abc?x=1")).toBe("ok");
+    expect(lvl("https://mail.shop.de.example.com/")).toBe("ok");
   });
 });

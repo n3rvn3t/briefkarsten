@@ -114,7 +114,8 @@ umgekehrt, Farbton bleibt. Grundsatz: jede Fläche dunkel, jede Schrift hell. Fl
 schon dunkel sind (OKLab-Helligkeit bis 0,44, etwa ein schwarzer Block), bleiben unverändert;
 Rahmen auf ursprünglich dunklem Grund ebenso, auf hellem Grund wird ihre Helligkeit
 umgekehrt (`darkBorder`). Schon gut lesbare helle oder kräftige Schrift bleibt in ihrer
-Farbe (4,5:1, große Schrift 3:1). Weiß und Grau werden dunkel, Pastellflächen ebenfalls, behalten aber verstärkt ihren Farbton und bleiben
+Farbe (4,5:1, große Schrift 3:1). Als Absicherung bekommt Text dunkle Schrift, falls der
+Hintergrund am Ende doch hell ist und helle Schrift darauf unter 4,5:1 bliebe. Weiß und Grau werden dunkel, Pastellflächen ebenfalls, behalten aber verstärkt ihren Farbton und bleiben
 etwas heller als Grau. Kräftige Markenfarben (Knöpfe, Balken) behalten Farbton und
 Sättigung, werden aber höchstens OKLab-Helligkeit 0,44 hell. Schrift wird immer hell
 (mindestens OKLab 0,82, Schwarz wird fast Weiß, farbige behält ihren Farbton) und so weit
@@ -315,7 +316,9 @@ Task-Manager oben.
   Zertifikate werden gegen den Zertifikatsspeicher des Systems geprüft.
 - **HTML-Mails**: bereinigt, in einem abgeschotteten Rahmen mit eigener
   Content-Security-Policy, externe Inhalte erst nach Freigabe; Links werden beim
-  Überfahren auf Täuschungen geprüft.
+  Überfahren auf Täuschungen geprüft (`ui/src/lib/linkcheck.ts`, rein lokal). Eine
+  Domain vor der eigentlichen („paypal.com.konto-check.info“) gilt nur als Tarnung, wenn
+  sie zu einer bekannten Marke gehört; „news.de.shop.com“ ist eine gewöhnliche Subdomain.
 - **Phishing-Hinweis**: Gibt sich der Anzeigename als bekannter Absender aus
   (DHL, PayPal, Banken …) oder nennt eine fremde Domain, oder meldet der eigene
   Mailserver im obersten „Authentication-Results“ DMARC fehlgeschlagen (bzw. SPF

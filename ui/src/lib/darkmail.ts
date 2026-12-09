@@ -163,6 +163,10 @@ export function darkText(orig: Rgba, bg: Rgba, large = false): Rgba {
     const fade = 1 - i / 20;
     best = [...fromOklab(L2, a * fade, b * fade), 1];
   }
+  // Absicherung: Bleibt der Hintergrund doch hell (etwa durch eine Regel der Mail, die wir
+  // nicht sehen), wäre helle Schrift unlesbar. Dann lieber dunkle Schrift.
+  const dark: Rgba = [24, 24, 24, 1];
+  if (contrast(best, bg) < 4.5 && contrast(dark, bg) > contrast(best, bg)) return dark;
   return best;
 }
 

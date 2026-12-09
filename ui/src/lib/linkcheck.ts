@@ -129,10 +129,17 @@ export function checkLink(href: string, text = "", ctx: LinkContext = {}): LinkC
   const shown = domainInText(text);
   if (shown && shown !== domain) danger(`Linktext zeigt „${shown}“, führt aber zu „${domain}“`);
   if (RISKY_FILES.test(u.pathname)) danger("Lädt eine Datei, die Programme starten kann");
-  // „paypal.com.konto-check.info“: eine bekannte Domain als Tarnung vor der echten.
+  // „paypal.com.konto-check.info“: eine bekannte Domain als Tarnung vor der echten. Nur
+  // bekannte Marken zählen; „news.de.shop.com“ ist eine gewöhnliche Subdomain (Newsletter
+  // für Deutschland) und kein Hinweis.
   const sub = labels.slice(0, -domain.split(".").length).join(".");
-  if (/(^|\.)(?!www\.)[a-z0-9-]{2,}\.(com|de|net|org|at|ch|eu)(\.|$)/.test(sub)) {
-    danger(`Tarnt sich mit „${sub}“ vor der eigentlichen Domain „${domain}“`);
+  for (const m of sub.matchAll(/(?:^|\.)([a-z0-9-]{2,})\.(com|de|net|org|at|ch|eu)(?=\.|$)/g)) {
+    const embedded = `${m[1]}.${m[2]}`;
+    const known = Object.values(BRANDS).some((d) => d.includes(embedded)) || Object.keys(BRANDS).some((b) => m[1].replace(/-/g, "") === b);
+    if (known && !Object.values(BRANDS).some((d) => d.includes(embedded) && d.includes(domain))) {
+      danger(`Tarnt sich mit „${embedded}“ vor der eigentlichen Domain „${domain}“`);
+      break;
+    }
   }
   const brand = Object.keys(BRANDS).find((b) => host.replace(/-/g, "").includes(b));
   if (brand && !BRANDS[brand].includes(domain) && !(BRAND_PREFIX_OK.has(brand) && name.startsWith(`${brand}-`))) {

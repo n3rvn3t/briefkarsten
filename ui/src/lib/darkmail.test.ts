@@ -54,6 +54,11 @@ describe("Farben für den dunklen Modus", () => {
     expect(contrast(t, DARK_BASE)).toBeGreaterThan(7);
   });
 
+  it("nimmt dunkle Schrift, falls der Hintergrund am Ende doch hell ist", () => {
+    const t = darkText([255, 255, 255, 1], [233, 233, 233, 1]);
+    expect(contrast(t, [233, 233, 233, 1])).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("lässt rote Überschrift auf Schwarz rot, wenn sie groß genug ist", () => {
     const red: Rgba = [204, 0, 0, 1];
     expect(darkText(red, [0, 0, 0, 1], true)).toEqual(red);
