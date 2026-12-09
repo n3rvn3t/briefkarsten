@@ -122,7 +122,10 @@ Sättigung, werden aber höchstens OKLab-Helligkeit 0,44 hell. Schrift wird imme
 aufgehellt, dass der Kontrast zum Hintergrund mindestens 7:1 beträgt. Die Textfarbe wird an
 jedem Element gesetzt, weil eine eigene Stilregel (etwa `td { color: #000 }`) sonst die
 umgefärbte Farbe des Elternteils verdeckt; `-webkit-text-fill-color` wird mit umgefärbt,
-unbekannte Farbschreibweisen gelten als Schwarz.
+unbekannte Farbschreibweisen gelten als Schwarz. Elemente mit Hintergrundbild bleiben samt
+Inhalt unverändert, aber nur, wenn das Bild auch geladen wird (`hasLoadableUrl`: data:
+immer, externe Adressen nur nach Freigabe laut Content-Security-Policy) und die Fläche
+höchstens 600 Pixel hoch ist; sonst würde ein gesperrtes Muster die ganze Mail hell lassen.
 Bilder, Videos, SVG und alles in Elementen mit Hintergrundbild bleiben unverändert, daher
 sehen Logos und Fotos echt aus. Sonne/Mond nimmt nur die eigenen Inline-Werte zurück.
 
@@ -322,6 +325,13 @@ Task-Manager oben.
   Überfahren auf Täuschungen geprüft (`ui/src/lib/linkcheck.ts`, rein lokal). Eine
   Domain vor der eigentlichen („paypal.com.konto-check.info“) gilt nur als Tarnung, wenn
   sie zu einer bekannten Marke gehört; „news.de.shop.com“ ist eine gewöhnliche Subdomain.
+  Domainnamen mit Spam-Wörtern (Casino, Bonus …) geben zwei Punkte, und wirkt die Mail
+  selbst verdächtig (Phishing- oder Spam-Hinweis), gibt jeder Link einen Punkt mehr.
+- **Spam-Verdacht** (`mail_core::phishing::spam_reasons`, Punktwertung, Hinweis ab drei
+  Punkten): Spam-Wörter in Betreff oder Anzeigename (zwei Punkte, ab zwei verschiedenen
+  drei), Anzeigename ohne Bezug zur Adresse (ein Punkt), weder DKIM noch DMARC vom eigenen
+  Server bestätigt (ein Punkt). Der Lesebereich zeigt dann einen gelben Hinweis mit
+  „In Junk verschieben“; echte Newsletter bleiben in der Regel unter der Schwelle.
 - **Phishing-Hinweis**: Gibt sich der Anzeigename als bekannter Absender aus
   (DHL, PayPal, Banken …) oder nennt eine fremde Domain, oder meldet der eigene
   Mailserver im obersten „Authentication-Results“ DMARC fehlgeschlagen (bzw. SPF

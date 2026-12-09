@@ -29,7 +29,7 @@
 ## Funktionen
 
 - **Konten:** IMAP und SMTP mit Passwort, Gmail und Microsoft (Outlook.com, Microsoft 365) per OAuth2, mehrere Konten mit „Alle Posteingänge“, Reihenfolge per Ziehen
-- **Lesen:** sichere HTML-Ansicht ohne Skripte, externe Bilder nur auf Wunsch, Linkprüfung, Phishing-Hinweis (Anzeigename gegen Absender-Domain, SPF/DKIM/DMARC), Unterhaltungen, Zoom für den Mailtext, dunkler Modus mit heller Schrift auf dunklem Grund und farbechten Logos und Bildern, einzelne Mails per Sonne/Mond hell zeigen, Wichtigkeit hoch/niedrig in der Mailliste
+- **Lesen:** sichere HTML-Ansicht ohne Skripte, externe Bilder nur auf Wunsch, Linkprüfung, Phishing-Hinweis (Anzeigename gegen Absender-Domain, SPF/DKIM/DMARC), Spam-Verdacht, Unterhaltungen, Zoom für den Mailtext, dunkler Modus mit heller Schrift auf dunklem Grund und farbechten Logos und Bildern, einzelne Mails per Sonne/Mond hell zeigen, Wichtigkeit hoch/niedrig in der Mailliste
 - **Ordnen:** Verschieben und Kopieren per Drag & Drop, Archivieren, farbige Tags, Wiedervorlage, Regeln für neue Mails
 - **Schreiben:** Schriftart, -größe und -farbe, Bilder im Text, Emojis, eigenes Fenster, Anhänge (Speichern fragt nach dem Ziel), Signaturen und Anzeigename je Konto, Empfänger-Verlauf je Konto mit Avataren (abschaltbar), Wichtigkeit hoch oder niedrig, Anhang-Erinnerung, Postausgang ohne Verbindung, beim Beenden werden offene Mails als Entwurf gesichert und die App fragt nach, wenn noch etwas im Postausgang liegt
 - **Suchen:** Sofortfilter, Volltext auf dem Server, alle Ordner, Operatoren wie `from:` oder `has:attachment`

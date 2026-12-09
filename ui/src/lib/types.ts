@@ -117,6 +117,8 @@ export interface Message {
   draft?: { id: string | null; bcc: Address[]; html: string | null } | null;
   /** Gründe für einen Phishing-Hinweis; leer = unauffällig. */
   phishing?: string[];
+  /** Gründe für einen Spam-Verdacht; leer = unauffällig. */
+  spam?: string[];
   /** Oberster Kopf „Authentication-Results“ für „Details“. */
   auth_results?: string | null;
 }

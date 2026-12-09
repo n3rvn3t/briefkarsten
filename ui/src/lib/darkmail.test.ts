@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { contrast, darkBg, darken, darkenAll, darkText, DARK_BASE, formatColor, isDark, parseColor, setDark, type Rgba } from "./darkmail";
+import { contrast, darkBg, darken, darkenAll, darkText, DARK_BASE, formatColor, hasLoadableUrl, isDark, parseColor, setDark, type Rgba } from "./darkmail";
 
 const L = (c: Rgba) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
@@ -139,6 +139,24 @@ describe("Dunkle Blöcke", () => {
     expect(L(get("btn", "border-top-color"))).toBeGreaterThan(220);
     // Schwarzer Rahmen auf heller Fläche wird hell, damit er sichtbar bleibt.
     expect(L(get("light", "border-top-color"))).toBeGreaterThan(180);
+  });
+});
+
+describe("Gesperrte Hintergrundbilder", () => {
+  it("dunkelt Flächen ab, deren externes Bild gesperrt ist", () => {
+    const f = document.createElement("iframe");
+    document.body.appendChild(f);
+    const d = f.contentDocument!;
+    d.head.innerHTML = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:">`;
+    d.body.innerHTML = `<div id="wrap" style="background-color: #ebebeb; background-image: url(https://example.com/muster.png)"><p id="t" style="color: #000000">Text</p></div>`;
+    setDark(d, true);
+    expect(L(parseColor(d.getElementById("wrap")!.style.getPropertyValue("background-color"))!)).toBeLessThan(60);
+    expect(L(parseColor(d.getElementById("t")!.style.getPropertyValue("color"))!)).toBeGreaterThan(200);
+  });
+  it("erkennt ladbare Bildadressen", () => {
+    expect(hasLoadableUrl('url("data:image/png;base64,AA==")', false)).toBe(true);
+    expect(hasLoadableUrl('url("https://x.de/a.png")', false)).toBe(false);
+    expect(hasLoadableUrl('url("https://x.de/a.png")', true)).toBe(true);
   });
 });
 

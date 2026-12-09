@@ -347,6 +347,7 @@
 
   // Liegt die geöffnete Mail im Spam-Ordner, bewertet die Linkprüfung strenger.
   const openIsSpam = $derived(!!open && open.summary.folder === folders[open.summary.account_id]?.find((f) => f.role === "junk")?.path);
+  const openSuspicious = $derived(!!open && !phishTrusted(open.summary.from.email) && !!(open.phishing?.length || open.spam?.length));
 
   function followLink(href: string, text = "") {
     if (href.toLowerCase().startsWith("mailto:")) {
@@ -355,7 +356,7 @@
       if (compose) compose.to = to;
       return;
     }
-    const c = checkLink(href, text, { spam: openIsSpam });
+    const c = checkLink(href, text, { spam: openIsSpam, suspicious: openSuspicious });
     if (settings.linkCheck && c.level === "danger") {
       // Auffällige Links nur nach Rückfrage öffnen.
       prompt = {
@@ -2084,6 +2085,19 @@
           </div>
         </div>
       {/if}
+      {#if !open.phishing?.length && open.spam?.length && !phishTrusted(open.summary.from.email) && !openIsSpam}
+        {@const o = open}
+        <div class="phish-box spam-box" role="alert">
+          <span class="ic"><ShieldAlert size={20} /></span>
+          <strong>Diese Nachricht sieht nach Spam aus</strong>
+          <ul>{#each o.spam ?? [] as r (r)}<li>{r}</li>{/each}</ul>
+          <div class="acts">
+            {#if junkPath(o.summary.account_id) && o.summary.folder !== junkPath(o.summary.account_id)}
+              <button class="danger" onclick={() => junk(o.summary)}>In Junk verschieben</button>{/if}
+            <button onclick={() => trustPhish(o.summary.from.email)}>Absender vertrauen</button>
+          </div>
+        </div>
+      {/if}
       {#each open.invites ?? [] as ev (ev.uid || ev.start)}
         <div class="invite" class:cancelled={ev.cancelled}>
           <CalendarIcon size={20} />
@@ -2138,7 +2152,7 @@
       </div>
       <div class="mailbody">
       {#if open.html}
-        {#key open.html}<HtmlView html={open.html} spam={openIsSpam} onlink={followLink} zoom={settings.mailZoom} light={openLight}
+        {#key open.html}<HtmlView html={open.html} spam={openIsSpam} suspicious={openSuspicious} onlink={followLink} zoom={settings.mailZoom} light={openLight}
           oncontext={(x, y) => open && mailMenu({ preventDefault() {}, clientX: x, clientY: y } as MouseEvent, open.summary)} />{/key}
       {:else}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

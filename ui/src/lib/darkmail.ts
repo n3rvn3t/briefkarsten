@@ -170,6 +170,15 @@ export function darkText(orig: Rgba, bg: Rgba, large = false): Rgba {
   return best;
 }
 
+/** Enthält ein background-image eine Bildadresse, die geladen wird (data: immer, http nur wenn erlaubt)? */
+export function hasLoadableUrl(image: string, remote: boolean): boolean {
+  for (const m of image.matchAll(/url\(\s*["']?([^"')]*)/gi)) {
+    const u = m[1].trim().toLowerCase();
+    if (u.startsWith("data:") || (remote && /^(https?:)?\/\//.test(u)) || (remote && !/^[a-z]+:/.test(u))) return true;
+  }
+  return false;
+}
+
 /** Alle rgb()/rgba()-Farben in einem Wert (etwa einem Farbverlauf) wie Hintergründe behandeln. */
 export function darkenAll(value: string): string {
   return value.replace(/rgba?\([^)]*\)/gi, (m) => {
@@ -209,6 +218,9 @@ export function setDark(doc: Document, on: boolean): void {
   const view = doc.defaultView;
   const root = doc.documentElement;
   if (!view || !root) return;
+  // Externe Bilder erlaubt? Steht in der Content-Security-Policy der Mailansicht.
+  const csp = doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content") ?? "";
+  const remote = /img-src[^;]*https?:/i.test(csp) || !csp;
 
   // Erst alles lesen, dann schreiben: sonst rechnet der Browser nach jeder Änderung neu.
   type Change = { el: HTMLElement; props: [string, string][] };
@@ -222,8 +234,11 @@ export function setDark(doc: Document, on: boolean): void {
 
     // Hintergrundbilder (Fotos, Banner) bleiben, und damit auch alles darin: Text auf einem
     // Foto ist für dessen Farben gemacht.
+    // Zählt nur, wenn das Bild auch geladen wird: Externe Bilder sperrt die Mailansicht, bis
+    // man sie erlaubt. Ein gesperrtes Hintergrundbild würde sonst die ganze Mail hell lassen.
+    // Große Flächen mit Bild (Muster als Rahmen um die ganze Mail) werden trotzdem abgedunkelt.
     const image = cs.backgroundImage;
-    if (image && image !== "none" && /url\(/i.test(image)) return;
+    if (image && image !== "none" && hasLoadableUrl(image, remote) && el.getBoundingClientRect().height <= 600) return;
     let bg = parent?.bg ?? DARK_BASE;
     let orig: Rgba = parent?.orig ?? [255, 255, 255, 1];
     const bgc = parseColor(cs.backgroundColor);

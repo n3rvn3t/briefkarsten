@@ -94,7 +94,12 @@ export function domainInText(text: string): string | null {
 /** Zusätzliche Hinweise aus der Mail selbst, etwa wenn sie im Spam-Ordner liegt. */
 export interface LinkContext {
   spam?: boolean;
+  /** Die Mail selbst wirkt verdächtig (Phishing- oder Spam-Hinweis). */
+  suspicious?: boolean;
 }
+
+// Wörter aus Glücksspiel- und Gewinn-Spam im Domainnamen.
+const SPAM_DOMAIN = /(casino|bonus|jackpot|slots?|poker|lotto|lottery|betting|freespin|viagra|cialis|crypto|bitcoin)/;
 
 export function checkLink(href: string, text = "", ctx: LinkContext = {}): LinkCheck {
   const reasons: string[] = [];
@@ -164,6 +169,8 @@ export function checkLink(href: string, text = "", ctx: LinkContext = {}): LinkC
     const t = (() => { try { return registrableDomain(new URL(decodeURIComponent(target)).hostname); } catch { return null; } })();
     if (t && t !== domain) add(1, `Leitet weiter zu „${t}“`);
   }
+  if (SPAM_DOMAIN.test(name)) add(2, "Domainname mit typischen Spam-Wörtern (Casino, Bonus …)");
+  if (ctx.suspicious) add(1, "Die Mail selbst wirkt verdächtig");
   if (ctx.spam && points > 0) add(1, "Die Mail liegt im Spam-Ordner");
 
   const level: LinkLevel = hard || points >= 3 ? "danger" : points > 0 ? "unclear" : "ok";

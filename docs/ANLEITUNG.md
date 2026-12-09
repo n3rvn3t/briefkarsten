@@ -211,6 +211,17 @@ DKIM-Signatur). „In Junk verschieben“ verschiebt die Mail, „Absender vertr
 blendet den Hinweis für diese Adresse künftig aus (rückgängig unter
 Einstellungen › Datenschutz), „Details“ zeigt das Prüfergebnis des Servers.
 
+**Spam-Verdacht:** Kommen mehrere Anzeichen zusammen, etwa typische Spam-Wörter im
+Betreff („Casino“, „Bonus“, „Gewinner“), ein Anzeigename ohne Bezug zur Adresse und ein
+Absender, den dein Mailserver nicht bestätigen konnte, zeigt der Lesebereich einen
+gelben Hinweis „Diese Nachricht sieht nach Spam aus“ mit „In Junk verschieben“. Links in
+so einer Mail gelten nie als „Unauffällig“. Alles wird lokal geprüft, nichts wird online
+nachgeschlagen.
+
+Im dunklen Modus werden auch Mails mit gesperrten externen Hintergrundbildern
+abgedunkelt; erst wenn du die Bilder lädst, bleiben Flächen mit Bild so, wie der
+Absender sie gestaltet hat.
+
 **Absender-Logos:** Die Website-Symbole (Favicons) der Absender-Domains werden
 einmal geladen und verschlüsselt im lokalen Speicher aufgehoben, gefundene
 30 Tage, fehlende 7 Tage. Unter Einstellungen › Darstellung lässt sich „nur

@@ -58,6 +58,13 @@ describe("strengere Bewertung typischer Spam-Links", () => {
     expect(lvl("http://login-portal.example.org/", "", true)).toBe("danger");
     expect(lvl("https://www.example.org/", "", true)).toBe("ok");
   });
+  it("Casino-Link in einer verdächtigen Mail ist nicht unauffällig", () => {
+    const href = "https://freecasino4u.com/index.php?search=4&d76405";
+    expect(checkLink(href, "CLAIM BONUS").level).toBe("unclear");
+    expect(checkLink(href, "CLAIM BONUS", { suspicious: true }).level).toBe("danger");
+    expect(checkLink("https://www.tchibo.de/angebote", "Zur Themenwelt", { suspicious: true }).level).toBe("unclear");
+    expect(checkLink("https://www.tchibo.de/angebote", "Zur Themenwelt").level).toBe("ok");
+  });
   it("lässt echte Adressen bekannter Marken in Ruhe", () => {
     expect(lvl("https://www.paypal.com/de/signin")).toBe("ok");
     expect(lvl("https://login.microsoftonline.com/common/oauth2")).toBe("ok");
