@@ -1386,7 +1386,9 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.textAlign = "left";
   ctx.fillStyle = dark || volcano ? "#f0f0f0" : "#242424";
   ctx.font = "600 15px system-ui, sans-serif";
-  ctx.fillText(`✉ ${s.delivered} zugestellt` + (s.carrying ? `   📦 ${s.carrying}/${PARCEL_MAX}` : "") + (s.gifts ? `   🎁 ${s.gifts}/${GIFT_MAX}` : ""), 14, 24);
+  const mail = `✉ ${s.delivered} zugestellt`;
+  ctx.fillText(mail, 14, 24);
+  let counterX = 14 + ctx.measureText(mail).width + 22;
   ctx.textAlign = "right";
   ctx.fillStyle = "#d13438";
   ctx.fillText("♥".repeat(Math.max(0, s.hearts)) + "♡".repeat(HEARTS - Math.max(0, s.hearts)), W - 14, 24);
@@ -1395,12 +1397,32 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.fillText(`Rekord ${s.best}`, W - 14, 42);
   ctx.textAlign = "left";
   ctx.fillText(`Stufe ${s.level}`, 14, 42);
-  // Mitte oben: Hinweise untereinander (nächster Paketkasten/Weihnachtsmann, Zustände, Godmode).
-  const notes: [string, string][] = [];
-  // Während der Stufen-Einblendung nicht, die liegt darüber.
+  // Zeile darunter (Stufe, Serie) endet hier; die Meterangaben unter den Zählern dürfen sie nicht überdecken.
+  ctx.font = "bold 12px system-ui, sans-serif";
+  const serieEnd = 74 + (bonusActive(s) ? ctx.measureText(`Bonus ×2 · Serie ${s.streak}`).width : s.streak > 0 ? ctx.measureText(`Serie ${s.streak}/${BONUS_AFTER}`).width : -60);
+  counterX = Math.max(counterX, serieEnd + 16);
+  // Zähler für Pakete und Geschenke, darunter die Entfernung zum nächsten Paketkasten/Weihnachtsmann.
   const lightHud = dark || volcano;
-  if (!(s.phase === "run" && bannerShown(s)))
-    for (const n of nextDrops(s)) notes.push([`${n.kind === "parcel" ? "📦 Paketkasten" : "🎅 Weihnachtsmann"} in ${n.m} m`, n.carrying ? (lightHud ? "#ffd84a" : pal.accent) : lightHud ? "#c8c8c8" : "#616161"]);
+  const drops = s.phase === "run" && bannerShown(s) ? [] : nextDrops(s);
+  for (const [kind, icon, have, max] of [["parcel", "📦", s.carrying, PARCEL_MAX], ["santa", "🎁", s.gifts ?? 0, GIFT_MAX]] as const) {
+    const drop = drops.find((d) => d.kind === kind);
+    if (!have && !drop) continue;
+    ctx.font = "600 15px system-ui, sans-serif";
+    ctx.fillStyle = lightHud ? "#f0f0f0" : "#242424";
+    const label = `${icon} ${have}/${max}`;
+    ctx.fillText(label, counterX, 24);
+    if (drop) {
+      ctx.font = "bold 12px system-ui, sans-serif";
+      ctx.fillStyle = have ? (lightHud ? "#ffd84a" : pal.accent) : lightHud ? "#c8c8c8" : "#616161";
+      ctx.fillText(`${drop.m} m`, counterX + 21, 42);
+    }
+    ctx.font = "600 15px system-ui, sans-serif";
+    counterX += ctx.measureText(label).width + 22;
+  }
+  ctx.fillStyle = lightHud ? "#f0f0f0" : "#242424";
+  ctx.font = "12px system-ui, sans-serif";
+  // Mitte oben: Zustände und Godmode untereinander.
+  const notes: [string, string][] = [];
   if (s.poison > 0) notes.push([`Vergiftet: kein Doppelsprung (${Math.ceil(s.poison)} s)`, "#3fae49"]);
   if (s.zap) notes.push([`Blitzkraft: ${Math.ceil(s.zap)} s`, "#4fb4ff"]);
   if (s.frozen) notes.push([`Eingefroren: kein Sprung (${Math.ceil(s.frozen)} s)`, "#9fdcff"]);
