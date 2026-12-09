@@ -124,7 +124,7 @@ export const UNLOCK = { senior: 2, tux: 2, car: 2, wideFence: 2, manhole: 3, lon
 export const COMET_WEIGHT = 28;
 /** Kometen sind verschieden groß (Durchmesser in Pixeln). */
 export const COMET_MIN = 26;
-export const COMET_MAX = 52;
+export const COMET_MAX = 70;
 /** Breite des brennenden Kraters nach dem Einschlag: fast doppelt so breit wie der Komet. */
 export const cometCrater = (size: number) => Math.round(size * 1.75);
 /** Krater eines mittelgroßen Kometen (für Tests und Vergleiche). */

@@ -229,8 +229,10 @@ den Postboten zu. In Stufe 10 stapfen Kampfroboter heran: Erst glüht ihr Auge r
 dann schießen sie einen Laser schräg herab auf die Stelle, an der du stehst. Über
 den Roboter selbst kommst du nur mit Doppelsprung. Der Laserstrahl kommt sichtbar
 aus dem Auge und bleibt dort, solange er herausschießt. Ab Stufe 9 fallen Kometen;
-eine rote Markierung zeigt den Einschlag. Der Krater brennt danach weiter und muss
-übersprungen werden, sonst kostet er ein Herz. Das Spiel beginnt etwas
+eine rote Markierung zeigt den Einschlag. Kometen sind verschieden groß, und die
+Markierung ist so breit wie der Krater, der entsteht. Der Krater brennt danach weiter
+und muss übersprungen werden, sonst kostet er ein Herz; über die größten kommst du nur
+mit Doppelsprung. Das Spiel beginnt etwas
 schneller als früher. Das Spiel wird auch im großen Fenster in voller
 Bildschirmauflösung gezeichnet und bleibt scharf.
 

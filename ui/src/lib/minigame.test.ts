@@ -334,11 +334,11 @@ describe("Minispiel: Warnung, Drohnen, Pinguin", () => {
     jump(j);
     for (let i = 0; i < 60; i++) step(j, 1 / 60);
     expect(j.hearts).toBe(3);
-    // Auch über den größten Krater kommt man mit einem gehaltenen Sprung.
+    // Über den größten Krater kommt man mit Doppelsprung.
     const big = newState(); big.phase = "run"; big.nextSpawn = 1e9; big.speed = 300;
     big.things.push({ ...crater(), w: cometCrater(COMET_MAX) });
     jump(big);
-    for (let i = 0; i < 60; i++) step(big, 1 / 60);
+    for (let i = 0; i < 90; i++) { if (i === 20) jump(big); step(big, 1 / 60); }
     expect(big.hearts).toBe(3);
   });
   it("Kometen sind verschieden groß, der Krater wächst mit", () => {
@@ -353,8 +353,8 @@ describe("Minispiel: Warnung, Drohnen, Pinguin", () => {
     expect(Math.max(...sizes)).toBeLessThanOrEqual(COMET_MAX);
     expect(Math.max(...sizes) - Math.min(...sizes)).toBeGreaterThan(10);
     expect(cometCrater(COMET_MAX)).toBeGreaterThan(cometCrater(COMET_MIN) + 30);
-    // Auch der größte Krater bleibt mit einem einfachen Sprung zu schaffen (Lava bis 80 Pixel).
-    expect(cometCrater(COMET_MAX)).toBeLessThanOrEqual(92);
+    // Die größten Krater sind breiter als jede Lavagrube (bis 80 Pixel).
+    expect(cometCrater(COMET_MAX)).toBeGreaterThan(100);
   });
   it("Kometen in Stufe 9 kommen wirklich an", () => {
     // Früher startete der Komet rechts außerhalb und wurde sofort aussortiert.
