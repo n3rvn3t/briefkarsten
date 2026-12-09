@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, ROBOT_H, ROBOT_W, ROBOT_WALK, ROBOT_CHARGE, LASER_SPEED, COMET_CRATER, COMET_WEIGHT, COMET_MIN, COMET_MAX, cometCrater, type Thing, heroAt, heroTitle, nextHero, toHex, tapCounter, GOD_TAPS, W as GW, INTRO_BOOST, enemyShare, GIFT_POINTS, threats, MAX_THREATS, FREEZE_SECS, skyWeather, FEATURED, DUST_W, ZAP_SECS } from "./minigame";
+import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, levelItems, BOXES_PER_LEVEL, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, ROBOT_H, ROBOT_W, ROBOT_WALK, ROBOT_CHARGE, LASER_SPEED, COMET_CRATER, COMET_WEIGHT, COMET_MIN, COMET_MAX, cometCrater, type Thing, heroAt, heroTitle, nextHero, toHex, tapCounter, GOD_TAPS, W as GW, INTRO_BOOST, enemyShare, GIFT_POINTS, threats, MAX_THREATS, FREEZE_SECS, skyWeather, FEATURED, DUST_W, ZAP_SECS } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -139,9 +139,9 @@ describe("Minispiel", () => {
     expect(levelFor(LEVEL_SECS - 0.1)).toBe(1);
     expect(levelFor(LEVEL_SECS)).toBe(2);
     const kinds = (lv: number) => spawnTable(lv).map(([k]) => k);
-    expect(kinds(1)).toEqual(["box", "dog", "fence"]);
+    expect(kinds(1)).toEqual(["dog", "fence"]);
     expect(kinds(UNLOCK.senior)).toContain("senior");
-    expect(kinds(UNLOCK.parcel)).toEqual(expect.arrayContaining(["parcel", "thief"]));
+    expect(kinds(UNLOCK.parcel)).toContain("thief");
     expect(kinds(UNLOCK.chaser)).toContain("chaser");
   });
 
@@ -422,7 +422,7 @@ describe("Minispiel: Runde 2", () => {
       const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
       let n = 0, leap = 0;
       for (let i = 0; i < 3000; i++) {
-        const t = newState(); t.phase = "run"; t.level = level; t.nextSpawn = 0;
+        const t = newState(); t.phase = "run"; t.level = level; t.nextSpawn = 0; t.planLevel = level;
         step(t, 1 / 60, rnd);
         const d = t.things.find((x) => x.kind === "dog");
         if (d) { n++; if (d.leapAt !== undefined) leap++; }
@@ -462,7 +462,7 @@ describe("Minispiel: Runde 2", () => {
       const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
       const out: number[] = [];
       for (let i = 0; i < 3000; i++) {
-        const t = newState(); t.phase = "run"; t.level = level; t.nextSpawn = 0;
+        const t = newState(); t.phase = "run"; t.level = level; t.nextSpawn = 0; t.planLevel = level;
         step(t, 1 / 60, rnd);
         const c = t.things.find((x) => x.kind === "car");
         if (c) out.push(c.vx);
@@ -653,33 +653,36 @@ describe("Minispiel: Pakete einsammeln", () => {
     }
   });
 
-  it("Paketkasten kommt erst mit Abstand nach dem Paket", () => {
-    let seed = 5;
-    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
-    const s = run(); s.nextSpawn = 0; s.level = UNLOCK.parcel; s.t = LEVEL_SECS * (UNLOCK.parcel - 1) + 0.1;
-    let lastPickup = -1, minGap = Infinity, boxes = 0;
-    const seen = new Set<object>();
-    for (let i = 0; i < 60 * 80; i++) {
-      step(s, 1 / 60, rnd);
-      for (const t of s.things) {
-        if (seen.has(t)) continue;
-        seen.add(t);
-        if (t.kind === "pickup") { if (lastPickup < 0) lastPickup = s.t; s.carrying = 1; }
-        if (t.kind === "parcel" && lastPickup >= 0) { boxes++; minGap = Math.min(minGap, s.t - lastPickup); lastPickup = -1; }
-      }
-      s.hearts = 3; s.phase = "run";
-    }
-    expect(boxes).toBeGreaterThan(0);
-    expect(minGap).toBeGreaterThanOrEqual(PARCEL_GAP[0] - 0.1);
+  it("feste Mengen je Stufe: Briefkästen, Pakete, Paketkästen und Geschenke", () => {
+    const count = (l: number, k: string) => levelItems(l).filter((x) => x === k).length;
+    for (let l = 1; l <= MAX_LEVEL; l++) expect(count(l, "box")).toBe(BOXES_PER_LEVEL);
+    expect(count(UNLOCK.parcel - 1, "pickup")).toBe(0);
+    expect(count(UNLOCK.parcel, "pickup")).toBe(4);
+    expect(count(UNLOCK.parcel, "parcel")).toBe(2);
+    expect(count(15, "gift")).toBe(4);
+    expect(count(15, "santa")).toBe(2);
+    expect(count(17, "gift")).toBe(0);
+    // Ein Paketkasten kommt immer erst nach zwei Paketen.
+    const order = levelItems(UNLOCK.parcel).filter((k) => k === "pickup" || k === "parcel");
+    expect(order).toEqual(["pickup", "pickup", "parcel", "pickup", "pickup", "parcel"]);
   });
 
-  it("Paketkasten erscheint erst, wenn es etwas abzugeben gibt", () => {
-    let seed = 11;
-    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
-    for (let i = 0; i < 400; i++) {
-      const s = run(); s.level = UNLOCK.parcel; s.nextSpawn = 0;
-      step(s, 1 / 60, rnd);
-      expect(s.things.some((t) => t.kind === "parcel")).toBe(false);
+  it("jede Runde bekommt auf jeder Stufe genau diese Dinge zu sehen", () => {
+    for (const seed of [3, 17, 99]) {
+      let a = seed;
+      const rnd = () => ((a = (a * 1103515245 + 12345) % 2147483648) / 2147483648);
+      const s = newState(); s.phase = "run"; s.god = true;
+      const seen = new Map<number, string[]>();
+      const known = new Set<object>();
+      while (s.t < 6 * LEVEL_SECS + 4) {
+        const lv = s.level;
+        step(s, 1 / 60, rnd);
+        for (const t of s.things) if (!known.has(t)) {
+          known.add(t);
+          if (["box", "pickup", "parcel", "gift", "santa"].includes(t.kind)) (seen.get(lv) ?? seen.set(lv, []).get(lv)!).push(t.kind);
+        }
+      }
+      for (let l = 1; l <= 6; l++) expect([...(seen.get(l) ?? [])].sort(), `Seed ${seed} Stufe ${l}`).toEqual([...levelItems(l)].sort());
     }
   });
 });
@@ -784,7 +787,7 @@ describe("Minispiel: Stufen-Einblendung", () => {
 describe("Minispiel: breite Gullis", () => {
   it("Gullis sind 68 bis 102 px breit", () => {
     for (const r of [0, 0.5, 0.999]) {
-      const s = newState(); s.phase = "run"; s.level = UNLOCK.manhole; s.t = LEVEL_SECS * 2 + 5; s.nextSpawn = 0;
+      const s = newState(); s.phase = "run"; s.level = UNLOCK.manhole; s.t = LEVEL_SECS * 2 + 5; s.nextSpawn = 0; s.planLevel = s.level;
       // Zufall so wählen, dass ein Gulli kommt: Gewichte durchsuchen.
       const table = spawnTable(s.level); const total = table.reduce((n, [, w]) => n + w, 0);
       let acc = 0; let pickR = 0;
@@ -873,6 +876,8 @@ describe("Minispiel: Katastrophen ab Stufe 11", () => {
   ] as const;
   const ready = (level: number) => {
     const s = newState(); s.phase = "run"; s.level = level; s.t = (level - 1) * LEVEL_SECS + 5; s.banner = 99; s.nextSpawn = 1e9;
+    // Ohne festen Plan, damit hier nur die zufälligen Gefahren kommen.
+    s.planLevel = level;
     return s;
   };
   /** Erzwingt ein bestimmtes Ding beim nächsten Spawn: Zufallswert so wählen, dass pick() es trifft. */
@@ -1020,6 +1025,8 @@ describe("Minispiel: Schwarzes Loch", () => {
 describe("Minispiel: neue Katastrophe und Strompinguin", () => {
   const ready = (level: number) => {
     const s = newState(); s.phase = "run"; s.level = level; s.t = (level - 1) * LEVEL_SECS + 5; s.banner = 99; s.nextSpawn = 1e9;
+    // Ohne festen Plan, damit hier nur die zufälligen Gefahren kommen.
+    s.planLevel = level;
     return s;
   };
 
@@ -1057,7 +1064,7 @@ describe("Minispiel: neue Katastrophe und Strompinguin", () => {
   });
 
   it("Geschenke gibt es nur im Schnee, abgegeben beim Weihnachtsmann für je 3 Punkte", () => {
-    const has = (l: number, k: string) => spawnTable(l).some(([x]) => x === k);
+    const has = (l: number, k: string) => levelItems(l).includes(k as never);
     expect(has(14, "gift")).toBe(false);
     expect(has(15, "gift")).toBe(true);
     expect(has(16, "santa")).toBe(true);
@@ -1076,7 +1083,7 @@ describe("Minispiel: neue Katastrophe und Strompinguin", () => {
     expect(s.hearts).toBe(3);
   });
 
-  it("Weihnachtsmann kommt nur, wenn es Geschenke abzugeben gibt", () => {
+  it("Weihnachtsmann kommt nur nach Plan, nicht zufällig", () => {
     for (let r = 0; r < 30; r++) {
       const s = ready(UNLOCK.hail); s.featured = UNLOCK.hail; s.nextSpawn = 0;
       step(s, 1 / 60);
@@ -1145,7 +1152,8 @@ describe("Minispiel: Verteilung ab Stufe 11", () => {
   it("nie mehr als MAX_THREATS Gefahren gleichzeitig, wenn neue kommen", () => {
     for (let lv = 11; lv <= MAX_LEVEL; lv++) {
       const s = newState(); s.phase = "run"; s.level = lv; s.t = (lv - 1) * LEVEL_SECS + 0.01; s.god = true;
-      const DROPS = new Set(["laser", "scorch", "monitor", "bluescreen", "poison", "heart", "rollator", "lizard"]);
+      // Abgeworfenes und fest Eingeplantes (Briefkästen usw.) zählt nicht.
+      const DROPS = new Set(["laser", "scorch", "monitor", "bluescreen", "poison", "heart", "rollator", "lizard", "box", "pickup", "parcel", "gift", "santa"]);
       for (let i = 0; i < 60 * 28; i++) {
         const before = threats(s), old = new Set(s.things);
         step(s, 1 / 60);

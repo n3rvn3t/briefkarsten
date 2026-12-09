@@ -113,7 +113,10 @@ export interface State {
   /** Restzeit der Vergiftung (Giftbrief) in Sekunden: kein Doppelsprung, alles schwankt. */
   poison: number;
   /** Spielzeit (s), ab der wieder ein Paketkasten kommen darf (Abstand zum letzten Paket). */
-  parcelFrom?: number;
+  /** Feste Briefkästen, Pakete und Geschenke dieser Stufe: Spielzeit, ab der sie kommen (aufsteigend). */
+  plan?: { at: number; kind: Kind }[];
+  /** Stufe, für die der Plan gemacht wurde. */
+  planLevel?: number;
   /** Punktestände, bei denen die Kristall-Echse noch je einmal erscheint (aufsteigend). */
   lizards: number[];
   /** In einen Gully gefallen: Sekunden seit dem Sturz (für das Versinken). */
@@ -234,6 +237,8 @@ export const ENEMY_FROM: Partial<Record<Kind, number>> = {
 export const enemyShare = (level: number, from: number) =>
   level === from ? (from > 1 ? INTRO_BOOST : 1) : Math.max(ENEMY_FLOOR, ENEMY_FADE ** (level - from));
 const HARMLESS: Kind[] = ["box", "pickup", "parcel", "gift", "santa", "tux", "stormtux", "lizard", "heart", "dust"];
+/** Kommt nicht, solange ein Schwarzes Loch im Bild ist. */
+const HOLE_FREE: Kind[] = ["robot", "tornado", "ufo", "drone", "comet", "hail", "cloud", "senior"];
 /** Höchstens so viele Gefahren gleichzeitig im Bild (ab Stufe 11); sonst wartet der nächste Spawn. */
 export const MAX_THREATS = 3;
 /** So lange vor seinem Auftauchen warnt ein Ausrufezeichen vor dem Verfolger. */
@@ -276,7 +281,35 @@ export const LIZARD_WINDOWS: readonly [number, number][] = [[50, 60], [100, 110]
 /** Sprüche, wenn man die Kristall-Echse erwischt (zufällig einer). */
 export const LIZARD_SAYINGS = ["git gud", "praise the sun!", "you died!", "arise tarnished!"];
 /** Sekunden zwischen einem Paket und dem nächsten Paketkasten: mindestens/höchstens. */
-export const PARCEL_GAP = [10, 20] as const;
+/** Feste Mengen je Stufe, damit der Rekord fair ist: so viele Briefkästen, ab Stufe UNLOCK.parcel
+ *  dazu Pakete mit Paketkästen und im Schnee Geschenke mit dem Weihnachtsmann. Nur Reihenfolge und
+ *  Abstände sind zufällig. */
+export const BOXES_PER_LEVEL = 12;
+export const PARCEL_ROUND: Kind[] = ["pickup", "pickup", "parcel", "pickup", "pickup", "parcel"];
+export const GIFT_ROUND: Kind[] = ["gift", "gift", "santa", "gift", "gift", "santa"];
+/** Dinge, die nur nach Plan kommen, nicht zufällig. */
+const PLANNED: Kind[] = ["box", "pickup", "parcel", "gift", "santa"];
+
+/** Was auf Stufe `level` fest eingeplant ist, in der Reihenfolge des Auftauchens (ohne Zeiten). */
+export function levelItems(level: number): Kind[] {
+  const groups: Kind[][] = [Array(BOXES_PER_LEVEL).fill("box")];
+  if (level >= UNLOCK.parcel) groups.push(PARCEL_ROUND);
+  if (skyWeather(level) === "snow") groups.push(GIFT_ROUND);
+  // Jede Gruppe gleichmäßig über die Stufe verteilen, Reihenfolge innerhalb der Gruppe bleibt.
+  return groups.flatMap((g) => g.map((kind, i) => ({ kind, f: (i + 0.5) / g.length + (groups.indexOf(g) * 0.013) })))
+    .sort((a, b) => a.f - b.f).map((x) => x.kind);
+}
+
+/** Plan für die aktuelle Stufe: Zeitpunkte gleichmäßig verteilt, leicht zufällig verschoben. */
+function makePlan(s: State, rnd: () => number) {
+  const items = levelItems(s.level);
+  const start = (s.level - 1) * LEVEL_SECS + (s.level > 1 ? BANNER_SECS : 0) + 0.5, end = s.level * LEVEL_SECS - 3;
+  const step = (end - start) / items.length;
+  const fresh = items.map((kind, i) => ({ kind, at: start + (i + 0.2 + rnd() * 0.6) * step }));
+  // Was von der letzten Stufe noch nicht kam, kommt zuerst.
+  s.plan = [...(s.plan ?? []), ...fresh];
+  s.planLevel = s.level;
+}
 /** So viele Pakete kann der Postbote gleichzeitig tragen. */
 export const PARCEL_MAX = 3;
 /** Höhen der Briefkästen (Oberkante über dem Boden) für einfachen Sprung. */
@@ -325,11 +358,10 @@ export function release(s: State) {
 
 /** Gewichte der Dinge, die auf Stufe `level` erscheinen können. */
 export function spawnTable(level: number): [Kind, number][] {
-  const t: [Kind, number][] = [["box", 50], ["dog", 30], ["fence", 20]];
+  const t: [Kind, number][] = [["dog", 30], ["fence", 20]];
   if (level >= UNLOCK.senior) t.push(["senior", 24]);
   if (level >= UNLOCK.car) t.push(["car", 18]);
   if (level >= UNLOCK.manhole) t.push(["manhole", 10]);
-  if (level >= UNLOCK.parcel) t.push(["parcel", 22], ["pickup", 16]);
   if (level >= UNLOCK.chaser) t.push(["chaser", 8 + level]);
   if (level >= UNLOCK.thief) t.push(["thief", 8 + level]);
   if (level >= UNLOCK.drone) t.push(["drone", 6 + level * 2]);
@@ -340,8 +372,6 @@ export function spawnTable(level: number): [Kind, number][] {
   if (level >= UNLOCK.robot) t.push(["robot", 14]);
   if (level >= UNLOCK.quake) t.push(["quake", 16]);
   if (level >= UNLOCK.storm) t.push(["debris", 18]);
-  // Im Schnee: Geschenke einsammeln und beim Weihnachtsmann abgeben.
-  if (skyWeather(level) === "snow") t.push(["gift", 20], ["santa", 16]);
   if (level >= UNLOCK.iceblock) t.push(["iceblock", 14]);
   if (level >= UNLOCK.thunder) t.push(["cloud", 12]);
   if (level >= UNLOCK.hail) t.push(["hail", 10]);
@@ -374,26 +404,17 @@ export const threats = (s: State) =>
   s.things.filter((th) => !th.done && th.knocked === undefined && !HARMLESS.includes(th.kind) && th.x < W + 60 && th.x + th.w > 0).length;
 
 function spawn(s: State, rnd: () => number) {
+  // Fest eingeplante Briefkästen, Pakete und Geschenke haben Vorrang.
+  const due = s.plan?.length && s.plan[0].at <= s.t;
   // Ab Stufe 11: Sind schon genug Gefahren unterwegs, kommt erst etwas später Neues.
-  if (s.level >= UNLOCK.quake && threats(s) >= MAX_THREATS) { s.nextSpawn = 60; return; }
-  let kind = pick(s.level, rnd());
+  if (!due && s.level >= UNLOCK.quake && threats(s) >= MAX_THREATS) { s.nextSpawn = 60; return; }
+  let kind = due ? s.plan!.shift()!.kind : pick(s.level, rnd());
   // Nach der Einblendung kommt die neue Katastrophe sofort einmal, damit man sie auch sieht.
-  if (FEATURED[s.level] && s.featured !== s.level) { kind = FEATURED[s.level]; s.featured = s.level; }
-  // Paketkasten nur, wenn es etwas abzugeben gibt; sonst erst ein Paket zum Einsammeln.
-  // Mit vollen Armen kommt statt eines weiteren Pakets der Kasten.
-  const pending = s.carrying + s.things.filter((th) => th.kind === "pickup" && !th.done).length;
-  if (kind === "parcel" && pending === 0) kind = "pickup";
-  else if (kind === "pickup" && s.carrying >= PARCEL_MAX) kind = "parcel";
-  // Der Kasten kommt nicht direkt hinter dem Paket, sondern erst nach einer zufälligen Strecke.
-  if (kind === "parcel" && s.t < (s.parcelFrom ?? 0)) kind = "box";
-  // Uhr läuft ab dem ersten Paket seit der letzten Abgabe.
-  // Weihnachtsmann nur, wenn es Geschenke abzugeben gibt; mit vollen Armen kommt er statt weiterer Geschenke.
-  const giftsOut = (s.gifts ?? 0) + s.things.filter((th) => th.kind === "gift" && !th.done).length;
-  if (kind === "santa" && giftsOut === 0) kind = "gift";
-  else if (kind === "gift" && (s.gifts ?? 0) >= GIFT_MAX) kind = "santa";
-  // Nur ein Schwarzes Loch zur Zeit.
-  if (kind === "blackhole" && s.things.some((th) => th.kind === "blackhole")) kind = "box";
-  if (kind === "pickup" && pending === 0) s.parcelFrom = s.t + PARCEL_GAP[0] + rnd() * (PARCEL_GAP[1] - PARCEL_GAP[0]);
+  if (!due && FEATURED[s.level] && s.featured !== s.level) { kind = FEATURED[s.level]; s.featured = s.level; }
+  // Nur ein Schwarzes Loch zur Zeit. Solange es im Bild ist, springt man sehr hoch und muss
+  // unter dem Loch flach bleiben: dann keine Gegner, die einen hohen Sprung oder Doppelsprung verlangen.
+  const hole = s.things.some((th) => th.kind === "blackhole");
+  if (hole && (kind === "blackhole" || HOLE_FREE.includes(kind))) { s.nextSpawn = 40; return; }
   const x = W + 20;
   let thing: Thing;
   switch (kind) {
@@ -589,6 +610,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   s.t += dt;
   s.banner += dt;
   levelUp(s);
+  if (s.planLevel !== s.level) makePlan(s, rnd);
   // Ab Stufe 12 wird es nicht mehr schneller; die Katastrophen reichen.
   s.speed = Math.min(520 + Math.min(s.level, 12) * 20, START_SPEED + s.t * 4 + s.level * 18);
   const dx = s.speed * dt;
@@ -960,6 +982,25 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
     && (th.x < W + 120 || ((th.kind === "comet" || th.kind === "hail") && th.impact === undefined))
     && !(th.kind === "hail" && (th.impact ?? 0) > 0.4)
     && !((th.zapped ?? 0) > 0.35));
+}
+
+/** Pixel je Meter für die Entfernungsanzeige. */
+const PX_PER_M = 10;
+/** Nächster Paketkasten und nächster Weihnachtsmann dieser Stufe: Entfernung in Metern. */
+export function nextDrops(s: State): { kind: "parcel" | "santa"; m: number; carrying: boolean }[] {
+  const out: { kind: "parcel" | "santa"; m: number; carrying: boolean }[] = [];
+  for (const kind of ["parcel", "santa"] as const) {
+    const carrying = kind === "parcel" ? s.carrying > 0 : (s.gifts ?? 0) > 0;
+    const th = s.things.find((t) => t.kind === kind && !t.done && t.x + t.w > PX);
+    let px: number | undefined;
+    if (th) px = th.x - PX;
+    else {
+      const p = s.plan?.find((x) => x.kind === kind && x.at < s.level * LEVEL_SECS);
+      if (p) px = Math.max(0, p.at - s.t) * s.speed + (W + 20 - PX);
+    }
+    if (px !== undefined) out.push({ kind, m: Math.max(0, Math.round(px / PX_PER_M)), carrying });
+  }
+  return out;
 }
 
 /** Kommt gleich ein Verfolger von hinten? Dann warnt ein Ausrufezeichen über dem Postboten. */
@@ -1354,40 +1395,22 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.fillText(`Rekord ${s.best}`, W - 14, 42);
   ctx.textAlign = "left";
   ctx.fillText(`Stufe ${s.level}`, 14, 42);
-  if (s.god) {
-    ctx.textAlign = "center";
-    ctx.globalAlpha = 0.6;
-    ctx.fillText("Godmode", W / 2, 24);
-    ctx.globalAlpha = 1;
-    ctx.textAlign = "left";
-  }
-  if (s.poison > 0) {
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#3fae49";
-    ctx.font = "bold 13px system-ui, sans-serif";
-    ctx.fillText(`Vergiftet: kein Doppelsprung (${Math.ceil(s.poison)} s)`, W / 2, 24);
-    ctx.textAlign = "left";
-    ctx.fillStyle = dark || volcano ? "#f0f0f0" : "#242424";
-    ctx.font = "12px system-ui, sans-serif";
-  }
-  if (s.frozen) {
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#9fdcff";
-    ctx.font = "bold 13px system-ui, sans-serif";
-    ctx.fillText(`Eingefroren: kein Sprung (${Math.ceil(s.frozen)} s)`, W / 2, 60);
-    ctx.textAlign = "left";
-    ctx.fillStyle = dark || volcano ? "#f0f0f0" : "#242424";
-    ctx.font = "12px system-ui, sans-serif";
-  }
-  if (s.zap) {
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#4fb4ff";
-    ctx.font = "bold 13px system-ui, sans-serif";
-    ctx.fillText(`Blitzkraft: ${Math.ceil(s.zap)} s`, W / 2, s.poison > 0 ? 42 : 24);
-    ctx.textAlign = "left";
-    ctx.fillStyle = dark || volcano ? "#f0f0f0" : "#242424";
-    ctx.font = "12px system-ui, sans-serif";
-  }
+  // Mitte oben: Hinweise untereinander (nächster Paketkasten/Weihnachtsmann, Zustände, Godmode).
+  const notes: [string, string][] = [];
+  // Während der Stufen-Einblendung nicht, die liegt darüber.
+  const lightHud = dark || volcano;
+  if (!(s.phase === "run" && bannerShown(s)))
+    for (const n of nextDrops(s)) notes.push([`${n.kind === "parcel" ? "📦 Paketkasten" : "🎅 Weihnachtsmann"} in ${n.m} m`, n.carrying ? (lightHud ? "#ffd84a" : pal.accent) : lightHud ? "#c8c8c8" : "#616161"]);
+  if (s.poison > 0) notes.push([`Vergiftet: kein Doppelsprung (${Math.ceil(s.poison)} s)`, "#3fae49"]);
+  if (s.zap) notes.push([`Blitzkraft: ${Math.ceil(s.zap)} s`, "#4fb4ff"]);
+  if (s.frozen) notes.push([`Eingefroren: kein Sprung (${Math.ceil(s.frozen)} s)`, "#9fdcff"]);
+  if (s.god) notes.push(["Godmode", dark || volcano ? "rgba(240,240,240,0.6)" : "rgba(36,36,36,0.6)"]);
+  ctx.textAlign = "center";
+  ctx.font = "bold 13px system-ui, sans-serif";
+  notes.forEach(([text, color], i) => { ctx.fillStyle = color; ctx.fillText(text, W / 2, 22 + i * 17); });
+  ctx.textAlign = "left";
+  ctx.fillStyle = dark || volcano ? "#f0f0f0" : "#242424";
+  ctx.font = "12px system-ui, sans-serif";
   // Serie bis zum Bonus, danach „Bonus ×2“.
   if (bonusActive(s)) {
     ctx.fillStyle = pal.accent;
@@ -1860,7 +1883,11 @@ function drawBanner(ctx: CanvasRenderingContext2D, s: State, pal: Palette, dark:
     ctx.strokeStyle = n.good ? (dark ? "#6ccb5f" : "#3fae49") : (dark ? "#ff8a94" : "#d13438");
     ctx.lineWidth = 1.5;
     ctx.stroke();
+    // Symbol auf den Kreis begrenzen, damit es nicht in die Beschreibung ragt.
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x + ICON / 2, iy + ICON / 2, ICON / 2 + 2, 0, Math.PI * 2); ctx.clip();
     drawNewsIcon(ctx, n.icon, x, iy, s, dark);
+    ctx.restore();
     ctx.fillStyle = n.good ? (dark ? "#7fd873" : "#107c10") : (dark ? "#ff99a4" : "#c42b1c");
     ctx.font = LABEL;
     ctx.fillText(n.label, x + ICON + 12, iy + 11);
