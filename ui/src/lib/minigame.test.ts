@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, ROBOT_H, ROBOT_W, ROBOT_WALK, ROBOT_CHARGE, LASER_SPEED, COMET_CRATER, COMET_WEIGHT, COMET_MIN, COMET_MAX, cometCrater, type Thing, heroAt, heroTitle, nextHero, toHex, tapCounter, GOD_TAPS, W as GW } from "./minigame";
+import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, ROBOT_H, ROBOT_W, ROBOT_WALK, ROBOT_CHARGE, LASER_SPEED, COMET_CRATER, COMET_WEIGHT, COMET_MIN, COMET_MAX, cometCrater, type Thing, heroAt, heroTitle, nextHero, toHex, tapCounter, GOD_TAPS, W as GW, FEATURED, DUST_W, ZAP_SECS } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -1013,5 +1013,63 @@ describe("Minispiel: Schwarzes Loch", () => {
     for (let i = 0; i < 240; i++) { step(s, 1 / 120); top = Math.min(top, s.y); if (i === 30) jump(s); }
     expect(top).toBeGreaterThanOrEqual(0);
     expect(top).toBeLessThan(10);
+  });
+});
+
+describe("Minispiel: neue Katastrophe und Strompinguin", () => {
+  const ready = (level: number) => {
+    const s = newState(); s.phase = "run"; s.level = level; s.t = (level - 1) * LEVEL_SECS + 5; s.banner = 99; s.nextSpawn = 1e9;
+    return s;
+  };
+
+  it("Tornado kommt auf Stufe 13, Hochwasser auf Stufe 19", () => {
+    expect(UNLOCK.tornado).toBe(13);
+    expect(UNLOCK.flood).toBe(19);
+    expect(NEWS[13][0].icon).toBe("tornado");
+    expect(NEWS[19][0].icon).toBe("wave");
+  });
+
+  it("die neue Katastrophe kommt nach der Einblendung sofort und danach oft", () => {
+    for (let lv = 11; lv <= MAX_LEVEL; lv++) {
+      const s = ready(lv); s.nextSpawn = 0;
+      step(s, 1 / 60, () => 0.01);
+      expect(s.things.some((t) => t.kind === FEATURED[lv]), `Stufe ${lv}`).toBe(true);
+    }
+    // Über eine Stufe hinweg mehrmals.
+    let n = 0;
+    for (let r = 0; r < 10; r++) {
+      const s = ready(13); s.t = 12 * LEVEL_SECS + 0.01; s.god = true; s.nextSpawn = 0;
+      const seen = new Set<Thing>();
+      for (let i = 0; i < 60 * 29; i++) { step(s, 1 / 60); for (const t of s.things) if (t.kind === "tornado" && !seen.has(t)) { seen.add(t); n++; } }
+    }
+    expect(n / 10).toBeGreaterThanOrEqual(3);
+  });
+
+  it("Sandsturm ist breit und zieht langsamer vorbei als der Boden", () => {
+    const s = ready(UNLOCK.sand); s.featured = UNLOCK.sand; s.nextSpawn = 0;
+    s.featured = undefined;
+    step(s, 1 / 60, () => 0.5);
+    const d = s.things.find((t) => t.kind === "dust")!;
+    expect(d.w).toBeGreaterThanOrEqual(DUST_W[0]);
+    expect(d.vx).toBeLessThan(0);
+  });
+
+  it("Strompinguin gibt 10 Sekunden Blitze, die Gegner ausschalten", () => {
+    const s = ready(UNLOCK.thunder);
+    expect(spawnTable(UNLOCK.thunder - 1).some(([k]) => k === "stormtux")).toBe(false);
+    expect(spawnTable(UNLOCK.thunder).some(([k]) => k === "stormtux")).toBe(true);
+    s.things.push({ kind: "stormtux", x: 110, y: GROUND - 30, w: 24, h: 28, done: false, vx: 0 });
+    step(s, 1 / 60);
+    expect(s.zap).toBeCloseTo(ZAP_SECS, 0);
+    s.things.push({ kind: "dog", x: 300, y: GROUND - 22, w: 34, h: 22, done: false, vx: 0 });
+    s.things.push({ kind: "robot", x: 480, y: GROUND - ROBOT_H, w: ROBOT_W, h: ROBOT_H, done: false, vx: 0 });
+    const dog = s.things.find((t) => t.kind === "dog")!, robot = s.things.find((t) => t.kind === "robot")!;
+    for (let i = 0; i < 25; i++) step(s, 1 / 60);
+    expect(dog.knocked).toBeDefined();
+    expect(robot.zapped).toBeDefined();
+    expect(s.things.some((t) => t.kind === "laser")).toBe(false);
+    expect(s.hearts).toBe(3);
+    for (let i = 0; i < 60 * 10; i++) step(s, 1 / 60);
+    expect(s.zap).toBe(0);
   });
 });

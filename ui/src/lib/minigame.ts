@@ -23,7 +23,9 @@ export const PIGEON_DROP = [430, 670] as const;
 export type Kind = "box" | "parcel" | "pickup" | "dog" | "fence" | "senior" | "chaser" | "thief" | "drone" | "monitor" | "bluescreen" | "tux"
   | "rollator" | "pigeon" | "poison" | "heart" | "lava" | "comet" | "car" | "manhole" | "lizard" | "robot" | "laser"
   // Katastrophen ab Stufe 11
-  | "quake" | "debris" | "wave" | "cloud" | "scorch" | "hail" | "boulder" | "dust" | "ufo" | "tornado" | "blackhole";
+  | "quake" | "debris" | "wave" | "cloud" | "scorch" | "hail" | "boulder" | "dust" | "ufo" | "tornado" | "blackhole"
+  // Strompinguin (Powerup ab dem Gewitter)
+  | "stormtux";
 export interface Thing {
   kind: Kind; x: number; y: number; w: number; h: number; done: boolean; vx: number;
   /** Fallgeschwindigkeit (abgeworfener Elektroschrott). */
@@ -63,6 +65,8 @@ export interface Thing {
   flown?: number;
   /** Laser aus dem Ufo: grün statt rot. */
   green?: boolean;
+  /** Vom Strompinguin-Blitz getroffen: Sekunden seitdem (verschwindet dann). */
+  zapped?: number;
   /** Gewitterwolke: schlägt mit einem Blitz ein, sobald sie diese x-Position erreicht. */
   strikeAt?: number;
 }
@@ -118,6 +122,13 @@ export interface State {
   shake?: number;
   /** Vom Tornado erfasst: Restzeit des Wirbelns in Sekunden. */
   swirl?: number;
+  /** Strompinguin: Restzeit der Blitzkraft in Sekunden, und Zeit bis zum nächsten Blitz. */
+  zap?: number;
+  zapCool?: number;
+  /** Blitze, die gerade vom Postboten zu einem Gegner zucken. */
+  bolts?: { x: number; y: number; t: number }[];
+  /** Stufe, auf der die neue Katastrophe schon einmal gezielt geschickt wurde. */
+  featured?: number;
 }
 
 /** Jede Stufe dauert gleich lang (Sekunden Laufzeit), egal wie viele Punkte es gibt. */
@@ -130,7 +141,7 @@ export const BANNER_SECS = 3;
 export const bannerShown = (s: State) => s.level > 1 && s.banner < BANNER_SECS;
 /** Ab diesen Stufen kommen neue Gegner und Pakete dazu. */
 export const UNLOCK = { senior: 2, tux: 2, car: 2, wideFence: 2, manhole: 3, longFence: 4, parcel: 3, thief: 3, chaser: 4, drone: 5, carDrive: 5, pigeon: 6, volcano: 7, lava: 8, comet: 9, robot: 10,
-  quake: 11, storm: 12, flood: 13, thunder: 14, hail: 15, boulder: 16, sand: 17, ufo: 18, tornado: 19, blackhole: 20 } as const;
+  quake: 11, storm: 12, tornado: 13, thunder: 14, hail: 15, boulder: 16, sand: 17, ufo: 18, flood: 19, blackhole: 20 } as const;
 /** Gewicht der Kometen in der Auswahl ab Stufe 9 (zum Vergleich: Briefkasten 50, Lava 18). */
 export const COMET_WEIGHT = 28;
 /** Kometen sind verschieden groß (Durchmesser in Pixeln). */
@@ -163,6 +174,8 @@ export const CLOUD_WARN = 160;
 export const SCORCH_W = 50;
 /** Hagel: Körner je Schauer (min/max). */
 export const HAIL_COUNT = [3, 5] as const;
+/** Breite der Staubwände im Sandsturm (min/max). */
+export const DUST_W = [900, 1300] as const;
 /** Ufo: so lange leuchtet es grün, bevor der Strahl kommt (Sekunden). */
 export const UFO_CHARGE = 0.6;
 /** Ufo schwebt mit dieser Geschwindigkeit über den Bildschirm (Pixel je Sekunde). */
@@ -177,6 +190,18 @@ export const BLACKHOLE_GRAVITY = 0.4;
 export const BLACKHOLE_DRIFT = 70;
 /** So lange schützt die Postrüstung. */
 export const SHIELD_SECS = 5;
+/** Strompinguin: so lange zucken Blitze aus dem Postboten, so weit reichen sie, so oft kommt einer. */
+export const ZAP_SECS = 10;
+export const ZAP_RANGE = 320;
+export const ZAP_EVERY = 0.2;
+/** Gegner, die der Blitz trifft. Umfallen wie beim Draufspringen oder verschwinden ganz. */
+const ZAP_KNOCK: Kind[] = ["dog", "senior", "chaser", "thief"];
+const ZAP_GONE: Kind[] = ["robot", "drone", "ufo", "pigeon", "rollator"];
+/** Neue Katastrophe ab Stufe 11: kommt auf ihrer eigenen Stufe gleich als Erstes und danach öfter. */
+export const FEATURED: Record<number, Kind> = {
+  11: "quake", 12: "debris", 13: "tornado", 14: "cloud", 15: "hail", 16: "boulder", 17: "dust", 18: "ufo", 19: "wave", 20: "blackhole",
+};
+const FEATURED_BOOST = 4;
 /** So lange vor seinem Auftauchen warnt ein Ausrufezeichen vor dem Verfolger. */
 export const CHASER_WARN = 0.9;
 /** Treffer in Folge, ab denen jede Zustellung doppelt zählt. */
@@ -287,7 +312,9 @@ export function spawnTable(level: number): [Kind, number][] {
   if (level >= UNLOCK.ufo) t.push(["ufo", 10]);
   if (level >= UNLOCK.tornado) t.push(["tornado", 10]);
   if (level >= UNLOCK.blackhole) t.push(["blackhole", 5]);
-  return t;
+  if (level >= UNLOCK.thunder) t.push(["stormtux", 5]);
+  const f = FEATURED[level];
+  return f ? t.map(([k, w]) => [k, k === f ? w * FEATURED_BOOST : w]) : t;
 }
 
 function pick(level: number, r: number): Kind {
@@ -299,6 +326,8 @@ function pick(level: number, r: number): Kind {
 
 function spawn(s: State, rnd: () => number) {
   let kind = pick(s.level, rnd());
+  // Nach der Einblendung kommt die neue Katastrophe sofort einmal, damit man sie auch sieht.
+  if (FEATURED[s.level] && s.featured !== s.level) { kind = FEATURED[s.level]; s.featured = s.level; }
   // Paketkasten nur, wenn es etwas abzugeben gibt; sonst erst ein Paket zum Einsammeln.
   // Mit vollen Armen kommt statt eines weiteren Pakets der Kasten.
   const pending = s.carrying + s.things.filter((th) => th.kind === "pickup" && !th.done).length;
@@ -385,6 +414,10 @@ function spawn(s: State, rnd: () => number) {
       thing = { kind, x: target + (s.speed + vx) * secs, y, w: h, h, done: false, vx, fall };
       break;
     }
+    case "stormtux":
+      // Strompinguin: blau, mal am Boden, mal nur mit Sprung erreichbar.
+      thing = { kind, x, y: rnd() < 0.5 ? GROUND - 30 : GROUND - 110, w: 24, h: 28, done: false, vx: 0 };
+      break;
     case "tux":
       // Pinguin-Powerup: mal am Boden, mal nur mit Sprung erreichbar.
       thing = { kind, x, y: rnd() < 0.5 ? GROUND - 30 : GROUND - 110, w: 24, h: 28, done: false, vx: 0 };
@@ -449,7 +482,8 @@ function spawn(s: State, rnd: () => number) {
     }
     case "dust":
       // Sandsturm: Eine Staubwand zieht durchs Bild und nimmt die Sicht. Tut selbst nicht weh.
-      thing = { kind, x, y: 0, w: 420, h: GROUND, done: false, vx: 180 };
+      // Breit und langsamer als der Boden: Die Sicht bleibt eine ganze Weile weg.
+      thing = { kind, x, y: 0, w: DUST_W[0] + rnd() * (DUST_W[1] - DUST_W[0]), h: GROUND, done: false, vx: -200 };
       break;
     case "ufo":
       // Ufo: schwebt langsam herüber, leuchtet grün auf und schießt einen Strahl.
@@ -508,6 +542,12 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   if (s.poison > 0) s.poison = Math.max(0, s.poison - dt);
   if (s.shake) s.shake = Math.max(0, s.shake - dt);
   if (s.swirl) s.swirl = Math.max(0, s.swirl - dt);
+  if (s.bolts) s.bolts = s.bolts.filter((b) => (b.t += dt) < 0.25);
+  if (s.zap) {
+    s.zap = Math.max(0, s.zap - dt);
+    s.zapCool = (s.zapCool ?? 0) - dt;
+    if (s.zap > 0 && s.zapCool <= 0) zapNearest(s);
+  }
 
   s.nextSpawn -= dx;
   // Während der Stufen-Einblendung kommt nichts Neues dazu.
@@ -524,6 +564,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   for (const th of s.things) {
     if (th.knocked !== undefined) th.knocked += dt;
     th.x -= dx + th.vx * dt;
+    if (th.zapped !== undefined) { th.zapped += dt; continue; }
     if (th.kind === "laser") {
       // Am Boden: Brandstelle zieht mit dem Boden vorbei.
       if (th.impact !== undefined) { th.impact += dt; continue; }
@@ -730,6 +771,15 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       }
       continue;
     }
+    if (th.kind === "stormtux") {
+      if (hit(me, th)) {
+        th.done = true;
+        s.zap = ZAP_SECS;
+        s.zapCool = 0;
+        s.pops.push({ x: PX, y: s.y - 8, text: "+Blitzkraft!", t: 0 });
+      }
+      continue;
+    }
     if (th.kind === "tux") {
       if (hit(me, th)) {
         th.done = true;
@@ -801,7 +851,8 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   // nicht gleich wieder aussortiert werden (deshalb kam früher nie einer an).
   s.things = s.things.filter((th) => (th.kind === "chaser" && !th.done ? true : th.x + th.w > -20)
     && (th.x < W + 120 || ((th.kind === "comet" || th.kind === "hail") && th.impact === undefined))
-    && !(th.kind === "hail" && (th.impact ?? 0) > 0.4));
+    && !(th.kind === "hail" && (th.impact ?? 0) > 0.4)
+    && !((th.zapped ?? 0) > 0.35));
 }
 
 /** Kommt gleich ein Verfolger von hinten? Dann warnt ein Ausrufezeichen über dem Postboten. */
@@ -820,6 +871,25 @@ function drawAlert(ctx: CanvasRenderingContext2D, x: number, y: number, t: numbe
 }
 
 export const chaserComing = (s: State) => s.things.some((th) => th.kind === "chaser" && !th.done && th.x + th.w < 0);
+
+/** Strompinguin: Blitz auf den nächsten Gegner in Reichweite (auch hinter dem Postboten). */
+function zapNearest(s: State) {
+  const cx = PX + PW / 2;
+  let best: Thing | undefined;
+  for (const th of s.things) {
+    if (th.done || th.knocked !== undefined || th.zapped !== undefined) continue;
+    if (!ZAP_KNOCK.includes(th.kind) && !ZAP_GONE.includes(th.kind)) continue;
+    const mx = th.x + th.w / 2;
+    if (th.x + th.w < 0 || th.x > W || Math.abs(mx - cx) > ZAP_RANGE) continue;
+    if (!best || Math.abs(mx - cx) < Math.abs(best.x + best.w / 2 - cx)) best = th;
+  }
+  if (!best) return;
+  s.zapCool = ZAP_EVERY;
+  (s.bolts ??= []).push({ x: best.x + best.w / 2, y: best.y + Math.min(best.h / 2, 30), t: 0 });
+  if (ZAP_KNOCK.includes(best.kind)) { best.done = true; best.knocked = 0; best.vx = 0; }
+  else { best.done = true; best.zapped = 0; best.fired = true; }
+  s.pops.push({ x: best.x, y: best.y - 8, text: "+Zack!", t: 0 });
+}
 
 function breakStreak(s: State) {
   if (bonusActive(s)) s.pops.push({ x: PX, y: s.y - 30, text: "Bonus vorbei", t: 0 });
@@ -1058,7 +1128,9 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     else if (th.kind === "drone") drawDrone(ctx, th, s.t, dark);
     else if (th.kind === "monitor") drawMonitor(ctx, th);
     else if (th.kind === "bluescreen") drawBluescreen(ctx, th);
+    else if (th.zapped !== undefined) drawZapped(ctx, th);
     else if (th.kind === "tux") { if (!th.done) drawPenguin(ctx, th, s.t); }
+    else if (th.kind === "stormtux") { if (!th.done) drawPenguin(ctx, th, s.t, true); }
     else if (th.kind === "rollator") drawRollator(ctx, th.x, th.y + 2, dark, th.vy !== undefined && th.y < GROUND - th.h ? s.t * 9 : 0);
     else if (th.kind === "pigeon") drawPigeon(ctx, th, s.t);
     else if (th.kind === "poison") { if (!th.done) drawPoison(ctx, th); }
@@ -1104,6 +1176,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
       drawPostman(ctx, s, pal);
       ctx.restore();
     } else drawPostman(ctx, s, pal);
+    if (s.zap) drawZapAura(ctx, s);
     // Hoch aus dem Bild gewirbelt: Pfeil am oberen Rand zeigt, wo der Postbote ist.
     if (s.y + PH < 0) {
       ctx.fillStyle = "#ffcc00";
@@ -1112,6 +1185,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     // Getragene Pakete als Stapel vor dem Bauch.
     for (let i = 0; i < s.carrying; i++) drawPackage(ctx, PX + PW - 4, s.y + 16 - i * 9, 14, 10);
   }
+  for (const b of s.bolts ?? []) drawZapBolt(ctx, PX + PW / 2, s.y + 18, b.x, b.y, 1 - b.t / 0.25, s.t);
   // Ausrufezeichen über dem Postboten, kurz bevor ein Verfolger von hinten auftaucht.
   // Wütender Senior: Ausrufezeichen kurz bevor er den Rollator wirft.
   if (s.phase === "run") {
@@ -1164,6 +1238,15 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     ctx.fillStyle = "#3fae49";
     ctx.font = "bold 13px system-ui, sans-serif";
     ctx.fillText(`Vergiftet: kein Doppelsprung (${Math.ceil(s.poison)} s)`, W / 2, 24);
+    ctx.textAlign = "left";
+    ctx.fillStyle = dark || volcano ? "#f0f0f0" : "#242424";
+    ctx.font = "12px system-ui, sans-serif";
+  }
+  if (s.zap) {
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#4fb4ff";
+    ctx.font = "bold 13px system-ui, sans-serif";
+    ctx.fillText(`Blitzkraft: ${Math.ceil(s.zap)} s`, W / 2, s.poison > 0 ? 42 : 24);
     ctx.textAlign = "left";
     ctx.fillStyle = dark || volcano ? "#f0f0f0" : "#242424";
     ctx.font = "12px system-ui, sans-serif";
@@ -1498,14 +1581,26 @@ function drawBluescreen(ctx: CanvasRenderingContext2D, th: Thing) {
   ctx.fillRect(x + 4, y + 16, 12, 1.5);
 }
 
-function drawPenguin(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
+function drawPenguin(ctx: CanvasRenderingContext2D, th: Thing, t: number, storm = false) {
   const x = th.x, y = th.y + Math.sin(t * 6) * 2;
   const cx = x + th.w / 2;
-  // Leuchten, damit man das Powerup erkennt
-  ctx.fillStyle = "rgba(255, 204, 0, 0.25)";
+  // Leuchten, damit man das Powerup erkennt (Strompinguin: blau und knisternd)
+  ctx.fillStyle = storm ? "rgba(80, 180, 255, 0.35)" : "rgba(255, 204, 0, 0.25)";
   ctx.beginPath(); ctx.arc(cx, y + 14, 17, 0, Math.PI * 2); ctx.fill();
+  if (storm) {
+    ctx.strokeStyle = "#bfe6ff"; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let i = 0; i < 3; i++) {
+      if (Math.floor(t * 10 + i * 2) % 3 === 0) continue;
+      const a = i * 2.1 + t * 3, r0 = 13, r1 = 20;
+      ctx.moveTo(cx + Math.cos(a) * r0, y + 14 + Math.sin(a) * r0);
+      ctx.lineTo(cx + Math.cos(a + 0.25) * (r0 + 4), y + 14 + Math.sin(a + 0.25) * (r0 + 4));
+      ctx.lineTo(cx + Math.cos(a) * r1, y + 14 + Math.sin(a) * r1);
+    }
+    ctx.stroke();
+  }
   // Körper
-  ctx.fillStyle = "#1b1b1f";
+  ctx.fillStyle = storm ? "#0f4fa8" : "#1b1b1f";
   ctx.beginPath(); ctx.ellipse(cx, y + 16, 10, 12, 0, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(cx, y + 6, 7, 0, Math.PI * 2); ctx.fill();
   // Bauch und Gesicht
@@ -1515,6 +1610,11 @@ function drawPenguin(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
   ctx.fillStyle = "#1b1b1f";
   ctx.fillRect(cx - 3, y + 5, 2, 2);
   ctx.fillRect(cx + 1, y + 5, 2, 2);
+  if (storm) {
+    // Blitz auf dem Bauch
+    ctx.fillStyle = "#ffd400";
+    ctx.beginPath(); ctx.moveTo(cx + 1, y + 12); ctx.lineTo(cx - 3, y + 19); ctx.lineTo(cx, y + 19); ctx.lineTo(cx - 1, y + 25); ctx.lineTo(cx + 3, y + 17); ctx.lineTo(cx, y + 17); ctx.closePath(); ctx.fill();
+  }
   // Schnabel und Füße
   ctx.fillStyle = "#f5a623";
   ctx.beginPath(); ctx.moveTo(cx - 3, y + 8); ctx.lineTo(cx + 3, y + 8); ctx.lineTo(cx, y + 11); ctx.closePath(); ctx.fill();
@@ -1560,7 +1660,10 @@ export const NEWS: Record<number, { icon: NewsIcon; label: string; hint: string;
   [UNLOCK.quake]: [{ icon: "quake", label: "Erdbeben", hint: "der Boden reißt auf, Spalten überspringen" }],
   [UNLOCK.storm]: [{ icon: "debris", label: "Sturm", hint: "Trümmer fliegen tief (springen) oder hoch (unten bleiben)" }],
   [UNLOCK.flood]: [{ icon: "wave", label: "Hochwasser", hint: "Flutwellen rollen heran, drüberspringen" }],
-  [UNLOCK.thunder]: [{ icon: "cloud", label: "Gewitter", hint: "flackernde Wolke warnt, Strompfützen meiden" }],
+  [UNLOCK.thunder]: [
+    { icon: "cloud", label: "Gewitter", hint: "flackernde Wolke warnt, Strompfützen meiden" },
+    { icon: "stormtux", label: "Strompinguin", hint: "10 s Blitze gegen Gegner", good: true },
+  ],
   [UNLOCK.hail]: [{ icon: "hail", label: "Hagel", hint: "Schatten am Boden zeigen den Einschlag" }],
   [UNLOCK.boulder]: [{ icon: "boulder", label: "Felslawine", hint: "rollende Felsen überspringen" }],
   [UNLOCK.sand]: [{ icon: "dust", label: "Sandsturm", hint: "Staubwände nehmen die Sicht" }],
@@ -1642,6 +1745,7 @@ function drawNewsIcon(ctx: CanvasRenderingContext2D, icon: NewsIcon, x: number, 
   switch (icon) {
     case "senior": sprite(44, 40, (th) => drawSenior(ctx, th, t, dark)); break;
     case "tux": sprite(24, 28, (th) => drawPenguin(ctx, th, t)); break;
+    case "stormtux": sprite(24, 28, (th) => drawPenguin(ctx, th, t, true)); break;
     case "car": sprite(74, 34, (th) => drawCar(ctx, th, dark), { coat: 0 }); break;
     case "fence": sprite(48, 30, (th) => drawFence(ctx, th, dark)); break;
     case "pickup": sprite(22, 18, (th) => drawPackage(ctx, 0, th.y, th.w, th.h)); break;
@@ -2570,13 +2674,13 @@ function drawDust(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
   ctx.save();
   const g = ctx.createLinearGradient(th.x, 0, th.x + th.w, 0);
   g.addColorStop(0, "rgba(190,140,80,0)");
-  g.addColorStop(0.18, "rgba(190,140,80,0.86)");
-  g.addColorStop(0.82, "rgba(190,140,80,0.86)");
+  g.addColorStop(0.08, "rgba(190,140,80,0.96)");
+  g.addColorStop(0.92, "rgba(190,140,80,0.96)");
   g.addColorStop(1, "rgba(190,140,80,0)");
   ctx.fillStyle = g;
   ctx.fillRect(th.x, 0, th.w, H);
   ctx.fillStyle = "rgba(120,80,40,0.55)";
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 110; i++) {
     const x = th.x + ((i * 53 + t * 300) % th.w);
     const y = (i * 37 + Math.sin(t * 3 + i) * 14) % GROUND;
     ctx.fillRect(x, y, 3, 2);
@@ -2634,6 +2738,54 @@ function drawTornado(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
   }
   ctx.fillStyle = "rgba(140,130,120,0.45)";
   ctx.beginPath(); ctx.ellipse(cx, GROUND, 26, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+/** Vom Blitz getroffen: kurzer blauer Blitz, dann weg. */
+function drawZapped(ctx: CanvasRenderingContext2D, th: Thing) {
+  const k = Math.max(0, 1 - th.zapped! / 0.35);
+  ctx.save();
+  ctx.globalAlpha = k;
+  ctx.fillStyle = "#bfe6ff";
+  ctx.beginPath(); ctx.arc(th.x + th.w / 2, th.y + th.h / 2, Math.max(th.w, th.h) * (0.4 + (1 - k) * 0.5), 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+/** Blauer Schimmer um den Postboten, solange die Blitzkraft wirkt. */
+function drawZapAura(ctx: CanvasRenderingContext2D, s: State) {
+  const blink = s.zap! < 2 && Math.floor(s.zap! * 10) % 2;
+  if (blink) return;
+  ctx.save();
+  ctx.strokeStyle = "rgba(79,180,255,0.7)";
+  ctx.lineWidth = 2;
+  ctx.shadowColor = "#4fb4ff"; ctx.shadowBlur = 12;
+  ctx.beginPath(); ctx.ellipse(PX + 12, s.y + 20, 20, 26, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = "#e6f6ff"; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let i = 0; i < 2; i++) {
+    const a = s.t * 9 + i * Math.PI;
+    const x = PX + 12 + Math.cos(a) * 20, y = s.y + 20 + Math.sin(a) * 26;
+    ctx.moveTo(x, y); ctx.lineTo(x + 5, y - 4); ctx.lineTo(x + 2, y - 8);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Zuckender Blitz vom Postboten zum getroffenen Gegner. */
+function drawZapBolt(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, alpha: number, t: number) {
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, alpha);
+  ctx.shadowColor = "#4fb4ff"; ctx.shadowBlur = 14;
+  ctx.strokeStyle = "#e6f6ff"; ctx.lineWidth = 3; ctx.lineJoin = "round";
+  ctx.beginPath(); ctx.moveTo(x0, y0);
+  const n = 7;
+  for (let i = 1; i < n; i++) {
+    const k = i / n;
+    ctx.lineTo(x0 + (x1 - x0) * k + Math.sin(t * 40 + i * 2.3) * 4, y0 + (y1 - y0) * k + Math.cos(t * 37 + i * 1.7) * 9);
+  }
+  ctx.lineTo(x1, y1);
+  ctx.stroke();
+  ctx.strokeStyle = "#4fb4ff"; ctx.lineWidth = 1.2; ctx.stroke();
   ctx.restore();
 }
 
