@@ -153,6 +153,12 @@ Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
   ohne Code wird dann abgefangen. Abgleich, IDLE, Benachrichtigungen und Tray laufen
   im Rust-Teil weiter, der Tray zählt neue Mails selbst (`tray::add_unread`). Ein
   Klick auf das Symbol baut das Fenster neu auf (`open_main`).
+- **Tray-Symbol**: Linksklick öffnet Briefkarsten, Rechtsklick zeigt das Menü (Öffnen,
+  Beenden). Unter Windows über Tauri (`show_menu_on_left_click(false)`). Unter Linux meldet
+  das AppIndicator-Symbol von Tauri Klicks nicht einzeln; deshalb meldet sich Briefkarsten
+  dort selbst als StatusNotifierItem an (Crate `ksni`, Modul `tray::sni`): `Activate`
+  (Linksklick) öffnet das Fenster, das Menü kommt über D-Bus. Gibt es keinen
+  StatusNotifierWatcher, bleibt es beim Tauri-Symbol.
 - **Rust-Teil** (Linux mit glibc): höchstens zwei malloc-Arenen (`mallopt`) und alle
   30 Sekunden `malloc_trim`, damit Abgleiche mit tausenden Flag-Zeilen keinen
   Speicher dauerhaft belegen.

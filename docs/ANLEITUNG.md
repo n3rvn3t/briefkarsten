@@ -309,7 +309,9 @@ Zeilen, die gerade zu sehen sind, auch bei tausenden Mails im Ordner.
 **Im Hintergrund weiterlaufen** (Einstellungen › Allgemein): Schließt du das
 Fenster, entfernt Briefkarsten die Oberfläche ganz aus dem Speicher. Abruf,
 Benachrichtigungen und der rote Punkt am Symbol im Infobereich laufen weiter.
-Ein Klick auf das Symbol baut das Fenster in etwa einer Sekunde wieder auf; dabei
+Ein Linksklick auf das Symbol öffnet Briefkarsten, ein Rechtsklick zeigt das Menü
+mit „Briefkarsten öffnen“ und „Beenden“, auch unter Linux (KDE Plasma, GNOME mit
+AppIndicator-Erweiterung, Xfce, Cinnamon). Das Öffnen baut das Fenster in etwa einer Sekunde wieder auf; dabei
 öffnet sich der Posteingang neu.
 
 **Hardwarebeschleunigung** (nur Linux, Einstellungen › Darstellung): Standard ist

@@ -43,6 +43,8 @@ ab_glyph = "0.2"
 [target.'cfg(target_os = "linux")'.dependencies]
 # Zähler am Starter (KDE Plasma, Dash to Dock u. a.) über das Unity-LauncherEntry-Signal.
 zbus = "5"
+# Tray-Symbol als StatusNotifierItem: meldet Links- und Rechtsklick getrennt (AppIndicator nicht).
+ksni = "0.3"
 # Speicher sparen: Hardwarebeschleunigung und Cache-Modell der WebView (gleiche Version wie in wry).
 webkit2gtk = { version = "3.1", features = ["v2_40"] }
 

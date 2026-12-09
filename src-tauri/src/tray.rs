@@ -21,7 +21,59 @@ pub struct TrayState {
     /// Schließen versteckt das Fenster, die App läuft im Infobereich weiter.
     background: AtomicBool,
     unread: AtomicU32,
-    icon: Mutex<Option<TrayIcon>>,
+    icon: Mutex<Option<Icon>>,
+}
+
+/// Das Symbol im Infobereich. Unter Linux ein eigenes StatusNotifierItem (siehe `sni`), weil
+/// das AppIndicator-Symbol von Tauri Klicks nicht meldet und deshalb jeder Klick das Menü
+/// öffnet. Gibt es keinen StatusNotifierWatcher, bleibt es beim Tauri-Symbol.
+enum Icon {
+    Tauri(TrayIcon),
+    #[cfg(target_os = "linux")]
+    Sni(ksni::Handle<sni::Sni>),
+}
+
+impl Icon {
+    fn update(&self, unread: u32) {
+        match self {
+            Icon::Tauri(t) => {
+                let _ = t.set_tooltip(Some(tooltip(unread)));
+                let _ = t.set_icon(tray_image(unread));
+            }
+            #[cfg(target_os = "linux")]
+            Icon::Sni(h) => {
+                let h = h.clone();
+                tauri::async_runtime::spawn(async move { h.update(|t| t.unread = unread).await });
+            }
+        }
+    }
+
+    fn remove(self, app: &AppHandle) {
+        match self {
+            Icon::Tauri(t) => {
+                let _ = t.set_visible(false);
+                app.remove_tray_by_id("main");
+            }
+            #[cfg(target_os = "linux")]
+            Icon::Sni(h) => {
+                tauri::async_runtime::spawn(async move { h.shutdown().await });
+            }
+        }
+    }
+}
+
+/// Symbol anlegen: unter Linux zuerst als StatusNotifierItem, sonst über Tauri.
+fn create(app: &AppHandle, unread: u32) -> Result<Icon, String> {
+    #[cfg(target_os = "linux")]
+    {
+        use ksni::TrayMethods;
+        let tray = sni::Sni { app: app.clone(), unread };
+        match tauri::async_runtime::block_on(tray.spawn()) {
+            Ok(h) => return Ok(Icon::Sni(h)),
+            Err(e) => eprintln!("StatusNotifierItem nicht verfügbar ({e}), nutze AppIndicator"),
+        }
+    }
+    build_tray(app, unread).map(Icon::Tauri).map_err(|e| e.to_string())
 }
 
 /// Holt das Hauptfenster nach vorn (auch wenn es minimiert ist). Wurde es in den
@@ -95,11 +147,10 @@ pub fn set_background(app: AppHandle, state: tauri::State<'_, TrayState>, enable
     state.background.store(enabled, Ordering::Relaxed);
     let mut icon = state.icon.lock().unwrap();
     if enabled && icon.is_none() {
-        *icon = Some(build_tray(&app, state.unread.load(Ordering::Relaxed)).map_err(|e| e.to_string())?);
+        *icon = Some(create(&app, state.unread.load(Ordering::Relaxed))?);
     } else if !enabled {
         if let Some(t) = icon.take() {
-            let _ = t.set_visible(false);
-            app.remove_tray_by_id("main");
+            t.remove(&app);
         }
         // Ohne Tray-Symbol gäbe es keinen Weg zurück zum versteckten Fenster.
         show_main(&app);
@@ -114,8 +165,7 @@ pub fn set_unread(app: AppHandle, state: tauri::State<'_, TrayState>, count: u32
         return;
     }
     if let Some(t) = state.icon.lock().unwrap().as_ref() {
-        let _ = t.set_tooltip(Some(tooltip(count)));
-        let _ = t.set_icon(tray_image(count));
+        t.update(count);
     }
     let Some(w) = app.get_webview_window("main") else { return };
     // Windows: kleines Brief-Symbol auf dem Taskleistensymbol wie bei Outlook.
@@ -155,6 +205,89 @@ fn with_dot(icon: &Image<'_>) -> Image<'static> {
         }
     }
     Image::new_owned(px, w as u32, h as u32)
+}
+
+#[cfg(target_os = "linux")]
+mod sni {
+    //! Tray-Symbol als StatusNotifierItem (KDE Plasma, GNOME mit AppIndicator-Erweiterung,
+    //! Cinnamon, Xfce u. a.). Anders als AppIndicator meldet es den Linksklick (`Activate`)
+    //! getrennt: Linksklick öffnet Briefkarsten, Rechtsklick zeigt das Menü.
+    use super::{tooltip, TRAY, TRAY_NEW};
+    use std::sync::LazyLock;
+    use tauri::image::Image;
+    use tauri::AppHandle;
+
+    pub struct Sni {
+        pub app: AppHandle,
+        pub unread: u32,
+    }
+
+    /// PNG als ARGB32 in Netzwerk-Bytereihenfolge, wie es die Spezifikation verlangt.
+    fn argb(png: &[u8]) -> ksni::Icon {
+        let img = Image::from_bytes(png).expect("Tray-Symbol");
+        let mut data = img.rgba().to_vec();
+        for px in data.chunks_exact_mut(4) {
+            px.rotate_right(1);
+        }
+        ksni::Icon { width: img.width() as i32, height: img.height() as i32, data }
+    }
+
+    static PLAIN: LazyLock<ksni::Icon> = LazyLock::new(|| argb(TRAY));
+    static NEW: LazyLock<ksni::Icon> = LazyLock::new(|| argb(TRAY_NEW));
+
+    /// Fensteraktionen auf dem Hauptthread ausführen; die Rückrufe kommen aus dem D-Bus-Dienst.
+    fn on_main(app: &AppHandle, f: impl FnOnce(&AppHandle) + Send + 'static) {
+        let a = app.clone();
+        let _ = app.run_on_main_thread(move || f(&a));
+    }
+
+    impl ksni::Tray for Sni {
+        fn id(&self) -> String {
+            "briefkarsten".into()
+        }
+        fn title(&self) -> String {
+            "Briefkarsten".into()
+        }
+        fn icon_pixmap(&self) -> Vec<ksni::Icon> {
+            vec![if self.unread > 0 { NEW.clone() } else { PLAIN.clone() }]
+        }
+        fn tool_tip(&self) -> ksni::ToolTip {
+            ksni::ToolTip { title: tooltip(self.unread), ..Default::default() }
+        }
+        fn activate(&mut self, _x: i32, _y: i32) {
+            on_main(&self.app, super::show_main);
+        }
+        fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
+            use ksni::menu::StandardItem;
+            vec![
+                StandardItem {
+                    label: "Briefkarsten öffnen".into(),
+                    activate: Box::new(|t: &mut Sni| on_main(&t.app, super::show_main)),
+                    ..Default::default()
+                }
+                .into(),
+                ksni::MenuItem::Separator,
+                StandardItem {
+                    label: "Beenden".into(),
+                    // Beenden mit Rückfrage, falls Mails im Postausgang liegen oder Editoren offen sind.
+                    activate: Box::new(|t: &mut Sni| on_main(&t.app, crate::request_quit)),
+                    ..Default::default()
+                }
+                .into(),
+            ]
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn symbol_als_argb() {
+            let icon = super::argb(super::TRAY);
+            assert_eq!(icon.data.len(), (icon.width * icon.height * 4) as usize);
+            // Erstes Byte ist jetzt Alpha: Ein voll deckendes Pixel beginnt mit 255.
+            assert!(icon.data.chunks_exact(4).any(|p| p[0] == 255));
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]

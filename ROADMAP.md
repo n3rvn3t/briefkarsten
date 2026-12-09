@@ -18,7 +18,7 @@ Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 | Kontakte | Adressbuch (lokal, verschlüsselt) mit „Häufig verwendet“ und Kontaktauswahl ✅ |
 | Import | Outlook-Datendateien (.pst) mit Ordnerstruktur 🟡 (eingebaut, Test mit echten Dateien steht aus) |
 | Sicherheit | TLS/STARTTLS, Schlüsselbund oder Tresor mit Master-Passwort, verschlüsselter Cache (SQLCipher), HTML-Bereinigung, Linkprüfung mit Warnung vor Täuschungen, Phishing-Hinweis (Anzeigename gegen Absender-Domain, SPF/DKIM/DMARC aus Authentication-Results), signierte Updates ✅ |
-| Oberfläche | Hell/Dunkel, Stil Modern/Klassisch, frei wählbare Akzentfarbe, alle Menüs anpassbar, Befehlspalette, Textgröße, Statusanzeige neben der Suche, Tray und Benachrichtigungen (einzelne Mail mit Absenderbild), Avatare im dunklen Modus auf dunklem Kreis (dunkle Logos hell), Einstellungsfenster verschiebbar und in der Größe änderbar, Auto-Update, Minispiel „Briefkarsten Simulator“ (scharf in jeder Größe, startbar über Strg+K, 10 Stufen bis zu Kampfrobotern mit Laseraugen, brennende Kometenkrater zum Überspringen, Godmode zum Testen mit zehnmal G), Schnellaktionen nur beim Überfahren ✅ |
+| Oberfläche | Hell/Dunkel, Stil Modern/Klassisch, frei wählbare Akzentfarbe, alle Menüs anpassbar, Befehlspalette, Textgröße, Statusanzeige neben der Suche, Tray (Linksklick öffnet, Rechtsklick zeigt das Menü, unter Linux als StatusNotifierItem) und Benachrichtigungen (einzelne Mail mit Absenderbild), Avatare im dunklen Modus auf dunklem Kreis (dunkle Logos hell), Einstellungsfenster verschiebbar und in der Größe änderbar, Auto-Update, Minispiel „Briefkarsten Simulator“ (scharf in jeder Größe, startbar über Strg+K, 10 Stufen bis zu Kampfrobotern mit Laseraugen, brennende Kometenkrater zum Überspringen, Godmode zum Testen mit zehnmal G), Schnellaktionen nur beim Überfahren ✅ |
 | Pakete | Windows-Setup und portable ZIP, AppImage, deb, Arch-Paket ✅ |
 | Speicher | Virtuelle Mailliste (nur sichtbare Zeilen im DOM), Nachladen seitenweise, Hardwarebeschleunigung unter Linux abschaltbar (Standard aus), Oberfläche im Infobereich entladen, Rust-Teil gibt freien Speicher zurück; rund 280 statt 680 MB nach dem Start ✅ · Messung unter Windows (WebView2) ⬜ |
 
@@ -28,7 +28,6 @@ Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 - 🟡 PST-Import mit echten Outlook-Dateien testen
 - 🟡 Microsoft-Anmeldung mit echtem Konto testen
 - 🟡 Google-Anmeldung von Google freigeben lassen
-- ⬜ Fix Tray-Symbol: Linksklick öffnet Briefkarsten, Rechtsklick zeigt das Menü (Öffnen, Beenden). Unter Windows ist das so eingestellt (`show_menu_on_left_click(false)`); unter Linux meldet der Infobereich (AppIndicator) Klicks nicht einzeln, dort zeigt jeder Klick das Menü. Abhilfe wäre ein eigenes StatusNotifierItem (etwa über das Crate ksni), noch zu prüfen
 - ⬜ Arbeitsspeicher unter Windows (WebView2) messen und dort gezielt senken, etwa mit niedrigerem Speicherziel der WebView bei minimiertem Fenster
 
 ## Später
