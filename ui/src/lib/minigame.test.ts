@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, ROBOT_H, ROBOT_W, ROBOT_WALK, ROBOT_CHARGE, LASER_SPEED, COMET_CRATER, COMET_WEIGHT, COMET_MIN, COMET_MAX, cometCrater, type Thing, heroAt, heroTitle, nextHero, toHex, tapCounter, GOD_TAPS, W as GW, FEATURED, DUST_W, ZAP_SECS } from "./minigame";
+import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, ROBOT_H, ROBOT_W, ROBOT_WALK, ROBOT_CHARGE, LASER_SPEED, COMET_CRATER, COMET_WEIGHT, COMET_MIN, COMET_MAX, cometCrater, type Thing, heroAt, heroTitle, nextHero, toHex, tapCounter, GOD_TAPS, W as GW, FREEZE_SECS, skyWeather, FEATURED, DUST_W, ZAP_SECS } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -868,7 +868,7 @@ describe("Minispiel: Kampfroboter (Stufe 10)", () => {
 
 describe("Minispiel: Katastrophen ab Stufe 11", () => {
   const disasters = [
-    ["quake", UNLOCK.quake], ["debris", UNLOCK.storm], ["wave", UNLOCK.flood], ["cloud", UNLOCK.thunder], ["hail", UNLOCK.hail],
+    ["quake", UNLOCK.quake], ["debris", UNLOCK.storm], ["iceblock", UNLOCK.iceblock], ["cloud", UNLOCK.thunder], ["hail", UNLOCK.hail], ["icepatch", UNLOCK.hail],
     ["boulder", UNLOCK.boulder], ["dust", UNLOCK.sand], ["ufo", UNLOCK.ufo], ["tornado", UNLOCK.tornado], ["blackhole", UNLOCK.blackhole],
   ] as const;
   const ready = (level: number) => {
@@ -883,6 +883,7 @@ describe("Minispiel: Katastrophen ab Stufe 11", () => {
     for (const [k, w] of t) { if (k === kind) break; acc += w; }
     const r = (acc + 0.5) / total;
     let first = true;
+    s.featured = s.level;
     s.nextSpawn = 0;
     step(s, 1 / 60, () => (first ? ((first = false), r) : 0.5));
   };
@@ -1022,11 +1023,47 @@ describe("Minispiel: neue Katastrophe und Strompinguin", () => {
     return s;
   };
 
-  it("Tornado kommt auf Stufe 13, Hochwasser auf Stufe 19", () => {
+  it("Tornado auf Stufe 13, Eisblöcke auf 16, Geröll auf 19", () => {
     expect(UNLOCK.tornado).toBe(13);
-    expect(UNLOCK.flood).toBe(19);
+    expect(UNLOCK.iceblock).toBe(16);
+    expect(UNLOCK.boulder).toBe(19);
     expect(NEWS[13][0].icon).toBe("tornado");
-    expect(NEWS[19][0].icon).toBe("wave");
+    expect(NEWS[16][0].icon).toBe("iceblock");
+    expect(NEWS[19][0].icon).toBe("boulder");
+  });
+
+  it("Eisblock friert ein: 2 Sekunden kein Sprung, aber kein Herz weg", () => {
+    const s = ready(UNLOCK.iceblock);
+    s.things.push({ kind: "iceblock", x: 130, y: GROUND - 36, w: 36, h: 36, done: false, vx: 120 });
+    step(s, 1 / 120);
+    expect(s.frozen).toBeCloseTo(FREEZE_SECS, 1);
+    expect(s.hearts).toBe(3);
+    const y = s.y;
+    jump(s);
+    step(s, 1 / 60);
+    expect(s.y).toBe(y);
+    for (let i = 0; i < 60 * 2; i++) step(s, 1 / 60);
+    expect(s.frozen).toBe(0);
+    jump(s);
+    step(s, 1 / 60);
+    expect(s.y).toBeLessThan(y);
+  });
+
+  it("Eisfläche: Sprung nur 70 Prozent so stark, Winter auf Stufe 15 und 16", () => {
+    const top = (ice: boolean) => {
+      const s = ready(UNLOCK.hail);
+      if (ice) s.things.push({ kind: "icepatch", x: 60, y: GROUND, w: 200, h: 44, done: false, vx: 0 });
+      step(s, 1 / 120);
+      jump(s);
+      let y = s.y;
+      for (let i = 0; i < 120; i++) { step(s, 1 / 120); y = Math.min(y, s.y); }
+      return GROUND - 42 - y;
+    };
+    expect(top(true)).toBeLessThan(top(false) * 0.6);
+    expect(skyWeather(14)).toBe("storm");
+    expect(skyWeather(15)).toBe("snow");
+    expect(skyWeather(16)).toBe("snow");
+    expect(skyWeather(17)).toBe("sand");
   });
 
   it("die neue Katastrophe kommt nach der Einblendung sofort und danach oft", () => {
