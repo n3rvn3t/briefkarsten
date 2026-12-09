@@ -23,7 +23,7 @@ export const PIGEON_DROP = [430, 670] as const;
 export type Kind = "box" | "parcel" | "pickup" | "dog" | "fence" | "senior" | "chaser" | "thief" | "drone" | "monitor" | "bluescreen" | "tux"
   | "rollator" | "pigeon" | "poison" | "heart" | "lava" | "comet" | "car" | "manhole" | "lizard" | "robot" | "laser"
   // Katastrophen ab Stufe 11
-  | "quake" | "debris" | "iceblock" | "icepatch" | "cloud" | "scorch" | "hail" | "boulder" | "dust" | "ufo" | "tornado" | "blackhole"
+  | "quake" | "debris" | "iceblock" | "gift" | "santa" | "cloud" | "scorch" | "hail" | "boulder" | "dust" | "ufo" | "tornado" | "blackhole"
   // Strompinguin (Powerup ab dem Gewitter)
   | "stormtux";
 export interface Thing {
@@ -129,8 +129,8 @@ export interface State {
   bolts?: { x: number; y: number; t: number }[];
   /** Eingefroren (Eisblock): Restzeit in Sekunden, solange ist kein Sprung möglich. */
   frozen?: number;
-  /** Steht gerade auf einer Eisfläche. */
-  onIce?: boolean;
+  /** Eingesammelte Weihnachtsgeschenke, die noch zum Weihnachtsmann müssen. */
+  gifts?: number;
   /** Stufe, auf der die neue Katastrophe schon einmal gezielt geschickt wurde. */
   featured?: number;
 }
@@ -178,9 +178,12 @@ export const CLOUD_WARN = 160;
 export const SCORCH_W = 50;
 /** Hagel: Körner je Schauer (min/max). */
 export const HAIL_COUNT = [2, 4] as const;
-/** Eisflächen (Breite min/max) und wie hoch man von dort noch springt (Anteil des normalen Sprungs). */
-export const ICE_PATCH_W = [70, 130] as const;
-export const ICE_JUMP = 0.7;
+/** Weihnachtsgeschenke (nur im Schnee): so viele trägt man höchstens, so viele Punkte gibt jedes beim Weihnachtsmann. */
+export const GIFT_MAX = 3;
+export const GIFT_POINTS = 3;
+/** Weihnachtsmann mit Schlitten und zwei Elfen. */
+export const SANTA_W = 96;
+export const SANTA_H = 48;
 /** So lange friert ein Eisblock den Postboten ein (Sekunden): kein Sprung möglich. */
 export const FREEZE_SECS = 2;
 /** Breite der Staubwände im Sandsturm (min/max). */
@@ -217,11 +220,20 @@ const FEATURED_BOOST = 4;
  *  sich nicht alles stapelt: Auf Stufe 20 kommen also Schwarzes Loch, Geröll und Ufos. */
 export const DISASTER_SPAN = 3;
 const DISASTER_FROM: Partial<Record<Kind, number>> = {
-  quake: 11, debris: 12, tornado: 13, cloud: 14, hail: 15, icepatch: 15, iceblock: 16, dust: 17, ufo: 18, boulder: 19, blackhole: 20,
+  quake: 11, debris: 12, tornado: 13, cloud: 14, hail: 15, iceblock: 16, dust: 17, ufo: 18, boulder: 19, blackhole: 20,
 };
-/** Ab Stufe 11 kommen die alten Gegner seltener, damit Platz für die Katastrophen bleibt. */
-const OLD_SHARE = 0.6;
-const HARMLESS: Kind[] = ["box", "pickup", "parcel", "tux", "stormtux", "lizard", "heart", "dust"];
+/** Gegner kommen auf ihrer ersten Stufe am häufigsten (mal INTRO_BOOST) und danach je Stufe
+ *  seltener (mal ENEMY_FADE), aber nie seltener als ENEMY_FLOOR ihres Grundgewichts. */
+export const INTRO_BOOST = 1.5;
+export const ENEMY_FADE = 0.8;
+export const ENEMY_FLOOR = 0.3;
+export const ENEMY_FROM: Partial<Record<Kind, number>> = {
+  dog: 1, fence: 1, senior: 2, car: 2, manhole: 3, thief: 3, chaser: 4, drone: 5, pigeon: 6, lava: 8, comet: 9, robot: 10,
+};
+/** Faktor für das Gewicht eines Gegners auf Stufe `level`, der ab Stufe `from` vorkommt. */
+export const enemyShare = (level: number, from: number) =>
+  level === from ? (from > 1 ? INTRO_BOOST : 1) : Math.max(ENEMY_FLOOR, ENEMY_FADE ** (level - from));
+const HARMLESS: Kind[] = ["box", "pickup", "parcel", "gift", "santa", "tux", "stormtux", "lizard", "heart", "dust"];
 /** Höchstens so viele Gefahren gleichzeitig im Bild (ab Stufe 11); sonst wartet der nächste Spawn. */
 export const MAX_THREATS = 3;
 /** So lange vor seinem Auftauchen warnt ein Ausrufezeichen vor dem Verfolger. */
@@ -297,8 +309,7 @@ export function jump(s: State) {
   if (s.phase !== "run") return;
   // Eingefroren: kein Sprung.
   if (s.frozen) return;
-  // Von einer Eisfläche rutscht man weg und kommt nicht so hoch.
-  if (!s.jumping) { s.vy = s.onIce ? JUMP * ICE_JUMP : JUMP; s.jumping = true; }
+  if (!s.jumping) { s.vy = JUMP; s.jumping = true; }
   // Vergiftet: kein Doppelsprung.
   else if (!s.doubled && s.poison <= 0) { s.vy = Math.min(s.vy, DOUBLE_JUMP); s.doubled = true; }
   s.holding = true;
@@ -329,7 +340,8 @@ export function spawnTable(level: number): [Kind, number][] {
   if (level >= UNLOCK.robot) t.push(["robot", 14]);
   if (level >= UNLOCK.quake) t.push(["quake", 16]);
   if (level >= UNLOCK.storm) t.push(["debris", 18]);
-  if (level >= UNLOCK.hail) t.push(["icepatch", 12]);
+  // Im Schnee: Geschenke einsammeln und beim Weihnachtsmann abgeben.
+  if (skyWeather(level) === "snow") t.push(["gift", 20], ["santa", 16]);
   if (level >= UNLOCK.iceblock) t.push(["iceblock", 14]);
   if (level >= UNLOCK.thunder) t.push(["cloud", 12]);
   if (level >= UNLOCK.hail) t.push(["hail", 10]);
@@ -340,11 +352,14 @@ export function spawnTable(level: number): [Kind, number][] {
   if (level >= UNLOCK.tornado) t.push(["tornado", 5]);
   if (level >= UNLOCK.blackhole) t.push(["blackhole", 5]);
   if (level >= UNLOCK.thunder) t.push(["stormtux", 5]);
-  if (level < UNLOCK.quake) return t;
   const f = FEATURED[level];
   return t
     .filter(([k]) => { const from = DISASTER_FROM[k]; return from === undefined || level - from < DISASTER_SPAN; })
-    .map(([k, w]) => [k, k === f ? w * (k === "tornado" ? 2 : FEATURED_BOOST) : DISASTER_FROM[k] === undefined && !HARMLESS.includes(k) ? w * OLD_SHARE : w]);
+    .map(([k, w]) => {
+      if (k === f) return [k, w * (k === "tornado" ? 2 : FEATURED_BOOST)];
+      const from = ENEMY_FROM[k];
+      return [k, from === undefined ? w : w * enemyShare(level, from)];
+    });
 }
 
 function pick(level: number, r: number): Kind {
@@ -372,6 +387,10 @@ function spawn(s: State, rnd: () => number) {
   // Der Kasten kommt nicht direkt hinter dem Paket, sondern erst nach einer zufälligen Strecke.
   if (kind === "parcel" && s.t < (s.parcelFrom ?? 0)) kind = "box";
   // Uhr läuft ab dem ersten Paket seit der letzten Abgabe.
+  // Weihnachtsmann nur, wenn es Geschenke abzugeben gibt; mit vollen Armen kommt er statt weiterer Geschenke.
+  const giftsOut = (s.gifts ?? 0) + s.things.filter((th) => th.kind === "gift" && !th.done).length;
+  if (kind === "santa" && giftsOut === 0) kind = "gift";
+  else if (kind === "gift" && (s.gifts ?? 0) >= GIFT_MAX) kind = "santa";
   // Nur ein Schwarzes Loch zur Zeit.
   if (kind === "blackhole" && s.things.some((th) => th.kind === "blackhole")) kind = "box";
   if (kind === "pickup" && pending === 0) s.parcelFrom = s.t + PARCEL_GAP[0] + rnd() * (PARCEL_GAP[1] - PARCEL_GAP[0]);
@@ -484,9 +503,14 @@ function spawn(s: State, rnd: () => number) {
       thing.coat = Math.floor(rnd() * 3) % 3;
       break;
     }
-    case "icepatch":
-      // Eisfläche im Boden: wer darauf abspringt, rutscht weg und springt nur halb so hoch.
-      thing = { kind, x, y: GROUND, w: ICE_PATCH_W[0] + rnd() * (ICE_PATCH_W[1] - ICE_PATCH_W[0]), h: H - GROUND, done: false, vx: 0 };
+    case "gift":
+      // Weihnachtsgeschenk: mal am Boden, mal nur mit Sprung erreichbar.
+      thing = { kind, x, y: rnd() < 0.5 ? GROUND - 20 : GROUND - 100, w: 20, h: 20, done: false, vx: 0 };
+      thing.coat = Math.floor(rnd() * GIFT_COLORS.length) % GIFT_COLORS.length;
+      break;
+    case "santa":
+      // Weihnachtsmann im Schlitten mit zwei Elfen: hineinlaufen gibt alle Geschenke ab.
+      thing = { kind, x, y: GROUND - SANTA_H, w: SANTA_W, h: SANTA_H, done: false, vx: 0 };
       break;
     case "iceblock": {
       // Eisblock schlittert heran: wer hineinläuft, friert ein und kann kurz nicht springen.
@@ -584,7 +608,6 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   if (s.shake) s.shake = Math.max(0, s.shake - dt);
   if (s.swirl) s.swirl = Math.max(0, s.swirl - dt);
   if (s.frozen) s.frozen = Math.max(0, s.frozen - dt);
-  s.onIce = false;
   if (s.bolts) s.bolts = s.bolts.filter((b) => (b.t += dt) < 0.25);
   if (s.zap) {
     s.zap = Math.max(0, s.zap - dt);
@@ -753,14 +776,6 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       }
     }
     if (th.done) continue;
-    if (th.kind === "icepatch") {
-      const feet = PX + PW / 2;
-      if (!s.jumping && th.x < feet && th.x + th.w > feet) {
-        s.onIce = true;
-        if (!th.fired) { th.fired = true; s.pops.push({ x: PX, y: s.y - 8, text: "Rutschig!", t: 0 }); }
-      }
-      continue;
-    }
     if (th.kind === "iceblock") {
       if (hit(me, { x: th.x + 3, y: th.y + 3, w: th.w - 6, h: th.h - 3 })) {
         th.done = true;
@@ -858,6 +873,26 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
         s.shield = SHIELD_SECS;
         s.pops.push({ x: PX, y: s.y - 8, text: "+Postrüstung!", t: 0 });
       }
+      continue;
+    }
+    if (th.kind === "gift") {
+      if (hit(me, th) && (s.gifts ?? 0) < GIFT_MAX) {
+        th.done = true;
+        s.gifts = (s.gifts ?? 0) + 1;
+        s.pops.push({ x: th.x, y: th.y - 6, text: "+Geschenk eingesammelt", t: 0 });
+      }
+      continue;
+    }
+    if (th.kind === "santa") {
+      const n = s.gifts ?? 0;
+      if (n > 0 && hit(me, th)) {
+        th.done = true;
+        const pts = n * GIFT_POINTS * (bonusActive(s) ? 2 : 1);
+        s.gifts = 0;
+        s.delivered += pts;
+        s.streak++;
+        s.pops.push({ x: th.x, y: th.y - 6, text: `+${pts} Ho ho ho!`, t: 0 });
+      } else if (th.x + th.w < PX) th.done = true;
       continue;
     }
     if (th.kind === "pickup") {
@@ -1231,7 +1266,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     else if (th.kind === "lizard") { if (!th.done) drawLizard(ctx, th, s.t); }
     else if (th.kind === "quake") drawQuake(ctx, th);
     else if (th.kind === "debris") drawDebris(ctx, th, s.t);
-    else if (th.kind === "icepatch") drawIcePatch(ctx, th, s.t);
+    else if (th.kind === "gift") { if (!th.done) drawGift(ctx, th.x, th.y, th.w, th.h, th.coat ?? 0); }
+    else if (th.kind === "santa") drawSanta(ctx, th, s.t, (s.gifts ?? 0) > 0);
     else if (th.kind === "iceblock") drawIceBlock(ctx, th);
     else if (th.kind === "cloud") drawCloud(ctx, th, s.t);
     else if (th.kind === "scorch") drawScorch(ctx, th, s.t);
@@ -1274,6 +1310,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     }
     // Getragene Pakete als Stapel vor dem Bauch.
     for (let i = 0; i < s.carrying; i++) drawPackage(ctx, PX + PW - 4, s.y + 16 - i * 9, 14, 10);
+    // Geschenke obendrauf.
+    for (let i = 0; i < (s.gifts ?? 0); i++) drawGift(ctx, PX + PW - 3, s.y + 16 - (s.carrying + i) * 10, 12, 10, i);
   }
   for (const b of s.bolts ?? []) drawZapBolt(ctx, PX + PW / 2, s.y + 18, b.x, b.y, 1 - b.t / 0.25, s.t);
   // Ausrufezeichen über dem Postboten, kurz bevor ein Verfolger von hinten auftaucht.
@@ -1307,7 +1345,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.textAlign = "left";
   ctx.fillStyle = dark || volcano ? "#f0f0f0" : "#242424";
   ctx.font = "600 15px system-ui, sans-serif";
-  ctx.fillText(`✉ ${s.delivered} zugestellt` + (s.carrying ? `   📦 ${s.carrying}/${PARCEL_MAX}` : ""), 14, 24);
+  ctx.fillText(`✉ ${s.delivered} zugestellt` + (s.carrying ? `   📦 ${s.carrying}/${PARCEL_MAX}` : "") + (s.gifts ? `   🎁 ${s.gifts}/${GIFT_MAX}` : ""), 14, 24);
   ctx.textAlign = "right";
   ctx.fillStyle = "#d13438";
   ctx.fillText("♥".repeat(Math.max(0, s.hearts)) + "♡".repeat(HEARTS - Math.max(0, s.hearts)), W - 14, 24);
@@ -1765,7 +1803,8 @@ export const NEWS: Record<number, { icon: NewsIcon; label: string; hint: string;
   ],
   [UNLOCK.hail]: [
     { icon: "hail", label: "Hagel", hint: "Schatten am Boden zeigen den Einschlag" },
-    { icon: "icepatch", label: "Eisflächen", hint: "rutschig, Sprung nur halb so hoch" },
+    { icon: "gift", label: "Geschenke", hint: "einsammeln, bis zu drei", good: true },
+    { icon: "santa", label: "Weihnachtsmann", hint: "nimmt Geschenke an, je 3 Punkte", good: true },
   ],
   [UNLOCK.boulder]: [{ icon: "boulder", label: "Felslawine", hint: "rollende Felsen überspringen" }],
   [UNLOCK.sand]: [{ icon: "dust", label: "Sandsturm", hint: "Staubwände nehmen die Sicht" }],
@@ -1879,11 +1918,8 @@ function drawNewsIcon(ctx: CanvasRenderingContext2D, icon: NewsIcon, x: number, 
       break;
     case "debris": sprite(30, 30, (th) => drawDebris(ctx, { ...th, x: 2, y: th.y + 6, w: 26, h: 18, coat: 2 }, 0)); break;
     case "iceblock": sprite(40, 40, (th) => drawIceBlock(ctx, th)); break;
-    case "icepatch":
-      ctx.translate(x - 2, y + 4); ctx.scale(0.4, 0.4); ctx.translate(0, -GROUND + 20);
-      ctx.fillStyle = "#e8eef5"; ctx.fillRect(0, GROUND - 4, 80, 10);
-      drawIcePatch(ctx, { kind: "icepatch", x: 4, y: GROUND, w: 72, h: H - GROUND, done: false, vx: 0 }, 0);
-      break;
+    case "gift": sprite(20, 20, (th) => drawGift(ctx, th.x, th.y, th.w, th.h, 0)); break;
+    case "santa": sprite(SANTA_W, SANTA_H + 14, (th) => drawSanta(ctx, { ...th, y: th.y + 14, h: SANTA_H }, t, false)); break;
     case "cloud":
       sprite(90, 60, (th) => {
         drawCloud(ctx, { ...th, h: 36, done: true }, t);
@@ -2621,18 +2657,67 @@ function drawSnowCap(ctx: CanvasRenderingContext2D) {
   ctx.closePath(); ctx.fill();
 }
 
-/** Spiegelglatte Eisfläche im Gehweg. */
-function drawIcePatch(ctx: CanvasRenderingContext2D, th: Thing, t: number) {
-  const g = ctx.createLinearGradient(th.x, 0, th.x + th.w, 0);
-  g.addColorStop(0, "#b8e2f8"); g.addColorStop(0.5, "#e6f6ff"); g.addColorStop(1, "#9fd2f0");
-  ctx.fillStyle = g;
-  ctx.beginPath(); ctx.ellipse(th.x + th.w / 2, GROUND + 4, th.w / 2, 6, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 1.5;
-  const k = (t * 0.8 + th.x * 0.003) % 1;
-  ctx.beginPath();
-  ctx.moveTo(th.x + th.w * (0.15 + k * 0.5), GROUND + 2); ctx.lineTo(th.x + th.w * (0.3 + k * 0.5), GROUND + 2);
-  ctx.moveTo(th.x + th.w * 0.6, GROUND + 6); ctx.lineTo(th.x + th.w * 0.75, GROUND + 6);
-  ctx.stroke();
+export const GIFT_COLORS = [["#d13438", "#f2c200"], ["#107c10", "#d13438"], ["#0f6cbd", "#f4f4f4"], ["#f2c200", "#d13438"]];
+
+/** Weihnachtsgeschenk mit Schleife. */
+function drawGift(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, coat: number) {
+  const [box, ribbon] = GIFT_COLORS[coat % GIFT_COLORS.length];
+  ctx.fillStyle = box;
+  roundRect(ctx, x, y + h * 0.2, w, h * 0.8, 2);
+  ctx.fillStyle = ribbon;
+  ctx.fillRect(x + w / 2 - w * 0.1, y + h * 0.2, w * 0.2, h * 0.8);
+  ctx.fillRect(x, y + h * 0.45, w, h * 0.15);
+  ctx.beginPath(); ctx.ellipse(x + w / 2 - w * 0.17, y + h * 0.14, w * 0.17, h * 0.12, -0.5, 0, Math.PI * 2);
+  ctx.ellipse(x + w / 2 + w * 0.17, y + h * 0.14, w * 0.17, h * 0.12, 0.5, 0, Math.PI * 2); ctx.fill();
+}
+
+/** Elf mit Zipfelmütze; winkt, wenn es Geschenke abzugeben gibt. */
+function drawElf(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, wave: boolean) {
+  ctx.fillStyle = "#1f7a33"; roundRect(ctx, x - 5, y + 9, 10, 12, 3);
+  ctx.fillStyle = "#2b2b3a"; ctx.fillRect(x - 4, y + 20, 3, 5); ctx.fillRect(x + 1, y + 20, 3, 5);
+  ctx.fillStyle = "#f2c9a0"; ctx.beginPath(); ctx.arc(x, y + 5, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x - 5, y + 4); ctx.lineTo(x - 9, y + 1); ctx.lineTo(x - 5, y + 6); ctx.fill();
+  ctx.fillStyle = "#d13438";
+  ctx.beginPath(); ctx.moveTo(x - 6, y + 2); ctx.lineTo(x + 6, y + 2); ctx.lineTo(x + 9, y - 9); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(x + 9, y - 9, 2, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#1f7a33"; ctx.lineWidth = 3; ctx.lineCap = "round";
+  const a = wave ? Math.sin(t * 10) * 0.6 : 0;
+  ctx.beginPath(); ctx.moveTo(x + 4, y + 12); ctx.lineTo(x + 4 + Math.sin(-0.9 + a) * 9, y + 12 - Math.cos(-0.9 + a) * 9); ctx.stroke();
+}
+
+/** Weihnachtsmann im Schlitten mit Geschenkesack, davor und dahinter je ein Elf. */
+function drawSanta(ctx: CanvasRenderingContext2D, th: Thing, t: number, active: boolean) {
+  const x = th.x, y = th.y, b = y + th.h;
+  ctx.fillStyle = "rgba(0,0,0,0.2)";
+  ctx.beginPath(); ctx.ellipse(x + th.w / 2, b + 2, th.w / 2, 4, 0, 0, Math.PI * 2); ctx.fill();
+  // Kufen
+  ctx.strokeStyle = "#c8a24a"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x + 18, b - 2); ctx.lineTo(x + 76, b - 2); ctx.quadraticCurveTo(x + 86, b - 2, x + 84, b - 12); ctx.stroke();
+  // Schlitten
+  ctx.fillStyle = "#b3202a"; roundRect(ctx, x + 20, b - 24, 58, 18, 6);
+  ctx.fillStyle = "#f2c200"; ctx.fillRect(x + 22, b - 14, 54, 2);
+  // Sack mit Geschenken
+  ctx.fillStyle = "#8a5a2b"; ctx.beginPath(); ctx.ellipse(x + 30, b - 28, 11, 10, 0, 0, Math.PI * 2); ctx.fill();
+  drawGift(ctx, x + 22, b - 44, 10, 10, 0); drawGift(ctx, x + 31, b - 42, 9, 9, 2);
+  // Weihnachtsmann
+  ctx.fillStyle = "#d13438"; roundRect(ctx, x + 46, b - 40, 20, 20, 6);
+  ctx.fillStyle = "#f2c9a0"; ctx.beginPath(); ctx.arc(x + 56, b - 44, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.ellipse(x + 57, b - 38, 6.5, 6, 0, 0, Math.PI); ctx.fill();
+  ctx.fillStyle = "#d13438";
+  ctx.beginPath(); ctx.moveTo(x + 49, b - 48); ctx.lineTo(x + 63, b - 48); ctx.lineTo(x + 66, b - 58); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(x + 48, b - 49, 16, 3);
+  ctx.beginPath(); ctx.arc(x + 66, b - 58, 2.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#2b2b3a"; ctx.fillRect(x + 58, b - 46, 2, 2);
+  // Elfen
+  drawElf(ctx, x + 7, b - 25, t, active);
+  drawElf(ctx, x + 90, b - 25, t + 1, active);
+  if (active) {
+    ctx.fillStyle = "#107c10";
+    ctx.font = "bold 12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Ho ho ho!", x + th.w / 2, y - 18 + Math.sin(t * 5) * 2);
+    ctx.textAlign = "left";
+  }
 }
 
 /** Eisblock; zerspringt in Splitter, wenn man ihn trifft. */

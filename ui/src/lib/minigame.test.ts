@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, ROBOT_H, ROBOT_W, ROBOT_WALK, ROBOT_CHARGE, LASER_SPEED, COMET_CRATER, COMET_WEIGHT, COMET_MIN, COMET_MAX, cometCrater, type Thing, heroAt, heroTitle, nextHero, toHex, tapCounter, GOD_TAPS, W as GW, threats, MAX_THREATS, FREEZE_SECS, skyWeather, FEATURED, DUST_W, ZAP_SECS } from "./minigame";
+import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, ROBOT_H, ROBOT_W, ROBOT_WALK, ROBOT_CHARGE, LASER_SPEED, COMET_CRATER, COMET_WEIGHT, COMET_MIN, COMET_MAX, cometCrater, type Thing, heroAt, heroTitle, nextHero, toHex, tapCounter, GOD_TAPS, W as GW, INTRO_BOOST, enemyShare, GIFT_POINTS, threats, MAX_THREATS, FREEZE_SECS, skyWeather, FEATURED, DUST_W, ZAP_SECS } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -372,7 +372,7 @@ describe("Minispiel: Warnung, Drohnen, Pinguin", () => {
     }
     expect(seen).toBeGreaterThan(0);
     expect(landed).toBeGreaterThan(2);
-    expect(spawnTable(UNLOCK.comet).find(([k]) => k === "comet")![1]).toBe(COMET_WEIGHT);
+    expect(spawnTable(UNLOCK.comet).find(([k]) => k === "comet")![1]).toBe(COMET_WEIGHT * INTRO_BOOST);
   });
   it("Figurenauswahl: Briefkarsten links, Briefkerstin rechts", () => {
     expect(newState().hero).toBe("karsten");
@@ -868,7 +868,7 @@ describe("Minispiel: Kampfroboter (Stufe 10)", () => {
 
 describe("Minispiel: Katastrophen ab Stufe 11", () => {
   const disasters = [
-    ["quake", UNLOCK.quake], ["debris", UNLOCK.storm], ["iceblock", UNLOCK.iceblock], ["cloud", UNLOCK.thunder], ["hail", UNLOCK.hail], ["icepatch", UNLOCK.hail],
+    ["quake", UNLOCK.quake], ["debris", UNLOCK.storm], ["iceblock", UNLOCK.iceblock], ["cloud", UNLOCK.thunder], ["hail", UNLOCK.hail],
     ["boulder", UNLOCK.boulder], ["dust", UNLOCK.sand], ["ufo", UNLOCK.ufo], ["tornado", UNLOCK.tornado], ["blackhole", UNLOCK.blackhole],
   ] as const;
   const ready = (level: number) => {
@@ -1049,21 +1049,39 @@ describe("Minispiel: neue Katastrophe und Strompinguin", () => {
     expect(s.y).toBeLessThan(y);
   });
 
-  it("Eisfläche: Sprung nur 70 Prozent so stark, Winter auf Stufe 15 und 16", () => {
-    const top = (ice: boolean) => {
-      const s = ready(UNLOCK.hail);
-      if (ice) s.things.push({ kind: "icepatch", x: 60, y: GROUND, w: 200, h: 44, done: false, vx: 0 });
-      step(s, 1 / 120);
-      jump(s);
-      let y = s.y;
-      for (let i = 0; i < 120; i++) { step(s, 1 / 120); y = Math.min(y, s.y); }
-      return GROUND - 42 - y;
-    };
-    expect(top(true)).toBeLessThan(top(false) * 0.6);
+  it("Winter auf Stufe 15 und 16", () => {
     expect(skyWeather(14)).toBe("storm");
     expect(skyWeather(15)).toBe("snow");
     expect(skyWeather(16)).toBe("snow");
     expect(skyWeather(17)).toBe("sand");
+  });
+
+  it("Geschenke gibt es nur im Schnee, abgegeben beim Weihnachtsmann für je 3 Punkte", () => {
+    const has = (l: number, k: string) => spawnTable(l).some(([x]) => x === k);
+    expect(has(14, "gift")).toBe(false);
+    expect(has(15, "gift")).toBe(true);
+    expect(has(16, "santa")).toBe(true);
+    expect(has(17, "santa")).toBe(false);
+    const s = ready(UNLOCK.hail);
+    s.things.push({ kind: "gift", x: 112, y: GROUND - 20, w: 20, h: 20, done: false, vx: 0 });
+    step(s, 1 / 120);
+    s.things.push({ kind: "gift", x: 112, y: GROUND - 20, w: 20, h: 20, done: false, vx: 0 });
+    step(s, 1 / 120);
+    expect(s.gifts).toBe(2);
+    const points = s.delivered;
+    s.things.push({ kind: "santa", x: 115, y: GROUND - 48, w: 96, h: 48, done: false, vx: 0 });
+    step(s, 1 / 120);
+    expect(s.gifts).toBe(0);
+    expect(s.delivered - points).toBe(2 * GIFT_POINTS);
+    expect(s.hearts).toBe(3);
+  });
+
+  it("Weihnachtsmann kommt nur, wenn es Geschenke abzugeben gibt", () => {
+    for (let r = 0; r < 30; r++) {
+      const s = ready(UNLOCK.hail); s.featured = UNLOCK.hail; s.nextSpawn = 0;
+      step(s, 1 / 60);
+      expect(s.things.some((t) => t.kind === "santa")).toBe(false);
+    }
   });
 
   it("die neue Katastrophe kommt nach der Einblendung sofort und danach oft", () => {
@@ -1127,12 +1145,30 @@ describe("Minispiel: Verteilung ab Stufe 11", () => {
   it("nie mehr als MAX_THREATS Gefahren gleichzeitig, wenn neue kommen", () => {
     for (let lv = 11; lv <= MAX_LEVEL; lv++) {
       const s = newState(); s.phase = "run"; s.level = lv; s.t = (lv - 1) * LEVEL_SECS + 0.01; s.god = true;
+      const DROPS = new Set(["laser", "scorch", "monitor", "bluescreen", "poison", "heart", "rollator", "lizard"]);
       for (let i = 0; i < 60 * 28; i++) {
-        const before = threats(s), count = s.things.length;
+        const before = threats(s), old = new Set(s.things);
         step(s, 1 / 60);
-        // Ein Spawn darf nur passieren, wenn vorher weniger als MAX_THREATS Gefahren unterwegs waren.
-        if (s.things.length > count && s.nextSpawn > 100) expect(before, `Stufe ${lv}`).toBeLessThan(MAX_THREATS + 1);
+        const spawned = s.things.filter((t) => !old.has(t) && !DROPS.has(t.kind));
+        // Neue Dinge kommen nur, wenn vorher weniger als MAX_THREATS Gefahren unterwegs waren.
+        if (spawned.length) expect(before, `Stufe ${lv}`).toBeLessThan(MAX_THREATS);
       }
     }
+  });
+});
+
+describe("Minispiel: Gegner am häufigsten auf ihrer ersten Stufe", () => {
+  const share = (level: number, kind: string) => {
+    const t = spawnTable(level), total = t.reduce((n, [, w]) => n + w, 0);
+    return (t.find(([k]) => k === kind)?.[1] ?? 0) / total;
+  };
+  it("Senioren, Drohnen und Roboter werden nach ihrer Stufe seltener", () => {
+    for (const [kind, from] of [["senior", UNLOCK.senior], ["drone", UNLOCK.drone], ["robot", UNLOCK.robot], ["comet", UNLOCK.comet]] as const) {
+      const first = share(from, kind);
+      for (let l = from + 1; l <= MAX_LEVEL; l++) expect(share(l, kind), `${kind} Stufe ${l}`).toBeLessThan(first);
+      expect(share(MAX_LEVEL, kind), kind).toBeLessThan(first / 2);
+    }
+    expect(enemyShare(1, 1)).toBe(1);
+    expect(enemyShare(30, 2)).toBeGreaterThan(0);
   });
 });
