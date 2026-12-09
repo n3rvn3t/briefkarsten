@@ -314,10 +314,13 @@ mit „Briefkarsten öffnen“ und „Beenden“, auch unter Linux (KDE Plasma, 
 AppIndicator-Erweiterung, Xfce, Cinnamon). Das Öffnen baut das Fenster in etwa einer Sekunde wieder auf; dabei
 öffnet sich der Posteingang neu.
 
-**Hardwarebeschleunigung** (nur Linux, Einstellungen › Darstellung): Standard ist
-aus, weil die Grafikkarte für die Oberfläche und jede geöffnete Mail zusätzlichen
-Speicher belegt. Ruckelt das Scrollen auf deinem Rechner, schalte sie ein; die
-Änderung wirkt sofort.
+**Hardwarebeschleunigung** (Linux und Windows, Einstellungen › Darstellung): Standard
+ist aus, weil die Grafikkarte für die Oberfläche und jede geöffnete Mail zusätzlichen
+Speicher belegt (unter Windows der „WebView2 GPU-Prozess“ im Task-Manager). Ruckelt
+das Scrollen auf deinem Rechner, schalte sie ein. Unter Linux wirkt die Änderung
+sofort, unter Windows nach einem Neustart von Briefkarsten.
+
+Unter Windows gibt Briefkarsten außerdem Speicher frei, solange das Fenster minimiert ist.
 
 ## Updates
 

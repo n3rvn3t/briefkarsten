@@ -477,6 +477,8 @@ dependencies = [
  "tokio",
  "url",
  "webkit2gtk",
+ "webview2-com",
+ "windows-core",
  "winreg",
  "zbus 5.19.0",
 ]

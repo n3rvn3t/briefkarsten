@@ -52,6 +52,9 @@ webkit2gtk = { version = "3.1", features = ["v2_40"] }
 winreg = "0.56"
 # Toast mit rundem Absenderbild; das Benachrichtigungs-Plugin reicht unter Windows kein Symbol durch.
 tauri-winrt-notification = "0.8"
+# Speicherziel der WebView2 (ICoreWebView2_19), gleiche Versionen wie in wry.
+webview2-com = "0.39"
+windows-core = "0.62"
 
 [dev-dependencies]
 async-trait.workspace = true

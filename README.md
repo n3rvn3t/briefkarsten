@@ -34,7 +34,7 @@
 - **Schreiben:** Schriftart, -größe und -farbe, Bilder im Text, Emojis, eigenes Fenster, Anhänge (Speichern fragt nach dem Ziel), Signaturen und Anzeigename je Konto, Empfänger-Verlauf je Konto mit Avataren (abschaltbar), Wichtigkeit hoch oder niedrig, Anhang-Erinnerung, Postausgang ohne Verbindung, beim Beenden werden offene Mails als Entwurf gesichert und die App fragt nach, wenn noch etwas im Postausgang liegt
 - **Suchen:** Sofortfilter, Volltext auf dem Server, alle Ordner, Operatoren wie `from:` oder `has:attachment`
 - **Cache:** Größe je Konto unter Einstellungen › Konten, mit „Komprimieren“ und „Cache leeren“
-- **Sparsam:** Mailliste rendert nur die sichtbaren Zeilen, unter Linux ohne Hardwarebeschleunigung (abschaltbar), im Infobereich ohne geladene Oberfläche. Gemessen etwa 280 MB statt 680 MB nach dem Start und 136 MB im Infobereich
+- **Sparsam:** Mailliste rendert nur die sichtbaren Zeilen, ohne Hardwarebeschleunigung (einschaltbar), unter Windows weniger Speicher bei minimiertem Fenster, im Infobereich ohne geladene Oberfläche. Gemessen etwa 280 MB statt 680 MB nach dem Start und 136 MB im Infobereich
 - **Außerdem:** Kalender mit Einladungen, Adressbuch, PST-Import, Drucken und PDF, Befehlspalette (Strg+K), Statusanzeige neben der Suche, einklappbare Ordnerleiste, Schnellaktionen beim Überfahren, helles und dunkles Design mit frei wählbarer Akzentfarbe, verschiebbares Einstellungsfenster, Tray und Benachrichtigungen (bei einer einzelnen Mail mit Absenderbild), automatische Updates
 - **Sicherheit:** Zugangsdaten im Schlüsselbund des Systems oder in einem Tresor mit Master-Passwort, Offline-Speicher (auch zwischengespeicherte Absender-Logos) mit SQLCipher verschlüsselt, nur TLS
 

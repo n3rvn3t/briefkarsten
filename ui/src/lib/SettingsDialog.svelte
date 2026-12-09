@@ -189,6 +189,7 @@
   /** Hardwarebeschleunigung; `null` = gibt es auf diesem System nicht. */
   let gpu = $state<boolean | null>(null);
   hardwareAcceleration().then((v) => (gpu = v)).catch(() => {});
+  const onWindows = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent);
 
 
   let error = $state<string | null>(null);
@@ -430,7 +431,7 @@
       {#if gpu !== null}
       <section>
         <label class="toggle"><span><strong>Hardwarebeschleunigung</strong>
-          <small>Lässt die Grafikkarte die Oberfläche zeichnen. Das braucht deutlich mehr Arbeitsspeicher, besonders mit vielen geöffneten Mails. Nur einschalten, wenn das Scrollen ohne sie ruckelt.</small></span>
+          <small>Lässt die Grafikkarte die Oberfläche zeichnen. Das braucht deutlich mehr Arbeitsspeicher, besonders mit vielen geöffneten Mails. Nur einschalten, wenn das Scrollen ohne sie ruckelt.{#if onWindows} Die Änderung gilt nach einem Neustart von Briefkarsten.{/if}</small></span>
           <input type="checkbox" class="switch" checked={gpu}
             onchange={(e) => { const on = e.currentTarget.checked; gpu = on; setHardwareAcceleration(on).catch(() => {}); }} /></label>
       </section>

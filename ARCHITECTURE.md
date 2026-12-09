@@ -142,7 +142,15 @@ Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
   die Zeile unter der Maus oder mit Fokus gerendert. Die Pfeiltasten scrollen zu
   Zeilen außerhalb des gerenderten Bereichs (`revealRow`). Beim Scrollen hängt die
   Liste nur die nächsten 200 Mails an, statt alle neu zu laden.
-- **Hardwarebeschleunigung** (nur Linux, `src-tauri/src/memory.rs`): Standard ist
+- **Windows (WebView2)**, ebenfalls `memory.rs`: Ohne Hardwarebeschleunigung (Standard)
+  startet WebView2 mit `--disable-gpu` (dazu die Vorgabe von wry, `msWebOOUI` usw. aus).
+  Die Argumente werden beim ersten Fenster festgelegt, weil WebView2 für alle Fenster
+  dieselben verlangt; eine Änderung gilt nach einem Neustart. Ist ein Fenster minimiert,
+  setzt `set_low_memory` das Speicherziel der WebView auf „niedrig“
+  (`ICoreWebView2_19::SetMemoryUsageTargetLevel`, Crate `webview2-com`), beim
+  Wiederherstellen wieder auf „normal“. Tobis Messung unter 0.3.5-RC1 (Fenster offen):
+  WebView2 gesamt 179 MB, davon Renderer 70 MB, GPU-Prozess 70 MB, Manager 27 MB.
+- **Hardwarebeschleunigung** (Linux, `src-tauri/src/memory.rs`): Standard ist
   aus (`HardwareAccelerationPolicy::Never`); WebKit legt dann für Oberfläche und
   jede geöffnete Mail keine eigenen Grafikpuffer an. Einschaltbar unter
   Einstellungen › Darstellung, gemerkt in der Datei `hardware-acceleration` im
@@ -164,7 +172,8 @@ Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
   Speicher dauerhaft belegen.
 
 Messung mit `tools/speicher` (Xvfb, Dovecot mit 10.500 Testmails, PSS aller Prozesse,
-Linux/WebKitGTK 2.52). Windows (WebView2) ist nicht gemessen.
+Linux/WebKitGTK 2.52). Unter Windows (WebView2) gibt es bisher nur die Messung aus dem
+Task-Manager oben.
 
 | Szenario | 0.3.4-RC1 | 0.3.5-RC1 |
 |---|---|---|
