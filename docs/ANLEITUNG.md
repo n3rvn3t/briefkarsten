@@ -247,6 +247,40 @@ mit Doppelsprung. Das Spiel beginnt etwas
 schneller als früher. Das Spiel wird auch im großen Fenster in voller
 Bildschirmauflösung gezeichnet und bleibt scharf.
 
+Das Spiel hat 20 Stufen zu je 30 Sekunden. Ab Stufe 11 kommt mit jeder Stufe eine
+Katastrophe dazu. Sie erscheint gleich nach der Einblendung und auf ihrer Stufe
+besonders oft:
+
+- Stufe 11, Erdbeben: Das Bild wackelt, der Boden reißt auf, Spalten überspringen.
+- Stufe 12, Sturm: Es regnet, Trümmer fliegen tief (springen) oder hoch (unten bleiben).
+- Stufe 13, Tornados: Sie machen keinen Schaden, wirbeln dich aber weit nach oben, und
+  das Bild dreht sich kurz mit. Fliegst du oben hinaus, zeigt ein gelber Pfeil, wo du bist.
+- Stufe 14, Gewitter: Eine flackernde Wolke warnt, dann schlägt der Blitz ein und lässt
+  eine Strompfütze zurück. Dazu gibt es den blauen Strompinguin: 10 Sekunden lang
+  treffen Blitze die Gegner in der Nähe von selbst.
+- Stufe 15 und 16, Winter: Es schneit, die Häuser sind verschneit, der Vulkan ist ruhig.
+  Auf Stufe 15 hagelt es (die Schatten zeigen, wo die Körner einschlagen), auf Stufe 16
+  schlittern Eisblöcke heran. Läufst du in einen hinein, frierst du 2 Sekunden ein und
+  kannst nicht springen, verlierst aber kein Herz. Im Schnee liegen Geschenke, die du
+  wie Pakete einsammelst (bis zu drei) und beim Weihnachtsmann mit seinen Elfen abgibst,
+  je 3 Punkte.
+- Stufe 17, Sandsturm: Breite Staubwände nehmen die Sicht.
+- Stufe 18, Ufos: Grünes Leuchten warnt, dann kommt ein Strahl.
+- Stufe 19, Felslawine: Felsbrocken rollen heran.
+- Stufe 20, Schwarzes Loch: Solange es im Bild ist, ist die Schwerkraft viel schwächer.
+  Nicht hineinspringen.
+
+Ab Stufe 15 brennen die Häuser nicht mehr. Jede Katastrophe bleibt nur zwei Stufen
+über ihre eigene hinaus im Spiel, und es sind höchstens drei Gefahren gleichzeitig
+unterwegs. Alle Gegner kommen auf ihrer ersten Stufe am häufigsten und danach
+seltener. Nach einem Treffer bist du 3 Sekunden unverwundbar.
+
+Damit der Rekord fair ist, hat jede Stufe gleich viele Briefkästen (12), ab Stufe 3
+dazu 4 Pakete und 2 Paketkästen, im Schnee 4 Geschenke und zweimal den
+Weihnachtsmann. Zufällig sind nur Reihenfolge, Abstände und Höhen. Unter den Zählern
+für Pakete und Geschenke steht, wie viele Meter es bis zum nächsten Paketkasten oder
+Weihnachtsmann sind.
+
 Zum Testen gibt es einen Godmode: Zehnmal hintereinander G drücken (höchstens
 anderthalb Sekunden Pause dazwischen). Oben in der Mitte steht dann dezent
 „Godmode“. Du bekommst keinen Schaden, Diebe klauen nichts, und in den Gully fällst

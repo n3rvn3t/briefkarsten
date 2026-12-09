@@ -100,7 +100,17 @@ Konten, Hinweis-Pfeile beim Scrollen. Schnellaktionen in der Mailliste erscheine
 nur beim Überfahren oder bei Tastaturfokus. Das Minispiel passt die Pixelgröße
 seines Canvas per ResizeObserver an angezeigte Breite und devicePixelRatio an,
 damit es vergrößert scharf bleibt. Ein Godmode zum Testen (zehnmal G, `tapCounter` in
-`minigame.ts`) setzt `State.god`: kein Schaden, kein Gully-Sturz, kein Rekord. Statt einer Statusleiste unten zeigt ein Ring neben
+`minigame.ts`) setzt `State.god`: kein Schaden, kein Gully-Sturz, kein Rekord. Das Spiel hat 20 Stufen (`MAX_LEVEL`);
+ab Stufe 11 schaltet `UNLOCK` je Stufe eine Katastrophe frei, `FEATURED` schickt sie nach der
+Einblendung sofort und auf ihrer Stufe häufiger. `spawnTable` gewichtet Gegner nach ihrer
+ersten Stufe (`enemyShare`: dort mal 1,5, danach je Stufe mal 0,8, mindestens 0,3) und
+nimmt Katastrophen nach drei Stufen heraus; `threats` begrenzt ab Stufe 11 die gleichzeitig
+unterwegs befindlichen Gefahren auf `MAX_THREATS`. Briefkästen, Pakete, Paketkästen,
+Geschenke und Weihnachtsmann kommen nicht zufällig, sondern nach einem Plan je Stufe
+(`levelItems`, `State.plan`), damit der Rekord vergleichbar bleibt; `nextDrops` liefert die
+Entfernung zum nächsten Paketkasten oder Weihnachtsmann für die Anzeige. Der Test
+`minigame.bot.test.ts` spielt mit einem vorausschauenden Testspieler über alle Stufen und
+stellt sicher, dass jede Runde ohne Schaden schaffbar ist. Statt einer Statusleiste unten zeigt ein Ring neben
 der Suche den Abgleich (grün aktuell, gelb drehend beim Abgleich, rot bei Fehler),
 ein Klick zeigt den Stand je Konto.
 
