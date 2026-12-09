@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, ROBOT_H, ROBOT_W, ROBOT_WALK, ROBOT_CHARGE, LASER_SPEED, COMET_CRATER, COMET_WEIGHT, COMET_MIN, COMET_MAX, cometCrater, type Thing, heroAt, heroTitle, nextHero, toHex, tapCounter, GOD_TAPS, W as GW, FREEZE_SECS, skyWeather, FEATURED, DUST_W, ZAP_SECS } from "./minigame";
+import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, ROBOT_H, ROBOT_W, ROBOT_WALK, ROBOT_CHARGE, LASER_SPEED, COMET_CRATER, COMET_WEIGHT, COMET_MIN, COMET_MAX, cometCrater, type Thing, heroAt, heroTitle, nextHero, toHex, tapCounter, GOD_TAPS, W as GW, threats, MAX_THREATS, FREEZE_SECS, skyWeather, FEATURED, DUST_W, ZAP_SECS } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -949,7 +949,7 @@ describe("Minispiel: Katastrophen ab Stufe 11", () => {
     const s = ready(UNLOCK.hail);
     spawnKind(s, "hail");
     const stones = s.things.filter((t) => t.kind === "hail");
-    expect(stones.length).toBeGreaterThanOrEqual(3);
+    expect(stones.length).toBeGreaterThanOrEqual(2);
     s.hearts = 99; s.god = true;
     const landed = new Map<Thing, number>();
     for (let i = 0; i < 300; i++) {
@@ -1079,7 +1079,9 @@ describe("Minispiel: neue Katastrophe und Strompinguin", () => {
       const seen = new Set<Thing>();
       for (let i = 0; i < 60 * 29; i++) { step(s, 1 / 60); for (const t of s.things) if (t.kind === "tornado" && !seen.has(t)) { seen.add(t); n++; } }
     }
-    expect(n / 10).toBeGreaterThanOrEqual(3);
+    // Tornados kommen bewusst seltener als die anderen Katastrophen, aber spürbar.
+    expect(n / 10).toBeGreaterThanOrEqual(1.5);
+    expect(n / 10).toBeLessThanOrEqual(4);
   });
 
   it("Sandsturm ist breit und zieht langsamer vorbei als der Boden", () => {
@@ -1108,5 +1110,29 @@ describe("Minispiel: neue Katastrophe und Strompinguin", () => {
     expect(s.hearts).toBe(3);
     for (let i = 0; i < 60 * 10; i++) step(s, 1 / 60);
     expect(s.zap).toBe(0);
+  });
+});
+
+describe("Minispiel: Verteilung ab Stufe 11", () => {
+  it("Katastrophen bleiben nur zwei Stufen über ihre eigene hinaus", () => {
+    const kinds = (l: number) => spawnTable(l).map(([k]) => k);
+    expect(kinds(13)).toContain("quake");
+    expect(kinds(14)).not.toContain("quake");
+    expect(kinds(20)).toEqual(expect.arrayContaining(["blackhole", "boulder", "ufo"]));
+    expect(kinds(20)).not.toContain("tornado");
+    // Stufen 1 bis 10 unverändert.
+    expect(kinds(10)).toContain("robot");
+  });
+
+  it("nie mehr als MAX_THREATS Gefahren gleichzeitig, wenn neue kommen", () => {
+    for (let lv = 11; lv <= MAX_LEVEL; lv++) {
+      const s = newState(); s.phase = "run"; s.level = lv; s.t = (lv - 1) * LEVEL_SECS + 0.01; s.god = true;
+      for (let i = 0; i < 60 * 28; i++) {
+        const before = threats(s), count = s.things.length;
+        step(s, 1 / 60);
+        // Ein Spawn darf nur passieren, wenn vorher weniger als MAX_THREATS Gefahren unterwegs waren.
+        if (s.things.length > count && s.nextSpawn > 100) expect(before, `Stufe ${lv}`).toBeLessThan(MAX_THREATS + 1);
+      }
+    }
   });
 });

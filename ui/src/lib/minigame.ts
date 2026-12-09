@@ -177,7 +177,7 @@ export const CLOUD_WARN = 160;
 /** Breite der Strompfütze nach dem Blitz. */
 export const SCORCH_W = 50;
 /** Hagel: Körner je Schauer (min/max). */
-export const HAIL_COUNT = [3, 5] as const;
+export const HAIL_COUNT = [2, 4] as const;
 /** Eisflächen (Breite min/max) und wie hoch man von dort noch springt (Anteil des normalen Sprungs). */
 export const ICE_PATCH_W = [70, 130] as const;
 export const ICE_JUMP = 0.7;
@@ -213,6 +213,17 @@ export const FEATURED: Record<number, Kind> = {
   11: "quake", 12: "debris", 13: "tornado", 14: "cloud", 15: "hail", 16: "iceblock", 17: "dust", 18: "ufo", 19: "boulder", 20: "blackhole",
 };
 const FEATURED_BOOST = 4;
+/** Katastrophen ab Stufe 11 bleiben nur zwei Stufen über ihre eigene hinaus im Spiel, damit
+ *  sich nicht alles stapelt: Auf Stufe 20 kommen also Schwarzes Loch, Geröll und Ufos. */
+export const DISASTER_SPAN = 3;
+const DISASTER_FROM: Partial<Record<Kind, number>> = {
+  quake: 11, debris: 12, tornado: 13, cloud: 14, hail: 15, icepatch: 15, iceblock: 16, dust: 17, ufo: 18, boulder: 19, blackhole: 20,
+};
+/** Ab Stufe 11 kommen die alten Gegner seltener, damit Platz für die Katastrophen bleibt. */
+const OLD_SHARE = 0.6;
+const HARMLESS: Kind[] = ["box", "pickup", "parcel", "tux", "stormtux", "lizard", "heart", "dust"];
+/** Höchstens so viele Gefahren gleichzeitig im Bild (ab Stufe 11); sonst wartet der nächste Spawn. */
+export const MAX_THREATS = 3;
 /** So lange vor seinem Auftauchen warnt ein Ausrufezeichen vor dem Verfolger. */
 export const CHASER_WARN = 0.9;
 /** Treffer in Folge, ab denen jede Zustellung doppelt zählt. */
@@ -325,11 +336,15 @@ export function spawnTable(level: number): [Kind, number][] {
   if (level >= UNLOCK.boulder) t.push(["boulder", 16]);
   if (level >= UNLOCK.sand) t.push(["dust", 6]);
   if (level >= UNLOCK.ufo) t.push(["ufo", 10]);
-  if (level >= UNLOCK.tornado) t.push(["tornado", 10]);
+  // Tornados eher selten: Sie werfen einen weit aus dem Rhythmus.
+  if (level >= UNLOCK.tornado) t.push(["tornado", 5]);
   if (level >= UNLOCK.blackhole) t.push(["blackhole", 5]);
   if (level >= UNLOCK.thunder) t.push(["stormtux", 5]);
+  if (level < UNLOCK.quake) return t;
   const f = FEATURED[level];
-  return f ? t.map(([k, w]) => [k, k === f ? w * FEATURED_BOOST : w]) : t;
+  return t
+    .filter(([k]) => { const from = DISASTER_FROM[k]; return from === undefined || level - from < DISASTER_SPAN; })
+    .map(([k, w]) => [k, k === f ? w * (k === "tornado" ? 2 : FEATURED_BOOST) : DISASTER_FROM[k] === undefined && !HARMLESS.includes(k) ? w * OLD_SHARE : w]);
 }
 
 function pick(level: number, r: number): Kind {
@@ -339,7 +354,13 @@ function pick(level: number, r: number): Kind {
   return t[t.length - 1][0];
 }
 
+/** Gefahren, die gerade im Bild sind oder gleich hereinkommen. */
+export const threats = (s: State) =>
+  s.things.filter((th) => !th.done && th.knocked === undefined && !HARMLESS.includes(th.kind) && th.x < W + 60 && th.x + th.w > 0).length;
+
 function spawn(s: State, rnd: () => number) {
+  // Ab Stufe 11: Sind schon genug Gefahren unterwegs, kommt erst etwas später Neues.
+  if (s.level >= UNLOCK.quake && threats(s) >= MAX_THREATS) { s.nextSpawn = 60; return; }
   let kind = pick(s.level, rnd());
   // Nach der Einblendung kommt die neue Katastrophe sofort einmal, damit man sie auch sieht.
   if (FEATURED[s.level] && s.featured !== s.level) { kind = FEATURED[s.level]; s.featured = s.level; }
@@ -529,7 +550,8 @@ function spawn(s: State, rnd: () => number) {
   }
   s.things.push(thing);
   // Höhere Stufe: dichter. Nach einem Verfolger kurz Luft lassen.
-  const dense = Math.max(0.42, 1 - (s.level - 1) * 0.06);
+  // Ab Stufe 11 nicht noch dichter: Die Katastrophen machen es schwer genug.
+  const dense = Math.max(0.5, 1 - (s.level - 1) * 0.06);
   const extra: Partial<Record<Kind, number>> = { chaser: 260, robot: 320, tornado: 300, ufo: 200, hail: 120, cloud: 120 };
   const gap = (220 + rnd() * 260) * dense + (extra[kind] ?? 0);
   s.nextSpawn = gap * (s.speed / 260);
@@ -1120,6 +1142,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   const space = s.level >= UNLOCK.comet && !weather;
   const sky = ctx.createLinearGradient(0, 0, 0, GROUND);
   const winter = weather === "snow";
+  // Ab dem Winter (Stufe 15) hat sich der Vulkan beruhigt, und die Häuser brennen nicht mehr.
+  const calm = s.level >= UNLOCK.hail;
   sky.addColorStop(0, winter ? "#26303f" : weather === "storm" ? "#151b26" : weather === "sand" ? "#5e4122" : space ? "#0b0d1c" : volcano ? (dark ? "#2a1418" : "#5a2a26") : dark ? "#1d2533" : "#dcecff");
   sky.addColorStop(1, winter ? "#8796ab" : weather === "storm" ? "#3d4a5c" : weather === "sand" ? "#b9874e" : space ? "#3a1c1c" : volcano ? (dark ? "#5a2a18" : "#e08a4a") : dark ? "#2b3446" : "#f6fbff");
   ctx.fillStyle = sky;
@@ -1132,7 +1156,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   }
   if (s.level >= UNLOCK.volcano) {
     // Im Winter ist der Vulkan ruhig und hat eine Schneekappe.
-    drawVolcano(ctx, s, volcano && !winter);
+    drawVolcano(ctx, s, volcano && !calm);
     if (winter) drawSnowCap(ctx);
   }
 
@@ -1157,7 +1181,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
       ctx.beginPath(); ctx.moveTo(x + 10, GROUND - h + 1); ctx.lineTo(x + 65, GROUND - h - 34); ctx.lineTo(x + 120, GROUND - h + 1); ctx.stroke();
       ctx.fillStyle = "#f4f8fc";
       ctx.fillRect(x + 36, GROUND - h + 30, 18, 3); ctx.fillRect(x + 76, GROUND - h + 30, 18, 3);
-    } else if (volcano && (i + Math.floor(s.dist * 0.35 / 180)) % 2 === 0) {
+    } else if (volcano && !calm && (i + Math.floor(s.dist * 0.35 / 180)) % 2 === 0) {
       // Die Stadt brennt: Flammen auf jedem zweiten Dach.
       drawFlames(ctx, x + 65, GROUND - h - 30, 26, s.t + i);
     }
