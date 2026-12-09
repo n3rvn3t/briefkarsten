@@ -997,3 +997,15 @@ describe("Minispiel: Katastrophen ab Stufe 11", () => {
     expect(s.things.filter((t) => t.kind === "blackhole")).toHaveLength(1);
   });
 });
+
+describe("Minispiel: Schwarzes Loch", () => {
+  it("schwebt man hoch, bleibt aber im Bild", () => {
+    const s = newState(); s.phase = "run"; s.level = 20; s.t = 19 * LEVEL_SECS + 5; s.banner = 99; s.nextSpawn = 1e9; s.god = true;
+    s.things.push({ kind: "blackhole", x: 600, y: 30, w: 46, h: 46, done: false, vx: -(s.speed - 70) });
+    jump(s);
+    let top = s.y;
+    for (let i = 0; i < 240; i++) { step(s, 1 / 120); top = Math.min(top, s.y); if (i === 30) jump(s); }
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(top).toBeLessThan(10);
+  });
+});

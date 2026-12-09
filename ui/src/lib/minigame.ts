@@ -168,7 +168,7 @@ export const UFO_DRIFT = 160;
 /** Tornado: so hoch wie der Kampfroboter, nur mit Doppelsprung zu überwinden. */
 export const TORNADO_H = 150;
 /** Schwarzes Loch: Schwerkraft-Faktor, solange es im Bild ist, und seine Driftgeschwindigkeit. */
-export const BLACKHOLE_GRAVITY = 0.7;
+export const BLACKHOLE_GRAVITY = 0.4;
 export const BLACKHOLE_DRIFT = 70;
 /** So lange schützt die Postrüstung. */
 export const SHIELD_SECS = 5;
@@ -495,6 +495,8 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   const pull = s.things.some((th) => th.kind === "blackhole" && th.x < W && th.x + th.w > 0) ? BLACKHOLE_GRAVITY : 1;
   s.vy += GRAVITY * pull * dt;
   s.y += s.vy * dt;
+  // Bei schwacher Schwerkraft stößt man oben an den Bildrand, statt aus dem Bild zu schweben.
+  if (pull < 1 && s.y < 0) { s.y = 0; s.vy = Math.max(s.vy, 0); }
   if (s.y >= GROUND - PH) { s.y = GROUND - PH; s.vy = 0; s.jumping = false; s.doubled = false; }
   if (s.hurt > 0) s.hurt -= dt;
   if (s.shield > 0) s.shield = Math.max(0, s.shield - dt);
