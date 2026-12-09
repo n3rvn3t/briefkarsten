@@ -122,8 +122,13 @@ export const bannerShown = (s: State) => s.level > 1 && s.banner < BANNER_SECS;
 export const UNLOCK = { senior: 2, tux: 2, car: 2, wideFence: 2, manhole: 3, longFence: 4, parcel: 3, thief: 3, chaser: 4, drone: 5, carDrive: 5, pigeon: 6, volcano: 7, lava: 8, comet: 9, robot: 10 } as const;
 /** Gewicht der Kometen in der Auswahl ab Stufe 9 (zum Vergleich: Briefkasten 50, Lava 18). */
 export const COMET_WEIGHT = 28;
-/** Breite des brennenden Kraters nach dem Einschlag. */
-export const COMET_CRATER = 40;
+/** Kometen sind verschieden groß (Durchmesser in Pixeln). */
+export const COMET_MIN = 26;
+export const COMET_MAX = 52;
+/** Breite des brennenden Kraters nach dem Einschlag: fast doppelt so breit wie der Komet. */
+export const cometCrater = (size: number) => Math.round(size * 1.75);
+/** Krater eines mittelgroßen Kometen (für Tests und Vergleiche). */
+export const COMET_CRATER = cometCrater((COMET_MIN + COMET_MAX) / 2);
 /** Kampfroboter: so hoch, dass nur der Doppelsprung drüber reicht (ein einfacher Sprung schafft etwa 130 Pixel). */
 export const ROBOT_H = 150;
 export const ROBOT_W = 64;
@@ -324,13 +329,13 @@ function spawn(s: State, rnd: () => number) {
     }
     case "comet": {
       // Brennender Komet aus dem All: schlägt vor dem Postboten ein, eine Markierung am Boden warnt.
-      const h = 22;
+      const h = Math.round(COMET_MIN + rnd() * (COMET_MAX - COMET_MIN));
       const fall = 250 + rnd() * 60;
       const vx = 110;
       const target = PX + 140 + rnd() * 320;
       const y = -40;
       const secs = (GROUND - h - y) / fall;
-      thing = { kind, x: target + (s.speed + vx) * secs, y, w: 22, h, done: false, vx, fall };
+      thing = { kind, x: target + (s.speed + vx) * secs, y, w: h, h, done: false, vx, fall };
       break;
     }
     case "tux":
@@ -457,8 +462,9 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       if (th.y >= GROUND - th.h) {
         // Einschlag: bleibt als brennender Krater liegen, zieht mit dem Boden vorbei und
         // muss übersprungen werden.
-        th.x += th.w / 2 - COMET_CRATER / 2;
-        th.w = COMET_CRATER;
+        const crater = cometCrater(th.w);
+        th.x += th.w / 2 - crater / 2;
+        th.w = crater;
         th.y = GROUND - th.h;
         th.impact = 0;
         th.vx = 0;
@@ -1936,11 +1942,11 @@ function drawVolcano(ctx: CanvasRenderingContext2D, s: State, erupting: boolean)
   }
 }
 
-function drawFlames(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, t: number) {
-  for (let i = 0; i < 3; i++) {
-    const fx = x - w / 2 + (i + 0.5) * (w / 3);
-    const fh = 14 + Math.sin(t * 9 + i * 2) * 5;
-    ctx.fillStyle = i === 1 ? "#ffcf4a" : "#ff6a1a";
+function drawFlames(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, t: number, n = 3, tall = 14) {
+  for (let i = 0; i < n; i++) {
+    const fx = x - w / 2 + (i + 0.5) * (w / n);
+    const fh = tall + Math.sin(t * 9 + i * 2) * 5;
+    ctx.fillStyle = i % 2 === 1 ? "#ffcf4a" : "#ff6a1a";
     ctx.beginPath();
     ctx.moveTo(fx - 6, y + 4);
     ctx.quadraticCurveTo(fx - 4, y - fh * 0.5, fx + Math.sin(t * 7 + i) * 3, y - fh);
@@ -2075,7 +2081,8 @@ function drawComet(ctx: CanvasRenderingContext2D, th: Thing, s: State) {
     // Krater, der weiterbrennt, bis er aus dem Bild ist.
     ctx.fillStyle = "#2a1a14";
     ctx.beginPath(); ctx.ellipse(cx, GROUND + 3, th.w / 2, 5, 0, 0, Math.PI * 2); ctx.fill();
-    drawFlames(ctx, cx, GROUND, 26, s.t * 1.3 + th.x);
+    // Mehr und höhere Flammen bei größeren Kratern.
+    drawFlames(ctx, cx, GROUND, th.w * 0.75, s.t * 1.3 + th.x, Math.max(3, Math.round(th.w / 18)), 10 + th.w * 0.12);
     if (th.impact < 0.3) {
       ctx.globalAlpha = 1 - th.impact / 0.3;
       ctx.fillStyle = "#ffcf4a";
@@ -2084,30 +2091,35 @@ function drawComet(ctx: CanvasRenderingContext2D, th: Thing, s: State) {
     }
     return;
   }
-  // Warnmarkierung am Einschlagort, blinkt schneller, je näher der Komet ist.
+  // Warnmarkierung am Einschlagort: so breit wie der spätere Krater, blinkt schneller, je
+  // näher der Komet ist.
   const mx = cometTarget(s, th) + th.w / 2;
   const near = 1 - Math.min(1, Math.max(0, (GROUND - th.y) / GROUND));
+  const rx = cometCrater(th.w) / 2;
+  ctx.fillStyle = "rgba(255,59,47,0.18)";
+  ctx.beginPath(); ctx.ellipse(mx, GROUND + 4, rx, 5, 0, 0, Math.PI * 2); ctx.fill();
   if (Math.floor(s.t * (4 + near * 10)) % 2 === 0) {
     ctx.strokeStyle = "#ff3b2f";
     ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(mx, GROUND + 4, 14 + near * 6, 4, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(mx, GROUND + 4, rx, 5, 0, 0, Math.PI * 2); ctx.stroke();
   }
   // Feuerschweif nach oben rechts
-  const tail = ctx.createLinearGradient(cx, cy, cx + 70, cy - 120);
+  const k = th.w / 22;
+  const tail = ctx.createLinearGradient(cx, cy, cx + 70 * k, cy - 120 * k);
   tail.addColorStop(0, "rgba(255,160,40,0.95)");
   tail.addColorStop(1, "rgba(255,60,20,0)");
   ctx.fillStyle = tail;
   ctx.beginPath();
-  ctx.moveTo(cx - 9, cy + 4);
-  ctx.lineTo(cx + 70, cy - 120);
-  ctx.lineTo(cx + 9, cy - 6);
+  ctx.moveTo(cx - 9 * k, cy + 4 * k);
+  ctx.lineTo(cx + 70 * k, cy - 120 * k);
+  ctx.lineTo(cx + 9 * k, cy - 6 * k);
   ctx.fill();
   // Gesteinsbrocken mit Glut
   ctx.fillStyle = "#5a3a2a";
   ctx.beginPath(); ctx.arc(cx, cy, th.w / 2, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = "#ffb02e";
-  ctx.beginPath(); ctx.arc(cx - 3, cy + 2, 4, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(cx + 4, cy - 4, 2.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx - 3 * k, cy + 2 * k, 4 * k, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx + 4 * k, cy - 4 * k, 2.5 * k, 0, Math.PI * 2); ctx.fill();
 }
 
 /** Berechnete CSS-Farbe („rgb(…)“, „color(srgb …)“ oder „#rrggbb“) als „#rrggbb“. */

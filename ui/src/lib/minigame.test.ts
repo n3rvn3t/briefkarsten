@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, ROBOT_H, ROBOT_W, ROBOT_WALK, ROBOT_CHARGE, LASER_SPEED, COMET_CRATER, COMET_WEIGHT, type Thing, heroAt, heroTitle, nextHero, toHex, tapCounter, GOD_TAPS, W as GW } from "./minigame";
+import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, PARCEL_GAP, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, ROBOT_H, ROBOT_W, ROBOT_WALK, ROBOT_CHARGE, LASER_SPEED, COMET_CRATER, COMET_WEIGHT, COMET_MIN, COMET_MAX, cometCrater, type Thing, heroAt, heroTitle, nextHero, toHex, tapCounter, GOD_TAPS, W as GW } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -316,7 +316,7 @@ describe("Minispiel: Warnung, Drohnen, Pinguin", () => {
     for (let i = 0; i < 100; i++) step(s, 0.01);
     const c = s.things.find((t) => t.kind === "comet")!;
     expect(c.impact).toBeDefined();
-    expect(c.w).toBe(COMET_CRATER);
+    expect(c.w).toBe(cometCrater(22));
     expect(s.hearts).toBe(3);
     const t = newState(); t.phase = "run"; t.nextSpawn = 1e9;
     t.things.push({ kind: "comet", x: 112, y: GROUND - 60, w: 22, h: 22, done: false, vx: 0, fall: 400 });
@@ -334,6 +334,27 @@ describe("Minispiel: Warnung, Drohnen, Pinguin", () => {
     jump(j);
     for (let i = 0; i < 60; i++) step(j, 1 / 60);
     expect(j.hearts).toBe(3);
+    // Auch über den größten Krater kommt man mit einem gehaltenen Sprung.
+    const big = newState(); big.phase = "run"; big.nextSpawn = 1e9; big.speed = 300;
+    big.things.push({ ...crater(), w: cometCrater(COMET_MAX) });
+    jump(big);
+    for (let i = 0; i < 60; i++) step(big, 1 / 60);
+    expect(big.hearts).toBe(3);
+  });
+  it("Kometen sind verschieden groß, der Krater wächst mit", () => {
+    const s = newState(); s.phase = "run"; s.level = UNLOCK.comet; s.t = (UNLOCK.comet - 1) * LEVEL_SECS + 10; s.banner = 99; s.shield = 1e9;
+    const sizes = new Set<number>();
+    const rnd = (() => { let x = 11; return () => ((x = (x * 16807) % 2147483647) / 2147483647); })();
+    for (let i = 0; i < 60 * 120; i++) {
+      step(s, 1 / 60, rnd); s.hearts = 3; s.phase = "run";
+      for (const th of s.things) if (th.kind === "comet" && th.impact === undefined) sizes.add(th.w);
+    }
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(COMET_MIN);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(COMET_MAX);
+    expect(Math.max(...sizes) - Math.min(...sizes)).toBeGreaterThan(10);
+    expect(cometCrater(COMET_MAX)).toBeGreaterThan(cometCrater(COMET_MIN) + 30);
+    // Auch der größte Krater bleibt mit einem einfachen Sprung zu schaffen (Lava bis 80 Pixel).
+    expect(cometCrater(COMET_MAX)).toBeLessThanOrEqual(92);
   });
   it("Kometen in Stufe 9 kommen wirklich an", () => {
     // Früher startete der Komet rechts außerhalb und wurde sofort aussortiert.
