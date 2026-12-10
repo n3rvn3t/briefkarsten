@@ -281,6 +281,8 @@ export const CAR_COLORS = ["#d13438", "#0f6cbd", "#2e8b57", "#f2c200", "#e8e8e8"
 /** Punktebereiche, in denen die Kristall-Echse je einmal an zufälliger Stelle auftaucht. */
 export const LIZARD_WINDOWS: readonly [number, number][] = [[50, 60], [100, 110], [150, 160], [200, 220], [250, 270], [300, 350], [400, 500]];
 /** Sprüche, wenn man die Kristall-Echse erwischt (zufällig einer). */
+/** Kleiner Hinweis, wenn die Kristall-Echse auftaucht (rote Serifenschrift, ohne Band). */
+export const LIZARD_HERE = "Crystal Lizard!";
 /** So lange steht die große Einblendung bei der Kristall-Echse (Sekunden). */
 export const SHOUT_SECS = 2.6;
 export const LIZARD_SAYINGS = ["git gud", "praise the sun!", "you died!", "arise tarnished!"];
@@ -650,7 +652,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   if (s.lizards.length && s.delivered >= s.lizards[0]) {
     while (s.lizards.length && s.delivered >= s.lizards[0]) s.lizards.shift();
     s.things.push({ kind: "lizard", x: W + 20, y: GROUND - 20, w: 42, h: 20, done: false, vx: 420 + rnd() * 120 });
-    s.shout = { text: "Crystal Lizard!", t: 0 };
+    s.pops.push({ x: W - 170, y: GROUND - 50, text: LIZARD_HERE, t: 0 });
   }
 
   const me = player(s);
@@ -1383,6 +1385,14 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.textAlign = "center";
   for (const p of s.pops) {
     ctx.globalAlpha = 1 - p.t / 0.9;
+    if (p.text === LIZARD_HERE) {
+      ctx.save();
+      ctx.font = `500 22px Georgia, "Times New Roman", serif`;
+      ctx.fillStyle = "#c8141c";
+      ctx.fillText(p.text.toUpperCase(), p.x + 12, p.y - p.t * 30);
+      ctx.restore();
+      continue;
+    }
     ctx.fillStyle = p.text.startsWith("+") ? pal.accent : "#d13438";
     ctx.fillText(p.text, p.x + 12, p.y - p.t * 30);
   }

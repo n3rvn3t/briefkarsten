@@ -748,7 +748,8 @@ describe("Minispiel: Kristall-Echse", () => {
     const count = () => s.things.filter((t) => t.kind === "lizard").length;
     s.delivered = 54; step(s, 1 / 60); expect(count()).toBe(0);
     s.delivered = 56; step(s, 1 / 60); expect(count()).toBe(1);
-    expect(s.shout?.text).toBe("Crystal Lizard!");
+    expect(s.pops.some((p) => p.text === "Crystal Lizard!")).toBe(true);
+    expect(s.shout).toBeNull();
     step(s, 1 / 60); expect(count()).toBe(1);
     s.delivered = 104; step(s, 1 / 60); expect(count()).toBe(1);
     s.delivered = 106; step(s, 1 / 60); expect(count()).toBe(2);
