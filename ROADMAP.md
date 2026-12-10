@@ -35,7 +35,6 @@ Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 
 **Technik**
 - ⬜ TLS-Anbieter von ring auf aws-lc-rs umstellen (Post-Quanten-Schlüsselvereinbarung; braucht eine C-Toolchain im Windows-Build)
-- ⬜ Auf TypeScript 7 umsteigen (neue Hauptversion, Verträglichkeit mit svelte-check prüfen)
 - ⬜ Auf zbus 6 umsteigen, sobald ksni und die Tauri-Plugins es nutzen (sie hängen noch an zbus 5)
 
 **Schreiben**
