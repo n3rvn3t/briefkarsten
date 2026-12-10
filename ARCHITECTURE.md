@@ -328,7 +328,11 @@ Task-Manager oben.
   `secure_delete` überschreibt gelöschte Daten.
 - **Konto-Konfiguration** (`accounts.json`) enthält nur Server, Ports und
   Benutzernamen, keine Geheimnisse.
-- **Netzwerk**: nur TLS oder STARTTLS, Klartext-Verbindungen werden abgelehnt.
+- **Netzwerk**: nur TLS oder STARTTLS, Klartext-Verbindungen werden abgelehnt. TLS läuft über rustls mit dem Kryptoanbieter ring
+  (IMAP, OAuth-Abrufe, SMTP über lettre). rustls markiert ring seit 0.23.48 als veraltet,
+  weil er keine Post-Quanten-Schlüsselvereinbarung kann; die Verbindungen selbst sind
+  unverändert sicher. Ein Wechsel auf aws-lc-rs ist möglich, braucht aber eine C-Toolchain
+  im Windows-Build.
   Zertifikate werden gegen den Zertifikatsspeicher des Systems geprüft.
 - **HTML-Mails**: bereinigt, in einem abgeschotteten Rahmen mit eigener
   Content-Security-Policy, externe Inhalte erst nach Freigabe; Links werden beim

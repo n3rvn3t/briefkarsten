@@ -200,6 +200,9 @@ fn io(e: std::io::Error) -> MailError {
 }
 
 pub fn tls_connector() -> Result<TlsConnector> {
+    // ring bleibt der TLS-Anbieter (ohne C-Toolchain unter Windows). rustls 0.23.48 markiert
+    // ihn als veraltet, weil er keine Post-Quanten-Verfahren kann; TLS selbst ist unverändert.
+    #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let config = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()

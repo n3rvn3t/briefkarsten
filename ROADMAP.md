@@ -4,7 +4,7 @@ Was schon da ist und was noch kommt. Die Reihenfolge der offenen Punkte kann sic
 
 Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 
-## Stand (Dezember 2026, Version 0.3.5-RC2, RC3 in Arbeit)
+## Stand (Dezember 2026, Version 0.3.5-RC3)
 
 | Bereich | Stand |
 |---|---|
@@ -32,6 +32,11 @@ Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 - ⬜ Arbeitsspeicher unter Windows mit minimiertem Fenster messen (Speicherziel „niedrig“); mit 0.3.5-RC2 sank der GPU-Prozess schon von 70 auf 14 MB
 
 ## Später
+
+**Technik**
+- ⬜ TLS-Anbieter von ring auf aws-lc-rs umstellen (Post-Quanten-Schlüsselvereinbarung; braucht eine C-Toolchain im Windows-Build)
+- ⬜ Auf TypeScript 7 umsteigen (neue Hauptversion, Verträglichkeit mit svelte-check prüfen)
+- ⬜ Auf zbus 6 umsteigen, sobald ksni und die Tauri-Plugins es nutzen (sie hängen noch an zbus 5)
 
 **Schreiben**
 - ⬜ Rechtschreibprüfung

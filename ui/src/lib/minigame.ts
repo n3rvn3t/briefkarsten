@@ -651,7 +651,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   // Kristall-Echse: je Punktebereich einmal, sobald der ausgeloste Punktestand erreicht ist.
   if (s.lizards.length && s.delivered >= s.lizards[0]) {
     while (s.lizards.length && s.delivered >= s.lizards[0]) s.lizards.shift();
-    s.things.push({ kind: "lizard", x: W + 20, y: GROUND - 20, w: 42, h: 20, done: false, vx: 420 + rnd() * 120 });
+    s.things.push({ kind: "lizard", x: W + 20, y: GROUND - 20, w: 42, h: 20, done: false, vx: 360 + rnd() * 100 });
     s.pops.push({ x: W - 170, y: GROUND - 50, text: LIZARD_HERE, t: 0 });
   }
 
