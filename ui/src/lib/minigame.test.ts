@@ -1107,12 +1107,17 @@ describe("Minispiel: neue Katastrophe und Strompinguin", () => {
       expect(s.things.some((t) => t.kind === FEATURED[lv]), `Stufe ${lv}`).toBe(true);
     }
     // Über eine Stufe hinweg mehrmals.
+    // Fester Zufall, damit der Test nicht zufällig über die Grenzen rutscht.
+    let seed = 13;
+    const rand = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const spy = vi.spyOn(Math, "random").mockImplementation(rand);
     let n = 0;
     for (let r = 0; r < 10; r++) {
       const s = ready(13); s.t = 12 * LEVEL_SECS + 0.01; s.god = true; s.nextSpawn = 0;
       const seen = new Set<Thing>();
       for (let i = 0; i < 60 * 29; i++) { step(s, 1 / 60); for (const t of s.things) if (t.kind === "tornado" && !seen.has(t)) { seen.add(t); n++; } }
     }
+    spy.mockRestore();
     // Tornados kommen bewusst seltener als die anderen Katastrophen, aber spürbar.
     expect(n / 10).toBeGreaterThanOrEqual(1.5);
     expect(n / 10).toBeLessThanOrEqual(4);
