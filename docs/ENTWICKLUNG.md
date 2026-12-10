@@ -115,6 +115,7 @@ BRIEFKARSTEN_TEST_SMTP=localhost:587:starttls:benutzer:passwort:empfaenger@examp
 BRIEFKARSTEN_TEST_IMAP_OAUTH=localhost:993:tls:benutzer:token cargo test -p mail-imap --test dovecot
 BRIEFKARSTEN_TEST_SMTP_OAUTH=localhost:587:starttls:benutzer:token:empfaenger@example.org cargo test -p mail-smtp --test server
 npm --prefix ui test      # Oberflächen-Logik (Editor, Statusanzeige, Minispiel …)
+                          # minigame.bot.test.ts: Testspieler, prüft Runden ohne Schaden
 ```
 
 Arbeitsspeicher messen (Linux, Dovecot mit Testmails, automatisiert über

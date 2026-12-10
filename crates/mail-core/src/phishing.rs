@@ -197,6 +197,53 @@ pub fn auth_failure(results: &[String]) -> Option<String> {
     })
 }
 
+/// Typische Wörter aus Spam-Mails (Glücksspiel, Gewinne, schnelles Geld, Potenzmittel).
+const SPAM_WORDS: &[&str] = &[
+    "casino", "bonus", "jackpot", "free spins", "freispiele", "deposit", "einzahlung", "slots", "bet", "wette", "poker",
+    "lottery", "lotto", "gewinner", "winner", "you won", "sie haben gewonnen", "du hast gewonnen", "prize", "preisgeld",
+    "viagra", "cialis", "crypto", "bitcoin", "krypto", "investment opportunity", "geld verdienen", "make money",
+    "claim your", "100% free", "risk-free", "risikofrei", "act now", "limited time offer",
+];
+
+/// Gründe für einen Spam-Verdacht, nach Punkten: erst ab drei Punkten gibt es einen Hinweis,
+/// damit echte Newsletter (oft über Versanddienstleister mit fremder Domain) ruhig bleiben.
+/// - Spam-Wörter in Betreff oder Anzeigename: zwei Punkte, ab zwei verschiedenen drei.
+/// - Anzeigename ohne jeden Bezug zur Adresse („Your Bonus“ von ryan.thomas@quartz…): ein Punkt.
+/// - Der eigene Server meldet weder DKIM noch DMARC als bestanden: ein Punkt.
+pub fn spam_reasons(name: Option<&str>, email: &str, subject: &str, auth_results: &[String]) -> Vec<String> {
+    let mut points = 0;
+    let mut why = Vec::new();
+    let text = format!("{} {}", subject, name.unwrap_or_default()).to_lowercase();
+    let hits: Vec<&str> = SPAM_WORDS.iter().copied().filter(|w| has_word(&text, w)).collect();
+    if !hits.is_empty() {
+        points += if hits.len() >= 2 { 3 } else { 2 };
+        why.push(format!("Typische Spam-Wörter: {}.", hits.iter().map(|w| format!("„{w}“")).collect::<Vec<_>>().join(", ")));
+    }
+    if let Some(name) = name.map(str::trim).filter(|n| !n.is_empty() && !n.contains('@')) {
+        let addr = email.to_lowercase();
+        let tokens: Vec<String> = name
+            .to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|t| t.chars().count() >= 3)
+            .map(String::from)
+            .collect();
+        // Kurze Namen und Abkürzungen („EMP“, „DB“) lassen sich nicht sinnvoll vergleichen.
+        let comparable = tokens.iter().any(|t| t.chars().count() >= 4);
+        if comparable && !tokens.iter().any(|t| addr.contains(t.as_str())) {
+            points += 1;
+            why.push(format!("Der Name „{name}“ hat nichts mit der Adresse {email} zu tun."));
+        }
+    }
+    if let Some(top) = auth_results.first() {
+        let ok = |m: &str| result_of(top, m).as_deref() == Some("pass");
+        if !ok("dkim") && !ok("dmarc") {
+            points += 1;
+            why.push("Der eigene Mailserver konnte den Absender nicht bestätigen (weder DKIM noch DMARC bestanden).".into());
+        }
+    }
+    if points >= 3 { why } else { Vec::new() }
+}
+
 /// Alle Gründe für einen Phishing-Hinweis; leer = unauffällig.
 pub fn reasons(name: Option<&str>, email: &str, auth_results: &[String]) -> Vec<String> {
     name_mismatch(name, email).into_iter().chain(auth_failure(auth_results)).collect()
@@ -242,6 +289,24 @@ mod tests {
         assert!(name_mismatch(Some("ING"), "info@ing.xyz").is_some());
         // Allgemeine Wörter wie „Teams“ allein sind keine Marke.
         assert!(name_mismatch(Some("Sales Teams Weekly"), "news@firma.de").is_none());
+    }
+
+    #[test]
+    fn spam_verdacht() {
+        // Casino-Spam aus 0.3.5-RC2: Spam-Wort plus Name ohne Bezug zur Adresse.
+        let r = spam_reasons(Some("Your Bonus"), "ryan.thomas@quartz.runeschamps.com", "Use code BOOST50 for a 50% Weekend Reload Bonus 🔥", &[]);
+        assert!(!r.is_empty(), "{r:?}");
+        assert!(r.iter().any(|x| x.contains("bonus")));
+        // Echte Newsletter bleiben ruhig, auch mit Rabatt-Betreff.
+        assert!(spam_reasons(Some("Tchibo"), "news@mail.tchibo.de", "Wohlfühlhighlights für den Winter", &[]).is_empty());
+        assert!(spam_reasons(Some("EMP"), "newsletter@emp.de", "Spare jetzt 22%!", &[]).is_empty());
+        assert!(spam_reasons(Some("Microsoft Teams"), "no-reply@teams.mail.microsoft", "Neue Nachricht", &["mx; dkim=none; dmarc=none".into()]).is_empty());
+        // Ein Spam-Wort allein reicht nicht, wenn der Absender passt und bestätigt ist.
+        let auth = vec!["mx; spf=pass; dkim=pass; dmarc=pass".to_string()];
+        assert!(spam_reasons(Some("Lotto Bayern"), "info@lotto-bayern.de", "Ihr Lotto-Ergebnis", &auth).is_empty());
+        // Unbestätigter Absender mit Spam-Wort wird erkannt.
+        let none = vec!["mx; spf=softfail; dkim=none; dmarc=none".to_string()];
+        assert!(!spam_reasons(Some("Lotto Bayern"), "info@lotto-bayern.de", "Ihr Lotto-Gewinn wartet", &none).is_empty());
     }
 
     #[test]

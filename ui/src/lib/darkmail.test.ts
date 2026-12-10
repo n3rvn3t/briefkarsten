@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { contrast, darkBg, darken, darkenAll, darkText, DARK_BASE, formatColor, isDark, parseColor, setDark, type Rgba } from "./darkmail";
+import { contrast, darkBg, darken, darkenAll, darkText, DARK_BASE, formatColor, hasLoadableUrl, isDark, parseColor, setDark, type Rgba } from "./darkmail";
 
 const L = (c: Rgba) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
@@ -52,6 +52,18 @@ describe("Farben für den dunklen Modus", () => {
     }
     const t = darkText([0, 0, 0, 1], DARK_BASE);
     expect(contrast(t, DARK_BASE)).toBeGreaterThan(7);
+  });
+
+  it("nimmt dunkle Schrift, falls der Hintergrund am Ende doch hell ist", () => {
+    const t = darkText([255, 255, 255, 1], [233, 233, 233, 1]);
+    expect(contrast(t, [233, 233, 233, 1])).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("lässt rote Überschrift auf Schwarz rot, wenn sie groß genug ist", () => {
+    const red: Rgba = [204, 0, 0, 1];
+    expect(darkText(red, [0, 0, 0, 1], true)).toEqual(red);
+    // Kleine Schrift in derselben Farbe wird für 7:1 aufgehellt.
+    expect(contrast(darkText(red, [0, 0, 0, 1]), [0, 0, 0, 1])).toBeGreaterThanOrEqual(7);
   });
 
   it("dunkelt Farbverläufe ab", () => {
@@ -107,6 +119,44 @@ describe("Schrift aus Stilregeln", () => {
       const c = parseColor(d.getElementById(id)!.style.getPropertyValue("color"))!;
       expect(L(c)).toBeGreaterThan(180);
     }
+  });
+});
+
+describe("Dunkle Blöcke", () => {
+  it("lässt schwarze Flächen mit weißer Schrift und weißem Rahmen, wie sie sind", () => {
+    expect(darkBg([0, 0, 0, 1])).toEqual([0, 0, 0, 1]);
+    expect(darkBg([40, 10, 10, 1])).toEqual([40, 10, 10, 1]);
+    const f = document.createElement("iframe");
+    document.body.appendChild(f);
+    const d = f.contentDocument!;
+    d.body.innerHTML = `<div style="background-color: #f5f5f5"><div id="block" style="background-color: #000000; color: #ffffff">
+      Spare jetzt 22%! <a id="btn" style="border: 1px solid #ffffff; color: #ffffff">Jetzt Rabatt abräumen</a></div>
+      <div id="light" style="border: 1px solid #000000">Hell</div></div>`;
+    setDark(d, true);
+    const get = (id: string, prop: string) => parseColor(d.getElementById(id)!.style.getPropertyValue(prop))!;
+    expect(get("block", "background-color")).toEqual([0, 0, 0, 1]);
+    expect(L(get("block", "color"))).toBeGreaterThan(220);
+    expect(L(get("btn", "border-top-color"))).toBeGreaterThan(220);
+    // Schwarzer Rahmen auf heller Fläche wird hell, damit er sichtbar bleibt.
+    expect(L(get("light", "border-top-color"))).toBeGreaterThan(180);
+  });
+});
+
+describe("Gesperrte Hintergrundbilder", () => {
+  it("dunkelt Flächen ab, deren externes Bild gesperrt ist", () => {
+    const f = document.createElement("iframe");
+    document.body.appendChild(f);
+    const d = f.contentDocument!;
+    d.head.innerHTML = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:">`;
+    d.body.innerHTML = `<div id="wrap" style="background-color: #ebebeb; background-image: url(https://example.com/muster.png)"><p id="t" style="color: #000000">Text</p></div>`;
+    setDark(d, true);
+    expect(L(parseColor(d.getElementById("wrap")!.style.getPropertyValue("background-color"))!)).toBeLessThan(60);
+    expect(L(parseColor(d.getElementById("t")!.style.getPropertyValue("color"))!)).toBeGreaterThan(200);
+  });
+  it("erkennt ladbare Bildadressen", () => {
+    expect(hasLoadableUrl('url("data:image/png;base64,AA==")', false)).toBe(true);
+    expect(hasLoadableUrl('url("https://x.de/a.png")', false)).toBe(false);
+    expect(hasLoadableUrl('url("https://x.de/a.png")', true)).toBe(true);
   });
 });
 

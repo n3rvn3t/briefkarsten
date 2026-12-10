@@ -8,16 +8,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/n3rvn3t/briefkarsten/releases/download/v0.3.5-RC2/Briefkarsten_0.3.5-RC2_x64-setup.exe"><img src="https://img.shields.io/badge/Windows-Setup-0f6cbd?style=for-the-badge&logo=windows&logoColor=white" alt="Windows-Setup herunterladen"></a>
-  <a href="https://github.com/n3rvn3t/briefkarsten/releases/download/v0.3.5-RC2/Briefkarsten-portable-windows-x64.zip"><img src="https://img.shields.io/badge/Windows-Portable-0f6cbd?style=for-the-badge&logo=windows&logoColor=white" alt="Portable Windows-Version herunterladen"></a>
+  <a href="https://github.com/n3rvn3t/briefkarsten/releases/download/v0.3.5-RC3/Briefkarsten_0.3.5-RC3_x64-setup.exe"><img src="https://img.shields.io/badge/Windows-Setup-0f6cbd?style=for-the-badge&logo=windows&logoColor=white" alt="Windows-Setup herunterladen"></a>
+  <a href="https://github.com/n3rvn3t/briefkarsten/releases/download/v0.3.5-RC3/Briefkarsten-portable-windows-x64.zip"><img src="https://img.shields.io/badge/Windows-Portable-0f6cbd?style=for-the-badge&logo=windows&logoColor=white" alt="Portable Windows-Version herunterladen"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/n3rvn3t/briefkarsten/releases/download/v0.3.5-RC2/Briefkarsten_0.3.5-RC2_amd64.AppImage"><img src="https://img.shields.io/badge/Linux-AppImage-f2a100?style=for-the-badge&logo=linux&logoColor=white" alt="Linux-AppImage herunterladen"></a>
-  <a href="https://github.com/n3rvn3t/briefkarsten/releases/download/v0.3.5-RC2/Briefkarsten_0.3.5-RC2_amd64.deb"><img src="https://img.shields.io/badge/Debian%20%2F%20Ubuntu-.deb-a80030?style=for-the-badge&logo=debian&logoColor=white" alt="Debian-Paket herunterladen"></a>
-  <a href="https://github.com/n3rvn3t/briefkarsten/releases/download/v0.3.5-RC2/briefkarsten-0.3.5rc2-1-x86_64.pkg.tar.zst"><img src="https://img.shields.io/badge/Arch%20%2F%20CachyOS-pkg-1793d1?style=for-the-badge&logo=archlinux&logoColor=white" alt="Arch-Paket herunterladen"></a>
+  <a href="https://github.com/n3rvn3t/briefkarsten/releases/download/v0.3.5-RC3/Briefkarsten_0.3.5-RC3_amd64.AppImage"><img src="https://img.shields.io/badge/Linux-AppImage-f2a100?style=for-the-badge&logo=linux&logoColor=white" alt="Linux-AppImage herunterladen"></a>
+  <a href="https://github.com/n3rvn3t/briefkarsten/releases/download/v0.3.5-RC3/Briefkarsten_0.3.5-RC3_amd64.deb"><img src="https://img.shields.io/badge/Debian%20%2F%20Ubuntu-.deb-a80030?style=for-the-badge&logo=debian&logoColor=white" alt="Debian-Paket herunterladen"></a>
+  <a href="https://github.com/n3rvn3t/briefkarsten/releases/download/v0.3.5-RC3/briefkarsten-0.3.5rc3-1-x86_64.pkg.tar.zst"><img src="https://img.shields.io/badge/Arch%20%2F%20CachyOS-pkg-1793d1?style=for-the-badge&logo=archlinux&logoColor=white" alt="Arch-Paket herunterladen"></a>
 </p>
 <p align="center">
-  Version 0.3.5-RC2 (Vorabversion zum Testen) · <a href="../../releases">Alle Versionen</a> · <a href="docs/ANLEITUNG.md">Anleitung</a>
+  Version 0.3.5-RC3 (Vorabversion zum Testen) · <a href="../../releases">Alle Versionen</a> · <a href="docs/ANLEITUNG.md">Anleitung</a>
 </p>
 
 ![Briefkarsten](docs/screenshot.png)
@@ -29,7 +29,7 @@
 ## Funktionen
 
 - **Konten:** IMAP und SMTP mit Passwort, Gmail und Microsoft (Outlook.com, Microsoft 365) per OAuth2, mehrere Konten mit „Alle Posteingänge“, Reihenfolge per Ziehen
-- **Lesen:** sichere HTML-Ansicht ohne Skripte, externe Bilder nur auf Wunsch, Linkprüfung, Phishing-Hinweis (Anzeigename gegen Absender-Domain, SPF/DKIM/DMARC), Unterhaltungen, Zoom für den Mailtext, dunkler Modus mit heller Schrift auf dunklem Grund und farbechten Logos und Bildern, einzelne Mails per Sonne/Mond hell zeigen, Wichtigkeit hoch/niedrig in der Mailliste
+- **Lesen:** sichere HTML-Ansicht ohne Skripte, externe Bilder nur auf Wunsch, Linkprüfung, Phishing-Hinweis (Anzeigename gegen Absender-Domain, SPF/DKIM/DMARC), Spam-Verdacht, Unterhaltungen, Zoom für den Mailtext, dunkler Modus mit heller Schrift auf dunklem Grund und farbechten Logos und Bildern, einzelne Mails per Sonne/Mond hell zeigen, Wichtigkeit hoch/niedrig in der Mailliste
 - **Ordnen:** Verschieben und Kopieren per Drag & Drop, Archivieren, farbige Tags, Wiedervorlage, Regeln für neue Mails
 - **Schreiben:** Schriftart, -größe und -farbe, Bilder im Text, Emojis, eigenes Fenster, Anhänge (Speichern fragt nach dem Ziel), Signaturen und Anzeigename je Konto, Empfänger-Verlauf je Konto mit Avataren (abschaltbar), Wichtigkeit hoch oder niedrig, Anhang-Erinnerung, Postausgang ohne Verbindung, beim Beenden werden offene Mails als Entwurf gesichert und die App fragt nach, wenn noch etwas im Postausgang liegt
 - **Suchen:** Sofortfilter, Volltext auf dem Server, alle Ordner, Operatoren wie `from:` oder `has:attachment`

@@ -11,7 +11,7 @@ outlook-pst = "1.2"
 compressed-rtf = "1"
 encoding_rs = "0.8"
 codepage = "0.1"
-base64 = "0.22"
+base64 = "0.23.1"
 chrono.workspace = true
 
 [dev-dependencies]

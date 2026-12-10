@@ -94,25 +94,32 @@ export function darken(c: Rgba): Rgba {
 const BG_MAX_L = 0.44;
 
 /**
- * Hintergrund- oder Rahmenfarbe für den dunklen Modus. Jede Fläche wird dunkel, damit helle
- * Schrift darauf immer lesbar ist: Weiß und Grau werden umgekehrt, Pastelltöne werden dunkel,
- * behalten aber verstärkt ihren Farbton und bleiben etwas heller als Grau. Kräftige Farben
- * (Knöpfe, Balken in Markenfarbe) behalten Farbton und Sättigung und werden nur so weit
- * abgedunkelt, dass weiße Schrift darauf gut lesbar ist.
+ * Hintergrundfarbe für den dunklen Modus. Jede Fläche wird dunkel, damit helle Schrift darauf
+ * immer lesbar ist. Was schon dunkel ist (etwa ein schwarzer Block mit weißer Schrift), bleibt
+ * genau so. Helle Flächen: Weiß und Grau werden umgekehrt, Pastelltöne werden dunkel, behalten
+ * aber verstärkt ihren Farbton und bleiben etwas heller als Grau. Kräftige Farben (Knöpfe,
+ * Balken in Markenfarbe) behalten Farbton und Sättigung und werden nur so weit abgedunkelt,
+ * dass weiße Schrift darauf gut lesbar ist.
  */
 export function darkBg(c: Rgba): Rgba {
   const [L, a, b] = toOklab(c[0], c[1], c[2]);
+  if (L <= BG_MAX_L) return c;
   const chroma = Math.hypot(a, b);
-  if (chroma < 0.01) return darken(c);
-  const k = Math.min(1, chroma / 0.1);
-  // Pastell (wenig Farbe): Helligkeit umkehren wie bei Grau, Farbton verstärken.
-  const inverted = L_DARK + 0.06 * k + (L_LIGHT - L_DARK) * (1 - Math.max(0, Math.min(1, L)));
-  // Kräftige Farbe: Helligkeit behalten, aber höchstens BG_MAX_L.
-  const kept = Math.min(L, BG_MAX_L);
-  const L2 = inverted * (1 - k) + Math.max(inverted, kept) * k;
-  const boost = k < 1 ? 1 + 1.5 * k : 1;
-  const [r, g, bl] = fromOklab(Math.min(L2, BG_MAX_L), a * boost, b * boost);
+  const k = chroma < 0.01 ? 0 : Math.min(1, chroma / 0.1);
+  const inverted = L_DARK + 0.06 * k + (L_LIGHT - L_DARK) * (1 - Math.min(1, L));
+  const target = Math.min(BG_MAX_L, inverted * (1 - k) + BG_MAX_L * k);
+  const boost = k > 0 && k < 1 ? 1 + 1.5 * k : 1;
+  const [r, g, bl] = fromOklab(target, a * boost, b * boost);
   return [r, g, bl, c[3]];
+}
+
+/**
+ * Rahmenfarbe: Auf einer ursprünglich dunklen Fläche bleibt der Rahmen, wie er ist (weißer
+ * Rahmen um einen Knopf auf Schwarz). Auf heller Fläche wird seine Helligkeit umgekehrt, damit
+ * er auf der abgedunkelten Fläche sichtbar bleibt.
+ */
+export function darkBorder(c: Rgba, origBg: Rgba): Rgba {
+  return luminance(origBg) < 0.18 ? c : darken(c);
 }
 
 /** Relative Leuchtdichte nach WCAG. */
@@ -140,10 +147,14 @@ const TEXT_MIN_L = 0.82;
 /**
  * Textfarbe für den dunklen Modus: immer hell. Dunkle Schrift wird umgekehrt (Schwarz wird
  * fast Weiß), helle bleibt hell, farbige behält ihren Farbton. Reicht der Kontrast zum
- * Hintergrund nicht, wird sie weiter aufgehellt, notfalls bis Weiß.
+ * Hintergrund nicht, wird sie weiter aufgehellt, notfalls bis Weiß. Schon lesbare helle oder
+ * kräftige Schrift bleibt unverändert (4,5:1, bei großer Schrift 3:1).
  */
-export function darkText(orig: Rgba, bg: Rgba): Rgba {
+export function darkText(orig: Rgba, bg: Rgba, large = false): Rgba {
   const [L, a, b] = toOklab(orig[0], orig[1], orig[2]);
+  // Helle oder kräftige Schrift, die auf dem dunklen Grund schon gut lesbar ist (etwa rote
+  // Überschrift auf Schwarz), bleibt in ihrer Farbe. Große Schrift braucht weniger Kontrast.
+  if (L >= 0.5 && contrast(over(orig, bg), bg) >= (large ? 3 : 4.5)) return orig;
   const inv = L_DARK + (L_LIGHT - L_DARK) * (1 - Math.max(0, Math.min(1, L)));
   let L2 = Math.max(TEXT_MIN_L, L, inv);
   let best: Rgba = [...fromOklab(L2, a, b), 1];
@@ -152,7 +163,20 @@ export function darkText(orig: Rgba, bg: Rgba): Rgba {
     const fade = 1 - i / 20;
     best = [...fromOklab(L2, a * fade, b * fade), 1];
   }
+  // Absicherung: Bleibt der Hintergrund doch hell (etwa durch eine Regel der Mail, die wir
+  // nicht sehen), wäre helle Schrift unlesbar. Dann lieber dunkle Schrift.
+  const dark: Rgba = [24, 24, 24, 1];
+  if (contrast(best, bg) < 4.5 && contrast(dark, bg) > contrast(best, bg)) return dark;
   return best;
+}
+
+/** Enthält ein background-image eine Bildadresse, die geladen wird (data: immer, http nur wenn erlaubt)? */
+export function hasLoadableUrl(image: string, remote: boolean): boolean {
+  for (const m of image.matchAll(/url\(\s*["']?([^"')]*)/gi)) {
+    const u = m[1].trim().toLowerCase();
+    if (u.startsWith("data:") || (remote && /^(https?:)?\/\//.test(u)) || (remote && !/^[a-z]+:/.test(u))) return true;
+  }
+  return false;
 }
 
 /** Alle rgb()/rgba()-Farben in einem Wert (etwa einem Farbverlauf) wie Hintergründe behandeln. */
@@ -194,26 +218,35 @@ export function setDark(doc: Document, on: boolean): void {
   const view = doc.defaultView;
   const root = doc.documentElement;
   if (!view || !root) return;
+  // Externe Bilder erlaubt? Steht in der Content-Security-Policy der Mailansicht.
+  const csp = doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content") ?? "";
+  const remote = /img-src[^;]*https?:/i.test(csp) || !csp;
 
   // Erst alles lesen, dann schreiben: sonst rechnet der Browser nach jeder Änderung neu.
   type Change = { el: HTMLElement; props: [string, string][] };
   const changes: Change[] = [];
 
-  const visit = (el: Element, parent: { bg: Rgba } | null) => {
+  // bg: neuer Hintergrund (für die Schrift), orig: ursprünglicher (für Rahmen).
+  const visit = (el: Element, parent: { bg: Rgba; orig: Rgba } | null) => {
     if (KEEP.has(el.tagName.toUpperCase()) || el.namespaceURI === "http://www.w3.org/2000/svg") return;
     const cs = view.getComputedStyle(el);
     const props: [string, string][] = [];
 
     // Hintergrundbilder (Fotos, Banner) bleiben, und damit auch alles darin: Text auf einem
     // Foto ist für dessen Farben gemacht.
+    // Zählt nur, wenn das Bild auch geladen wird: Externe Bilder sperrt die Mailansicht, bis
+    // man sie erlaubt. Ein gesperrtes Hintergrundbild würde sonst die ganze Mail hell lassen.
+    // Große Flächen mit Bild (Muster als Rahmen um die ganze Mail) werden trotzdem abgedunkelt.
     const image = cs.backgroundImage;
-    if (image && image !== "none" && /url\(/i.test(image)) return;
+    if (image && image !== "none" && hasLoadableUrl(image, remote) && el.getBoundingClientRect().height <= 600) return;
     let bg = parent?.bg ?? DARK_BASE;
+    let orig: Rgba = parent?.orig ?? [255, 255, 255, 1];
     const bgc = parseColor(cs.backgroundColor);
     if (bgc && bgc[3] > 0) {
       const d = darkBg(bgc);
       props.push(["background-color", formatColor(d)]);
       bg = over(d, bg);
+      orig = over(bgc, orig);
     }
     if (image && image !== "none" && /gradient/i.test(image)) {
       props.push(["background-image", darkenAll(image)]);
@@ -221,20 +254,22 @@ export function setDark(doc: Document, on: boolean): void {
     for (const side of SIDES) {
       if (cs.getPropertyValue(`border-${side}-style`) === "none" || parseFloat(cs.getPropertyValue(`border-${side}-width`)) <= 0) continue;
       const bc = parseColor(cs.getPropertyValue(`border-${side}-color`));
-      if (bc && bc[3] > 0) props.push([`border-${side}-color`, formatColor(darkBg(bc))]);
+      if (bc && bc[3] > 0) props.push([`border-${side}-color`, formatColor(darkBorder(bc, orig))]);
     }
     // Textfarbe an jedem Element setzen: Auch bei gleicher Farbe wie beim Elternteil kann sie
     // aus einer eigenen Stilregel stammen (etwa „td { color: #000 }“) und würde dann die
     // umgefärbte Farbe des Elternteils nicht erben, sondern schwarz bleiben.
     // Unbekannte Farbschreibweisen (etwa oklch()) gelten als Schwarz und werden damit hell.
     const c = parseColor(cs.color) ?? [0, 0, 0, 1];
-    const text = formatColor(darkText(c, bg));
+    const size = parseFloat(cs.fontSize) || 16;
+    const large = size >= 24 || (size >= 18.5 && (parseInt(cs.fontWeight) || 400) >= 700);
+    const text = formatColor(darkText(c, bg, large));
     props.push(["color", text]);
     // Manche Mails färben Schrift über -webkit-text-fill-color; die würde „color“ überdecken.
     const fill = cs.getPropertyValue("-webkit-text-fill-color");
     if (fill && fill !== cs.color && fill !== "currentcolor") props.push(["-webkit-text-fill-color", text]);
     if (props.length && "style" in el) changes.push({ el: el as HTMLElement, props });
-    const mine = { bg };
+    const mine = { bg, orig };
     for (const child of Array.from(el.children)) visit(child, mine);
   };
   visit(root, null);

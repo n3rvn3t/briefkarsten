@@ -100,7 +100,17 @@ Konten, Hinweis-Pfeile beim Scrollen. Schnellaktionen in der Mailliste erscheine
 nur beim Überfahren oder bei Tastaturfokus. Das Minispiel passt die Pixelgröße
 seines Canvas per ResizeObserver an angezeigte Breite und devicePixelRatio an,
 damit es vergrößert scharf bleibt. Ein Godmode zum Testen (zehnmal G, `tapCounter` in
-`minigame.ts`) setzt `State.god`: kein Schaden, kein Gully-Sturz, kein Rekord. Statt einer Statusleiste unten zeigt ein Ring neben
+`minigame.ts`) setzt `State.god`: kein Schaden, kein Gully-Sturz, kein Rekord. Beim Erwischen der Kristall-Echse wird `State.shout` gesetzt, das `drawShout` als dunkles Band mit großer roter Serifenschrift über die ganze Breite zeichnet (`SHOUT_SECS`). Das Spiel hat 20 Stufen (`MAX_LEVEL`);
+ab Stufe 11 schaltet `UNLOCK` je Stufe eine Katastrophe frei, `FEATURED` schickt sie nach der
+Einblendung sofort und auf ihrer Stufe häufiger. `spawnTable` gewichtet Gegner nach ihrer
+ersten Stufe (`enemyShare`: dort mal 1,5, danach je Stufe mal 0,8, mindestens 0,3) und
+nimmt Katastrophen nach drei Stufen heraus; `threats` begrenzt ab Stufe 11 die gleichzeitig
+unterwegs befindlichen Gefahren auf `MAX_THREATS`. Briefkästen, Pakete, Paketkästen,
+Geschenke und Weihnachtsmann kommen nicht zufällig, sondern nach einem Plan je Stufe
+(`levelItems`, `State.plan`), damit der Rekord vergleichbar bleibt; `nextDrops` liefert die
+Entfernung zum nächsten Paketkasten oder Weihnachtsmann für die Anzeige. Der Test
+`minigame.bot.test.ts` spielt mit einem vorausschauenden Testspieler über alle Stufen und
+stellt sicher, dass jede Runde ohne Schaden schaffbar ist. Statt einer Statusleiste unten zeigt ein Ring neben
 der Suche den Abgleich (grün aktuell, gelb drehend beim Abgleich, rot bei Fehler),
 ein Klick zeigt den Stand je Konto.
 
@@ -110,15 +120,22 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
 HTML-Mails im dunklen Modus (`ui/src/lib/darkmail.ts`): Kein CSS-Filter mehr über
 der ganzen Mail. Stattdessen liest die App die berechneten Farben jedes Elements im
 Mail-iframe und setzt dunkle Entsprechungen als Inline-Stil: Helligkeit im OKLab-Farbraum
-umgekehrt, Farbton bleibt. Grundsatz: jede Fläche dunkel, jede Schrift hell. Weiß und Grau
-werden dunkel, Pastellflächen ebenfalls, behalten aber verstärkt ihren Farbton und bleiben
+umgekehrt, Farbton bleibt. Grundsatz: jede Fläche dunkel, jede Schrift hell. Flächen, die
+schon dunkel sind (OKLab-Helligkeit bis 0,44, etwa ein schwarzer Block), bleiben unverändert;
+Rahmen auf ursprünglich dunklem Grund ebenso, auf hellem Grund wird ihre Helligkeit
+umgekehrt (`darkBorder`). Schon gut lesbare helle oder kräftige Schrift bleibt in ihrer
+Farbe (4,5:1, große Schrift 3:1). Als Absicherung bekommt Text dunkle Schrift, falls der
+Hintergrund am Ende doch hell ist und helle Schrift darauf unter 4,5:1 bliebe. Weiß und Grau werden dunkel, Pastellflächen ebenfalls, behalten aber verstärkt ihren Farbton und bleiben
 etwas heller als Grau. Kräftige Markenfarben (Knöpfe, Balken) behalten Farbton und
 Sättigung, werden aber höchstens OKLab-Helligkeit 0,44 hell. Schrift wird immer hell
 (mindestens OKLab 0,82, Schwarz wird fast Weiß, farbige behält ihren Farbton) und so weit
 aufgehellt, dass der Kontrast zum Hintergrund mindestens 7:1 beträgt. Die Textfarbe wird an
 jedem Element gesetzt, weil eine eigene Stilregel (etwa `td { color: #000 }`) sonst die
 umgefärbte Farbe des Elternteils verdeckt; `-webkit-text-fill-color` wird mit umgefärbt,
-unbekannte Farbschreibweisen gelten als Schwarz.
+unbekannte Farbschreibweisen gelten als Schwarz. Elemente mit Hintergrundbild bleiben samt
+Inhalt unverändert, aber nur, wenn das Bild auch geladen wird (`hasLoadableUrl`: data:
+immer, externe Adressen nur nach Freigabe laut Content-Security-Policy) und die Fläche
+höchstens 600 Pixel hoch ist; sonst würde ein gesperrtes Muster die ganze Mail hell lassen.
 Bilder, Videos, SVG und alles in Elementen mit Hintergrundbild bleiben unverändert, daher
 sehen Logos und Fotos echt aus. Sonne/Mond nimmt nur die eigenen Inline-Werte zurück.
 
@@ -150,6 +167,9 @@ Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
   (`ICoreWebView2_19::SetMemoryUsageTargetLevel`, Crate `webview2-com`), beim
   Wiederherstellen wieder auf „normal“. Tobis Messung unter 0.3.5-RC1 (Fenster offen):
   WebView2 gesamt 179 MB, davon Renderer 70 MB, GPU-Prozess 70 MB, Manager 27 MB.
+  Mit 0.3.5-RC2 (ohne Hardwarebeschleunigung, nach dem Öffnen einiger Mails): gesamt
+  166 MB, GPU-Prozess 14 MB, Renderer 111 MB. Im Infobereich (Oberfläche entladen, keine
+  WebView2-Prozesse mehr) nur noch 20 MB. Eine Messung mit minimiertem Fenster fehlt noch.
 - **Hardwarebeschleunigung** (Linux, `src-tauri/src/memory.rs`): Standard ist
   aus (`HardwareAccelerationPolicy::Never`); WebKit legt dann für Oberfläche und
   jede geöffnete Mail keine eigenen Grafikpuffer an. Einschaltbar unter
@@ -308,11 +328,24 @@ Task-Manager oben.
   `secure_delete` überschreibt gelöschte Daten.
 - **Konto-Konfiguration** (`accounts.json`) enthält nur Server, Ports und
   Benutzernamen, keine Geheimnisse.
-- **Netzwerk**: nur TLS oder STARTTLS, Klartext-Verbindungen werden abgelehnt.
+- **Netzwerk**: nur TLS oder STARTTLS, Klartext-Verbindungen werden abgelehnt. TLS läuft über rustls mit dem Kryptoanbieter ring
+  (IMAP, OAuth-Abrufe, SMTP über lettre). rustls markiert ring seit 0.23.48 als veraltet,
+  weil er keine Post-Quanten-Schlüsselvereinbarung kann; die Verbindungen selbst sind
+  unverändert sicher. Ein Wechsel auf aws-lc-rs ist möglich, braucht aber eine C-Toolchain
+  im Windows-Build.
   Zertifikate werden gegen den Zertifikatsspeicher des Systems geprüft.
 - **HTML-Mails**: bereinigt, in einem abgeschotteten Rahmen mit eigener
   Content-Security-Policy, externe Inhalte erst nach Freigabe; Links werden beim
-  Überfahren auf Täuschungen geprüft.
+  Überfahren auf Täuschungen geprüft (`ui/src/lib/linkcheck.ts`, rein lokal). Eine
+  Domain vor der eigentlichen („paypal.com.konto-check.info“) gilt nur als Tarnung, wenn
+  sie zu einer bekannten Marke gehört; „news.de.shop.com“ ist eine gewöhnliche Subdomain.
+  Domainnamen mit Spam-Wörtern (Casino, Bonus …) geben zwei Punkte, und wirkt die Mail
+  selbst verdächtig (Phishing- oder Spam-Hinweis), gibt jeder Link einen Punkt mehr.
+- **Spam-Verdacht** (`mail_core::phishing::spam_reasons`, Punktwertung, Hinweis ab drei
+  Punkten): Spam-Wörter in Betreff oder Anzeigename (zwei Punkte, ab zwei verschiedenen
+  drei), Anzeigename ohne Bezug zur Adresse (ein Punkt), weder DKIM noch DMARC vom eigenen
+  Server bestätigt (ein Punkt). Der Lesebereich zeigt dann einen gelben Hinweis mit
+  „In Junk verschieben“; echte Newsletter bleiben in der Regel unter der Schwelle.
 - **Phishing-Hinweis**: Gibt sich der Anzeigename als bekannter Absender aus
   (DHL, PayPal, Banken …) oder nennt eine fremde Domain, oder meldet der eigene
   Mailserver im obersten „Authentication-Results“ DMARC fehlgeschlagen (bzw. SPF

@@ -94,7 +94,12 @@ export function domainInText(text: string): string | null {
 /** Zusätzliche Hinweise aus der Mail selbst, etwa wenn sie im Spam-Ordner liegt. */
 export interface LinkContext {
   spam?: boolean;
+  /** Die Mail selbst wirkt verdächtig (Phishing- oder Spam-Hinweis). */
+  suspicious?: boolean;
 }
+
+// Wörter aus Glücksspiel- und Gewinn-Spam im Domainnamen.
+const SPAM_DOMAIN = /(casino|bonus|jackpot|slots?|poker|lotto|lottery|betting|freespin|viagra|cialis|crypto|bitcoin)/;
 
 export function checkLink(href: string, text = "", ctx: LinkContext = {}): LinkCheck {
   const reasons: string[] = [];
@@ -129,10 +134,17 @@ export function checkLink(href: string, text = "", ctx: LinkContext = {}): LinkC
   const shown = domainInText(text);
   if (shown && shown !== domain) danger(`Linktext zeigt „${shown}“, führt aber zu „${domain}“`);
   if (RISKY_FILES.test(u.pathname)) danger("Lädt eine Datei, die Programme starten kann");
-  // „paypal.com.konto-check.info“: eine bekannte Domain als Tarnung vor der echten.
+  // „paypal.com.konto-check.info“: eine bekannte Domain als Tarnung vor der echten. Nur
+  // bekannte Marken zählen; „news.de.shop.com“ ist eine gewöhnliche Subdomain (Newsletter
+  // für Deutschland) und kein Hinweis.
   const sub = labels.slice(0, -domain.split(".").length).join(".");
-  if (/(^|\.)(?!www\.)[a-z0-9-]{2,}\.(com|de|net|org|at|ch|eu)(\.|$)/.test(sub)) {
-    danger(`Tarnt sich mit „${sub}“ vor der eigentlichen Domain „${domain}“`);
+  for (const m of sub.matchAll(/(?:^|\.)([a-z0-9-]{2,})\.(com|de|net|org|at|ch|eu)(?=\.|$)/g)) {
+    const embedded = `${m[1]}.${m[2]}`;
+    const known = Object.values(BRANDS).some((d) => d.includes(embedded)) || Object.keys(BRANDS).some((b) => m[1].replace(/-/g, "") === b);
+    if (known && !Object.values(BRANDS).some((d) => d.includes(embedded) && d.includes(domain))) {
+      danger(`Tarnt sich mit „${embedded}“ vor der eigentlichen Domain „${domain}“`);
+      break;
+    }
   }
   const brand = Object.keys(BRANDS).find((b) => host.replace(/-/g, "").includes(b));
   if (brand && !BRANDS[brand].includes(domain) && !(BRAND_PREFIX_OK.has(brand) && name.startsWith(`${brand}-`))) {
@@ -157,6 +169,8 @@ export function checkLink(href: string, text = "", ctx: LinkContext = {}): LinkC
     const t = (() => { try { return registrableDomain(new URL(decodeURIComponent(target)).hostname); } catch { return null; } })();
     if (t && t !== domain) add(1, `Leitet weiter zu „${t}“`);
   }
+  if (SPAM_DOMAIN.test(name)) add(2, "Domainname mit typischen Spam-Wörtern (Casino, Bonus …)");
+  if (ctx.suspicious) add(1, "Die Mail selbst wirkt verdächtig");
   if (ctx.spam && points > 0) add(1, "Die Mail liegt im Spam-Ordner");
 
   const level: LinkLevel = hard || points >= 3 ? "danger" : points > 0 ? "unclear" : "ok";

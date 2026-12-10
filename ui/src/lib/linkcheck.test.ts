@@ -58,11 +58,21 @@ describe("strengere Bewertung typischer Spam-Links", () => {
     expect(lvl("http://login-portal.example.org/", "", true)).toBe("danger");
     expect(lvl("https://www.example.org/", "", true)).toBe("ok");
   });
+  it("Casino-Link in einer verdächtigen Mail ist nicht unauffällig", () => {
+    const href = "https://freecasino4u.com/index.php?search=4&d76405";
+    expect(checkLink(href, "CLAIM BONUS").level).toBe("unclear");
+    expect(checkLink(href, "CLAIM BONUS", { suspicious: true }).level).toBe("danger");
+    expect(checkLink("https://www.tchibo.de/angebote", "Zur Themenwelt", { suspicious: true }).level).toBe("unclear");
+    expect(checkLink("https://www.tchibo.de/angebote", "Zur Themenwelt").level).toBe("ok");
+  });
   it("lässt echte Adressen bekannter Marken in Ruhe", () => {
     expect(lvl("https://www.paypal.com/de/signin")).toBe("ok");
     expect(lvl("https://login.microsoftonline.com/common/oauth2")).toBe("ok");
     expect(lvl("https://www.sparkasse-koelnbonn.de/de/home.html")).toBe("ok");
     expect(lvl("https://accounts.google.com/")).toBe("ok");
     expect(lvl("https://www.de.example.com/")).toBe("ok");
+    // Gewöhnliche Subdomains, die zufällig wie eine Domain aussehen, sind kein Tarnversuch.
+    expect(lvl("https://news.de.shop-canda.com/abc?x=1")).toBe("ok");
+    expect(lvl("https://mail.shop.de.example.com/")).toBe("ok");
   });
 });

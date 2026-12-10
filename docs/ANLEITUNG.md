@@ -167,7 +167,8 @@ erscheinen nur, wenn sie für die Mail geladen wurden.
 HTML-Mails dunkel um. Bilder und Logos bleiben dabei in ihren echten Farben.
 Grundsatz ist helle Schrift auf dunklem Grund: Jede Fläche wird dunkel, auch farbige
 Knöpfe und Abschnitte (sie behalten ihren Farbton), und jede Schrift wird hell genug, um
-sich klar abzuheben.
+sich klar abzuheben. Was schon dunkel gestaltet ist, etwa ein schwarzer Block mit weißer
+Schrift, bleibt so, wie der Absender ihn gestaltet hat.
 
 **Mail hell anzeigen:** Im dunklen Modus werden HTML-Mails abgedunkelt. Ist
 eine Mail so schlecht lesbar, zeigt die Sonne rechts in der Leiste über der Mail
@@ -210,6 +211,17 @@ DKIM-Signatur). „In Junk verschieben“ verschiebt die Mail, „Absender vertr
 blendet den Hinweis für diese Adresse künftig aus (rückgängig unter
 Einstellungen › Datenschutz), „Details“ zeigt das Prüfergebnis des Servers.
 
+**Spam-Verdacht:** Kommen mehrere Anzeichen zusammen, etwa typische Spam-Wörter im
+Betreff („Casino“, „Bonus“, „Gewinner“), ein Anzeigename ohne Bezug zur Adresse und ein
+Absender, den dein Mailserver nicht bestätigen konnte, zeigt der Lesebereich einen
+gelben Hinweis „Diese Nachricht sieht nach Spam aus“ mit „In Junk verschieben“. Links in
+so einer Mail gelten nie als „Unauffällig“. Alles wird lokal geprüft, nichts wird online
+nachgeschlagen.
+
+Im dunklen Modus werden auch Mails mit gesperrten externen Hintergrundbildern
+abgedunkelt; erst wenn du die Bilder lädst, bleiben Flächen mit Bild so, wie der
+Absender sie gestaltet hat.
+
 **Absender-Logos:** Die Website-Symbole (Favicons) der Absender-Domains werden
 einmal geladen und verschlüsselt im lokalen Speicher aufgehoben, gefundene
 30 Tage, fehlende 7 Tage. Unter Einstellungen › Darstellung lässt sich „nur
@@ -228,10 +240,49 @@ den Postboten zu. In Stufe 10 stapfen Kampfroboter heran: Erst glüht ihr Auge r
 dann schießen sie einen Laser schräg herab auf die Stelle, an der du stehst. Über
 den Roboter selbst kommst du nur mit Doppelsprung. Der Laserstrahl kommt sichtbar
 aus dem Auge und bleibt dort, solange er herausschießt. Ab Stufe 9 fallen Kometen;
-eine rote Markierung zeigt den Einschlag. Der Krater brennt danach weiter und muss
-übersprungen werden, sonst kostet er ein Herz. Das Spiel beginnt etwas
+eine rote Markierung zeigt den Einschlag. Kometen sind verschieden groß, und die
+Markierung ist so breit wie der Krater, der entsteht. Der Krater brennt danach weiter
+und muss übersprungen werden, sonst kostet er ein Herz; über die größten kommst du nur
+mit Doppelsprung. Ab 50 zugestellten Briefen huscht ab und zu eine Kristall-Echse
+vorbei. Ihr Auftauchen meldet ein kleiner roter Schriftzug. Erwischst du sie, zeigt
+ein dunkles Band über die ganze Breite einen Spruch in großer roter Schrift. Es
+verschwindet nach gut zwei Sekunden und lässt Boden und Figur frei. Das Spiel beginnt etwas
 schneller als früher. Das Spiel wird auch im großen Fenster in voller
 Bildschirmauflösung gezeichnet und bleibt scharf.
+
+Das Spiel hat 20 Stufen zu je 30 Sekunden. Ab Stufe 11 kommt mit jeder Stufe eine
+Katastrophe dazu. Sie erscheint gleich nach der Einblendung und auf ihrer Stufe
+besonders oft:
+
+- Stufe 11, Erdbeben: Das Bild wackelt, der Boden reißt auf, Spalten überspringen.
+- Stufe 12, Sturm: Es regnet, Trümmer fliegen tief (springen) oder hoch (unten bleiben).
+- Stufe 13, Tornados: Sie machen keinen Schaden, wirbeln dich aber weit nach oben, und
+  das Bild dreht sich kurz mit. Fliegst du oben hinaus, zeigt ein gelber Pfeil, wo du bist.
+- Stufe 14, Gewitter: Eine flackernde Wolke warnt, dann schlägt der Blitz ein und lässt
+  eine Strompfütze zurück. Dazu gibt es den blauen Strompinguin: 10 Sekunden lang
+  treffen Blitze die Gegner in der Nähe von selbst.
+- Stufe 15 und 16, Winter: Es schneit, die Häuser sind verschneit, der Vulkan ist ruhig.
+  Auf Stufe 15 hagelt es (die Schatten zeigen, wo die Körner einschlagen), auf Stufe 16
+  schlittern Eisblöcke heran. Läufst du in einen hinein, frierst du 2 Sekunden ein und
+  kannst nicht springen, verlierst aber kein Herz. Im Schnee liegen Geschenke, die du
+  wie Pakete einsammelst (bis zu drei) und beim Weihnachtsmann mit seinen Elfen abgibst,
+  je 3 Punkte.
+- Stufe 17, Sandsturm: Breite Staubwände nehmen die Sicht.
+- Stufe 18, Ufos: Grünes Leuchten warnt, dann kommt ein Strahl.
+- Stufe 19, Felslawine: Felsbrocken rollen heran.
+- Stufe 20, Schwarzes Loch: Solange es im Bild ist, ist die Schwerkraft viel schwächer.
+  Nicht hineinspringen.
+
+Ab Stufe 15 brennen die Häuser nicht mehr. Jede Katastrophe bleibt nur zwei Stufen
+über ihre eigene hinaus im Spiel, und es sind höchstens drei Gefahren gleichzeitig
+unterwegs. Alle Gegner kommen auf ihrer ersten Stufe am häufigsten und danach
+seltener. Nach einem Treffer bist du 3 Sekunden unverwundbar.
+
+Damit der Rekord fair ist, hat jede Stufe gleich viele Briefkästen (12), ab Stufe 3
+dazu 4 Pakete und 2 Paketkästen, im Schnee 4 Geschenke und zweimal den
+Weihnachtsmann. Zufällig sind nur Reihenfolge, Abstände und Höhen. Unter den Zählern
+für Pakete und Geschenke steht, wie viele Meter es bis zum nächsten Paketkasten oder
+Weihnachtsmann sind.
 
 Zum Testen gibt es einen Godmode: Zehnmal hintereinander G drücken (höchstens
 anderthalb Sekunden Pause dazwischen). Oben in der Mitte steht dann dezent

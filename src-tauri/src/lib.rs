@@ -216,6 +216,8 @@ struct MessageView {
     draft: Option<DraftView>,
     /// Gründe für einen Phishing-Hinweis; leer = unauffällig.
     phishing: Vec<String>,
+    /// Gründe für einen Spam-Verdacht (Punktwertung, siehe `phishing::spam_reasons`).
+    spam: Vec<String>,
     /// Oberster Kopf „Authentication-Results“ (für „Details“).
     auth_results: Option<String>,
 }
@@ -421,6 +423,7 @@ fn get_outbox_message(state: State<'_, AppState>, account_id: String, id: i64) -
         references: m.references,
         draft: Some(draft),
         phishing: Vec::new(),
+        spam: Vec::new(),
         auth_results: None,
     })
 }
@@ -1013,6 +1016,7 @@ async fn get_message(
         mail_core::html::sanitize(html, images, allow)
     });
     let phishing = mail_core::phishing::reasons(m.summary.from.name.as_deref(), &m.summary.from.email, &m.auth_results);
+    let spam = mail_core::phishing::spam_reasons(m.summary.from.name.as_deref(), &m.summary.from.email, &m.summary.subject, &m.auth_results);
     Ok(MessageView {
         summary: m.summary.into(),
         to: m.to,
@@ -1027,6 +1031,7 @@ async fn get_message(
         references: m.references,
         draft,
         phishing,
+        spam,
         auth_results: m.auth_results.into_iter().next(),
     })
 }

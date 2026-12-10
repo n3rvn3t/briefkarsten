@@ -701,6 +701,11 @@ input[type="checkbox"]:not(.switch) { accent-color: var(--accent-base); }
 .phish-box .acts button { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--pane); }
 .phish-box .acts button.danger { border-color: #d13438; color: #fff; background: #d13438; }
 [data-theme="dark"] .phish-box .ic, [data-theme="dark"] .phish-box strong { color: #ff8c8f; }
+/* Spam-Verdacht: gelb statt rot, weniger dringlich als Phishing. */
+.spam-box { border-color: color-mix(in srgb, #c19c00 50%, transparent); background: color-mix(in srgb, #c19c00 10%, var(--pane)); }
+.spam-box .ic, .spam-box strong { color: #8a6d00; }
+.spam-box .acts button.danger { border-color: #8a6d00; background: #8a6d00; }
+[data-theme="dark"] .spam-box .ic, [data-theme="dark"] .spam-box strong { color: #f2c94c; }
 .addr.phish { color: #d13438; text-decoration: underline wavy color-mix(in srgb, #d13438 60%, transparent); text-underline-offset: 3px; }
 [data-theme="dark"] .addr.phish { color: #ff8c8f; }
 .phish-tag { display: inline-flex; vertical-align: -2px; margin-right: 5px; color: #d13438; }
