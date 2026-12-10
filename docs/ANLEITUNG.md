@@ -243,7 +243,10 @@ aus dem Auge und bleibt dort, solange er herausschießt. Ab Stufe 9 fallen Komet
 eine rote Markierung zeigt den Einschlag. Kometen sind verschieden groß, und die
 Markierung ist so breit wie der Krater, der entsteht. Der Krater brennt danach weiter
 und muss übersprungen werden, sonst kostet er ein Herz; über die größten kommst du nur
-mit Doppelsprung. Das Spiel beginnt etwas
+mit Doppelsprung. Ab 50 zugestellten Briefen huscht ab und zu eine Kristall-Echse
+vorbei. Ihr Auftauchen und das Erwischen kündigt ein dunkles Band über die ganze
+Breite mit großer roter Schrift an. Es verschwindet nach gut zwei Sekunden und lässt
+Boden und Figur frei. Das Spiel beginnt etwas
 schneller als früher. Das Spiel wird auch im großen Fenster in voller
 Bildschirmauflösung gezeichnet und bleibt scharf.
 

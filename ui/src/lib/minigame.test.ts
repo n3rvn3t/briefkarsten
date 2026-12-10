@@ -1,5 +1,5 @@
 import { describe, expect, it, test, vi } from "vitest";
-import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, levelItems, BOXES_PER_LEVEL, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, ROBOT_H, ROBOT_W, ROBOT_WALK, ROBOT_CHARGE, LASER_SPEED, COMET_CRATER, COMET_WEIGHT, COMET_MIN, COMET_MAX, cometCrater, type Thing, heroAt, heroTitle, nextHero, toHex, tapCounter, GOD_TAPS, W as GW, INTRO_BOOST, enemyShare, GIFT_POINTS, threats, MAX_THREATS, FREEZE_SECS, skyWeather, FEATURED, DUST_W, ZAP_SECS } from "./minigame";
+import { BANNER_SECS, MANHOLE_W, GROUND, LEVEL_SECS, SHIELD_SECS, UNLOCK, W, jump, levelFor, newState, release, secretWatcher, spawnTable, step, chaserComing, BONUS_AFTER, bonusActive, POISON_SECS, SENIOR_FUME, ROB, dogJumpChance, NEWS, BOX_DOUBLE, BOX_HEIGHTS, SENIOR_WARN, seniorWarning, DOG_COATS, MAX_LEVEL, PIGEON_HEART, DOG_GROWL, ROB_PARCELS, PARCEL_MAX, fenceWidths, CAR_SIZES, LIZARD_SAYINGS, LIZARD_WINDOWS, SHOUT_SECS, levelItems, BOXES_PER_LEVEL, DOG_LUNGE, CAR_DRIVE, CAR_SPEED, ROBOT_H, ROBOT_W, ROBOT_WALK, ROBOT_CHARGE, LASER_SPEED, COMET_CRATER, COMET_WEIGHT, COMET_MIN, COMET_MAX, cometCrater, type Thing, heroAt, heroTitle, nextHero, toHex, tapCounter, GOD_TAPS, W as GW, INTRO_BOOST, enemyShare, GIFT_POINTS, threats, MAX_THREATS, FREEZE_SECS, skyWeather, FEATURED, DUST_W, ZAP_SECS } from "./minigame";
 
 const run = (s: ReturnType<typeof newState>, secs: number) => { for (let i = 0; i < secs * 60; i++) step(s, 1 / 60, () => 0.99); };
 
@@ -748,7 +748,7 @@ describe("Minispiel: Kristall-Echse", () => {
     const count = () => s.things.filter((t) => t.kind === "lizard").length;
     s.delivered = 54; step(s, 1 / 60); expect(count()).toBe(0);
     s.delivered = 56; step(s, 1 / 60); expect(count()).toBe(1);
-    expect(s.pops.some((p) => p.text === "Crystal Lizard!")).toBe(true);
+    expect(s.shout?.text).toBe("Crystal Lizard!");
     step(s, 1 / 60); expect(count()).toBe(1);
     s.delivered = 104; step(s, 1 / 60); expect(count()).toBe(1);
     s.delivered = 106; step(s, 1 / 60); expect(count()).toBe(2);
@@ -759,7 +759,15 @@ describe("Minispiel: Kristall-Echse", () => {
     s.things.push({ kind: "lizard", x: 112, y: GROUND - 20, w: 42, h: 20, done: false, vx: 0 });
     s.y = GROUND - 42; step(s, 1 / 60, () => 0.4);
     expect(s.hearts).toBe(3);
-    expect(s.pops.some((p) => LIZARD_SAYINGS.includes(p.text))).toBe(true);
+    expect(LIZARD_SAYINGS).toContain(s.shout?.text);
+  });
+
+  it("große Einblendung verschwindet nach SHOUT_SECS", () => {
+    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9; s.lizards = [];
+    s.shout = { text: "git gud", t: 0 };
+    step(s, SHOUT_SECS / 2); expect(s.shout).not.toBeNull();
+    step(s, 0.05); for (let i = 0; i < 80; i++) step(s, 1 / 60);
+    expect(s.shout).toBeNull();
   });
 });
 

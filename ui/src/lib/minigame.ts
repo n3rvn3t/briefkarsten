@@ -101,6 +101,8 @@ export interface State {
   hurt: number;
   dist: number;
   pops: { x: number; y: number; text: string; t: number }[];
+  /** Bildschirmfüllende Einblendung bei der Kristall-Echse (Text und Alter in Sekunden). */
+  shout: { text: string; t: number } | null;
   best: number;
   /** Schwierigkeitsstufe, steigt alle LEVEL_SECS Sekunden. */
   level: number;
@@ -279,6 +281,8 @@ export const CAR_COLORS = ["#d13438", "#0f6cbd", "#2e8b57", "#f2c200", "#e8e8e8"
 /** Punktebereiche, in denen die Kristall-Echse je einmal an zufälliger Stelle auftaucht. */
 export const LIZARD_WINDOWS: readonly [number, number][] = [[50, 60], [100, 110], [150, 160], [200, 220], [250, 270], [300, 350], [400, 500]];
 /** Sprüche, wenn man die Kristall-Echse erwischt (zufällig einer). */
+/** So lange steht die große Einblendung bei der Kristall-Echse (Sekunden). */
+export const SHOUT_SECS = 2.6;
 export const LIZARD_SAYINGS = ["git gud", "praise the sun!", "you died!", "arise tarnished!"];
 /** Sekunden zwischen einem Paket und dem nächsten Paketkasten: mindestens/höchstens. */
 /** Feste Mengen je Stufe, damit der Rekord fair ist: so viele Briefkästen, ab Stufe UNLOCK.parcel
@@ -329,6 +333,7 @@ export function newState(best = 0, hero: Hero = "karsten"): State {
     phase: "start", hero, t: 0, speed: START_SPEED + 18, y: GROUND - PH, vy: 0, jumping: false, doubled: false, holding: false,
     things: [], nextSpawn: 300, delivered: 0, carrying: 0, streak: 0, hearts: HEARTS, hurt: 0, dist: 0, pops: [], best,
     level: 1, banner: 9, shield: 0, poison: 0,
+    shout: null,
     lizards: LIZARD_WINDOWS.map(([a, b]) => a + Math.floor(Math.random() * (b - a + 1))),
   };
 }
@@ -606,6 +611,7 @@ function spawn(s: State, rnd: () => number) {
 export function step(s: State, dt: number, rnd: () => number = Math.random) {
   for (const p of s.pops) p.t += dt;
   s.pops = s.pops.filter((p) => p.t < 0.9);
+  if (s.shout && (s.shout.t += dt) >= SHOUT_SECS) s.shout = null;
   if (s.phase !== "run") return;
   s.t += dt;
   s.banner += dt;
@@ -644,7 +650,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   if (s.lizards.length && s.delivered >= s.lizards[0]) {
     while (s.lizards.length && s.delivered >= s.lizards[0]) s.lizards.shift();
     s.things.push({ kind: "lizard", x: W + 20, y: GROUND - 20, w: 42, h: 20, done: false, vx: 420 + rnd() * 120 });
-    s.pops.push({ x: W - 150, y: GROUND - 50, text: "Crystal Lizard!", t: 0 });
+    s.shout = { text: "Crystal Lizard!", t: 0 };
   }
 
   const me = player(s);
@@ -834,7 +840,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       if (hit(me, th)) {
         th.done = true;
         const say = LIZARD_SAYINGS[Math.floor(rnd() * LIZARD_SAYINGS.length) % LIZARD_SAYINGS.length];
-        s.pops.push({ x: PX, y: s.y - 12, text: say, t: 0 });
+        s.shout = { text: say, t: 0 };
       }
       continue;
     }
@@ -1377,10 +1383,11 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.textAlign = "center";
   for (const p of s.pops) {
     ctx.globalAlpha = 1 - p.t / 0.9;
-    ctx.fillStyle = p.text === "Crystal Lizard!" || LIZARD_SAYINGS.includes(p.text) ? "#1fa8e0" : p.text.startsWith("+") ? pal.accent : "#d13438";
+    ctx.fillStyle = p.text.startsWith("+") ? pal.accent : "#d13438";
     ctx.fillText(p.text, p.x + 12, p.y - p.t * 30);
   }
   ctx.globalAlpha = 1;
+  if (s.shout) drawShout(ctx, s.shout.text, s.shout.t);
 
   // Anzeige
   ctx.textAlign = "left";
@@ -2351,6 +2358,39 @@ function drawCar(ctx: CanvasRenderingContext2D, th: Thing, dark: boolean) {
     ctx.fillStyle = "#9e9e9e";
     ctx.beginPath(); ctx.arc(cx, GROUND - 7, 3, 0, Math.PI * 2); ctx.fill();
   }
+}
+
+/** Große Einblendung über die ganze Breite: dunkles Band, rote Serifenschrift, langsames Heranzoomen. */
+export function drawShout(ctx: CanvasRenderingContext2D, text: string, t: number) {
+  const fadeIn = 0.25, fadeOut = 0.8;
+  const a = t < fadeIn ? t / fadeIn : t > SHOUT_SECS - fadeOut ? Math.max(0, (SHOUT_SECS - t) / fadeOut) : 1;
+  const cy = H * 0.46, band = H * 0.34;
+  ctx.save();
+  ctx.globalAlpha = a;
+  const g = ctx.createLinearGradient(0, cy - band / 2, 0, cy + band / 2);
+  g.addColorStop(0, "rgba(0,0,0,0)");
+  g.addColorStop(0.22, "rgba(0,0,0,0.78)");
+  g.addColorStop(0.78, "rgba(0,0,0,0.78)");
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, cy - band / 2, W, band);
+  const label = text.toUpperCase();
+  let size = 54;
+  ctx.font = `500 ${size}px Georgia, "Times New Roman", serif`;
+  const max = W * 0.86;
+  const wide = ctx.measureText(label).width;
+  if (wide > max) size = Math.floor((size * max) / wide);
+  const zoom = 1 + 0.05 * Math.min(1, t / SHOUT_SECS);
+  ctx.translate(W / 2, cy);
+  ctx.scale(zoom, zoom);
+  ctx.font = `500 ${size}px Georgia, "Times New Roman", serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "rgba(150,0,0,0.55)";
+  ctx.fillText(label, 0, 2);
+  ctx.fillStyle = "#c8141c";
+  ctx.fillText(label, 0, 0);
+  ctx.restore();
 }
 
 /** Kristall-Echse: graue, schuppige Echse (Kopf links) mit blauen Kristallen auf dem Rücken. */

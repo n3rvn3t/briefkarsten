@@ -100,7 +100,7 @@ Konten, Hinweis-Pfeile beim Scrollen. Schnellaktionen in der Mailliste erscheine
 nur beim Überfahren oder bei Tastaturfokus. Das Minispiel passt die Pixelgröße
 seines Canvas per ResizeObserver an angezeigte Breite und devicePixelRatio an,
 damit es vergrößert scharf bleibt. Ein Godmode zum Testen (zehnmal G, `tapCounter` in
-`minigame.ts`) setzt `State.god`: kein Schaden, kein Gully-Sturz, kein Rekord. Das Spiel hat 20 Stufen (`MAX_LEVEL`);
+`minigame.ts`) setzt `State.god`: kein Schaden, kein Gully-Sturz, kein Rekord. Die Kristall-Echse setzt `State.shout`, das `drawShout` als dunkles Band mit großer roter Serifenschrift über die ganze Breite zeichnet (`SHOUT_SECS`). Das Spiel hat 20 Stufen (`MAX_LEVEL`);
 ab Stufe 11 schaltet `UNLOCK` je Stufe eine Katastrophe frei, `FEATURED` schickt sie nach der
 Einblendung sofort und auf ihrer Stufe häufiger. `spawnTable` gewichtet Gegner nach ihrer
 ersten Stufe (`enemyShare`: dort mal 1,5, danach je Stufe mal 0,8, mindestens 0,3) und
