@@ -186,7 +186,10 @@ Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
   das AppIndicator-Symbol von Tauri Klicks nicht einzeln; deshalb meldet sich Briefkarsten
   dort selbst als StatusNotifierItem an (Crate `ksni`, Modul `tray::sni`): `Activate`
   (Linksklick) öffnet das Fenster, das Menü kommt über D-Bus. Gibt es keinen
-  StatusNotifierWatcher, bleibt es beim Tauri-Symbol.
+  StatusNotifierWatcher, bleibt es beim Tauri-Symbol. `ksni` läuft mit der Variante `async-io`, nicht mit
+  der Standard-Variante `tokio`: Diese schaltet zbus für alle Nutzer (auch Schlüsselbund und
+  Benachrichtigungen) auf eine eigene Tokio-Laufzeit um, und blockierende D-Bus-Aufrufe
+  brechen dann auf Tokio-Workern ab. Ein Test in `tray.rs` prüft das.
 - **Rust-Teil** (Linux mit glibc): höchstens zwei malloc-Arenen (`mallopt`) und alle
   30 Sekunden `malloc_trim`, damit Abgleiche mit tausenden Flag-Zeilen keinen
   Speicher dauerhaft belegen.

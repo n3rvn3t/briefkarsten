@@ -44,7 +44,9 @@ ab_glyph = "0.2"
 # Zähler am Starter (KDE Plasma, Dash to Dock u. a.) über das Unity-LauncherEntry-Signal.
 zbus = "5"
 # Tray-Symbol als StatusNotifierItem: meldet Links- und Rechtsklick getrennt (AppIndicator nicht).
-ksni = "0.3"
+# async-io statt der Standard-Variante tokio: Diese schaltet zbus für alle Nutzer auf eine eigene
+# Tokio-Laufzeit um, und blockierende D-Bus-Aufrufe (Schlüsselbund) brechen dann auf Tokio-Workern ab.
+ksni = { version = "0.3", default-features = false, features = ["async-io"] }
 # Speicher sparen: Hardwarebeschleunigung und Cache-Modell der WebView (gleiche Version wie in wry).
 webkit2gtk = { version = "3.1", features = ["v2_40"] }
 

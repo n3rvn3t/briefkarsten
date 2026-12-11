@@ -372,4 +372,17 @@ mod tests {
         assert!(tray_image(0).is_some());
         assert!(tray_image(3).is_some());
     }
+
+    /// zbus darf nicht mit seiner Tokio-Variante gebaut sein: Dann startet jeder blockierende
+    /// D-Bus-Aufruf (Schlüsselbund, Benachrichtigungen) eine eigene Laufzeit und bricht auf
+    /// einem Tokio-Worker ab. So stürzte 0.3.5-RC2 und RC3 unter Linux beim Start ab.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn blockierendes_dbus_auf_tokio_worker_stuerzt_nicht_ab() {
+        let r = tauri::async_runtime::block_on(tauri::async_runtime::spawn(async {
+            // Ob es einen Session-Bus gibt, ist egal; es darf nur nicht abbrechen.
+            let _ = zbus::blocking::Connection::session();
+        }));
+        assert!(r.is_ok(), "blockierender D-Bus-Aufruf auf einem Tokio-Worker brach ab");
+    }
 }
