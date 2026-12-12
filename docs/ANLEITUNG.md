@@ -164,7 +164,8 @@ Datum, Anhänge). Als PDF speichern geht über den Druckdialog des Systems
 erscheinen nur, wenn sie für die Mail geladen wurden.
 
 **Dunkler Modus für Mails:** Briefkarsten färbt Text, Hintergründe und Rahmen von
-HTML-Mails dunkel um. Bilder und Logos bleiben dabei in ihren echten Farben.
+HTML-Mails dunkel um. Bilder und Logos bleiben dabei in ihren echten Farben, auch
+Produktfotos, die eine Mail mit ihrer hellen Kachel verschmilzt.
 Grundsatz ist helle Schrift auf dunklem Grund: Jede Fläche wird dunkel, auch farbige
 Knöpfe und Abschnitte (sie behalten ihren Farbton), und jede Schrift wird hell genug, um
 sich klar abzuheben. Was schon dunkel gestaltet ist, etwa ein schwarzer Block mit weißer

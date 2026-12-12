@@ -137,7 +137,10 @@ Inhalt unverändert, aber nur, wenn das Bild auch geladen wird (`hasLoadableUrl`
 immer, externe Adressen nur nach Freigabe laut Content-Security-Policy) und die Fläche
 höchstens 600 Pixel hoch ist; sonst würde ein gesperrtes Muster die ganze Mail hell lassen.
 Bilder, Videos, SVG und alles in Elementen mit Hintergrundbild bleiben unverändert, daher
-sehen Logos und Fotos echt aus. Sonne/Mond nimmt nur die eigenen Inline-Werte zurück.
+sehen Logos und Fotos echt aus. Einzige Ausnahme: Ein Bild mit `mix-blend-mode` (etwa
+`multiply`, wie Shops ihre Produktfotos auf helle Kacheln legen) wird normal gezeichnet und
+bekommt die ursprüngliche helle Kachelfarbe als Hintergrund, sonst färbte der dunkle Grund
+das ganze Foto dunkel. Sonne/Mond nimmt nur die eigenen Inline-Werte zurück.
 
 Avatare mit Logo stehen im dunklen Modus auf einem dunklen Kreis; überwiegend dunkle
 Logos (mittlere Helligkeit der deckenden Pixel unter 30 %, gemessen über ein 32×32-Canvas)

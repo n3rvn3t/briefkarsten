@@ -228,7 +228,21 @@ export function setDark(doc: Document, on: boolean): void {
 
   // bg: neuer Hintergrund (für die Schrift), orig: ursprünglicher (für Rahmen).
   const visit = (el: Element, parent: { bg: Rgba; orig: Rgba } | null) => {
-    if (KEEP.has(el.tagName.toUpperCase()) || el.namespaceURI === "http://www.w3.org/2000/svg") return;
+    if (KEEP.has(el.tagName.toUpperCase()) || el.namespaceURI === "http://www.w3.org/2000/svg") {
+      // Produktfotos werden in Shop-Mails oft mit „mix-blend-mode: multiply“ auf eine helle
+      // Kachel gelegt, damit ihr weißer Rand verschwindet. Auf dunklem Grund färbt das das ganze
+      // Foto dunkel. Deshalb normal zeichnen und die ursprüngliche helle Kachel dahinterlegen.
+      if ("style" in el) {
+        const blend = view.getComputedStyle(el).getPropertyValue("mix-blend-mode");
+        if (blend && blend !== "normal") {
+          const props: [string, string][] = [["mix-blend-mode", "normal"]];
+          const tile = parent?.orig ?? [255, 255, 255, 1];
+          if (luminance(tile) > 0.5) props.push(["background-color", formatColor([tile[0], tile[1], tile[2], 1])]);
+          changes.push({ el: el as HTMLElement, props });
+        }
+      }
+      return;
+    }
     const cs = view.getComputedStyle(el);
     const props: [string, string][] = [];
 
