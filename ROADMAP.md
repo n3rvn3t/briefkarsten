@@ -4,9 +4,9 @@ Was schon da ist und was noch kommt. Die Reihenfolge der offenen Punkte kann sic
 
 Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 
-## Stand (Dezember 2026, Version 0.3.3, 0.3.5-RC1 in Arbeit)
+## Stand (Dezember 2026, Version 0.3.5-RC1)
 
-Die ersten Vorabversionen 0.3.5-RC1 bis RC4 wurden zurückgezogen (unter Linux Absturz beim Start bzw. schwarzes Fenster). Messwerte unten, die eine dieser Versionen nennen, bleiben gültig. Die nächste Vorabversion heißt wieder 0.3.5-RC1.
+Die ersten Vorabversionen 0.3.5-RC1 bis RC4 wurden zurückgezogen (unter Linux Absturz beim Start bzw. schwarzes Fenster). Messwerte unten, die eine dieser Versionen nennen, bleiben gültig. Die neue 0.3.5-RC1 vom 12. Dezember ersetzt sie.
 
 | Bereich | Stand |
 |---|---|
