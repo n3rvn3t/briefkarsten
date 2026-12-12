@@ -25,6 +25,38 @@ pub struct Gpu(AtomicBool);
 
 const FILE: &str = "hardware-acceleration";
 
+/// Variablen, mit denen jemand die Darstellung von WebKitGTK schon selbst festgelegt hat.
+#[cfg(any(target_os = "linux", test))]
+const WEBKIT_VARS: [&str; 4] =
+    ["WEBKIT_DISABLE_DMABUF_RENDERER", "WEBKIT_DISABLE_COMPOSITING_MODE", "WEBKIT_DMABUF_RENDERER_FORCE_SHM", "__NV_DISABLE_EXPLICIT_SYNC"];
+
+/// Soll der DMABUF-Renderer von WebKitGTK aus bleiben? Ja, solange die Hardwarebeschleunigung
+/// aus ist und niemand eine der Variablen selbst gesetzt hat. Mit manchen Grafiktreibern
+/// (vor allem NVIDIA) bleibt das Fenster sonst schwarz oder weiß.
+#[cfg(any(target_os = "linux", test))]
+fn dmabuf_off(gpu_on: bool, is_set: impl Fn(&str) -> bool) -> bool {
+    !gpu_on && !WEBKIT_VARS.iter().any(|v| is_set(v))
+}
+
+/// Linux: vor dem ersten Fenster und vor allen weiteren Threads aufrufen. Liest die gemerkte
+/// Wahl direkt aus dem Datenordner, weil es noch kein `AppHandle` gibt.
+pub fn webkit_env() {
+    #[cfg(target_os = "linux")]
+    {
+        let dir = crate::paths::portable_dir().or_else(|| {
+            let base = std::env::var_os("XDG_DATA_HOME")
+                .filter(|d| !d.is_empty())
+                .map(std::path::PathBuf::from)
+                .or_else(|| std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".local/share")))?;
+            Some(base.join(crate::paths::IDENTIFIER))
+        });
+        let gpu_on = dir.and_then(|d| std::fs::read_to_string(d.join(FILE)).ok()).is_some_and(|s| s.trim() == "on");
+        if dmabuf_off(gpu_on, |v| std::env::var_os(v).is_some()) {
+            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        }
+    }
+}
+
 /// Gemerkte Wahl lesen (fehlt die Datei, bleibt sie aus).
 pub fn load(app: &AppHandle) -> bool {
     crate::paths::data_dir(app)
@@ -140,5 +172,26 @@ pub fn trim() {
     // SAFETY: malloc_trim ist jederzeit aufrufbar und gibt nur freie Seiten zurück.
     unsafe {
         malloc_trim(0);
+    }
+}
+
+#[cfg(test)]
+mod webkit_tests {
+    use super::dmabuf_off;
+
+    #[test]
+    fn dmabuf_aus_ohne_beschleunigung() {
+        assert!(dmabuf_off(false, |_| false));
+    }
+
+    #[test]
+    fn mit_beschleunigung_bleibt_dmabuf_an() {
+        assert!(!dmabuf_off(true, |_| false));
+    }
+
+    #[test]
+    fn eigene_variablen_haben_vorrang() {
+        assert!(!dmabuf_off(false, |v| v == "WEBKIT_DISABLE_COMPOSITING_MODE"));
+        assert!(!dmabuf_off(false, |v| v == "__NV_DISABLE_EXPLICIT_SYNC"));
     }
 }

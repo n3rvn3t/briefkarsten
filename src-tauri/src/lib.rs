@@ -1466,6 +1466,8 @@ async fn idle_loop(app: AppHandle, engine: Arc<Engine>, id: String, running: Arc
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Muss vor allen Threads laufen (Umgebungsvariablen für WebKitGTK).
+    memory::webkit_env();
     memory::limit_arenas();
     tauri::Builder::default()
         // Zweiter Start (etwa während die App im Infobereich läuft): vorhandenes Fenster zeigen.

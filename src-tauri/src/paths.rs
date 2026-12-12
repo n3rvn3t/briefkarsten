@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use tauri::{AppHandle, Manager};
 
-const IDENTIFIER: &str = "org.briefkarsten.app";
+pub const IDENTIFIER: &str = "org.briefkarsten.app";
 
 /// Zeiger neben der EXE auf einen anderswo gewählten Datenordner.
 const LOCATION: &str = "data.location";
