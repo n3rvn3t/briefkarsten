@@ -431,7 +431,7 @@
       {#if gpu !== null}
       <section>
         <label class="toggle"><span><strong>Hardwarebeschleunigung</strong>
-          <small>Lässt die Grafikkarte die Oberfläche zeichnen. Das braucht deutlich mehr Arbeitsspeicher, besonders mit vielen geöffneten Mails. Nur einschalten, wenn das Scrollen ohne sie ruckelt.{#if onWindows} Die Änderung gilt nach einem Neustart von Briefkarsten.{/if}</small></span>
+          <small>Lässt die Grafikkarte die Oberfläche zeichnen. Ohne sie braucht Briefkarsten weniger Arbeitsspeicher, zeichnet aber langsamer.{#if onWindows} Unter Windows ist sie anfangs aus.{:else} Unter Linux ist sie anfangs an.{/if} Die Änderung gilt nach einem Neustart von Briefkarsten.</small></span>
           <input type="checkbox" class="switch" checked={gpu}
             onchange={(e) => { const on = e.currentTarget.checked; gpu = on; setHardwareAcceleration(on).catch(() => {}); }} /></label>
       </section>
