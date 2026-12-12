@@ -37,6 +37,7 @@
   import Search from "@lucide/svelte/icons/search";
   import ArrowDownWideNarrow from "@lucide/svelte/icons/arrow-down-wide-narrow";
   import ArrowUpNarrowWide from "@lucide/svelte/icons/arrow-up-narrow-wide";
+  import { SeenOnLeave } from "./lib/seen";
   import { SORT_OPTIONS, defaultAsc, directionLabels, groupMessages, sortMessages, threadMessages, type SortBy, QUICK_FILTERS, quickFilter, categoryFilter, type QuickFilter } from "./lib/sort";
   import Inbox from "@lucide/svelte/icons/inbox";
   import FilePen from "@lucide/svelte/icons/file-pen";
@@ -823,6 +824,21 @@
     return () => clearInterval(t);
   });
 
+  // Gelesen erst, wenn man eine andere Mail oder einen anderen Ordner wählt (siehe seen.ts).
+  const seenLater = new SeenOnLeave<MessageSummary>((m) => {
+    // Die Liste kann inzwischen neu geladen sein: dann auch den neuen Eintrag umstellen.
+    const now = messages.find((x) => keyOf(x) === keyOf(m));
+    if (now) now.seen = true;
+    api.setSeen(m.account_id, m.folder, m.id, true)
+      .then(() => loadFolders(m.account_id))
+      .catch(show);
+  });
+  // Ordner, Suche oder Filter gewechselt: die zuletzt geöffnete Mail jetzt als gelesen markieren.
+  $effect(() => {
+    void current; void unified; void results; void quick;
+    return () => seenLater.flush();
+  });
+
   async function selectMessage(m: MessageSummary, full = false) {
     if (full || paneOff) {
       compose = null;
@@ -842,12 +858,7 @@
       }
       open = await api.getMessage(m.account_id, m.folder, m.id, imagesTrusted(m.from.email));
       if (full && open.draft) editDraft();
-      if (!m.seen) {
-        m.seen = true;
-        api.setSeen(m.account_id, m.folder, m.id, true)
-          .then(() => loadFolders(m.account_id))
-          .catch(show);
-      }
+      seenLater.open(m);
     } catch (e) {
       show(e);
     } finally {
@@ -936,6 +947,7 @@
   }
 
   async function bulkSeen(ms: MessageSummary[], seen: boolean) {
+    for (const m of ms) seenLater.forget(m);
     const todo = ms.filter((m) => m.seen !== seen);
     for (const m of todo) m.seen = seen;
     try {
@@ -1032,6 +1044,7 @@
 
   async function toggleSeen(m: MessageSummary) {
     if (isOutbox(m)) return;
+    seenLater.forget(m);
     const seen = !m.seen;
     m.seen = seen;
     try {

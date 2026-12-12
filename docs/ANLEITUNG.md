@@ -68,6 +68,10 @@ Links daneben filtern Alle, Ungelesen und Markiert die Liste sofort; ein
 Rechtsklick darauf schaltet zwischen Text und Symbolen um. Das Etikett-Symbol
 filtert nach einem oder mehreren Tags.
 
+Eine geöffnete Mail gilt erst als gelesen, wenn du eine andere Mail oder einen anderen
+Ordner wählst. So bleibt sie auch beim Filter „Ungelesen“ in der Liste, solange du sie
+liest. Schaltest du Gelesen/Ungelesen selbst um, gilt deine Wahl.
+
 **Unterhaltungen:** „Als Unterhaltungen anzeigen“ im Sortiermenü fasst Mails mit gleichem Betreff (ohne „AW:“, „WG:“ usw.) im selben
 Ordner zu einer Zeile zusammen. Der Zähler vor dem Betreff klappt die übrigen
 Mails darunter auf. Gilt bei Sortierung nach Datum.

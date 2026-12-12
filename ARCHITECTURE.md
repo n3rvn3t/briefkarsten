@@ -97,7 +97,9 @@ Posteingänge“, sichtbar beim Überfahren der Ordnerleiste, oder Ziehen unter 
 110 Pixel): oben ein fester Ausklapp-Pfeil, darunter „Alle Posteingänge“,
 Ordner-Symbole in Kontofarbe, Ungelesen-Zahl als Abzeichen, Trennstriche zwischen
 Konten, Hinweis-Pfeile beim Scrollen. Schnellaktionen in der Mailliste erscheinen
-nur beim Überfahren oder bei Tastaturfokus. Das Minispiel passt die Pixelgröße
+nur beim Überfahren oder bei Tastaturfokus. Den Gelesen-Status setzt `SeenOnLeave`
+(`ui/src/lib/seen.ts`) erst beim Wechsel zu einer anderen Mail, einem anderen Ordner, der
+Suche oder einem anderen Filter; ein Umschalten von Hand verwirft die Vormerkung. Das Minispiel passt die Pixelgröße
 seines Canvas per ResizeObserver an angezeigte Breite und devicePixelRatio an,
 damit es vergrößert scharf bleibt. Ein Godmode zum Testen (zehnmal G, `tapCounter` in
 `minigame.ts`) setzt `State.god`: kein Schaden, kein Gully-Sturz, kein Rekord. Beim Erwischen der Kristall-Echse wird `State.shout` gesetzt, das `drawShout` als dunkles Band mit großer roter Serifenschrift über die ganze Breite zeichnet (`SHOUT_SECS`). Das Spiel hat 20 Stufen (`MAX_LEVEL`);
