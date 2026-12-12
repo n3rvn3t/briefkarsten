@@ -164,7 +164,8 @@ Datum, Anhänge). Als PDF speichern geht über den Druckdialog des Systems
 erscheinen nur, wenn sie für die Mail geladen wurden.
 
 **Dunkler Modus für Mails:** Briefkarsten färbt Text, Hintergründe und Rahmen von
-HTML-Mails dunkel um. Bilder und Logos bleiben dabei in ihren echten Farben.
+HTML-Mails dunkel um. Bilder und Logos bleiben dabei in ihren echten Farben, auch
+Produktfotos, die eine Mail mit ihrer hellen Kachel verschmilzt.
 Grundsatz ist helle Schrift auf dunklem Grund: Jede Fläche wird dunkel, auch farbige
 Knöpfe und Abschnitte (sie behalten ihren Farbton), und jede Schrift wird hell genug, um
 sich klar abzuheben. Was schon dunkel gestaltet ist, etwa ein schwarzer Block mit weißer
@@ -367,11 +368,13 @@ mit „Briefkarsten öffnen“ und „Beenden“, auch unter Linux (KDE Plasma, 
 AppIndicator-Erweiterung, Xfce, Cinnamon). Das Öffnen baut das Fenster in etwa einer Sekunde wieder auf; dabei
 öffnet sich der Posteingang neu.
 
-**Hardwarebeschleunigung** (Linux und Windows, Einstellungen › Darstellung): Standard
-ist aus, weil die Grafikkarte für die Oberfläche und jede geöffnete Mail zusätzlichen
-Speicher belegt (unter Windows der „WebView2 GPU-Prozess“ im Task-Manager). Ruckelt
-das Scrollen auf deinem Rechner, schalte sie ein. Unter Linux wirkt die Änderung
-sofort, unter Windows nach einem Neustart von Briefkarsten.
+**Hardwarebeschleunigung** (Linux und Windows, Einstellungen › Darstellung): Unter
+Linux ist sie anfangs an. Ohne sie zeigt WebKit unter Wayland mit manchen Grafiktreibern
+nur ein schwarzes Fenster. Schaltest du sie aus, verwendet Briefkarsten deshalb einen
+einfacheren Zeichenweg, der immer ein Bild zeigt, aber langsamer reagiert. Unter Windows
+ist sie anfangs aus, weil die Grafikkarte für die Oberfläche zusätzlichen Speicher belegt
+(der „WebView2 GPU-Prozess“ im Task-Manager). Ruckelt dort das Scrollen, schalte sie ein.
+Die Änderung gilt nach einem Neustart von Briefkarsten.
 
 Unter Windows gibt Briefkarsten außerdem Speicher frei, solange das Fenster minimiert ist.
 

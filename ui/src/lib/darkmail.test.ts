@@ -107,6 +107,25 @@ describe("Mail abdunkeln", () => {
   });
 });
 
+describe("Produktfotos mit mix-blend-mode", () => {
+  it("zeichnet sie normal auf ihrer ursprünglichen hellen Kachel und nimmt das zurück", () => {
+    const f = document.createElement("iframe");
+    document.body.appendChild(f);
+    const d = f.contentDocument!;
+    d.head.innerHTML = `<style>.p { mix-blend-mode: multiply }</style>`;
+    d.body.innerHTML = `<div style="background-color: #f2f2f2"><img id="p" class="p" src="data:image/png;base64,AA=="><img id="n" src="data:image/png;base64,AA=="></div>`;
+    setDark(d, true);
+    const p = d.getElementById("p")!;
+    expect(p.style.getPropertyValue("mix-blend-mode")).toBe("normal");
+    expect(p.style.getPropertyValue("background-color")).toBe("rgb(242, 242, 242)");
+    // Bilder ohne Mischmodus bleiben ganz unberührt.
+    expect(d.getElementById("n")!.getAttribute("style")).toBeNull();
+    setDark(d, false);
+    expect(p.style.getPropertyValue("mix-blend-mode")).toBe("");
+    expect(p.style.getPropertyValue("background-color")).toBe("");
+  });
+});
+
 describe("Schrift aus Stilregeln", () => {
   it("färbt auch Text um, dessen schwarze Farbe aus einer eigenen Regel stammt", () => {
     const f = document.createElement("iframe");

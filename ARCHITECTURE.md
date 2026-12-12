@@ -137,7 +137,10 @@ Inhalt unverändert, aber nur, wenn das Bild auch geladen wird (`hasLoadableUrl`
 immer, externe Adressen nur nach Freigabe laut Content-Security-Policy) und die Fläche
 höchstens 600 Pixel hoch ist; sonst würde ein gesperrtes Muster die ganze Mail hell lassen.
 Bilder, Videos, SVG und alles in Elementen mit Hintergrundbild bleiben unverändert, daher
-sehen Logos und Fotos echt aus. Sonne/Mond nimmt nur die eigenen Inline-Werte zurück.
+sehen Logos und Fotos echt aus. Einzige Ausnahme: Ein Bild mit `mix-blend-mode` (etwa
+`multiply`, wie Shops ihre Produktfotos auf helle Kacheln legen) wird normal gezeichnet und
+bekommt die ursprüngliche helle Kachelfarbe als Hintergrund, sonst färbte der dunkle Grund
+das ganze Foto dunkel. Sonne/Mond nimmt nur die eigenen Inline-Werte zurück.
 
 Avatare mit Logo stehen im dunklen Modus auf einem dunklen Kreis; überwiegend dunkle
 Logos (mittlere Helligkeit der deckenden Pixel unter 30 %, gemessen über ein 32×32-Canvas)
@@ -159,7 +162,7 @@ Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
   die Zeile unter der Maus oder mit Fokus gerendert. Die Pfeiltasten scrollen zu
   Zeilen außerhalb des gerenderten Bereichs (`revealRow`). Beim Scrollen hängt die
   Liste nur die nächsten 200 Mails an, statt alle neu zu laden.
-- **Windows (WebView2)**, ebenfalls `memory.rs`: Ohne Hardwarebeschleunigung (Standard)
+- **Windows (WebView2)**, ebenfalls `memory.rs`: Ohne Hardwarebeschleunigung (unter Windows Standard)
   startet WebView2 mit `--disable-gpu` (dazu die Vorgabe von wry, `msWebOOUI` usw. aus).
   Die Argumente werden beim ersten Fenster festgelegt, weil WebView2 für alle Fenster
   dieselben verlangt; eine Änderung gilt nach einem Neustart. Ist ein Fenster minimiert,
@@ -171,10 +174,13 @@ Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
   166 MB, GPU-Prozess 14 MB, Renderer 111 MB. Im Infobereich (Oberfläche entladen, keine
   WebView2-Prozesse mehr) nur noch 20 MB. Eine Messung mit minimiertem Fenster fehlt noch.
 - **Hardwarebeschleunigung** (Linux, `src-tauri/src/memory.rs`): Standard ist
-  aus (`HardwareAccelerationPolicy::Never`); WebKit legt dann für Oberfläche und
-  jede geöffnete Mail keine eigenen Grafikpuffer an. Einschaltbar unter
-  Einstellungen › Darstellung, gemerkt in der Datei `hardware-acceleration` im
-  Datenordner und sofort auf alle Fenster angewendet. Dazu das Cache-Modell
+  an (`HardwareAccelerationPolicy::Always`). Ausgeschaltet (`Never`) legt WebKit für
+  Oberfläche und Mails keine eigenen Grafikpuffer an. Unter Wayland blieb das Fenster damit
+  aber mit manchen Treibern schwarz (getestet: AMD, KDE). Deshalb setzt `webkit_env` vor dem
+  ersten Thread `WEBKIT_DISABLE_DMABUF_RENDERER=1`, wenn die Beschleunigung aus ist und
+  niemand selbst eine WebKit-Variable gesetzt hat. Das Bild stimmt dann, das Zeichnen ist
+  langsamer. Die Wahl liegt in der Datei `hardware-acceleration` im Datenordner und gilt
+  erst nach einem Neustart, weil sich der Renderer nur beim Start festlegen lässt. Dazu das Cache-Modell
   „Dokumentbetrachter“ (kein Seiten-Cache, kleiner Speicher-Cache).
 - **Infobereich**: Mit „Im Hintergrund weiterlaufen“ zerstört Schließen das
   Hauptfenster samt WebView, statt es zu verstecken; `RunEvent::ExitRequested`
