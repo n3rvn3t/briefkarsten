@@ -8,16 +8,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/n3rvn3t/briefkarsten/releases/download/v0.3.5-RC4/Briefkarsten_0.3.5-RC4_x64-setup.exe"><img src="https://img.shields.io/badge/Windows-Setup-0f6cbd?style=for-the-badge&logo=windows&logoColor=white" alt="Windows-Setup herunterladen"></a>
-  <a href="https://github.com/n3rvn3t/briefkarsten/releases/download/v0.3.5-RC4/Briefkarsten-portable-windows-x64.zip"><img src="https://img.shields.io/badge/Windows-Portable-0f6cbd?style=for-the-badge&logo=windows&logoColor=white" alt="Portable Windows-Version herunterladen"></a>
+  <a href="https://github.com/n3rvn3t/briefkarsten/releases/download/v0.3.3/Briefkarsten_0.3.3_x64-setup.exe"><img src="https://img.shields.io/badge/Windows-Setup-0f6cbd?style=for-the-badge&logo=windows&logoColor=white" alt="Windows-Setup herunterladen"></a>
+  <a href="https://github.com/n3rvn3t/briefkarsten/releases/download/v0.3.3/Briefkarsten-portable-windows-x64.zip"><img src="https://img.shields.io/badge/Windows-Portable-0f6cbd?style=for-the-badge&logo=windows&logoColor=white" alt="Portable Windows-Version herunterladen"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/n3rvn3t/briefkarsten/releases/download/v0.3.5-RC4/Briefkarsten_0.3.5-RC4_amd64.AppImage"><img src="https://img.shields.io/badge/Linux-AppImage-f2a100?style=for-the-badge&logo=linux&logoColor=white" alt="Linux-AppImage herunterladen"></a>
-  <a href="https://github.com/n3rvn3t/briefkarsten/releases/download/v0.3.5-RC4/Briefkarsten_0.3.5-RC4_amd64.deb"><img src="https://img.shields.io/badge/Debian%20%2F%20Ubuntu-.deb-a80030?style=for-the-badge&logo=debian&logoColor=white" alt="Debian-Paket herunterladen"></a>
-  <a href="https://github.com/n3rvn3t/briefkarsten/releases/download/v0.3.5-RC4/briefkarsten-0.3.5rc4-1-x86_64.pkg.tar.zst"><img src="https://img.shields.io/badge/Arch%20%2F%20CachyOS-pkg-1793d1?style=for-the-badge&logo=archlinux&logoColor=white" alt="Arch-Paket herunterladen"></a>
+  <a href="https://github.com/n3rvn3t/briefkarsten/releases/download/v0.3.3/Briefkarsten_0.3.3_amd64.AppImage"><img src="https://img.shields.io/badge/Linux-AppImage-f2a100?style=for-the-badge&logo=linux&logoColor=white" alt="Linux-AppImage herunterladen"></a>
+  <a href="https://github.com/n3rvn3t/briefkarsten/releases/download/v0.3.3/Briefkarsten_0.3.3_amd64.deb"><img src="https://img.shields.io/badge/Debian%20%2F%20Ubuntu-.deb-a80030?style=for-the-badge&logo=debian&logoColor=white" alt="Debian-Paket herunterladen"></a>
+  <a href="https://github.com/n3rvn3t/briefkarsten/releases/download/v0.3.3/briefkarsten-0.3.3-1-x86_64.pkg.tar.zst"><img src="https://img.shields.io/badge/Arch%20%2F%20CachyOS-pkg-1793d1?style=for-the-badge&logo=archlinux&logoColor=white" alt="Arch-Paket herunterladen"></a>
 </p>
 <p align="center">
-  Version 0.3.5-RC4 (Vorabversion zum Testen) · <a href="../../releases">Alle Versionen</a> · <a href="docs/ANLEITUNG.md">Anleitung</a>
+  Version 0.3.3 · <a href="../../releases">Alle Versionen</a> · <a href="docs/ANLEITUNG.md">Anleitung</a>
 </p>
 
 ![Briefkarsten](docs/screenshot.png)
