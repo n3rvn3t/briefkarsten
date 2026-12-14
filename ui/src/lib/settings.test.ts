@@ -73,3 +73,24 @@ describe("Eigene Farben", () => {
     expect(accentColor({ ...settings, accent: "#123abc", accountAccent: false }, null)).toBe("#123abc");
   });
 });
+
+describe("Ordnerzähler", () => {
+  it("Entwürfe zeigen standardmäßig alle Elemente, andere Ordner die ungelesenen", async () => {
+    const { folderCountMode, setFolderCountMode } = await import("./settings.svelte");
+    settings.folderCounts = {};
+    expect(folderCountMode("a", "Drafts", "drafts")).toBe("total");
+    expect(folderCountMode("a", "INBOX", "inbox")).toBe("unread");
+    setFolderCountMode("a", "INBOX", "inbox", "total");
+    setFolderCountMode("a", "Drafts", "drafts", "unread");
+    expect(folderCountMode("a", "INBOX", "inbox")).toBe("total");
+    expect(folderCountMode("a", "Drafts", "drafts")).toBe("unread");
+    // Zurück auf den Standard: Eintrag verschwindet wieder.
+    setFolderCountMode("a", "INBOX", "inbox", "unread");
+    expect(settings.folderCounts.a).toEqual({ Drafts: "unread" });
+  });
+  it("wandert beim Umbenennen mit", () => {
+    settings.folderCounts = { a: { "Alt": "total", "Alt/Kind": "total" } };
+    moveFolderSettings("a", "Alt", "Neu", "/");
+    expect(settings.folderCounts.a).toEqual({ "Neu": "total", "Neu/Kind": "total" });
+  });
+});

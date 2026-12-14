@@ -730,6 +730,16 @@ impl Store {
         Ok(())
     }
 
+    /// Gesamtzahl eines Ordners sofort anpassen (Entwurf gespeichert oder verworfen), damit
+    /// der Zähler „[n]“ nicht bis zum nächsten Abgleich mit dem Server veraltet ist.
+    pub fn adjust_total(&mut self, account_id: &str, folder: &str, delta: i64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE folders SET total = max(0, total + ?3) WHERE account_id=?1 AND path=?2",
+            params![account_id, folder, delta],
+        )?;
+        Ok(())
+    }
+
     /// Entfernt eine Nachricht samt Inhalt aus dem Cache.
     pub fn delete_message(&mut self, account_id: &str, folder: &str, id: &str) -> Result<()> {
         let tx = self.conn.transaction()?;
@@ -1011,6 +1021,18 @@ mod tests {
 
     fn inbox() -> Folder {
         Folder { account_id: "a".into(), path: "INBOX".into(), name: "INBOX".into(), role: FolderRole::Inbox, unread: 0, total: 0, delimiter: Some("/".into()) }
+    }
+
+    #[test]
+    fn gesamtzahl_anpassen_bleibt_nicht_negativ() {
+        let mut s = Store::in_memory().unwrap();
+        let mut f = inbox();
+        f.total = 2;
+        s.replace_folders("a", &[f]).unwrap();
+        s.adjust_total("a", "INBOX", 1).unwrap();
+        assert_eq!(s.folders("a").unwrap()[0].total, 3);
+        s.adjust_total("a", "INBOX", -5).unwrap();
+        assert_eq!(s.folders("a").unwrap()[0].total, 0);
     }
 
     #[test]

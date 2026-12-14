@@ -1015,15 +1015,21 @@ impl Engine {
         let from = Address { name: Some(account.display_name.clone()).filter(|n| n != &account.email), email: account.email.clone() };
         let raw = mail_smtp::build_draft(&from, &draft, draft_id).map_err(err)?;
         let (p, id) = (path.clone(), draft_id.to_string());
-        self.with_backend(account_id, |b| {
-            let (p, id, raw, extra) = (p.clone(), id.clone(), raw.clone(), replace_id.clone());
-            Box::pin(async move {
-                let mut old = b.find_by_header(&p, mail_smtp::DRAFT_HEADER, &id).await?;
-                old.extend(extra);
-                b.store_draft(&p, &raw, &old).await
+        let replaced = self
+            .with_backend(account_id, |b| {
+                let (p, id, raw, extra) = (p.clone(), id.clone(), raw.clone(), replace_id.clone());
+                Box::pin(async move {
+                    let mut old = b.find_by_header(&p, mail_smtp::DRAFT_HEADER, &id).await?;
+                    old.extend(extra);
+                    old.sort();
+                    old.dedup();
+                    b.store_draft(&p, &raw, &old).await?;
+                    Ok(old.len())
+                })
             })
-        })
-        .await?;
+            .await?;
+        // Zähler „[n]“ der Entwürfe gleich anpassen: eine neue Fassung, die alten sind weg.
+        let _ = self.db(account_id)?.lock().unwrap().adjust_total(account_id, &path, 1 - replaced as i64);
         Ok(path)
     }
 
@@ -1037,6 +1043,8 @@ impl Engine {
                 Box::pin(async move {
                     let mut old = b.find_by_header(&p, mail_smtp::DRAFT_HEADER, &id).await?;
                     old.extend(extra);
+                    old.sort();
+                    old.dedup();
                     b.expunge(&p, &old).await?;
                     Ok(old)
                 })
@@ -1044,6 +1052,7 @@ impl Engine {
             .await?;
         let db = self.db(account_id)?;
         let mut store = db.lock().unwrap();
+        let _ = store.adjust_total(account_id, &path, -(ids.len() as i64));
         for i in ids {
             let _ = store.delete_message(account_id, &path, &i);
         }

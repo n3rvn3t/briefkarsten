@@ -42,7 +42,7 @@ briefkarsten/
 │                     Fallback Initialen mit stabiler Farbe
 ├── src-tauri/        Tauri-App: Commands, Events ans Frontend, `engine` (Abgleich,
 │                     Verbindungen, Regeln, Wiedervorlage, PST-Import), Favicon-Cache
-│                     (`favicons`), Tray,
+│                     (`favicons`), Tray, Fensterlage (`winstate`),
 │                     Auto-Update, Datenordner (`paths`), Systemschriften
 ├── ui/               Svelte-Frontend (Drei-Spalten-Layout, Menüleiste, Kalender,
 │                     Kontakte, Einstellungen, Minispiel)
@@ -99,7 +99,16 @@ Ordner-Symbole in Kontofarbe, Ungelesen-Zahl als Abzeichen, Trennstriche zwische
 Konten, Hinweis-Pfeile beim Scrollen. Schnellaktionen in der Mailliste erscheinen
 nur beim Überfahren oder bei Tastaturfokus. Den Gelesen-Status setzt `SeenOnLeave`
 (`ui/src/lib/seen.ts`) erst beim Wechsel zu einer anderen Mail, einem anderen Ordner, der
-Suche oder einem anderen Filter; ein Umschalten von Hand verwirft die Vormerkung. Das Minispiel passt die Pixelgröße
+Suche oder einem anderen Filter; ein Umschalten von Hand verwirft die Vormerkung.
+Der Zähler neben einem Ordner zeigt Ungelesene oder, wie in Outlook, die Gesamtzahl in
+eckigen Klammern (`folderCounts` in den Einstellungen, je Konto und Ordner; Standard aus
+`defaultFolderCount`: „Entwürfe“ alle, sonst ungelesene). Die Gesamtzahl ist `Folder.total`
+vom Server; `save_draft` und `discard_draft` passen sie in `mail-store` gleich an
+(`adjust_total`), damit „[n]“ nicht bis zum nächsten Abgleich veraltet. Ein Klick auf eine
+Mail bei offenem Editor schließt den Editor (`compose = null`); dessen `onDestroy` speichert
+ungesicherte Änderungen als Entwurf, `onsaved` frischt danach Zähler und Entwürfe-Liste auf.
+Das Empfängerfeld (`RecipientInput.svelte`) öffnet seine Vorschlagsliste nicht beim
+Fokussieren, sondern erst beim Tippen, Klicken oder mit Pfeil nach unten. Das Minispiel passt die Pixelgröße
 seines Canvas per ResizeObserver an angezeigte Breite und devicePixelRatio an,
 damit es vergrößert scharf bleibt. Ein Godmode zum Testen (zehnmal G, `tapCounter` in
 `minigame.ts`) setzt `State.god`: kein Schaden, kein Gully-Sturz, kein Rekord. Beim Erwischen der Kristall-Echse wird `State.shout` gesetzt, das `drawShout` als dunkles Band mit großer roter Serifenschrift über die ganze Breite zeichnet (`SHOUT_SECS`). Das Spiel hat 20 Stufen (`MAX_LEVEL`);
@@ -189,6 +198,14 @@ Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
   ohne Code wird dann abgefangen. Abgleich, IDLE, Benachrichtigungen und Tray laufen
   im Rust-Teil weiter, der Tray zählt neue Mails selbst (`tray::add_unread`). Ein
   Klick auf das Symbol baut das Fenster neu auf (`open_main`).
+- **Fensterlage** (`src-tauri/src/winstate.rs`): Das Hauptfenster entsteht unsichtbar;
+  `show_restored` setzt Größe, Position und „maximiert“ aus `fenster.json` im Datenordner
+  und zeigt es erst dann. Die Position wird nur übernommen, wenn die Titelleiste auf einem
+  angeschlossenen Monitor liegt (`on_screen`). Gemerkt wird laufend aus den Ereignissen
+  `Moved` und `Resized` (im maximierten Zustand nur der Schalter, damit „Verkleinern“ zur
+  normalen Größe zurückführt), geschrieben bei `CloseRequested`, `Destroyed` und
+  `RunEvent::Exit`. Unter Wayland gibt es keine Positionen für Programme; dort bleiben
+  Größe und „maximiert“.
 - **Tray-Symbol**: Linksklick öffnet Briefkarsten, Rechtsklick zeigt das Menü (Öffnen,
   Beenden). Unter Windows über Tauri (`show_menu_on_left_click(false)`). Unter Linux meldet
   das AppIndicator-Symbol von Tauri Klicks nicht einzeln; deshalb meldet sich Briefkarsten

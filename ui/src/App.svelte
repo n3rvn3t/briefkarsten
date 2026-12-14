@@ -20,8 +20,8 @@
   import Splitter from "./lib/Splitter.svelte";
   import { arrange, autoRoot, collapseEnd, collapseTree, decodeUtf7, ROLE_NAMES } from "./lib/folders";
   import {
-    accountColor, accountTint, ACCENTS, applyAppearance, folderColor, folderHidden, moveFolderSettings, RIBBON_ITEMS, save,
-    setActiveAccount, setFolderColor, setFolderHidden, settings, type Accent, type RibbonId,
+    accountColor, accountTint, ACCENTS, applyAppearance, folderColor, folderCountMode, folderHidden, moveFolderSettings, RIBBON_ITEMS, save,
+    setActiveAccount, setFolderColor, setFolderCountMode, setFolderHidden, settings, type Accent, type RibbonId,
   } from "./lib/settings.svelte";
   import * as api from "./lib/api";
   import MenuIcon from "@lucide/svelte/icons/menu";
@@ -60,6 +60,7 @@
   import HtmlView from "./lib/HtmlView.svelte";
   import MailOpen from "@lucide/svelte/icons/mail-open";
   import MailCheck from "@lucide/svelte/icons/mail-check";
+  import Hash from "@lucide/svelte/icons/hash";
   import Eye from "@lucide/svelte/icons/eye";
   import EyeOff from "@lucide/svelte/icons/eye-off";
   import { checkLink } from "./lib/linkcheck";
@@ -398,6 +399,19 @@
   function closeCompose() {
     compose = null;
     if (paneOff) fullView = false;
+  }
+
+  /** Entwurf gespeichert oder verworfen: Zähler und, falls offen, die Entwürfe-Liste auffrischen. */
+  function draftsChanged(accountId: string) {
+    loadFolders(accountId).catch(() => {});
+    if (current && current.account === accountId && folders[accountId]?.find((f) => f.path === current?.folder)?.role === "drafts") refreshCurrent(true);
+  }
+  function draftStored(accountId: string) {
+    draftsChanged(accountId);
+  }
+  function draftGone(note: string, accountId: string) {
+    notice = note;
+    draftsChanged(accountId);
   }
 
   function sent(warning: string | null) {
@@ -902,6 +916,9 @@
     else {
       clearChecked();
       anchor = keyOf(m);
+      // Eine neue Mail ist offen: Mail trotzdem öffnen. Der Editor schließt sich und
+      // legt den Entwurf dabei automatisch in „Entwürfe“ ab (siehe Composer.svelte).
+      if (compose) compose = null;
       selectMessage(m);
     }
   }
@@ -1343,6 +1360,10 @@
             }),
         },
         { label: "Jetzt abgleichen", icon: RotateCw, action: () => api.syncFolder(account, f.path).catch(show) },
+        // Zähler wie in Outlook je Ordner wählbar: ungelesene oder alle Elemente [n].
+        folderCountMode(account, f.path, f.role) === "total"
+          ? { label: "Anzahl ungelesener Elemente anzeigen", icon: Mail, action: () => setFolderCountMode(account, f.path, f.role, "unread") }
+          : { label: "Gesamtanzahl der Elemente anzeigen", icon: Hash, action: () => setFolderCountMode(account, f.path, f.role, "total") },
         folderHidden(account, f.path, null)
           ? { label: "Wieder einblenden", icon: Eye, action: () => setFolderHidden(account, f.path, false) }
           : folderHidden(account, f.path, f.delimiter)
@@ -1995,7 +2016,7 @@
   <article class="reader" class:composing={compose} class:viewing={!compose && !multi && !!open}>
     {#if compose}
       {#key composeKey}
-        <Composer init={compose} {accounts} onclose={closeCompose} onsent={sent} ondiscarded={(n) => (notice = n)}
+        <Composer init={compose} {accounts} onclose={closeCompose} onsent={sent} ondiscarded={draftGone} onsaved={draftStored}
           maximized={composeMax} onmaximize={paneOff ? undefined : () => (composeMax = !composeMax)} ondetach={detachCompose} />
       {/key}
     {:else if multi}
@@ -2343,7 +2364,9 @@
               {/if}
               <span class="icon" style:color={folderColor(a.id, v.folder.path) ?? (rail ? accountTint(a.id, ai) : null)}><Icon size={16} strokeWidth={1.75} /></span>
               <span class="name">{v.label}</span>
-              {#if v.folder.unread + v.childUnread > 0}<span class="count" title={v.childUnread ? "Mit eingeklappten Unterordnern" : undefined}>{v.folder.unread + v.childUnread}</span>{/if}
+              {#if folderCountMode(a.id, v.folder.path, v.folder.role) === "total"}
+                {#if v.folder.total > 0}<span class="count total" title="Anzahl aller Elemente">[{v.folder.total}]</span>{/if}
+              {:else if v.folder.unread + v.childUnread > 0}<span class="count" title={v.childUnread ? "Mit eingeklappten Unterordnern" : undefined}>{v.folder.unread + v.childUnread}</span>{/if}
             </button>
             {#if sentAt >= 0 && v === shown[collapseEnd(shown, sentAt)]}{@render outboxFolder(a.id)}{/if}
           {/each}

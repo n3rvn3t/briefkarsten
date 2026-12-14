@@ -1,7 +1,9 @@
 <script lang="ts">
   // Empfängerfeld mit Adress-Chips: Komma, Semikolon, Enter oder Tab machen aus dem
   // Getippten einen Chip, das x entfernt ihn. Vorschläge kommen aus Kontakten und
-  // bisher genutzten Adressen; ohne Eingabe zeigt die Liste den Empfänger-Verlauf des Kontos. Nach außen bleibt der Wert ein Text „a; b; c“.
+  // bisher genutzten Adressen; ohne Eingabe zeigt die Liste den Empfänger-Verlauf des Kontos.
+  // Die Liste öffnet sich erst beim Tippen, beim Klick ins Feld oder mit Pfeil nach unten,
+  // nicht schon, wenn eine neue Mail den Fokus ins Feld setzt. Nach außen bleibt der Wert ein Text „a; b; c“.
   import X from "@lucide/svelte/icons/x";
   import History from "@lucide/svelte/icons/history";
   import { parseAddresses, splitAddresses, suggestAddresses, type Suggestion } from "./compose";
@@ -85,7 +87,12 @@
 
   function keydown(e: KeyboardEvent) {
     const list = suggestions;
-    if (e.key === "ArrowDown" && list.length) {
+    if (e.key === "ArrowDown" && !open) {
+      // Liste ist zu (Feld nur fokussiert): Pfeil nach unten klappt sie auf.
+      e.preventDefault();
+      open = true;
+      active = 0;
+    } else if (e.key === "ArrowDown" && list.length) {
       e.preventDefault();
       active = (active + 1) % list.length;
     } else if (e.key === "ArrowUp" && list.length) {
@@ -122,7 +129,7 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="field" onclick={() => input?.focus()}>
+<div class="field" onclick={() => { open = true; input?.focus(); }}>
   {#each items as raw, i (i + raw)}
     {@const ok = !!emailOf(raw)}
     <span class="chip" class:bad={!ok} title={ok ? raw : `Keine gültige Adresse: ${raw}`} ondblclick={() => edit(i)}>
@@ -134,7 +141,7 @@
     <input {id} bind:this={input} bind:value={text} autocomplete="off" aria-label={label}
       placeholder={items.length ? "" : placeholder} role="combobox" aria-expanded={suggestions.length > 0}
       aria-controls="{id}-list" aria-autocomplete="list"
-      onkeydown={keydown} {oninput} onfocus={() => (open = true)}
+      onkeydown={keydown} {oninput}
       onblur={() => { open = false; commit(); }} />
     {#if suggestions.length}
       <ul class="list" id="{id}-list" role="listbox">
