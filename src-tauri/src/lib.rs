@@ -9,6 +9,7 @@ mod paths;
 mod tray;
 mod update;
 mod winnotify;
+mod winstate;
 
 use engine::{Changed, Engine, Notify};
 use mail_auth::secrets::{OsKeyring, SecretStore};
@@ -318,8 +319,11 @@ fn remove_outbox(app: AppHandle, state: State<'_, AppState>, account_id: String,
 
 /// Fenster mit den gemeinsamen Einstellungen (Datenordner des Webviews, Drag & Drop an die Seite).
 fn new_window(app: &AppHandle, label: &str, url: tauri::WebviewUrl, title: &str, size: (f64, f64), min: (f64, f64)) -> tauri::Result<tauri::WebviewWindow> {
+    let main = label == "main";
     let mut window = tauri::WebviewWindowBuilder::new(app, label, url)
         .title(title)
+        // Hauptfenster erst zeigen, wenn Größe, Position und „maximiert“ wiederhergestellt sind.
+        .visible(!main)
         .inner_size(size.0, size.1)
         .min_inner_size(min.0, min.1)
         // Dateien per Drag & Drop gehen an die Seite (Anhänge im Editor).
@@ -333,6 +337,9 @@ fn new_window(app: &AppHandle, label: &str, url: tauri::WebviewUrl, title: &str,
     }
     let window = window.build()?;
     memory::apply(&window);
+    if main {
+        winstate::show_restored(app, &window);
+    }
     Ok(window)
 }
 
@@ -1483,12 +1490,23 @@ pub fn run() {
                 if let Some(w) = window.app_handle().get_webview_window(window.label()) {
                     memory::set_low_memory(&w, window.is_minimized().unwrap_or(false));
                 }
+                winstate::track(window, None);
+            }
+            // Position, Größe und „maximiert“ des Hauptfensters merken (siehe winstate.rs).
+            if let tauri::WindowEvent::Moved(pos) = event {
+                winstate::track(window, Some(*pos));
+            }
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                if window.label() == "main" {
+                    winstate::persist(window.app_handle());
+                }
             }
             // Im Hintergrund weiterlaufen: Schließen entfernt die Oberfläche samt WebView aus dem
             // Speicher, nur Abgleich, IDLE und Tray bleiben (siehe `run`, ExitRequested).
             // Der zusätzliche IDLE-Zugang auf den zuletzt angezeigten Ordner wird beendet.
             if let tauri::WindowEvent::Destroyed = event {
                 if window.label() == "main" {
+                    winstate::persist(window.app_handle());
                     if let Some(state) = window.app_handle().try_state::<AppState>() {
                         let _ = state.watched.send(None);
                     }
@@ -1622,6 +1640,10 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("Briefkarsten konnte nicht gestartet werden")
         .run(|app, event| {
+            // Beim Beenden die Fensterlage sichern (das Fenster ist dann womöglich schon weg).
+            if let tauri::RunEvent::Exit = event {
+                winstate::persist(app);
+            }
             // Letztes Fenster zu, aber „im Hintergrund weiterlaufen“ ist an: nicht beenden.
             // „Beenden“ im Menü ruft `exit(0)` und trägt deshalb einen Code.
             if let tauri::RunEvent::ExitRequested { code: None, api, .. } = event {

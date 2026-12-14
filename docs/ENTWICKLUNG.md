@@ -127,7 +127,10 @@ nach gewollten Änderungen neu schreiben:
 Die Phishing-Prüfung hat eigene Tests in `crates/mail-core/src/phishing.rs`,
 der Favicon-Cache in `src-tauri/src/favicons.rs`, das Absenderbild der
 Benachrichtigungen in `src-tauri/src/notify_avatar.rs`, die Wichtigkeit in
-`crates/mail-core/src/parse.rs` und `crates/mail-smtp/src/lib.rs`. In der Oberfläche
+`crates/mail-core/src/parse.rs` und `crates/mail-smtp/src/lib.rs`, die gemerkte Fensterlage
+(Monitorprüfung, Datei) in `src-tauri/src/winstate.rs`, das Anpassen der Ordner-Gesamtzahl in
+`crates/mail-store/src/lib.rs`. In der Oberfläche
+prüft `settings.test.ts` unter anderem die Zähler je Ordner (Standard „Entwürfe“ = alle). Weiter
 prüfen `darkmail.test.ts` (dunkler Modus für Mails, mit jsdom), `avatar.test.ts`
 (gleiche Avatare wie das Rust-Crate), `quit.test.ts` (Beenden mit Rückfrage) und
 `dialogbox.test.ts` (Einstellungsfenster verschieben).

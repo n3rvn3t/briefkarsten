@@ -117,6 +117,8 @@ export interface Settings {
   moreOpen: string[];
   /** Farbe einzelner Ordner je Konto (Symbol in der Ordnerliste). */
   folderColors: Record<string, Record<string, Accent>>;
+  /** Zähler je Ordner und Konto: ungelesene oder alle Elemente (fehlt er, gilt der Standard, siehe folderCountMode). */
+  folderCounts: Record<string, Record<string, FolderCount>>;
   /** Farbe je Konto (Kennzeichnung in der Ordnerliste). */
   accountColors: Record<string, AccentChoice>;
   /** Akzentfarbe wechselt mit dem angezeigten Konto, sofern es eine Farbe hat. */
@@ -187,6 +189,7 @@ export const DEFAULTS: Settings = {
   moreOpen: [],
   accountColors: {},
   folderColors: {},
+  folderCounts: {},
   accountAccent: false,
   sortBy: "date",
   sortAsc: false,
@@ -246,9 +249,9 @@ function load(): Settings {
     raw.mailZoom = clampPercent(raw.mailZoom, MAIL_ZOOM.min, MAIL_ZOOM.max);
     if (!raw.menus || typeof raw.menus !== "object" || Array.isArray(raw.menus)) raw.menus = {};
     return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) }, replySignature: { ...(raw.replySignature ?? {}) },
-      hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, folderColors: { ...(raw.folderColors ?? {}) }, moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], ribbon, ribbonText, trustedImages, phishTrusted, mailLight, categories: cleanCategories(raw.categories) };
+      hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, folderColors: { ...(raw.folderColors ?? {}) }, folderCounts: cleanFolderCounts(raw.folderCounts), moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], ribbon, ribbonText, trustedImages, phishTrusted, mailLight, categories: cleanCategories(raw.categories) };
   } catch {
-    return { ...DEFAULTS, menus: {}, rootFolder: {}, signatures: {}, replySignature: {}, hiddenFolders: {}, closedFolders: {}, accountColors: {}, folderColors: {}, moreOpen: [], ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [], categories: cleanCategories(undefined) };
+    return { ...DEFAULTS, menus: {}, rootFolder: {}, signatures: {}, replySignature: {}, hiddenFolders: {}, closedFolders: {}, accountColors: {}, folderColors: {}, folderCounts: {}, moreOpen: [], ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [], categories: cleanCategories(undefined) };
   }
 }
 
@@ -337,9 +340,40 @@ export function moveFolderSettings(account: string, from: string, to: string, de
   const moved = (p: string) => (p === from ? to : delimiter && p.startsWith(from + delimiter) ? to + p.slice(from.length) : p);
   const colors = settings.folderColors[account];
   if (colors) settings.folderColors[account] = Object.fromEntries(Object.entries(colors).map(([p, c]) => [moved(p), c]));
+  const counts = settings.folderCounts?.[account];
+  if (counts) settings.folderCounts[account] = Object.fromEntries(Object.entries(counts).map(([p, c]) => [moved(p), c]));
   if (settings.hiddenFolders[account]) settings.hiddenFolders[account] = settings.hiddenFolders[account].map(moved);
   if (settings.closedFolders?.[account]) settings.closedFolders[account] = settings.closedFolders[account].map(moved);
   save();
+}
+
+/** Was der Zähler eines Ordners zeigt: „unread“ (ungelesene) oder „total“ (alle, in eckigen Klammern wie in Outlook). */
+export type FolderCount = "unread" | "total";
+
+/** Standard wie in Outlook: Entwürfe zeigen alle Elemente, alle anderen Ordner die ungelesenen. */
+export const defaultFolderCount = (role: string): FolderCount => (role === "drafts" ? "total" : "unread");
+
+export function folderCountMode(account: string, path: string, role: string): FolderCount {
+  return settings.folderCounts?.[account]?.[path] ?? defaultFolderCount(role);
+}
+
+/** Zähler umstellen; entspricht die Wahl dem Standard des Ordners, wird der Eintrag entfernt. */
+export function setFolderCountMode(account: string, path: string, role: string, mode: FolderCount) {
+  const map = { ...(settings.folderCounts[account] ?? {}) };
+  if (mode === defaultFolderCount(role)) delete map[path];
+  else map[path] = mode;
+  settings.folderCounts[account] = map;
+  save();
+}
+
+function cleanFolderCounts(raw: unknown): Record<string, Record<string, FolderCount>> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: Record<string, Record<string, FolderCount>> = {};
+  for (const [acc, map] of Object.entries(raw as Record<string, unknown>)) {
+    if (!map || typeof map !== "object" || Array.isArray(map)) continue;
+    out[acc] = Object.fromEntries(Object.entries(map as Record<string, unknown>).filter(([, v]) => v === "unread" || v === "total")) as Record<string, FolderCount>;
+  }
+  return out;
 }
 
 /** Ist der Ordner (oder einer seiner Elternordner) ausgeblendet? */

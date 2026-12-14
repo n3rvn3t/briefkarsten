@@ -13,6 +13,7 @@
   import RemoveFormatting from "@lucide/svelte/icons/remove-formatting";
   import SendIcon from "@lucide/svelte/icons/send-horizontal";
   import X from "@lucide/svelte/icons/x";
+  import Trash2 from "@lucide/svelte/icons/trash-2";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
   import Minimize2 from "@lucide/svelte/icons/minimize-2";
@@ -31,13 +32,15 @@
   import { settings } from "./settings.svelte";
   import type { Account, Importance, OutgoingAttachment } from "./types";
 
-  let { init, accounts, onclose, onsent, ondiscarded, maximized = false, onmaximize, ondetach }: {
+  let { init, accounts, onclose, onsent, ondiscarded, onsaved, maximized = false, onmaximize, ondetach }: {
     init: ComposeInit;
     accounts: Account[];
     onclose: () => void;
     onsent: (warning: string | null) => void;
     /** Nach „Verwerfen“ eines gespeicherten Entwurfs. */
-    ondiscarded?: (note: string) => void;
+    ondiscarded?: (note: string, accountId: string) => void;
+    /** Nach jedem erfolgreichen Speichern in „Entwürfe“ (auch beim automatischen Speichern). */
+    onsaved?: (accountId: string) => void;
     /** Editor füllt die ganze Fläche (Liste ausgeblendet). */
     maximized?: boolean;
     onmaximize?: () => void;
@@ -361,6 +364,7 @@
       savedOnce = true;
       savedAt = new Date();
       if (!quiet) error = null;
+      onsaved?.(account);
     } catch (e) {
       dirty = true;
       if (!quiet) error = `Entwurf nicht gespeichert: ${e}`;
@@ -391,11 +395,12 @@
     // Speichert gerade der Autosave, erst abwarten: sonst bliebe die neue Fassung liegen.
     if (pendingSave) await pendingSave.catch(() => {});
     if (savedOnce || replaceId) {
+      const account = savedAccount ?? accountId;
       try {
-        await discardDraft(savedAccount ?? accountId, draftId, replaceId);
-        ondiscarded?.("Entwurf verworfen.");
+        await discardDraft(account, draftId, replaceId);
+        ondiscarded?.("Entwurf verworfen und aus „Entwürfe“ gelöscht.", account);
       } catch (e) {
-        ondiscarded?.(`Entwurf konnte nicht entfernt werden: ${e}`);
+        ondiscarded?.(`Entwurf konnte nicht entfernt werden: ${e}`, account);
       }
     }
     onclose();
@@ -466,7 +471,7 @@
   <div class="bar">
     <button class="primary" onclick={send} disabled={busy} title="Senden (Strg+Enter)"><SendIcon size={16} /> {busy ? "Wird gesendet …" : "Senden"}</button>
     <button onclick={() => save()} disabled={busy || saving} title="Als Entwurf speichern (Strg+S)"><Save size={16} /> Speichern</button>
-    <button onclick={discard} disabled={busy}>Verwerfen</button>
+    <button onclick={discard} disabled={busy} title="Entwurf verwerfen und aus „Entwürfe“ löschen"><Trash2 size={16} /> Verwerfen</button>
     <span class="importance" role="group" aria-label="Wichtigkeit">
       <button class="imp high" aria-pressed={importance === "high"} onclick={() => setImportance("high")}
         title="Wichtigkeit: hoch"><span class="bang" aria-hidden="true">!</span><span class="sr">Wichtigkeit hoch</span></button>

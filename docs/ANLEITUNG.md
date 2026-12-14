@@ -53,6 +53,12 @@ alle Symbole hin, zeigen kleine Pfeile oben und unten, dass es weitergeht. Ganz
 oben steht immer der Pfeil », der die Leiste wieder ausklappt, darunter „Alle
 Posteingänge“; Breiterziehen klappt ebenfalls aus.
 
+**Zähler je Ordner:** Neben jedem Ordner steht die Zahl der ungelesenen Mails. Beim
+Ordner „Entwürfe“ steht wie in Outlook die Gesamtzahl in eckigen Klammern, zum
+Beispiel [10]. Das lässt sich für jeden Ordner im Rechtsklick-Menü umstellen:
+„Gesamtanzahl der Elemente anzeigen“ oder „Anzahl ungelesener Elemente anzeigen“.
+Die Wahl gilt je Konto und Ordner und wandert beim Umbenennen oder Verschieben mit.
+
 **Schnellaktionen:** Die Schnellaktionen einer Mail in der Liste erscheinen nur,
 wenn du mit der Maus darüber fährst, auch bei der gerade geöffneten Mail.
 
@@ -125,8 +131,10 @@ den zuletzt benutzten Emojis.
 
 **Empfänger-Verlauf:** In den Feldern An, Cc und Bcc stehen die Adressen oben,
 an die das gewählte Absenderkonto schon geschrieben hat (aus seinem
-Gesendet-Ordner, mit Uhr-Symbol). Klickst du in ein leeres Feld, zeigt die Liste
-diesen Verlauf sofort. Wechselst du oben das Konto, wechselt auch der Verlauf.
+Gesendet-Ordner, mit Uhr-Symbol). Klickst du in ein leeres Feld oder drückst
+Pfeil nach unten, zeigt die Liste diesen Verlauf. Beim Öffnen einer neuen Mail steht
+der Cursor im Feld An, die Liste bleibt aber zu, bis du klickst oder tippst.
+Wechselst du oben das Konto, wechselt auch der Verlauf.
 
 **Anhang-Erinnerung:** Steht in deinem Text ein Wort wie „anbei“, „Anhang“,
 „angehängt“, „angefügt“, „beigefügt“ oder „Anlage“ (auch „attached“) und ist
@@ -141,7 +149,14 @@ zuletzt gewählten Ordner, beim ersten Mal in Downloads. „Abbrechen“ speiche
 nichts. Danach zeigt „Im Ordner zeigen“ die Datei im Dateimanager.
 Ob die Signatur auch beim Antworten eingefügt wird, stellst du je Konto unter
 Einstellungen › Konten ein. Der Editor speichert alle 20 Sekunden einen Entwurf; „Verwerfen“
-entfernt ihn wieder aus dem Entwürfe-Ordner, auch wenn gerade gespeichert wird.
+(mit Mülleimer-Symbol) entfernt ihn wieder aus dem Entwürfe-Ordner, auch wenn gerade
+gespeichert wird. Das gilt auch für einen Entwurf, den du aus „Entwürfe“ zum Weiterschreiben
+geöffnet hast.
+
+**Andere Mail lesen, während du schreibst:** Klickst du bei offenem Editor im Lesebereich
+auf eine Mail in der Liste, öffnet sie sich wie gewohnt. Der Editor schließt sich dabei und
+legt das Geschriebene automatisch in „Entwürfe“ ab; von dort schreibst du später weiter.
+Ein leerer Editor hinterlässt keinen Entwurf.
 
 **Wichtigkeit:** In der Leiste des Editors setzt das rote Ausrufezeichen die
 Wichtigkeit auf hoch, der blaue Pfeil auf niedrig; ein zweiter Klick nimmt sie
@@ -371,6 +386,14 @@ Ein Linksklick auf das Symbol öffnet Briefkarsten, ein Rechtsklick zeigt das Me
 mit „Briefkarsten öffnen“ und „Beenden“, auch unter Linux (KDE Plasma, GNOME mit
 AppIndicator-Erweiterung, Xfce, Cinnamon). Das Öffnen baut das Fenster in etwa einer Sekunde wieder auf; dabei
 öffnet sich der Posteingang neu.
+
+**Fensterlage:** Briefkarsten merkt sich Größe, Position (samt Monitor) und ob das
+Fenster maximiert war, und öffnet es beim nächsten Start und beim Öffnen aus dem
+Infobereich genauso wieder. Ist der Monitor nicht mehr angeschlossen, erscheint das
+Fenster auf dem Hauptmonitor. Unter Wayland dürfen Programme ihre Position nicht selbst
+setzen; dort merkt sich Briefkarsten Größe und „maximiert“, und auf welchem Monitor das
+Fenster erscheint, entscheidet die Arbeitsumgebung (unter KDE Plasma lässt sich das über
+eine Fensterregel festlegen).
 
 **Hardwarebeschleunigung** (Linux und Windows, Einstellungen › Darstellung): Unter
 Linux ist sie anfangs an. Ohne sie zeigt WebKit unter Wayland mit manchen Grafiktreibern
