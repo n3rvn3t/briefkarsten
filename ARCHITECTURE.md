@@ -130,6 +130,11 @@ eines Kontos richtet sich nach dem letzten Ergebnis (`mail://online` löscht Feh
 „offline“), Ordnerfehler stehen nur im Statusfenster, und `noticeFor` sorgt dafür, dass jede
 Meldung nur einmal erscheint (offline einmal für alle Konten).
 
+Beim Ziehen von Mails ersetzt ein leeres Bild (`setDragImage`) das Standardbild der Zeile.
+Stattdessen folgt dem Zeiger `.drag-ghost` (Position aus `dragover` im Fenster, Capture-Phase):
+Es beginnt in Zeilengröße und schrumpft per Übergang auf ein Kärtchen mit Absenderbild,
+Absender und Anzahl. Ohne Hardwarebeschleunigung oder mit reduzierter Bewegung springt es sofort.
+
 Schrift ist die mitgelieferte Variable Font Inter (OFL), wahlweise die
 Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
 

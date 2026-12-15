@@ -1570,12 +1570,31 @@
   let draggedMany: MessageSummary[] = [];
   let dropTarget = $state<string | null>(null);
 
+  // Statt des großen Bildes der ganzen Zeile folgt dem Zeiger ein eigenes Element, das von
+  // Zeilengröße auf ein kleines Kärtchen (Absenderbild und Absender in einer Zeile) schrumpft.
+  // So bleiben die Zielordner sichtbar.
+  let ghost = $state<{ x: number; y: number; w: number; h: number; dx: number; dy: number; small: boolean; m: MessageSummary; count: number } | null>(null);
+  const blankDrag = typeof Image === "function" ? Object.assign(new Image(), { src: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" }) : null;
+
   function dragStart(e: DragEvent, m: MessageSummary) {
     if (isOutbox(m)) return e.preventDefault();
     dragged = m;
     draggedMany = multi && checkedSet.has(keyOf(m)) ? checkedMsgs.filter((x) => x.account_id === m.account_id) : [];
     e.dataTransfer?.setData("text/plain", m.subject);
     if (e.dataTransfer) e.dataTransfer.effectAllowed = "copyMove";
+    const row = (e.currentTarget as HTMLElement | null)?.getBoundingClientRect();
+    if (row && blankDrag && e.dataTransfer) {
+      e.dataTransfer.setDragImage(blankDrag, 0, 0);
+      ghost = { x: e.clientX, y: e.clientY, w: row.width, h: row.height, dx: e.clientX - row.left, dy: e.clientY - row.top, small: false, m, count: Math.max(1, draggedMany.length) };
+      requestAnimationFrame(() => requestAnimationFrame(() => ghost && (ghost.small = true)));
+    }
+  }
+
+  function dragMove(e: DragEvent) {
+    // Manche Systeme melden zum Schluss 0/0; die letzte Lage behalten.
+    if (!ghost || (e.clientX === 0 && e.clientY === 0)) return;
+    ghost.x = e.clientX;
+    ghost.y = e.clientY;
   }
 
   // ----- Ordnerleiste einklappen: schmale Leiste mit Ordner-Symbolen -----
@@ -2092,7 +2111,7 @@
   });
 </script>
 
-<svelte:window onfocus={() => refreshCurrent()} onclick={(e) => menuOpen && !(e.target as Element).closest(".menu") && (menuOpen = false)}
+<svelte:window ondragovercapture={dragMove} ondrop={() => (ghost = null)} onfocus={() => refreshCurrent()} onclick={(e) => menuOpen && !(e.target as Element).closest(".menu") && (menuOpen = false)}
   onkeydown={(e) => {
     globalKeys(e);
     if (e.key !== "Escape") return;
@@ -2624,7 +2643,7 @@
                   onfocusin={() => (focusKey = k)} onfocusout={() => { if (focusKey === k) focusKey = null; }}>
                   <button class="row" data-key={keyOf(m)} class:unread={!m.seen || (!!ti && !open_ && ti.unread > 0)} class:selected={multi ? isChecked : keyOf(m) === selectedId}
                     class:picking={checked.length > 0}
-                    draggable="true" ondragstart={(e) => dragStart(e, m)} ondragend={() => { dragged = null; draggedMany = []; dropTarget = null; }}
+                    draggable="true" ondragstart={(e) => dragStart(e, m)} ondragend={() => { dragged = null; draggedMany = []; dropTarget = null; ghost = null; }}
                     oncontextmenu={(e) => mailMenu(e, m)}
                     onclick={(e) => rowClick(e, m)} ondblclick={(e) => !e.ctrlKey && !e.shiftKey && !e.metaKey && selectMessage(m, true)}
                     onkeydown={(e) => e.key === "Enter" && selectMessage(m, true)}>
@@ -2770,6 +2789,17 @@
 
 {#if palette}
   <CommandPalette commands={paletteCommands()} onclose={() => (palette = false)} />
+{/if}
+
+{#if ghost}
+  {@const g = ghost}
+  <!-- Gezogene Mail: schrumpft von Zeilengröße auf ein kleines Kärtchen neben dem Zeiger. -->
+  <div class="drag-ghost" class:small={g.small} aria-hidden="true"
+    style:left="{g.x}px" style:top="{g.y}px" style:--w="{g.w}px" style:--h="{g.h}px" style:--dx="{-g.dx}px" style:--dy="{-g.dy}px">
+    <Avatar avatar={g.m.avatar} size={20} />
+    <span class="dg-from">{g.m.from.name || g.m.from.email}</span>
+    {#if g.count > 1}<span class="dg-count">{g.count}</span>{/if}
+  </div>
 {/if}
 
 {#if game}

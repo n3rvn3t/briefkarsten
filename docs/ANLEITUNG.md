@@ -7,7 +7,9 @@ Ausführliche Beschreibung der Funktionen. Kurzüberblick: [README](../README.md
 Rechtsklick auf eine Mail öffnet ein Menü mit Antworten, Weiterleiten,
 Gelesen/Ungelesen, Markieren, Verschieben, Kopieren, Junk, „Absender blockieren …“
 und Löschen.
-Mails lassen sich auch auf einen Ordner ziehen (mit Strg: kopieren).
+Mails lassen sich auch auf einen Ordner ziehen (mit Strg: kopieren). Beim Ziehen schrumpft
+die Mail zu einem kleinen Kärtchen mit Absenderbild und Absender (bei mehreren ausgewählten
+Mails mit ihrer Zahl), damit die Zielordner frei sichtbar bleiben.
 Rechtsklick auf einen Ordner: Unterordner anlegen, umbenennen, verschieben,
 löschen. Externe Bilder lassen sich je Absender oder Domain immer erlauben
 (Einstellungen › Datenschutz).

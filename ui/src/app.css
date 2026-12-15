@@ -774,3 +774,19 @@ input[type="checkbox"]:not(.switch) { accent-color: var(--accent-base); }
   :root:not([data-theme="light"]) .meta .imp-high { color: #ff8c8f; }
   :root:not([data-theme="light"]) .meta .imp-low { color: #6cb4ff; }
 }
+
+/* Ziehen und Ablegen: gezogene Mail als kleines Kärtchen. */
+.drag-ghost {
+  position: fixed; z-index: 1000; pointer-events: none; box-sizing: border-box;
+  display: flex; align-items: center; gap: 8px; padding: 0 12px; overflow: hidden;
+  width: var(--w); height: var(--h); transform: translate(var(--dx), var(--dy));
+  background: var(--pane); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop); opacity: 0.85; font-size: var(--fs-md); white-space: nowrap;
+  interpolate-size: allow-keywords;
+}
+.drag-ghost.small { width: fit-content; max-width: 240px; height: 30px; padding: 0 10px 0 5px; border-radius: var(--r-pill); transform: translate(14px, 10px); opacity: 0.95; }
+@media (prefers-reduced-motion: no-preference) {
+  .drag-ghost { transition: transform var(--dur-slow) ease-out, width var(--dur-slow) ease-out, height var(--dur-slow) ease-out, max-width var(--dur-slow) ease-out, border-radius var(--dur-slow) ease-out, opacity var(--dur-slow) ease-out; }
+}
+.dg-from { overflow: hidden; text-overflow: ellipsis; font-weight: 600; min-width: 0; }
+.dg-count { flex: none; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: var(--r-pill); background: var(--accent); color: #fff; font-size: var(--fs-xs); display: flex; align-items: center; justify-content: center; }
