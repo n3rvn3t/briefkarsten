@@ -299,11 +299,28 @@ mod launcher {
     use zbus::zvariant::Value;
 
     /// Je nach Paket heißt die Desktop-Datei anders (Arch, .deb/AppImage, Flatpak-Stil).
-    const URIS: [&str; 3] = [
-        "application://briefkarsten.desktop",
-        "application://Briefkarsten.desktop",
-        "application://org.briefkarsten.app.desktop",
-    ];
+    const NAMES: [&str; 3] = ["briefkarsten.desktop", "Briefkarsten.desktop", "org.briefkarsten.app.desktop"];
+
+    /// Ordner mit Desktop-Dateien nach der XDG-Spezifikation (eigener zuerst).
+    fn app_dirs() -> Vec<std::path::PathBuf> {
+        let mut dirs = Vec::new();
+        match std::env::var_os("XDG_DATA_HOME").filter(|d| !d.is_empty()) {
+            Some(d) => dirs.push(std::path::PathBuf::from(d)),
+            None => dirs.extend(std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".local/share"))),
+        }
+        let system = std::env::var("XDG_DATA_DIRS").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+        dirs.extend(system.split(':').filter(|d| !d.is_empty()).map(std::path::PathBuf::from));
+        dirs.into_iter().map(|d| d.join("applications")).collect()
+    }
+
+    /// Nur an Desktop-Dateien senden, die es gibt. Sonst meldet KDE Plasma bei jedem Start
+    /// „Failed to find service for Unity Launcher“ für die anderen Namen. Wird keine gefunden
+    /// (etwa ein AppImage ohne Einbindung), gehen alle Namen raus.
+    pub(super) fn uris(exists: impl Fn(&std::path::Path) -> bool, dirs: &[std::path::PathBuf]) -> Vec<String> {
+        let found: Vec<&str> = NAMES.iter().copied().filter(|n| dirs.iter().any(|d| exists(&d.join(n)))).collect();
+        let names = if found.is_empty() { NAMES.to_vec() } else { found };
+        names.into_iter().map(|n| format!("application://{n}")).collect()
+    }
 
     /// Ein eigener Thread sendet die Signale der Reihe nach, damit der Aufrufer nie auf D-Bus wartet.
     static TX: OnceLock<Mutex<Sender<u32>>> = OnceLock::new();
@@ -313,6 +330,7 @@ mod launcher {
             let (tx, rx) = channel::<u32>();
             std::thread::spawn(move || {
                 let Ok(conn) = zbus::blocking::Connection::session() else { return };
+                let uris = uris(|p| p.is_file(), &app_dirs());
                 while let Ok(mut n) = rx.recv() {
                     // Nur den neuesten Stand senden.
                     while let Ok(m) = rx.try_recv() {
@@ -321,7 +339,7 @@ mod launcher {
                     let mut props: HashMap<&str, Value> = HashMap::new();
                     props.insert("count", Value::I64(n as i64));
                     props.insert("count-visible", Value::Bool(n > 0));
-                    for uri in URIS {
+                    for uri in &uris {
                         let _ = conn.emit_signal(
                             None::<&str>,
                             "/com/canonical/unity/launcherentry/briefkarsten",
@@ -358,6 +376,15 @@ mod tests {
     fn launcher_signal() {
         launcher::set_count(3);
         std::thread::sleep(std::time::Duration::from_millis(800));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn zaehler_nur_an_vorhandene_desktop_dateien() {
+        let dirs = vec![std::path::PathBuf::from("/a"), std::path::PathBuf::from("/b")];
+        let only_arch = launcher::uris(|p| p == std::path::Path::new("/b/briefkarsten.desktop"), &dirs);
+        assert_eq!(only_arch, ["application://briefkarsten.desktop"]);
+        assert_eq!(launcher::uris(|_| false, &dirs).len(), 3);
     }
 
     #[test]
