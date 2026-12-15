@@ -33,6 +33,18 @@ Die ersten Vorabversionen 0.3.5-RC1 bis RC4 wurden zurückgezogen (unter Linux A
 - 🟡 Google-Anmeldung von Google freigeben lassen
 - ⬜ Arbeitsspeicher unter Windows mit minimiertem Fenster messen (Speicherziel „niedrig“); mit 0.3.5-RC2 sank der GPU-Prozess schon von 70 auf 14 MB
 
+**Vorschläge aus einem Vergleich mit anderen Mailclients (15. Dezember 2026, noch keiner Version zugeordnet)**
+- ⬜ Flüssigere Oberfläche: einheitliche Maße (Abstandsskala, drei Eckenradien, wenige Schriftgrößen, ein Schatten für alle schwebenden Flächen), eine gemeinsame Menü-Komponente mit kurzer Einblendung, weiche Übergänge beim Auf- und Zuklappen (abschaltbar über „Bewegung reduzieren“), Platzhalter statt leerer Flächen beim Laden
+- ⬜ Hardwarebeschleunigung prüfen: unter Windows wieder standardmäßig an, nur bei bekannten Problemfällen automatisch aus
+- ⬜ Google im Kontodialog: eigene Karte mit Formular für Adresse und App-Passwort, Server vorausgefüllt, Knopf zur Google-Seite für App-Passwörter; „Mit Google anmelden“ als zweiter Weg
+- ⬜ Senden rückgängig: Mail wartet nach „Senden“ einige Sekunden mit „Rückgängig“
+- ⬜ Später senden mit eigenem Ordner „Geplant“ (jetzt senden, Zeit ändern, Planung aufheben)
+- ⬜ Eigene Tastenkürzel: frei belegbar, Übersicht aller Kürzel
+- ⬜ Absender blockieren: Mails der Adresse gehen in allen Konten in den Spam
+- ⬜ Markenlogos (Favicons, künftig BIMI) nur bei bestandener DMARC-Prüfung zeigen, sonst Initialen
+- ⬜ Wiedervorlage mit „Nur wenn niemand antwortet“
+- ⬜ Speicher: nur eine Mail im Hintergrund vorhalten, Mailtexte verlassener Ordner freigeben, Avatare auf Anzeigegröße verkleinern
+
 ## Später
 
 **Technik**
@@ -42,9 +54,7 @@ Die ersten Vorabversionen 0.3.5-RC1 bis RC4 wurden zurückgezogen (unter Linux A
 **Schreiben**
 - ⬜ Rechtschreibprüfung
 - ⬜ Vorlagen für häufige Nachrichten
-- ⬜ Zeitversetzt senden
 - ⬜ Lesebestätigung anfordern und beantworten
-- ⬜ Senden rückgängig: Mail wartet nach „Senden“ einige Sekunden mit „Rückgängig“
 - ⬜ Erinnern, wenn auf eine gesendete Mail keine Antwort kommt
 - ⬜ Mehrere Absenderadressen (Aliase) je Konto mit Auswahl im Editor
 - ⬜ Automatisches Cc oder Bcc je Konto
@@ -56,11 +66,15 @@ Die ersten Vorabversionen 0.3.5-RC1 bis RC4 wurden zurückgezogen (unter Linux A
 - ⬜ Regeln und Abwesenheitsnotiz auf dem Server (Sieve)
 - ⬜ POP3 mit lokalen Ordnern vollständig
 - ⬜ Newsletter mit einem Klick abbestellen (List-Unsubscribe)
-- ⬜ Absender blockieren, Mails gehen in allen Konten in den Spam
 - ⬜ Links in Mails gegen öffentliche Phishing-Listen prüfen (abschaltbar, Standard aus): Liste herunterladen (etwa URLhaus von abuse.ch), Abgleich nur lokal, damit keine Links oder Adressen das Gerät verlassen. DNS-Blocklisten für Absender-IPs (etwa Spamhaus) funktionieren über öffentliche DNS-Server nicht zuverlässig und verraten der Liste, wer einem schreibt; deshalb vorerst nicht
 - ⬜ Papierkorb und Spam nach einstellbarer Zeit automatisch leeren
 - ⬜ Profile: Konten zu Gruppen wie „Arbeit“ und „Privat“ bündeln
 - ⬜ Download-Umfang je Konto (nur Kopfzeilen, Mails, mit Anhängen) und Ordner vom Abgleich ausnehmen
+
+**Größere Vorschläge aus dem Vergleich mit anderen Mailclients**
+- ⬜ Offline-Warteschlange für Aktionen (Verschieben, Gelesen, Löschen) mit Anzeige der wartenden Aktionen
+- ⬜ Knöpfe in Benachrichtigungen (Archivieren, Gelesen, Löschen)
+- ⬜ Weitere Avatar-Quellen (etwa Gravatar, standardmäßig aus) mit wählbarer Reihenfolge
 
 **Import, Export und Sicherung**
 - ⬜ Import aus Thunderbird, mbox und .eml, Export als mbox
