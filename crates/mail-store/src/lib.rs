@@ -244,6 +244,25 @@ fn summary_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<MessageSummary> {
     })
 }
 
+/// OpenSSL (von SQLCipher für Verschlüsselung und Zufallszahlen genutzt) räumt sich
+/// standardmäßig per `atexit` auf, sobald das Programm endet. Laufen dann noch andere
+/// Threads, die gerade in eine Datenbank schreiben (etwa ein Abgleich beim Beenden),
+/// liefert `RAND_bytes()` 0 und SQLCipher meldet „RAND_bytes() returned 0“ beim
+/// Verschlüsseln einer Seite. Mit `OPENSSL_INIT_NO_ATEXIT` bleibt OpenSSL bis zum
+/// letzten Thread nutzbar; den Speicher gibt ohnehin das Betriebssystem frei.
+fn openssl_no_atexit() {
+    use std::sync::Once;
+    static ONCE: Once = Once::new();
+    unsafe extern "C" {
+        fn OPENSSL_init_crypto(opts: u64, settings: *const std::ffi::c_void) -> std::ffi::c_int;
+    }
+    const OPENSSL_INIT_NO_ATEXIT: u64 = 0x0008_0000;
+    // SAFETY: Erlaubter Aufruf vor jeder anderen OpenSSL-Nutzung; ohne Einstellungen (NULL).
+    ONCE.call_once(|| unsafe {
+        OPENSSL_init_crypto(OPENSSL_INIT_NO_ATEXIT, std::ptr::null());
+    });
+}
+
 impl Store {
     /// Öffnet (oder erstellt) den verschlüsselten Cache.
     pub fn open(path: &Path, key: &[u8; KEY_LEN]) -> Result<Self> {
@@ -256,6 +275,7 @@ impl Store {
     }
 
     fn init(conn: Connection, key: &[u8; KEY_LEN]) -> Result<Self> {
+        openssl_no_atexit();
         // Rohschlüssel (x'…') statt Passphrase: keine Schlüsselableitung nötig.
         conn.execute_batch(&format!("PRAGMA key = \"x'{}'\";", hex(key)))?;
         // Erster echter Zugriff prüft den Schlüssel.
