@@ -40,15 +40,15 @@ const base = { account_id: "demo", folder: "INBOX", flagged: false, has_attachme
 const messages: MessageSummary[] = [
   { ...base, id: "1", from: { name: "GitHub", email: "noreply@github.com" }, subject: "[briefkarsten] Neuer Pull Request #12",
     preview: "Ein neuer Pull Request wurde geöffnet: IMAP IDLE-Unterstützung.", date: ago(12), seen: false,
-    avatar: { kind: "favicon", domain: "github.com", candidates: ["https://github.com/favicon.ico"], fallback: ini("G", "#0f6cbd") } },
+    avatar: { kind: "favicon", domain: "github.com", fallback: ini("G", "#0f6cbd") } },
   { ...base, id: "2", from: { name: "Anna Müller", email: "anna.mueller@gmail.com" }, subject: "Treffen am Donnerstag", importance: "high",
     preview: "Hallo Tobi,", date: ago(95), seen: false, avatar: { kind: "initials", ...ini("AM", "#c239b3") } },
   { ...base, id: "3", from: { name: "DHL Paket", email: "versand@dhl-paket-zustellung.info" }, subject: "Ihr Paket kommt heute", flagged: true, keywords: ["$label3"], suspicious: true,
     preview: "Ihre Sendung wird heute zwischen 10 und 14 Uhr zugestellt.", date: ago(240), seen: false,
-    avatar: { kind: "favicon", domain: "dhl-paket-zustellung.info", candidates: ["https://dhl-paket-zustellung.info/favicon.ico"], fallback: ini("DP", "#ca5010") } },
+    avatar: { kind: "favicon", domain: "dhl-paket-zustellung.info", fallback: ini("DP", "#ca5010") } },
   { ...base, id: "5", from: { name: "Rechnungsstelle", email: "rechnung@hetzner.com" }, subject: "Ihre Rechnung November 2026",
     preview: "Im Anhang finden Sie Ihre Rechnung als PDF.", date: ago(3000), seen: true, has_attachments: true,
-    avatar: { kind: "favicon", domain: "hetzner.com", candidates: ["https://hetzner.com/favicon.ico"], fallback: ini("R", "#a4262c") } },
+    avatar: { kind: "favicon", domain: "hetzner.com", fallback: ini("R", "#a4262c") } },
   { ...base, id: "7", from: { name: "Anna Müller", email: "anna.mueller@gmail.com" }, subject: "AW: Treffen am Donnerstag",
     preview: "Passt, dann um 10 im Café am Markt.", date: ago(1500), seen: true, avatar: { kind: "initials", ...ini("AM", "#c239b3") } },
   { ...base, id: "8", from: { name: "Max Mustermann", email: "max.mustermann@web.de" }, subject: "Re: Treffen am Donnerstag", importance: "low",
@@ -87,7 +87,7 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
   if (!mockOrder.length) mockOrder = [account.id, work.id];
   switch (cmd) {
     case "favicon":
-      return (args?.candidates as string[] | undefined)?.[0] ?? null;
+      return args?.domain ? `https://${args.domain as string}/favicon.ico` : null;
     case "system_fonts":
       return ["Arial", "Bahnschrift", "Calibri", "Cambria", "Candara", "Comic Sans MS", "Consolas", "Constantia", "Corbel",
         "Courier New", "Georgia", "Segoe UI", "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana"];

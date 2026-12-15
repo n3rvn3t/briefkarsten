@@ -1292,6 +1292,9 @@ impl Engine {
         if !sync.fill_ids.is_empty() && self.fill_gaps(account_id, &path, &sync.fill_ids, notify, lane).await? {
             changed = true;
         }
+        if self.backfill_verified(account_id, &path, lane).await {
+            changed = true;
+        }
         if changed {
             notify.changed(Changed { account_id: account_id.into(), folder: Some(path.clone()) });
         }
@@ -1307,6 +1310,32 @@ impl Engine {
             }
         }
         Ok(())
+    }
+
+    /// Trägt für Mails aus älteren Versionen das DMARC-Ergebnis nach (je Abgleich bis zu
+    /// 300, neueste zuerst). Bis dahin zeigen sie Initialen statt eines Logos. Was der
+    /// Server nicht mehr liefert, gilt als unbestätigt, damit es nicht immer wieder gefragt wird.
+    /// Fehler (etwa offline) bleiben folgenlos; der nächste Abgleich versucht es erneut.
+    async fn backfill_verified(&self, account_id: &str, path: &str, lane: Lane) -> bool {
+        let Ok(db) = self.db(account_id) else { return false };
+        let ids = match db.lock().unwrap().unverified(account_id, path, 300) {
+            Ok(ids) if !ids.is_empty() => ids,
+            _ => return false,
+        };
+        let p = path.to_string();
+        let batch = ids.clone();
+        let found = self
+            .with_backend_on(account_id, lane, None, |b| {
+                let (p, batch) = (p.clone(), batch.clone());
+                Box::pin(async move { b.fetch_summaries(&p, &batch).await })
+            })
+            .await;
+        let Ok(found) = found else { return false };
+        let results: Vec<(String, bool)> = ids
+            .iter()
+            .map(|id| (id.clone(), found.iter().any(|m| &m.id == id && m.verified == Some(true))))
+            .collect();
+        db.lock().unwrap().set_verified(account_id, path, &results).is_ok() && results.iter().any(|(_, v)| *v)
     }
 
     /// Holt Kopfdaten zu Nachrichten aus `ids`, die lokal fehlen, neueste zuerst und in

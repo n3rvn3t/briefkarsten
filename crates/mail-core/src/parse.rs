@@ -31,6 +31,8 @@ pub struct ParsedHeader {
     pub date: Option<DateTime<Utc>>,
     pub has_attachments: bool,
     pub importance: Importance,
+    /// Absender per DMARC bestätigt (oberster „Authentication-Results“, siehe `phishing::sender_verified`).
+    pub verified: bool,
 }
 
 /// Wichtigkeit aus den Kopfzeilen: `Importance: high|low`, sonst `X-Priority: 1–5`
@@ -97,6 +99,15 @@ pub fn message_id(raw: &[u8]) -> Option<String> {
     msg.message_id().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
+/// Köpfe „Authentication-Results“ in Reihenfolge der Mail (oberster zuerst), auf eine Zeile gebracht.
+fn auth_results(msg: &mail_parser::Message<'_>) -> Vec<String> {
+    msg.headers()
+        .iter()
+        .filter(|h| h.raw_name().eq_ignore_ascii_case("Authentication-Results"))
+        .map(|h| String::from_utf8_lossy(h.raw_value()).split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect()
+}
+
 /// So viele Empfänger merkt sich die Übersicht.
 pub const MAX_SUMMARY_TO: usize = 5;
 
@@ -112,6 +123,7 @@ pub fn parse_header(raw: &[u8]) -> Option<ParsedHeader> {
         .unwrap_or(false);
     let mut to = addresses(msg.to());
     to.truncate(MAX_SUMMARY_TO);
+    let from_email = from.email.clone();
     Some(ParsedHeader {
         from,
         to,
@@ -119,6 +131,7 @@ pub fn parse_header(raw: &[u8]) -> Option<ParsedHeader> {
         date,
         has_attachments,
         importance: importance_of(&msg),
+        verified: crate::phishing::sender_verified(&auth_results(&msg), &from_email),
     })
 }
 
@@ -158,12 +171,7 @@ pub fn parse_body(raw: &[u8]) -> Option<ParsedBody> {
         has_attachments,
         attachments: list_attachments(&msg),
         invites: invites(&msg),
-        auth_results: msg
-            .headers()
-            .into_iter()
-            .filter(|h| h.raw_name().eq_ignore_ascii_case("Authentication-Results"))
-            .map(|h| String::from_utf8_lossy(h.raw_value()).split_whitespace().collect::<Vec<_>>().join(" "))
-            .collect(),
+        auth_results: auth_results(&msg),
         text_body,
         html_body,
     })

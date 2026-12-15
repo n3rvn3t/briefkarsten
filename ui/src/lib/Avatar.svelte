@@ -13,6 +13,8 @@
   let src = $state<string | null>(null);
   // Überwiegend dunkles Logo: bekommt im dunklen Modus einen hellen Kreis (siehe app.css).
   let dark = $state(false);
+  // Erst sichtbar, wenn das Bild geladen ist: weich einblenden statt aufploppen.
+  let shown = $state(false);
   const initials = $derived(avatar.kind === "favicon" ? avatar.fallback : avatar);
   const wanted = $derived(avatar.kind === "favicon" && !offline && settings.avatars !== "initials" ? avatar : null);
 
@@ -20,17 +22,18 @@
     const a = wanted;
     const known = a ? faviconKnown(a.domain) : undefined;
     src = known ?? null;
+    shown = known != null;
     if (!a || known !== undefined) return;
     let alive = true;
-    void favicon(a.domain, a.candidates).then((url) => { if (alive) src = url; });
+    void favicon(a.domain).then((url) => { if (alive) src = url; });
     return () => { alive = false; };
   });
 </script>
 
 {#if src}
-  <span class="avatar favicon" class:dark-logo={dark} style:width="{size}px" style:height="{size}px">
+  <span class="avatar favicon" class:dark-logo={dark} class:shown style:width="{size}px" style:height="{size}px">
     <img {src} alt="" width={size * 0.6} height={size * 0.6} onerror={() => (src = null)}
-      onload={(e) => (dark = darkLogo(e.currentTarget as HTMLImageElement))} />
+      onload={(e) => { dark = darkLogo(e.currentTarget as HTMLImageElement); shown = true; }} />
   </span>
 {:else}
   <span class="avatar" style:width="{size}px" style:height="{size}px" style:background={initials.color}
@@ -53,4 +56,6 @@
     box-shadow: inset 0 0 0 1px var(--border);
   }
   img { object-fit: contain; }
+  .favicon img { opacity: 0; transition: opacity var(--dur-slow, 200ms) ease; }
+  .favicon.shown img { opacity: 1; }
 </style>

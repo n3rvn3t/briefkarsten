@@ -1,5 +1,5 @@
 // Avatare für Adressen, die nicht aus einer Mail stammen (etwa Vorschläge im Empfängerfeld).
-// Gleiche Regeln wie im Rust-Crate `avatar` (crates/avatar/src/lib.rs): Favicon der Domain,
+// Gleiche Regeln wie im Rust-Crate `avatar` (crates/avatar/src/lib.rs): Logo der Hauptdomain,
 // bei Freemail-Anbietern und als Rückfall Initialen auf einer stabilen Farbe. Ändert sich
 // dort etwas, muss es hier mitgezogen werden; avatar.test.ts prüft dieselben Fälle.
 import type { Avatar, Initials } from "./types";
@@ -52,10 +52,9 @@ export function avatarFor(name: string | null | undefined, email: string): Avata
   const at = email.lastIndexOf("@");
   const domain = at >= 0 ? email.slice(at + 1).trim().toLowerCase() : "";
   if (!domain || FREEMAIL.has(domain)) return { kind: "initials", ...fallback };
-  const base = baseDomain(domain);
-  const candidates = [`https://${domain}/favicon.ico`];
-  if (base !== domain) candidates.push(`https://${base}/favicon.ico`);
-  return { kind: "favicon", domain: base, candidates, fallback };
+  // Grobe Hauptdomain als Schlüssel; das Backend prüft sie mit der Public Suffix List
+  // und fragt nichts ab, wenn die Domain unter einer Plattform wie github.io liegt.
+  return { kind: "favicon", domain: baseDomain(domain), fallback };
 }
 
 /**

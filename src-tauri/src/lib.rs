@@ -85,15 +85,15 @@ fn show_notification_with_image(app: &AppHandle, title: &str, body: &str, image:
 }
 
 /// Avatar des Absenders als PNG im Cache-Ordner ablegen: Logo der Domain, wenn „Logos“
-/// eingestellt ist und es eines gibt, sonst Initialen.
-async fn notification_avatar(app: &AppHandle, from: &Address) -> Option<std::path::PathBuf> {
+/// eingestellt ist, der Absender per DMARC bestätigt ist und es eines gibt, sonst Initialen.
+async fn notification_avatar(app: &AppHandle, from: &Address, verified: bool) -> Option<std::path::PathBuf> {
     let state = app.state::<AppState>();
-    let logos = state.avatar_logos.load(std::sync::atomic::Ordering::Relaxed);
+    let logos = state.avatar_logos.load(std::sync::atomic::Ordering::Relaxed) && verified;
     let av = avatar::avatar_for(from.name.as_deref(), &from.email);
     let (fallback, logo) = match av {
-        avatar::Avatar::Favicon { domain, candidates, fallback } if logos => {
+        avatar::Avatar::Favicon { domain, fallback } if logos => {
             let bytes = match state.engine() {
-                Ok(engine) => favicons::load(&engine, &domain, &candidates).await.ok().flatten().map(|(_, b)| b),
+                Ok(engine) => favicons::load(&engine, &domain).await.ok().flatten().map(|(_, b)| b),
                 Err(_) => None,
             };
             (fallback, bytes)
@@ -143,8 +143,9 @@ impl Notify for Events {
                 // Eine einzelne Mail: mit Absenderbild (Logo oder Initialen, je nach Einstellung).
                 let app = self.0.clone();
                 let from = m.from.clone();
+                let verified = m.verified == Some(true);
                 tauri::async_runtime::spawn(async move {
-                    match notification_avatar(&app, &from).await {
+                    match notification_avatar(&app, &from, verified).await {
                         Some(path) => { let _ = show_notification_with_image(&app, &title, &body, &path); }
                         None => { let _ = show_notification(&app, &title, &body); }
                     }
@@ -191,6 +192,9 @@ struct SummaryWithAvatar {
 impl From<MessageSummary> for SummaryWithAvatar {
     fn from(summary: MessageSummary) -> Self {
         let avatar = avatar::avatar_for(summary.from.name.as_deref(), &summary.from.email);
+        // Markenlogo nur, wenn der eigene Mailserver den Absender per DMARC bestätigt hat.
+        // Sonst könnte eine gefälschte Mail mit dem echten Logo vertrauenswürdig wirken.
+        let avatar = if summary.verified == Some(true) { avatar } else { avatar::initials_only(avatar) };
         let to_avatar = summary.to.first().map(|a| avatar::avatar_for(a.name.as_deref(), &a.email));
         let suspicious = mail_core::phishing::name_mismatch(summary.from.name.as_deref(), &summary.from.email).is_some();
         Self { summary, avatar, to_avatar, suspicious }
@@ -410,6 +414,7 @@ fn get_outbox_message(state: State<'_, AppState>, account_id: String, id: i64) -
         to: head.to.into_iter().take(5).collect(),
         keywords: Vec::new(),
         importance: head.importance,
+        verified: None,
     };
     let m = mail_core::parse::to_message(summary, &raw);
     let images = || mail_core::parse::inline_images(&raw).into_iter().map(|(cid, mime, data)| (cid, (mime, data))).collect();
@@ -1022,6 +1027,8 @@ async fn get_message(
         let images = mail_core::parse::inline_images(&raw).into_iter().map(|(cid, mime, data)| (cid, (mime, data))).collect();
         mail_core::html::sanitize(html, images, allow)
     });
+    let mut m = m;
+    m.summary.verified = Some(mail_core::phishing::sender_verified(&m.auth_results, &m.summary.from.email));
     let phishing = mail_core::phishing::reasons(m.summary.from.name.as_deref(), &m.summary.from.email, &m.auth_results);
     let spam = mail_core::phishing::spam_reasons(m.summary.from.name.as_deref(), &m.summary.from.email, &m.summary.subject, &m.auth_results);
     Ok(MessageView {

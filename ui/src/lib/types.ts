@@ -73,7 +73,7 @@ export interface Initials {
 }
 
 export type Avatar =
-  | { kind: "favicon"; domain: string; candidates: string[]; fallback: Initials }
+  | { kind: "favicon"; domain: string; fallback: Initials }
   | ({ kind: "initials" } & Initials);
 
 export interface MessageSummary {

@@ -110,6 +110,7 @@ mod tests {
             to: vec![],
             keywords: vec![],
             importance: Default::default(),
+            verified: None,
         }
     }
 
