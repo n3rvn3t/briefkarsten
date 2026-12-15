@@ -83,9 +83,18 @@ const mockContacts = [
 ];
 
 let mockOrder: string[] = [];
+let mockBlocked: string[] = [];
 export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
   if (!mockOrder.length) mockOrder = [account.id, work.id];
   switch (cmd) {
+    case "blocked_senders":
+      return mockBlocked;
+    case "set_blocked_senders":
+      mockBlocked = [...new Set((args.list as string[]).map((x) => x.trim().toLowerCase()))].sort();
+      return mockBlocked;
+    case "block_sender":
+      mockBlocked = [...new Set([...mockBlocked, String(args.entry).toLowerCase()])].sort();
+      return 1;
     case "favicon":
       return args?.domain ? `https://${args.domain as string}/favicon.ico` : null;
     case "system_fonts":

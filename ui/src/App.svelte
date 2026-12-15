@@ -26,6 +26,7 @@
   import * as api from "./lib/api";
   import MenuIcon from "@lucide/svelte/icons/menu";
   import UserPlus from "@lucide/svelte/icons/user-plus";
+  import UserX from "@lucide/svelte/icons/user-x";
   import SettingsIcon from "@lucide/svelte/icons/settings";
   import Palette from "@lucide/svelte/icons/palette";
   import Power from "@lucide/svelte/icons/power";
@@ -1216,6 +1217,31 @@
     }
   }
 
+  /** Absender blockieren (nach Rückfrage): künftige Mails landen in allen Konten gelesen in Junk. */
+  function blockSender(m: MessageSummary) {
+    const email = m.from.email;
+    if (!email) return;
+    const domain = email.slice(email.lastIndexOf("@"));
+    prompt = {
+      title: "Absender blockieren",
+      text: `Neue Mails von ${email} landen dann in allen Konten gelesen im Junk-Ordner, ohne Benachrichtigung. `
+        + "Vorhandene Mails von dieser Adresse wandern aus den Posteingängen ebenfalls dorthin. "
+        + "In den Einstellungen unter „Datenschutz“ lässt sich das wieder aufheben.",
+      action: "Blockieren",
+      danger: true,
+      onsubmit: async () => {
+        const n = await api.blockSender(email);
+        report(n ? `${email} blockiert, ${n === 1 ? "eine Mail" : `${n} Mails`} in Junk verschoben.` : `${email} blockiert.`, null);
+        await loadMessages();
+      },
+      alt: { label: `Ganze Domain ${domain}`, onclick: async () => {
+        const n = await api.blockSender(domain);
+        report(n ? `${domain} blockiert, ${n === 1 ? "eine Mail" : `${n} Mails`} in Junk verschoben.` : `${domain} blockiert.`, null);
+        await loadMessages();
+      } },
+    };
+  }
+
   // ----- Kontextmenüs, Ordnerauswahl, Eingabedialoge -----
   let ctx = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
   let picker = $state<{
@@ -1278,6 +1304,7 @@
       print: { label: "Drucken / als PDF …", icon: Printer, action: () => printMail(m), hint: "Strg+P" },
       source: { label: "Quellcode anzeigen", icon: CodeXml, action: () => (sourceOf = m), hint: "Strg+U" },
       junk: { label: isJunk ? "Kein Junk" : "Junk", icon: Ban, action: () => junk(m), disabled: !junkPath(m.account_id) },
+      block: { label: "Absender blockieren …", icon: UserX, action: () => blockSender(m), disabled: isOutbox(m) || !m.from.email },
       delete: { label: "Löschen", icon: Trash2, action: () => remove(m), danger: true, hint: "Entf" },
     };
     const order = menuConf(settings.menus, "context").items;
@@ -2114,6 +2141,7 @@
           <div class="acts">
             {#if junkPath(o.summary.account_id) && o.summary.folder !== junkPath(o.summary.account_id)}
               <button class="danger" onclick={() => junk(o.summary)}>In Junk verschieben</button>{/if}
+            <button onclick={() => blockSender(o.summary)}>Absender blockieren</button>
             <button onclick={() => trustPhish(o.summary.from.email)}>Absender vertrauen</button>
             <button onclick={() => (phishDetails = !phishDetails)} aria-expanded={phishDetails}>{phishDetails ? "Details ausblenden" : "Details"}</button>
           </div>
@@ -2128,6 +2156,7 @@
           <div class="acts">
             {#if junkPath(o.summary.account_id) && o.summary.folder !== junkPath(o.summary.account_id)}
               <button class="danger" onclick={() => junk(o.summary)}>In Junk verschieben</button>{/if}
+            <button onclick={() => blockSender(o.summary)}>Absender blockieren</button>
             <button onclick={() => trustPhish(o.summary.from.email)}>Absender vertrauen</button>
           </div>
         </div>

@@ -128,6 +128,11 @@ export const copyMessage = (accountId: string, folder: string, id: string, targe
   call<void>("copy_message", { accountId, folder, id, target });
 export const archiveMessage = (accountId: string, folder: string, id: string) =>
   call<Moved>("archive_message", { accountId, folder, id });
+/** Blockierte Absender (Adressen oder „@domain“), für alle Konten. */
+export const blockedSenders = () => call<string[]>("blocked_senders");
+export const setBlockedSenders = (list: string[]) => call<string[]>("set_blocked_senders", { list });
+/** Absender blockieren; gibt zurück, wie viele vorhandene Mails in Junk gewandert sind. */
+export const blockSender = (entry: string) => call<number>("block_sender", { entry });
 export const junkMessage = (accountId: string, folder: string, id: string) =>
   call<Moved>("junk_message", { accountId, folder, id });
 export const createFolder = (accountId: string, parent: string | null, name: string) =>

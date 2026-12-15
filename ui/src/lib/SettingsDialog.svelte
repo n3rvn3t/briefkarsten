@@ -38,6 +38,7 @@
   import { chooseDataDir, dataLocation, setDataDir, type DataLocation } from "./api";
   import { cacheInfo, clearCache, compactCache, type CacheInfo } from "./api";
   import { hardwareAcceleration, setHardwareAcceleration } from "./api";
+  import { blockedSenders, setBlockedSenders } from "./api";
   import { formatBytes } from "./format";
   import { getMicrosoftApp, removeAccount, setDisplayName, reorderAccounts, setMicrosoftApp, setOfflineMonths, setNotifications, setBackground, testNotification } from "./api";
   import type { Account, Folder } from "./types";
@@ -185,6 +186,13 @@
     { id: "privacy", label: "Datenschutz", icon: Shield },
   ] as const;
   let newTrusted = $state("");
+  // Blockierte Absender (für alle Konten, im Backend gespeichert).
+  let blocked = $state<string[]>([]);
+  let newBlocked = $state("");
+  void blockedSenders().then((l) => (blocked = l)).catch(() => {});
+  async function saveBlocked(list: string[]) {
+    blocked = await setBlockedSenders(list);
+  }
   let testResult = $state<string | null>(null);
   /** Hardwarebeschleunigung; `null` = gibt es auf diesem System nicht. */
   let gpu = $state<boolean | null>(null);
@@ -489,6 +497,25 @@
         {:else}
           <p class="hint">Noch keine Einträge. Im Hinweis bei einer Mail kannst du „Absender vertrauen“ wählen.</p>
         {/if}
+      </section>
+      <section>
+        <h4>Blockierte Absender</h4>
+        <p class="hint top">Neue Mails von diesen Adressen oder Domains landen in allen Konten gelesen im Junk-Ordner, ohne Benachrichtigung:</p>
+        {#if blocked.length}
+          <ul class="items">
+            {#each blocked as b (b)}
+              <li><span class="check">{b}</span>
+                <button class="icon" onclick={() => saveBlocked(blocked.filter((x) => x !== b))}
+                  aria-label="{b} entfernen" title="Nicht mehr blockieren"><X size={16} /></button></li>
+            {/each}
+          </ul>
+        {:else}
+          <p class="hint">Noch keine Einträge. Per Rechtsklick auf eine Mail kannst du „Absender blockieren“ wählen.</p>
+        {/if}
+        <form class="addform" onsubmit={(e) => { e.preventDefault(); void saveBlocked([...blocked, newBlocked]); newBlocked = ""; }}>
+          <input placeholder="name@firma.de oder @firma.de" aria-label="Blockierte Adresse oder Domain" bind:value={newBlocked} />
+          <button type="submit" disabled={!/^[^\s@]*@[^\s@]+\.[^\s@]+$/.test(newBlocked.trim())}>Hinzufügen</button>
+        </form>
       </section>
       <section>
         <h4>Datenordner</h4>

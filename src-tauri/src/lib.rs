@@ -467,6 +467,30 @@ async fn send_outbox(app: AppHandle, state: State<'_, AppState>) -> Result<usize
     Ok(sent)
 }
 
+/// Blockierte Absender (Adressen oder `@domain`), für alle Konten.
+#[tauri::command]
+fn blocked_senders(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    state.engine()?.blocked_senders()
+}
+
+#[tauri::command]
+fn set_blocked_senders(state: State<'_, AppState>, list: Vec<String>) -> Result<Vec<String>, String> {
+    state.engine()?.set_blocked_senders(list)
+}
+
+/// Absender blockieren; vorhandene Mails von ihm wandern aus allen Posteingängen in Junk.
+#[tauri::command]
+async fn block_sender(app: AppHandle, state: State<'_, AppState>, entry: String) -> Result<usize, String> {
+    let engine = state.engine()?;
+    let n = engine.block_sender(&entry).await?;
+    if n > 0 {
+        for acc in engine.accounts() {
+            let _ = app.emit("mail://changed", Changed { account_id: acc.id, folder: None });
+        }
+    }
+    Ok(n)
+}
+
 #[tauri::command]
 fn get_rules(state: State<'_, AppState>, account_id: String) -> Result<Vec<mail_core::rules::Rule>, String> {
     state.engine()?.rules(&account_id)
@@ -1567,6 +1591,9 @@ pub fn run() {
             snooze_message,
             list_snoozed,
             snooze_labels,
+            blocked_senders,
+            set_blocked_senders,
+            block_sender,
             get_rules,
             set_rules,
             run_rules,

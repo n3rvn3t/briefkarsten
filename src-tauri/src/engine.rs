@@ -21,6 +21,7 @@ use tokio::sync::Mutex;
 const PREFETCH_BODIES: u32 = 30;
 
 pub mod pst_import;
+mod blocked;
 mod rules;
 pub mod snooze;
 
@@ -1299,8 +1300,11 @@ impl Engine {
             notify.changed(Changed { account_id: account_id.into(), folder: Some(path.clone()) });
         }
         if folder.role == FolderRole::Inbox && had_state && !sync.reset {
-            // Regeln nur auf wirklich neue Mails, nicht beim ersten Abgleich.
-            let (left, hits) = self.apply_rules(account_id, &path, sync.new_messages.clone()).await;
+            // Blockierte Absender zuerst, dann die Regeln; nur auf wirklich neue Mails,
+            // nicht beim ersten Abgleich.
+            let (left, blocked) = self.apply_blocked(account_id, &path, sync.new_messages.clone()).await;
+            let (left, hits) = self.apply_rules(account_id, &path, left).await;
+            let hits = hits + blocked;
             if hits > 0 {
                 notify.changed(Changed { account_id: account_id.into(), folder: None });
             }
