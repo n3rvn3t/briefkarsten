@@ -225,6 +225,8 @@ struct MessageView {
     spam: Vec<String>,
     /// Oberster Kopf „Authentication-Results“ (für „Details“).
     auth_results: Option<String>,
+    /// Abbestellen laut `List-Unsubscribe`, falls angegeben.
+    unsubscribe: Option<mail_core::parse::Unsubscribe>,
 }
 
 #[derive(Serialize)]
@@ -437,6 +439,7 @@ fn get_outbox_message(state: State<'_, AppState>, account_id: String, id: i64) -
         phishing: Vec::new(),
         spam: Vec::new(),
         auth_results: None,
+        unsubscribe: None,
     })
 }
 
@@ -1071,7 +1074,49 @@ async fn get_message(
         phishing,
         spam,
         auth_results: m.auth_results.into_iter().next(),
+        unsubscribe: mail_core::parse::unsubscribe(&raw),
     })
+}
+
+/// Ergebnis von „Abbestellen“: erledigt (Ein-Klick oder Mail) oder eine Webseite zum Öffnen.
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+enum UnsubscribeResult {
+    Done { how: String },
+    Open { url: String },
+}
+
+/// Newsletter abbestellen. Bevorzugt Ein-Klick (RFC 8058), sonst eine Abbestell-Mail über
+/// den Postausgang; bleibt nur eine Webseite, öffnet die Oberfläche sie nach Rückfrage.
+#[tauri::command]
+async fn unsubscribe(app: AppHandle, state: State<'_, AppState>, account_id: String, folder: String, id: String) -> Result<UnsubscribeResult, String> {
+    let engine = state.engine()?;
+    let raw = engine.raw(&account_id, &folder, &id).await?;
+    let u = mail_core::parse::unsubscribe(&raw).ok_or("Diese Mail bietet kein Abbestellen an")?;
+    if u.one_click {
+        if let Some(url) = &u.https {
+            mail_auth::web::unsubscribe_one_click(url).await?;
+            return Ok(UnsubscribeResult::Done { how: "web".into() });
+        }
+    }
+    if let Some(to) = &u.mailto {
+        let draft = Draft {
+            to: vec![Address { name: None, email: to.clone() }],
+            subject: u.mailto_subject.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "unsubscribe".into()),
+            text: "unsubscribe".into(),
+            ..Default::default()
+        };
+        let qid = engine.queue(&account_id, &draft, 0)?;
+        Events(app.clone()).outbox(&account_id);
+        tauri::async_runtime::spawn(async move {
+            engine.deliver_queued(&account_id, qid, &Events(app)).await;
+        });
+        return Ok(UnsubscribeResult::Done { how: "mail".into() });
+    }
+    match u.https {
+        Some(url) => Ok(UnsubscribeResult::Open { url }),
+        None => Err("Diese Mail bietet kein Abbestellen an".into()),
+    }
 }
 
 /// Dateiendungen, die Briefkarsten nie direkt öffnet, nur speichert.
@@ -1624,6 +1669,7 @@ pub fn run() {
             set_blocked_senders,
             block_sender,
             undo_send,
+            unsubscribe,
             get_rules,
             set_rules,
             run_rules,

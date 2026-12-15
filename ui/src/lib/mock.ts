@@ -266,6 +266,8 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return 3;
     case "undo_send":
       return null;
+    case "unsubscribe":
+      return { kind: "done", how: "web" };
     case "save_draft":
     case "discard_draft":
       return null;
@@ -356,6 +358,7 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
           "Die Absenderprüfung ist fehlgeschlagen (SPF: fehlgeschlagen, DKIM: fehlt, DMARC: fehlgeschlagen).",
         ] : [],
         auth_results: summary.suspicious ? "mx.briefkarsten.test; spf=fail smtp.mailfrom=dhl-paket-zustellung.info; dkim=none; dmarc=fail header.from=dhl-paket-zustellung.info" : null,
+        unsubscribe: summary.from.email.endsWith("github.com") ? { https: "https://github.com/notifications/unsubscribe/42", mailto: null, mailto_subject: null, one_click: true } : null,
         invites: summary.subject.startsWith("Treffen") ? [{ ...mockInvite, id: mockEvents.find((e) => e.uid === mockInvite.uid)?.id ?? 0 }] : [] } satisfies Message;
     }
   }

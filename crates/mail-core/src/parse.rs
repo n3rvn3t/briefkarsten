@@ -20,6 +20,52 @@ pub struct ParsedBody {
     pub invites: Vec<crate::CalEvent>,
     /// Köpfe „Authentication-Results“ in Reihenfolge der Mail (oberster zuerst).
     pub auth_results: Vec<String>,
+    /// Abbestellen laut `List-Unsubscribe` (RFC 2369, Ein-Klick nach RFC 8058).
+    pub unsubscribe: Option<Unsubscribe>,
+}
+
+/// Rohwert einer Kopfzeile, auf eine Zeile gebracht.
+fn raw_header(msg: &mail_parser::Message<'_>, name: &str) -> Option<String> {
+    msg.headers()
+        .iter()
+        .find(|h| h.raw_name().eq_ignore_ascii_case(name))
+        .map(|h| String::from_utf8_lossy(h.raw_value()).split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+/// Wege zum Abbestellen eines Newsletters.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Unsubscribe {
+    /// HTTPS-Adresse zum Abbestellen.
+    pub https: Option<String>,
+    /// Adresse für eine Abbestell-Mail (ohne „mailto:“), mit Betreff aus der Angabe.
+    pub mailto: Option<String>,
+    pub mailto_subject: Option<String>,
+    /// `List-Unsubscribe-Post: List-Unsubscribe=One-Click`: Abbestellen ohne Webseite möglich.
+    pub one_click: bool,
+}
+
+/// `List-Unsubscribe` auswerten: Adressen in spitzen Klammern, durch Kommas getrennt.
+pub fn unsubscribe_of(list: Option<&str>, post: Option<&str>) -> Option<Unsubscribe> {
+    let list = list?;
+    let mut u = Unsubscribe::default();
+    for part in list.split(',') {
+        let v = part.trim().trim_start_matches('<').trim_end_matches('>').trim();
+        let lower = v.to_ascii_lowercase();
+        if lower.starts_with("https://") && u.https.is_none() {
+            u.https = Some(v.to_string());
+        } else if lower.starts_with("mailto:") && u.mailto.is_none() {
+            let rest = &v[7..];
+            let (addr, query) = rest.split_once('?').unwrap_or((rest, ""));
+            if addr.contains('@') && !addr.contains(char::is_whitespace) {
+                u.mailto = Some(addr.to_string());
+                u.mailto_subject = query
+                    .split('&')
+                    .find_map(|kv| kv.split_once('=').filter(|(k, _)| k.eq_ignore_ascii_case("subject")).map(|(_, v)| v.replace("%20", " ").replace('+', " ")));
+            }
+        }
+    }
+    u.one_click = u.https.is_some() && post.is_some_and(|p| p.replace(' ', "").eq_ignore_ascii_case("List-Unsubscribe=One-Click"));
+    (u.https.is_some() || u.mailto.is_some()).then_some(u)
 }
 
 /// Kopfdaten für die Mailliste (Absender, Betreff, Datum, Anhang-Vermutung).
@@ -172,9 +218,16 @@ pub fn parse_body(raw: &[u8]) -> Option<ParsedBody> {
         attachments: list_attachments(&msg),
         invites: invites(&msg),
         auth_results: auth_results(&msg),
+        unsubscribe: unsubscribe_of(raw_header(&msg, "List-Unsubscribe").as_deref(), raw_header(&msg, "List-Unsubscribe-Post").as_deref()),
         text_body,
         html_body,
     })
+}
+
+/// Abbestell-Wege einer Rohnachricht (nur die Kopfzeilen werden gelesen).
+pub fn unsubscribe(raw: &[u8]) -> Option<Unsubscribe> {
+    let msg = MessageParser::default().parse_headers(raw)?;
+    unsubscribe_of(raw_header(&msg, "List-Unsubscribe").as_deref(), raw_header(&msg, "List-Unsubscribe-Post").as_deref())
 }
 
 /// Vollständige Nachricht aus Kopfdaten und Rohinhalt zusammensetzen.
@@ -373,5 +426,34 @@ JVBERi0=\r\n\
         assert!(b.html_body.is_none());
         assert_eq!(b.message_id.as_deref(), Some("abc@firma.de"));
         assert_eq!(b.references, ["r1@x", "r2@x"]);
+    }
+}
+
+#[cfg(test)]
+mod unsubscribe_tests {
+    use super::*;
+
+    #[test]
+    fn list_unsubscribe() {
+        let u = unsubscribe_of(Some("<mailto:abmelden@news.de?subject=Abmelden%20bitte>, <https://news.de/u?x=1>"), Some("List-Unsubscribe=One-Click")).unwrap();
+        assert_eq!(u.https.as_deref(), Some("https://news.de/u?x=1"));
+        assert_eq!(u.mailto.as_deref(), Some("abmelden@news.de"));
+        assert_eq!(u.mailto_subject.as_deref(), Some("Abmelden bitte"));
+        assert!(u.one_click);
+        let u = unsubscribe_of(Some("<http://unsicher.de/u>, <mailto:a@b.de>"), None).unwrap();
+        assert_eq!(u.https, None);
+        assert!(!u.one_click);
+        assert_eq!(unsubscribe_of(Some("<http://nur-http.de/>"), None), None);
+        assert_eq!(unsubscribe_of(None, None), None);
+    }
+
+    #[test]
+    fn unsubscribe_from_raw() {
+        let raw = b"From: News <n@news.de>\r\nList-Unsubscribe: <https://news.de/u>,\r\n <mailto:u@news.de>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\nSubject: Hallo\r\n\r\nText\r\n";
+        let u = unsubscribe(raw).unwrap();
+        assert_eq!(u.https.as_deref(), Some("https://news.de/u"));
+        assert_eq!(u.mailto.as_deref(), Some("u@news.de"));
+        assert!(u.one_click);
+        assert_eq!(unsubscribe(b"From: a@b.de\r\n\r\nx"), None);
     }
 }

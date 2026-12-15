@@ -50,3 +50,25 @@ pub async fn get_page(url: &str, max: usize, secs: u64, cut: bool) -> Result<Opt
     }
     Ok(Some((final_url, mime, body)))
 }
+
+/// Abbestellen per Ein-Klick nach RFC 8058: POST mit `List-Unsubscribe=One-Click` an die
+/// HTTPS-Adresse aus `List-Unsubscribe`. Ohne Cookies und ohne Weiterleitung auf http.
+pub async fn unsubscribe_one_click(url: &str) -> Result<(), String> {
+    if !url.starts_with("https://") {
+        return Err("Nur HTTPS-Adressen werden aufgerufen".into());
+    }
+    let client = crate::oauth::http().map_err(|e| e.to_string())?;
+    let resp = client
+        .post(url)
+        .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body("List-Unsubscribe=One-Click")
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        Ok(())
+    } else {
+        Err(format!("Der Absender hat mit Fehler {} geantwortet", resp.status().as_u16()))
+    }
+}

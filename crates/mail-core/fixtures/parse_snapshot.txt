@@ -75,6 +75,7 @@ body: Some(
         attachments: [],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 
@@ -134,6 +135,7 @@ body: Some(
         attachments: [],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 
@@ -189,6 +191,7 @@ body: Some(
         attachments: [],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 
@@ -268,6 +271,7 @@ body: Some(
         ],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 attachment_data(3): Some(("logo.png", "image/png", "256 Bytes, 4242dc5249c33625"))
@@ -329,6 +333,7 @@ body: Some(
         attachments: [],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 
@@ -406,6 +411,7 @@ body: Some(
             },
         ],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 attachment_data(2): Some(("Anhang 1", "text/calendar", "242 Bytes, 448c0f5427969d89"))
@@ -469,6 +475,7 @@ body: Some(
         ],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 attachment_data(2): Some(("Anhang 1", "message/rfc822", "148 Bytes, c040a96820476c3e"))
@@ -535,6 +542,7 @@ body: Some(
         attachments: [],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 
@@ -580,6 +588,7 @@ body: Some(
         ],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 attachment_data(0): Some(("Anhang 1", "multipart/mixed", "60 Bytes, b774a253d1a6f17f"))
@@ -640,6 +649,7 @@ body: Some(
         attachments: [],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 
@@ -693,6 +703,7 @@ body: Some(
         attachments: [],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 
@@ -732,6 +743,7 @@ body: Some(
         attachments: [],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 

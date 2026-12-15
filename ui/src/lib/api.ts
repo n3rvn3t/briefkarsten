@@ -1,4 +1,4 @@
-import type { UpdateInfo, Account, CalEvent, Draft, Folder, Message, MessageSummary, NewAccount, OutgoingAttachment, Status } from "./types";
+import type { UpdateInfo, Account, CalEvent, Draft, Folder, Message, MessageSummary, NewAccount, OutgoingAttachment, Status, UnsubscribeResult } from "./types";
 
 // Im Tauri-Fenster gehen Aufrufe ans Rust-Backend. Im normalen Browser
 // (`npm run dev` ohne Tauri) liefert ein kleiner Mock Daten für UI-Arbeit.
@@ -146,6 +146,8 @@ export const deleteFolder = (accountId: string, path: string) => call<void>("del
 export const sendMessage = (accountId: string, draft: Draft, draftId: string | null = null, replaceId: string | null = null, sendAt: number | null = null) =>
   call<number>("send_message", { accountId, draft, draftId, replaceId, sendAt });
 /** „Rückgängig“ nach dem Senden: Mail bleibt im Postausgang und geht nicht raus. */
+export const unsubscribe = (accountId: string, folder: string, id: string) =>
+  call<UnsubscribeResult>("unsubscribe", { accountId, folder, id });
 export const undoSend = (accountId: string, id: number) => call<void>("undo_send", { accountId, id });
 export const saveDraft = (accountId: string, draft: Draft, draftId: string, replaceId: string | null) =>
   call<void>("save_draft", { accountId, draft, draftId, replaceId });

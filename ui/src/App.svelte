@@ -27,6 +27,7 @@
   import MenuIcon from "@lucide/svelte/icons/menu";
   import UserPlus from "@lucide/svelte/icons/user-plus";
   import UserX from "@lucide/svelte/icons/user-x";
+  import MailX from "@lucide/svelte/icons/mail-x";
   import SettingsIcon from "@lucide/svelte/icons/settings";
   import Palette from "@lucide/svelte/icons/palette";
   import Power from "@lucide/svelte/icons/power";
@@ -117,7 +118,7 @@
   import Tag from "@lucide/svelte/icons/tag";
   import { noticeDuration } from "./lib/notice";
   import { listDate } from "./lib/dates";
-  import type { Account, CalEvent, Folder, FolderRole, Message, MessageSummary, Status } from "./lib/types";
+  import type { Account, CalEvent, Folder, FolderRole, Message, MessageSummary, Status, Unsubscribe } from "./lib/types";
 
   let status = $state<Status | null>(null);
   let accounts = $state<Account[]>([]);
@@ -1277,6 +1278,34 @@
     };
   }
 
+  // Abbestellte Mails (Konto/Ordner/ID), damit die Leiste danach verschwindet.
+  let unsubscribed = $state<string[]>([]);
+  const unsubKey = (m: MessageSummary) => `${m.account_id}\u0001${m.folder}\u0001${m.id}`;
+
+  /** Newsletter abbestellen, nach Rückfrage. Bevorzugt Ein-Klick, dann Abmelde-Mail, sonst Webseite. */
+  function unsubscribe(m: MessageSummary, u: Unsubscribe) {
+    const sender = m.from.name ?? m.from.email;
+    const how = u.one_click
+      ? "Briefkarsten meldet dich direkt beim Absender ab, ohne eine Webseite zu öffnen."
+      : u.mailto
+        ? `Briefkarsten schickt dazu eine kurze Abmelde-Mail an ${u.mailto}.`
+        : `Der Absender bietet nur eine Webseite zum Abmelden an. Sie öffnet sich im Browser:\n\n${u.https}`;
+    prompt = {
+      title: "Newsletter abbestellen",
+      text: `Keine weiteren Mails von ${sender} über diesen Verteiler erhalten? ${how}`,
+      action: u.one_click || u.mailto ? "Abbestellen" : "Webseite öffnen",
+      onsubmit: async () => {
+        const r = await api.unsubscribe(m.account_id, m.folder, m.id);
+        if (r.kind === "open") {
+          await api.openLink(r.url);
+          return;
+        }
+        unsubscribed = [...unsubscribed, unsubKey(m)];
+        report(r.how === "mail" ? `Abmelde-Mail an ${u.mailto} wird gesendet.` : `Bei ${sender} abgemeldet.`, null);
+      },
+    };
+  }
+
   // ----- Kontextmenüs, Ordnerauswahl, Eingabedialoge -----
   let ctx = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
   let picker = $state<{
@@ -2197,6 +2226,13 @@
             <button onclick={() => blockSender(o.summary)}>Absender blockieren</button>
             <button onclick={() => trustPhish(o.summary.from.email)}>Absender vertrauen</button>
           </div>
+        </div>
+      {/if}
+      {#if open.unsubscribe && !open.phishing?.length && !unsubscribed.includes(unsubKey(open.summary))}
+        {@const o = open}{@const u = open.unsubscribe}
+        <div class="remote-bar unsub-bar">
+          <MailX size={15} /> <span class="remote-text">Diese Mail kommt über einen Verteiler.</span>
+          <button onclick={() => unsubscribe(o.summary, u)}>Abbestellen</button>
         </div>
       {/if}
       {#each open.invites ?? [] as ev (ev.uid || ev.start)}
