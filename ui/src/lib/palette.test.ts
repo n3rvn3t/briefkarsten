@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterCommands, fold, type Command } from "./palette";
+import { filterCommands, fold, isMailQuery, searchEntries, type Command } from "./palette";
 
 const cmd = (label: string, group = "Befehle", extra: Partial<Command> = {}): Command =>
   ({ id: label, label, group, run: () => {}, ...extra });
@@ -33,5 +33,31 @@ describe("Befehlspalette", () => {
     const all = [{ ...a, id: "do:print" }, { ...b, id: "do:print" }];
     expect(filterCommands(all, "").map((c) => c.label)).toEqual(["Drucken"]);
     expect(filterCommands(all, "druck").length).toBe(1);
+  });
+});
+
+describe("Suchfeld mit Befehlen", () => {
+  const all = [cmd("Antworten"), cmd("Kalender", "Gehe zu")];
+
+  it("zeigt ohne Text nur Befehle", () => {
+    expect(searchEntries("", all, "Posteingang").map((e) => e.kind)).toEqual(["cmd", "cmd"]);
+  });
+
+  it("stellt die Mailsuche vor passende Befehle", () => {
+    const e = searchEntries("kal", all, "Posteingang");
+    expect(e.map((x) => (x.kind === "cmd" ? x.cmd.label : x.server))).toEqual([true, false, "Kalender"]);
+  });
+
+  it("bietet ohne Ordner nur die Suche in allen Ordnern an", () => {
+    const e = searchEntries("antw", all, null);
+    expect(e[0]).toMatchObject({ kind: "search", server: false, hint: "Eingabe" });
+  });
+
+  it("zeigt bei Suchoperatoren keine Befehle", () => {
+    expect(isMailQuery("from:anna")).toBe(true);
+    expect(isMailQuery("rechnung -mahnung")).toBe(true);
+    expect(isMailQuery('"guten tag"')).toBe(true);
+    expect(isMailQuery("antworten")).toBe(false);
+    expect(searchEntries("is:unread", all, "Posteingang").every((x) => x.kind === "search")).toBe(true);
   });
 });

@@ -285,11 +285,18 @@ Task-Manager oben.
   `HtmlView` bekommt `light` und lässt die Abdunkelung weg. Gemerkt werden die
   Mails in `settings.mailLight` (localStorage) über die Message-ID, sonst Konto,
   Ordner und Nummer, höchstens 1000 Einträge (`ui/src/lib/mailtheme.ts`).
-- **Befehlspalette** (Strg+K) für fast alle Befehle. Der Mailrahmen (iframe) reicht
-  Kürzel mit Strg/Cmd und Esc an die App weiter (`ui/src/lib/shortcuts.ts`), sonst
-  gingen sie verloren, sobald die Mail den Fokus hat. Doppelte Befehlskennungen
-  filtert die Palette heraus. Auch das Minispiel startet von dort („Starte
-  Briefkarsten Simulator“).
+- **Suche und Befehle in einem Feld** (`ui/src/lib/SearchBox.svelte`, ab 0.3.6;
+  vorher eigene Befehlspalette). Strg+F und Strg+K setzen den Fokus ins Suchfeld oben
+  rechts. Tippen filtert die Mailliste sofort; die Liste darunter (`searchEntries` in
+  `ui/src/lib/palette.ts`) zeigt zuerst „In ‚Ordner‘ suchen“ (Eingabe) und „In allen
+  Ordnern suchen“ (Umschalt+Eingabe), darunter passende Befehle, Ordner und
+  Verschiebeziele. Enthält die Eingabe Suchoperatoren (`from:`, `-wort`,
+  Anführungszeichen), erscheinen keine Befehle. Ohne Text stehen dort alle Befehle.
+  Nach einem Befehl wird das Feld geleert (bei laufender Suche bleibt deren Text).
+  Der Mailrahmen (iframe) reicht Kürzel mit Strg/Cmd und Esc an die App weiter
+  (`ui/src/lib/shortcuts.ts`), sonst gingen sie verloren, sobald die Mail den Fokus
+  hat. Doppelte Befehlskennungen werden herausgefiltert. Auch das Minispiel startet
+  von dort („Starte Briefkarsten Simulator“).
 
 ## Datenfluss
 
