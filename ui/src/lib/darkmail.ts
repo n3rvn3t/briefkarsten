@@ -327,6 +327,98 @@ export function alreadyDark(doc: Document): boolean {
   return false;
 }
 
+/** Liegen zwei Farben so nah beieinander, dass sie als dieselbe Fläche gelten? */
+function sameColor(a: Rgba, b: Rgba): boolean {
+  return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) <= 12;
+}
+
+/**
+ * Flächen, die nur den Seitenhintergrund der Mail bilden: html, body und Blöcke über (fast) die
+ * ganze Breite in derselben Farbe wie der Seitenhintergrund. Im dunklen Modus werden sie
+ * durchsichtig, damit die Mail ohne abgesetzten Kasten im Lesebereich steht (auch kein heller
+ * Streifen unter einer kurzen Mail). Karten und Kästen schmaler als die Seite behalten ihre Farbe.
+ */
+export function pageLayers(doc: Document): HTMLElement[] {
+  const view = doc.defaultView;
+  const body = doc.body;
+  if (!view || !body) return [];
+  const width = body.getBoundingClientRect().width || 1;
+  const bgOf = (el: Element) => {
+    const c = parseColor(view.getComputedStyle(el).backgroundColor);
+    return c && c[3] > 0.5 ? c : null;
+  };
+  const wide = (el: Element) => el.getBoundingClientRect().width >= width * 0.95;
+  let page: Rgba | null = null;
+  const out: HTMLElement[] = [];
+  const take = (el: Element) => {
+    const c = bgOf(el);
+    if (!c) return;
+    if (!page) page = c;
+    if (sameColor(c, page)) out.push(el as HTMLElement);
+  };
+  take(doc.documentElement);
+  take(body);
+  let level: Element[] = [body];
+  for (let depth = 0; depth < 4; depth++) {
+    const next: Element[] = [];
+    for (const parent of level) {
+      for (const el of Array.from(parent.children)) {
+        if (KEEP.has(el.tagName.toUpperCase()) || !wide(el)) continue;
+        take(el);
+        next.push(el);
+      }
+    }
+    level = next;
+  }
+  return out;
+}
+
+/**
+ * Helle Inseln in einer schon dunklen Mail: Bringt die Mail eigene Regeln für den dunklen
+ * Modus mit, färben die oft nur die Schrift hell, während Tabellen mit `bgcolor="#ffffff"` weiß
+ * bleiben (helle Schrift auf Weiß). Solche Flächen werden abgedunkelt und Schrift darauf, die
+ * dann zu dunkel wäre, aufgehellt. Flächen mit gut lesbarer dunkler Schrift (etwa ein weißer
+ * Kasten um ein Logo) bleiben hell.
+ */
+function repairIslands(doc: Document, set: (el: HTMLElement, prop: string, v: string) => void): void {
+  const view = doc.defaultView;
+  if (!view) return;
+  const islands = new Map<Element, Rgba>();
+  const directText = (el: Element) => Array.from(el.childNodes).some((n) => n.nodeType === 3 && (n.textContent ?? "").trim());
+  const walk = (el: Element, bgEl: Element | null, bg: Rgba) => {
+    if (KEEP.has(el.tagName.toUpperCase()) || el.namespaceURI === "http://www.w3.org/2000/svg") return;
+    const cs = view.getComputedStyle(el);
+    const c = parseColor(cs.backgroundColor);
+    if (c && c[3] > 0.5) { bgEl = el; bg = over(c, bg); }
+    if (bgEl && directText(el) && luminance(bg) > 0.4) {
+      const t = parseColor(cs.color) ?? [0, 0, 0, 1];
+      if (contrast(over(t, bg), bg) < 3) islands.set(bgEl, bg);
+    }
+    for (const child of Array.from(el.children)) walk(child, bgEl, bg);
+  };
+  walk(doc.documentElement, null, DARK_BASE);
+  if (!islands.size) return;
+  // Zweiter Durchgang: Flächen abdunkeln, Schrift darin bei Bedarf aufhellen.
+  const fix = (el: Element, bg: Rgba | null) => {
+    if (KEEP.has(el.tagName.toUpperCase()) || el.namespaceURI === "http://www.w3.org/2000/svg") return;
+    const island = islands.get(el);
+    if (island && "style" in el) {
+      bg = darkBg(island);
+      set(el as HTMLElement, "background-color", formatColor(bg));
+    } else if (bg) {
+      const c = parseColor(view.getComputedStyle(el).backgroundColor);
+      if (c && c[3] > 0.5) bg = luminance(c) > 0.4 ? null : over(c, bg);
+    }
+    if (bg && "style" in el) {
+      const cs = view.getComputedStyle(el);
+      const t = parseColor(cs.color) ?? [0, 0, 0, 1];
+      if (contrast(over(t, bg), bg) < 4.5) set(el as HTMLElement, "color", formatColor(darkText(t, bg)));
+    }
+    for (const child of Array.from(el.children)) fix(child, bg);
+  };
+  fix(doc.documentElement, null);
+}
+
 /** Ist die Mail gerade abgedunkelt? */
 export function isDark(doc: Document): boolean {
   return saved.has(doc);
@@ -349,18 +441,31 @@ export function setDark(doc: Document, on: boolean): void {
   if (!view || !root) return;
   // Mails mit eigener dunkler Darstellung: die nutzen statt umzufärben.
   const css = Array.from(doc.querySelectorAll("style")).map((st) => st.textContent ?? "").join("\n") + (root.getAttribute("style") ?? "");
-  const undoScheme: Undo[] = [];
-  if (supportsDark(css)) {
-    undoScheme.push({ el: root, prop: "color-scheme", value: root.style.getPropertyValue("color-scheme"), priority: root.style.getPropertyPriority("color-scheme") });
-    root.style.setProperty("color-scheme", "dark", "important");
-  }
-  // Schon dunkel gestaltete Mails bleiben, wie sie sind.
-  if (alreadyDark(doc)) {
-    saved.set(doc, undoScheme);
+  const undo: Undo[] = [];
+  const set = (el: HTMLElement, prop: string, v: string) => {
+    undo.push({ el, prop, value: el.style.getPropertyValue(prop), priority: el.style.getPropertyPriority(prop) });
+    el.style.setProperty(prop, v, "important");
+  };
+  // Zum Schluss: Seitenhintergrund durchsichtig, und das Dokument gilt als dunkel. Sonst legt der
+  // Browser hinter ein helles Dokument im dunklen Rahmen eine weiße Fläche (heller Streifen unten).
+  const finish = () => {
+    for (const el of pageLayers(doc)) set(el, "background-color", "transparent");
+    if (root.style.getPropertyValue("color-scheme") !== "dark") set(root, "color-scheme", "dark");
+    saved.set(doc, undo);
     root.classList.add("bk-dark");
+  };
+  const own = supportsDark(css);
+  if (own) set(root, "color-scheme", "dark");
+  // Schon dunkel gestaltete Mails bleiben, wie sie sind; nur helle Inseln mit unlesbarer
+  // Schrift werden abgedunkelt.
+  if (alreadyDark(doc)) {
+    repairIslands(doc, set);
+    finish();
     return;
   }
-  for (const u of undoScheme) {
+  // Mail mit eigener dunkler Darstellung, die aber nicht dunkel ist: wie jede andere umfärben.
+  if (own) {
+    const u = undo.pop()!;
     if (u.value) u.el.style.setProperty(u.prop, u.value, u.priority); else u.el.style.removeProperty(u.prop);
   }
   // Externe Bilder erlaubt? Steht in der Content-Security-Policy der Mailansicht.
@@ -433,13 +538,8 @@ export function setDark(doc: Document, on: boolean): void {
   };
   visit(root, null);
 
-  const undo: Undo[] = [];
   for (const { el, props } of changes) {
-    for (const [prop, v] of props) {
-      undo.push({ el, prop, value: el.style.getPropertyValue(prop), priority: el.style.getPropertyPriority(prop) });
-      el.style.setProperty(prop, v, "important");
-    }
+    for (const [prop, v] of props) set(el, prop, v);
   }
-  saved.set(doc, undo);
-  root.classList.add("bk-dark");
+  finish();
 }

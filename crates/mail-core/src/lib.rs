@@ -288,6 +288,10 @@ pub enum MailError {
     Protocol(String),
     #[error("Noch nicht implementiert: {0}")]
     NotImplemented(&'static str),
+    /// Die Verbindung riss ab, nachdem die Mail schon übertragen wurde: Sie ist vielleicht
+    /// angekommen und darf nicht automatisch erneut gesendet werden.
+    #[error("Möglicherweise gesendet, die Verbindung riss beim Senden ab: {0}")]
+    MaybeSent(String),
 }
 
 pub type Result<T> = std::result::Result<T, MailError>;

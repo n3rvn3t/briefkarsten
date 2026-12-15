@@ -138,14 +138,18 @@ blockierte Absender in `src-tauri/src/engine/blocked.rs`, die Offline-Warteschla
 `src-tauri/src/engine/offline.rs` und `engine.rs` (Test `offline_aktion_wird_nachgeholt`
 mit einem Backend, das ohne Netz nicht verbindet), Postausgang mit Sendezeitpunkt in
 `crates/mail-store/src/lib.rs` und die Desktop-Dateien für den Taskleisten-Zähler in
-`src-tauri/src/tray.rs`. In der Oberfläche
+`src-tauri/src/tray.rs`, die Fehlerarten für die Statusanzeige in
+`src-tauri/src/engine/status.rs` und „möglicherweise gesendet“ (`outbox_stop`) in
+`crates/mail-store/src/lib.rs`. In der Oberfläche
 prüft `settings.test.ts` unter anderem die Zähler je Ordner (Standard „Entwürfe“ = alle). Weiter
 prüfen `darkmail.test.ts` (dunkler Modus für Mails, mit jsdom), `avatar.test.ts`
 (gleiche Avatare wie das Rust-Crate), `quit.test.ts` (Beenden mit Rückfrage) und
 `dialogbox.test.ts` (Einstellungsfenster verschieben), `snooze.test.ts` (Zeiten für
 Später senden und „Ohne Antwort erinnern“) und `linkcheck.test.ts` (auch `splitUrl` für die
 Linkleiste); `darkmail.test.ts` prüft zudem moderne Farbangaben (oklch, lab …) und das
-Erkennen schon dunkler Mails.
+Erkennen schon dunkler Mails, helle Inseln darin und den durchsichtigen Seitenhintergrund. `syncstatus.test.ts` prüft die Statusanzeige: offline grau
+statt rot, Ordnerfehler ohne roten Ring, Fehler bis zur nächsten Antwort des Servers und
+jede Meldung nur einmal.
 
 Die Mock-Daten im Browser-Modus enthalten eine Mail mit hoher und eine mit niedriger
 Wichtigkeit; „Beenden“ im Hauptmenü zeigt dort die Rückfrage, weil der Mock-Postausgang
@@ -154,7 +158,9 @@ zwei Mails hat.
 Im Browser-Modus (`npm --prefix ui run dev`) lassen sich Ereignisse nachstellen,
 etwa für die Statusanzeige:
 `bkEmit("mail://sync", { account_id: "demo", running: true })` oder
-`bkEmit("mail://error", { account_id: "demo", message: "keine Verbindung" })`.
+`bkEmit("mail://error", { account_id: "demo", message: "keine Verbindung", kind: "offline" })`,
+`bkEmit("mail://error", { account_id: "demo", message: "Protokollfehler: no response", kind: "server", folder: "INBOX" })`
+oder `bkEmit("mail://online", { account_id: "demo" })`.
 Die Mock-Mail „Ihr Paket kommt heute“ zeigt den Phishing-Hinweis, beim Überfahren
 ihrer Links die Linkleiste in allen drei Stufen. Die GitHub-Mail bietet „Abbestellen“ an,
 im Mock-Postausgang liegt eine geplante Mail.

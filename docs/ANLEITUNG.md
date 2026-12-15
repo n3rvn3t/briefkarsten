@@ -7,7 +7,9 @@ Ausführliche Beschreibung der Funktionen. Kurzüberblick: [README](../README.md
 Rechtsklick auf eine Mail öffnet ein Menü mit Antworten, Weiterleiten,
 Gelesen/Ungelesen, Markieren, Verschieben, Kopieren, Junk, „Absender blockieren …“
 und Löschen.
-Mails lassen sich auch auf einen Ordner ziehen (mit Strg: kopieren).
+Mails lassen sich auch auf einen Ordner ziehen (mit Strg: kopieren). Beim Ziehen schrumpft
+die Mail zu einem kleinen Kärtchen mit Absenderbild und Absender (bei mehreren ausgewählten
+Mails mit ihrer Zahl), damit die Zielordner frei sichtbar bleiben.
 Rechtsklick auf einen Ordner: Unterordner anlegen, umbenennen, verschieben,
 löschen. Externe Bilder lassen sich je Absender oder Domain immer erlauben
 (Einstellungen › Datenschutz).
@@ -63,11 +65,28 @@ Die Wahl gilt je Konto und Ordner und wandert beim Umbenennen oder Verschieben m
 **Schnellaktionen:** Die Schnellaktionen einer Mail in der Liste erscheinen nur,
 wenn du mit der Maus darüber fährst, auch bei der gerade geöffneten Mail.
 
+**Sonderordner:** Fehlen auf dem Server Gesendet, Entwürfe oder Papierkorb (bei neuen
+Postfächern mancher Anbieter gibt es anfangs nur Posteingang und Junk), legt Briefkarsten sie
+beim ersten Abgleich an, wie Outlook und Thunderbird es auch tun.
+
 **Statusanzeige:** Oben rechts neben der Suche zeigt ein Ring den Abgleich: grün
 heißt alles aktuell, ein gelber Teilring dreht sich, solange abgeglichen oder
-nachgeladen wird, rot mit „!“ meldet einen Fehler. Ein Klick zeigt je Konto den
-Stand, beim ersten Laden mit Ordner und Fortschritt, bei Fehlern den Grund und
-„Jetzt erneut versuchen“.
+nachgeladen wird, grau heißt offline, rot mit „!“ meldet einen Fehler. Ein Klick zeigt
+je Konto den Stand, beim ersten Laden mit Ordner und Fortschritt, bei Fehlern die Art
+(etwa „Anmeldung abgelehnt“ oder „Server antwortet nicht“), den Grund und „Jetzt erneut
+versuchen“.
+
+Ohne Netz zeigt Briefkarsten einfach den lokalen Stand: Der Ring wird grau, und es
+kommt eine einzige Meldung, nicht eine je Ordner. Sobald der Server wieder erreichbar ist
+oder der Rechner aus dem Ruhezustand aufwacht, gleicht Briefkarsten sofort ab, ohne auf
+den nächsten Fünf-Minuten-Takt zu warten. Ein Fehler verschwindet, sobald der Server
+wieder antwortet. Scheitert nur ein einzelner Ordner (etwa einer ohne Leserechte), bleibt
+das Konto grün; der Ordner steht mit dem Grund im Statusfenster. Hängt ein Abgleich, bricht
+Briefkarsten ihn nach zwei Minuten ab und meldet „Server antwortet nicht“.
+
+Lehnt der Server das Passwort ab, versucht Briefkarsten es nicht immer wieder, weil manche
+Anbieter das Konto sonst sperren. Nach einem neuen Passwort in den Kontoeinstellungen,
+einer neuen Anmeldung oder einem Klick auf „Jetzt erneut versuchen“ geht es weiter.
 
 **Sortieren und Filtern:** Oben rechts über der Liste sitzt das Sortiermenü
 (Anordnen nach Datum, Von, An, Betreff …, auf- oder absteigend, Unterhaltungen).
@@ -87,7 +106,11 @@ Mails darunter auf. Gilt bei Sortierung nach Datum.
 Postausgang (verschlüsselt in der Kontodatei) und geht von dort im Hintergrund
 raus; danach verschwindet sie aus dem Postausgang. Ist der Postausgangsserver
 nicht erreichbar, bleibt sie dort und wird beim nächsten Abgleich automatisch
-gesendet. Jedes Konto hat dafür einen Ordner
+gesendet. Reißt die Verbindung ab, während die Mail schon übertragen wird, kann sie
+trotzdem angekommen sein. Dann sendet Briefkarsten sie nicht automatisch noch einmal,
+sondern lässt sie mit dem Hinweis „Möglicherweise gesendet“ im Postausgang liegen. Prüfe
+in „Gesendete Elemente“ oder beim Empfänger, ob sie da ist, und sende sie sonst mit
+„Jetzt senden“ von Hand. Jedes Konto hat dafür einen Ordner
 „Postausgang“ unter „Gesendet“, mit der Zahl wartender Mails. Er verhält sich
 wie ein normaler Ordner: Die Liste zeigt Empfänger, Betreff und Zeit, eine
 geöffnete Mail lässt sich mit „Jetzt senden“ sofort verschicken, mit
@@ -232,7 +255,10 @@ Knöpfe und Abschnitte (sie behalten ihren Farbton), und jede Schrift wird hell 
 sich klar abzuheben. Was schon dunkel gestaltet ist, etwa ein schwarzer Block mit weißer
 Schrift, bleibt so, wie der Absender ihn gestaltet hat. Mails, die selbst eine dunkle
 Darstellung mitbringen oder schon ganz dunkel gestaltet sind, zeigt Briefkarsten so, wie
-der Absender sie gedacht hat. Damit nichts weiß aufblitzt, erscheint eine Mail erst,
+der Absender sie gedacht hat. Bleiben darin trotzdem helle Flächen mit heller Schrift
+(etwa in Sicherheitsmails von Google), werden nur diese Flächen abgedunkelt. Der
+Seitenhintergrund einer Mail geht im dunklen Modus nahtlos in den Lesebereich über, ohne
+abgesetzten Kasten und ohne hellen Streifen unter kurzen Mails. Damit nichts weiß aufblitzt, erscheint eine Mail erst,
 wenn sie fertig umgefärbt ist, spätestens nach einer Viertelsekunde.
 
 **Mail hell anzeigen:** Im dunklen Modus werden HTML-Mails abgedunkelt. Ist
@@ -409,7 +435,8 @@ Bei Gmail wird die Anfrage in Gmails eigene Suchsprache übersetzt.
 
 Neue Mails im Posteingang erscheinen per IMAP IDLE sofort, auch wenn im
 Hintergrund gerade ein langer Abgleich läuft; die Verbindung wird alle fünf
-Minuten erneuert, damit Router sie nicht still kappen. Gelesen und Markierung
+Minuten erneuert, damit Router sie nicht still kappen. Nach dem Aufwachen aus dem
+Ruhezustand oder wenn das Netz zurückkommt, baut Briefkarsten sie sofort neu auf. Gelesen und Markierung
 aus anderen Programmen kommen für den Posteingang ebenfalls per IMAP IDLE an, für den angezeigten Ordner außerdem beim Öffnen, wenn das
 Fenster in den Vordergrund kommt, und alle zwei Minuten.
 
