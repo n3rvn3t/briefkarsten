@@ -63,6 +63,10 @@ Die Wahl gilt je Konto und Ordner und wandert beim Umbenennen oder Verschieben m
 **Schnellaktionen:** Die Schnellaktionen einer Mail in der Liste erscheinen nur,
 wenn du mit der Maus darüber fährst, auch bei der gerade geöffneten Mail.
 
+**Sonderordner:** Fehlen auf dem Server Gesendet, Entwürfe oder Papierkorb (bei neuen
+Postfächern mancher Anbieter gibt es anfangs nur Posteingang und Junk), legt Briefkarsten sie
+beim ersten Abgleich an, wie Outlook und Thunderbird es auch tun.
+
 **Statusanzeige:** Oben rechts neben der Suche zeigt ein Ring den Abgleich: grün
 heißt alles aktuell, ein gelber Teilring dreht sich, solange abgeglichen oder
 nachgeladen wird, grau heißt offline, rot mit „!“ meldet einen Fehler. Ein Klick zeigt

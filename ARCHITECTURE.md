@@ -373,7 +373,12 @@ Task-Manager oben.
     sendet sie vor jedem Abgleich (`sync_account`, `sync_inbox`, `sync_folder`) in
     derselben Reihenfolge; ohne Verbindung bleibt der Rest liegen, vom Server abgelehnte
     Aktionen entfallen. Eine Anzeige der wartenden Aktionen gibt es noch nicht.
-17. Zuverlässiger Sync-Status (0.3.6):
+17. Fehlende Sonderordner (0.3.6): Neue Postfächer (etwa bei Mittwald) haben oft nur Posteingang
+    und Junk; Gesendet, Entwürfe und Papierkorb legt sonst erst das Mailprogramm an.
+    `ensure_special_folders` legt beim ersten vollen Abgleich je Programmstart fehlende Ordner
+    als „Sent“, „Drafts“ und „Trash“ an (mit dem Präfix des Servers, etwa „INBOX.“, falls
+    andere Ordner ihn tragen oder der Server den Namen ohne ablehnt) und liest die Liste neu.
+18. Zuverlässiger Sync-Status (0.3.6):
     - Fristen: Ordnerliste, Abgleich eines Ordners, Nachladen von Kopfdaten und Vorladen von
       Texten im Hintergrund haben je 120 Sekunden (`SYNC_TIMEOUT`), Verbindungsaufbau samt
       TLS und Anmeldung 45 Sekunden (`CONNECT_TIMEOUT`). Danach wird die Verbindung verworfen

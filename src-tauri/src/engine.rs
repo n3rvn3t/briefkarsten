@@ -56,6 +56,8 @@ pub struct Engine {
     /// angemeldet, weil manche Anbieter Konten nach mehreren Fehlversuchen sperren. Erst ein
     /// neues Passwort, eine neue Anmeldung oder „Jetzt erneut versuchen“ gibt sie frei.
     signed_out: StdMutex<HashSet<AccountId>>,
+    /// Konten, bei denen fehlende Sonderordner schon einmal angelegt wurden (je Programmstart).
+    folders_ensured: StdMutex<HashSet<AccountId>>,
 }
 
 /// Ab dieser Pause wird eine Verbindung vor dem nächsten Befehl geprüft.
@@ -182,6 +184,7 @@ impl Engine {
             folder_locks: StdMutex::new(HashMap::new()),
             last_used: StdMutex::new(HashMap::new()),
             signed_out: StdMutex::new(HashSet::new()),
+            folders_ensured: StdMutex::new(HashSet::new()),
         })
     }
 
@@ -1404,6 +1407,14 @@ impl Engine {
             .with_backend_on(account_id, Lane::Background, Some(SYNC_TIMEOUT), |b| Box::pin(async move { b.list_folders().await }))
             .await?;
         notify.online(account_id);
+        // Neue Postfächer haben oft nur Posteingang und Junk: Gesendet, Entwürfe und Papierkorb
+        // legt erst das Mailprogramm an. Dann anlegen und die Liste neu holen.
+        let folders = if self.ensure_special_folders(account_id, &folders).await {
+            self.with_backend_on(account_id, Lane::Background, Some(SYNC_TIMEOUT), |b| Box::pin(async move { b.list_folders().await }))
+                .await?
+        } else {
+            folders
+        };
         self.db(account_id)?.lock().unwrap().replace_folders(account_id, &folders).map_err(err)?;
         notify.changed(Changed { account_id: account_id.into(), folder: None });
 
@@ -1434,6 +1445,66 @@ impl Engine {
             }
         }
         Ok(())
+    }
+
+    /// Legt auf IMAP-Servern fehlende Sonderordner an („Sent“, „Drafts“, „Trash“), wie es
+    /// Outlook und Thunderbird auch tun. Nutzt der Server einen Präfix für alle Ordner
+    /// („INBOX.Junk“), kommen die neuen Ordner auch dorthin; lehnt er den Namen ohne Präfix ab,
+    /// wird es mit Präfix versucht. Einmal je Konto und Programmstart. `true`, wenn etwas
+    /// angelegt wurde.
+    async fn ensure_special_folders(&self, account_id: &str, folders: &[Folder]) -> bool {
+        let Ok(account) = self.account(account_id) else { return false };
+        if !matches!(account.incoming, IncomingConfig::Imap(_)) {
+            return false;
+        }
+        let missing: Vec<&str> = [(FolderRole::Sent, "Sent"), (FolderRole::Drafts, "Drafts"), (FolderRole::Trash, "Trash")]
+            .into_iter()
+            .filter(|(role, _)| !folders.iter().any(|f| f.role == *role))
+            .map(|(_, name)| name)
+            .collect();
+        if missing.is_empty() || !self.folders_ensured.lock().unwrap().insert(account_id.to_string()) {
+            return false;
+        }
+        let inbox = folders.iter().find(|f| f.role == FolderRole::Inbox);
+        let delimiter = inbox.and_then(|f| f.delimiter.clone()).or_else(|| folders.iter().find_map(|f| f.delimiter.clone()));
+        let prefix = match (inbox, &delimiter) {
+            (Some(i), Some(d)) => Some(format!("{}{d}", i.path)),
+            _ => None,
+        };
+        let uses_prefix = prefix.as_ref().is_some_and(|p| folders.iter().any(|f| f.role != FolderRole::Inbox && f.path.starts_with(p.as_str())));
+        let mut created = false;
+        for name in missing {
+            let mut tries = Vec::new();
+            match &prefix {
+                Some(p) if uses_prefix => tries.push(format!("{p}{name}")),
+                Some(p) => {
+                    tries.push(name.to_string());
+                    tries.push(format!("{p}{name}"));
+                }
+                None => tries.push(name.to_string()),
+            }
+            for path in tries {
+                let r = self
+                    .with_backend_on(account_id, Lane::Background, Some(SYNC_TIMEOUT), |b| {
+                        let p = path.clone();
+                        Box::pin(async move { b.create_folder(&p).await })
+                    })
+                    .await;
+                match r {
+                    Ok(()) => {
+                        created = true;
+                        break;
+                    }
+                    // Gibt es schon (nur nicht in der Liste): trotzdem neu einlesen.
+                    Err(e) if e.to_uppercase().contains("ALREADYEXISTS") || e.to_lowercase().contains("already exists") => {
+                        created = true;
+                        break;
+                    }
+                    Err(_) => {}
+                }
+            }
+        }
+        created
     }
 
     /// Gleicht einen Ordner ab und meldet Änderungen und neue Mails.
