@@ -7,4 +7,5 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+psl = "2.1.279"
 serde.workspace = true

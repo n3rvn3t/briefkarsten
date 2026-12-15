@@ -78,19 +78,19 @@
   .ring.st-error::after { content: "!"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 800 9px system-ui, sans-serif; color: var(--c); }
   @media (prefers-reduced-motion: no-preference) { .ring.st-sync { animation: bk-spin 1s linear infinite; } }
   .syncpop { --c: #3fae49; position: fixed; z-index: 60; width: 300px; max-height: 70vh; overflow: auto; padding: 12px 14px; background: var(--pane); color: var(--text);
-    border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.2); font-size: 13px; }
+    border: 1px solid var(--border); border-radius: var(--r-xl); box-shadow: 0 10px 30px rgb(0 0 0 / 0.2); font-size: var(--fs-md); }
   .syncpop.st-sync { --c: #e3a21a; }
   .syncpop.st-error { --c: #d13438; }
-  h5 { margin: 0 0 4px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  h5 { margin: 0 0 4px; font-size: var(--fs-md); display: flex; align-items: center; gap: 8px; }
   h5 i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); display: inline-block; }
   .sp-acct { margin-top: 8px; }
   .sp-acct b { font-weight: 600; margin-right: 4px; word-break: break-all; }
-  .muted { color: var(--muted); font-size: 12px; }
+  .muted { color: var(--muted); font-size: var(--fs-sm); }
   .ok { color: #107c10; }
   .bad { color: #c42b1c; }
   :global([data-theme="dark"]) .ok { color: #6ccb5f; }
   :global([data-theme="dark"]) .bad { color: #ff99a4; }
-  .bar { height: 4px; border-radius: 2px; background: var(--border); margin-top: 4px; overflow: hidden; }
+  .bar { height: 4px; border-radius: var(--r-xs); background: var(--border); margin-top: 4px; overflow: hidden; }
   .bar span { display: block; height: 100%; background: var(--accent); }
-  .retry { margin-top: 10px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--accent); }
+  .retry { margin-top: 10px; padding: 5px 10px; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--bg); color: var(--accent); }
 </style>

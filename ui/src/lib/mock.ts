@@ -40,15 +40,15 @@ const base = { account_id: "demo", folder: "INBOX", flagged: false, has_attachme
 const messages: MessageSummary[] = [
   { ...base, id: "1", from: { name: "GitHub", email: "noreply@github.com" }, subject: "[briefkarsten] Neuer Pull Request #12",
     preview: "Ein neuer Pull Request wurde geöffnet: IMAP IDLE-Unterstützung.", date: ago(12), seen: false,
-    avatar: { kind: "favicon", domain: "github.com", candidates: ["https://github.com/favicon.ico"], fallback: ini("G", "#0f6cbd") } },
+    avatar: { kind: "favicon", domain: "github.com", fallback: ini("G", "#0f6cbd") } },
   { ...base, id: "2", from: { name: "Anna Müller", email: "anna.mueller@gmail.com" }, subject: "Treffen am Donnerstag", importance: "high",
     preview: "Hallo Tobi,", date: ago(95), seen: false, avatar: { kind: "initials", ...ini("AM", "#c239b3") } },
   { ...base, id: "3", from: { name: "DHL Paket", email: "versand@dhl-paket-zustellung.info" }, subject: "Ihr Paket kommt heute", flagged: true, keywords: ["$label3"], suspicious: true,
     preview: "Ihre Sendung wird heute zwischen 10 und 14 Uhr zugestellt.", date: ago(240), seen: false,
-    avatar: { kind: "favicon", domain: "dhl-paket-zustellung.info", candidates: ["https://dhl-paket-zustellung.info/favicon.ico"], fallback: ini("DP", "#ca5010") } },
+    avatar: { kind: "favicon", domain: "dhl-paket-zustellung.info", fallback: ini("DP", "#ca5010") } },
   { ...base, id: "5", from: { name: "Rechnungsstelle", email: "rechnung@hetzner.com" }, subject: "Ihre Rechnung November 2026",
     preview: "Im Anhang finden Sie Ihre Rechnung als PDF.", date: ago(3000), seen: true, has_attachments: true,
-    avatar: { kind: "favicon", domain: "hetzner.com", candidates: ["https://hetzner.com/favicon.ico"], fallback: ini("R", "#a4262c") } },
+    avatar: { kind: "favicon", domain: "hetzner.com", fallback: ini("R", "#a4262c") } },
   { ...base, id: "7", from: { name: "Anna Müller", email: "anna.mueller@gmail.com" }, subject: "AW: Treffen am Donnerstag",
     preview: "Passt, dann um 10 im Café am Markt.", date: ago(1500), seen: true, avatar: { kind: "initials", ...ini("AM", "#c239b3") } },
   { ...base, id: "8", from: { name: "Max Mustermann", email: "max.mustermann@web.de" }, subject: "Re: Treffen am Donnerstag", importance: "low",
@@ -83,11 +83,20 @@ const mockContacts = [
 ];
 
 let mockOrder: string[] = [];
+let mockBlocked: string[] = [];
 export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
   if (!mockOrder.length) mockOrder = [account.id, work.id];
   switch (cmd) {
+    case "blocked_senders":
+      return mockBlocked;
+    case "set_blocked_senders":
+      mockBlocked = [...new Set((args.list as string[]).map((x) => x.trim().toLowerCase()))].sort();
+      return mockBlocked;
+    case "block_sender":
+      mockBlocked = [...new Set([...mockBlocked, String(args.entry).toLowerCase()])].sort();
+      return 1;
     case "favicon":
-      return (args?.candidates as string[] | undefined)?.[0] ?? null;
+      return args?.domain ? `https://${args.domain as string}/favicon.ico` : null;
     case "system_fonts":
       return ["Arial", "Bahnschrift", "Calibri", "Cambria", "Candara", "Comic Sans MS", "Consolas", "Constantia", "Corbel",
         "Courier New", "Georgia", "Segoe UI", "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana"];
@@ -112,8 +121,9 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return "Wiedervorlage";
     case "list_outbox":
       return [
-        { account_id: "demo", id: 1, created: Math.floor(Date.now() / 1000) - 600, subject: "Angebot für Projekt Nord", recipients: ["anna.mueller@gmail.com"], attempts: 0, last_error: "" },
-        { account_id: "demo", id: 2, created: Math.floor(Date.now() / 1000) - 300, subject: "AW: Treffen am Donnerstag", recipients: ["max.mustermann@web.de", "anna.mueller@gmail.com"], attempts: 1, last_error: "550 Empfänger unbekannt" },
+        { account_id: "demo", id: 1, created: Math.floor(Date.now() / 1000) - 600, subject: "Angebot für Projekt Nord", recipients: ["anna.mueller@gmail.com"], attempts: 0, last_error: "", send_at: 0 },
+        { account_id: "demo", id: 4, created: Math.floor(Date.now() / 1000) - 60, subject: "Wochenbericht", recipients: ["team@example.org"], attempts: 0, last_error: "", send_at: Math.floor(Date.now() / 1000) + 86400 },
+        { account_id: "demo", id: 2, created: Math.floor(Date.now() / 1000) - 300, subject: "AW: Treffen am Donnerstag", recipients: ["max.mustermann@web.de", "anna.mueller@gmail.com"], attempts: 1, last_error: "550 Empfänger unbekannt", send_at: 0 },
       ];
     case "remove_outbox":
       return null;
@@ -253,6 +263,11 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "set_microsoft_app":
       return null;
     case "send_message":
+      return 3;
+    case "undo_send":
+      return null;
+    case "unsubscribe":
+      return { kind: "done", how: "web" };
     case "save_draft":
     case "discard_draft":
       return null;
@@ -326,6 +341,8 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     }
     case "undo_move":
       return null;
+    case "gpu_active":
+      return true;
     case "hardware_acceleration":
       return false;
     case "get_message": {
@@ -341,6 +358,7 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
           "Die Absenderprüfung ist fehlgeschlagen (SPF: fehlgeschlagen, DKIM: fehlt, DMARC: fehlgeschlagen).",
         ] : [],
         auth_results: summary.suspicious ? "mx.briefkarsten.test; spf=fail smtp.mailfrom=dhl-paket-zustellung.info; dkim=none; dmarc=fail header.from=dhl-paket-zustellung.info" : null,
+        unsubscribe: summary.from.email.endsWith("github.com") ? { https: "https://github.com/notifications/unsubscribe/42", mailto: null, mailto_subject: null, one_click: true } : null,
         invites: summary.subject.startsWith("Treffen") ? [{ ...mockInvite, id: mockEvents.find((e) => e.uid === mockInvite.uid)?.id ?? 0 }] : [] } satisfies Message;
     }
   }

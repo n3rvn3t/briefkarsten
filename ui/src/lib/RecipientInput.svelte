@@ -168,7 +168,7 @@
   .field:focus-within { border-bottom-color: var(--accent); }
   .chip {
     display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 1px 2px 1px 8px;
-    border-radius: 999px; font-size: 13px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    border-radius: var(--r-pill); font-size: var(--fs-md); line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     background: var(--accent-soft); color: var(--text); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
   }
   .chip.bad { background: #fde7e9; color: #a4262c; border-color: #f1aeb5; }
@@ -179,12 +179,12 @@
   input { font: inherit; color: var(--text); background: transparent; padding: 3px 2px; border: 0; width: 100%; outline: none; }
   .list {
     position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; min-width: 280px; max-width: 420px; margin: 0; padding: 4px; list-style: none;
-    background: var(--pane); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+    background: var(--pane); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-pop);
   }
-  .list button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; border-radius: 6px; text-align: left; }
+  .list button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; border-radius: var(--r-md); text-align: left; }
   .txt { display: flex; flex-direction: column; min-width: 0; }
   .list button.on { background: var(--hover); }
-  .n { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .n { font-size: var(--fs-md); display: flex; align-items: center; gap: 6px; }
   .h { display: inline-flex; color: var(--muted); }
-  .e { font-size: 12px; color: var(--muted); }
+  .e { font-size: var(--fs-sm); color: var(--muted); }
 </style>

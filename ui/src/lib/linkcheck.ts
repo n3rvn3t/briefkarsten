@@ -185,3 +185,15 @@ function decodeSafe(s: string): string {
     return s;
   }
 }
+
+/**
+ * Adresse für die Linkleiste in drei Teile zerlegen: Schema („https://“), Rechnername
+ * (hervorgehoben) und Rest. Der Rest wird in der Leiste bei Platzmangel mit „…“ gekürzt,
+ * der Rechnername bleibt immer ganz sichtbar.
+ */
+export function splitUrl(url: string): { scheme: string; host: string; rest: string } {
+  const m = /^([a-z][a-z0-9+.-]*:(?:\/\/)?)([^/?#]*)(.*)$/i.exec(url);
+  if (!m) return { scheme: "", host: "", rest: url };
+  // mailto:name@host: alles als Rechnername zeigen.
+  return { scheme: m[1], host: m[2], rest: m[3] };
+}

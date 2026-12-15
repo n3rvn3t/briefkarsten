@@ -197,6 +197,28 @@ pub fn auth_failure(results: &[String]) -> Option<String> {
     })
 }
 
+/// Hat der eigene Mailserver den Absender per DMARC bestätigt? Nur dann darf die Liste
+/// das Logo der Absender-Domain zeigen, sonst trüge eine gefälschte Mail das echte Logo.
+/// Gilt nur der oberste Kopf; nennt er `header.from`, muss das zur Absenderadresse passen.
+pub fn sender_verified(results: &[String], from_email: &str) -> bool {
+    let Some(top) = results.first() else { return false };
+    if result_of(top, "dmarc").as_deref() != Some("pass") {
+        return false;
+    }
+    let domain = from_email.rsplit_once('@').map(|(_, d)| d.trim().to_ascii_lowercase()).unwrap_or_default();
+    let lower = top.to_ascii_lowercase();
+    // Der Wert hinter dem dmarc=pass gehörenden header.from (bis zum nächsten Trenner).
+    let after = &lower[lower.find("dmarc=pass").unwrap_or(0)..];
+    let section = after.split(';').next().unwrap_or("");
+    match section.find("header.from=") {
+        Some(i) => {
+            let v: String = section[i + 12..].chars().take_while(|c| !c.is_whitespace() && *c != ';' && *c != ')').collect();
+            !domain.is_empty() && v.trim_matches('"') == domain
+        }
+        None => !domain.is_empty(),
+    }
+}
+
 /// Typische Wörter aus Spam-Mails (Glücksspiel, Gewinne, schnelles Geld, Potenzmittel).
 const SPAM_WORDS: &[&str] = &[
     "casino", "bonus", "jackpot", "free spins", "freispiele", "deposit", "einzahlung", "slots", "bet", "wette", "poker",
@@ -252,6 +274,19 @@ pub fn reasons(name: Option<&str>, email: &str, auth_results: &[String]) -> Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dmarc_bestaetigt_den_absender() {
+        let ok = vec!["mx.example; spf=pass; dkim=pass header.d=dhl.de; dmarc=pass header.from=dhl.de".to_string()];
+        assert!(sender_verified(&ok, "news@dhl.de"));
+        assert!(!sender_verified(&ok, "news@dhl-paket.info"));
+        assert!(sender_verified(&["mx; dmarc=pass".to_string()], "a@firma.de"));
+        assert!(!sender_verified(&["mx; spf=pass; dkim=pass; dmarc=none".to_string()], "a@firma.de"));
+        assert!(!sender_verified(&["mx; dmarc=fail header.from=firma.de".to_string()], "a@firma.de"));
+        assert!(!sender_verified(&[], "a@firma.de"));
+        // Nur der oberste Kopf zählt (tiefere kann der Absender selbst mitschicken).
+        assert!(!sender_verified(&["mx; dmarc=none".to_string(), "x; dmarc=pass".to_string()], "a@firma.de"));
+    }
 
     #[test]
     fn marke_von_fremder_domain() {

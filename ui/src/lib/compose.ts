@@ -20,6 +20,8 @@ export interface ComposeInit {
   files?: OutgoingAttachment[];
   /** Eintrag im Postausgang, der durch diese Fassung ersetzt wird. */
   outbox?: { accountId: string; id: number } | null;
+  /** Inhalt ist noch nirgends gespeichert (etwa nach „Rückgängig“): beim Schließen als Entwurf sichern. */
+  unsaved?: boolean;
   /** Wichtigkeit (hoch/niedrig); fehlt = normal. */
   importance?: Importance;
 }

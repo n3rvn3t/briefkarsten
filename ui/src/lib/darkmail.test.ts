@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { contrast, darkBg, darken, darkenAll, darkText, DARK_BASE, formatColor, hasLoadableUrl, isDark, parseColor, setDark, type Rgba } from "./darkmail";
+import { contrast, darkBg, darken, darkenAll, darkText, DARK_BASE, formatColor, hasLoadableUrl, isDark, parseColor, setDark, supportsDark, type Rgba } from "./darkmail";
 
 const L = (c: Rgba) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
@@ -79,6 +79,17 @@ describe("Mail abdunkeln", () => {
     d.body.innerHTML = body;
     return d;
   }
+
+  it("lässt schon dunkel gestaltete Mails unangetastet", () => {
+    const d = doc(`<p id="t" style="color: #eeeeee">Hallo</p>`);
+    d.body.style.backgroundColor = "#111111";
+    setDark(d, true);
+    expect(isDark(d)).toBe(true);
+    expect(d.getElementById("t")!.style.getPropertyValue("color")).toBe("rgb(238, 238, 238)");
+    expect(d.getElementById("t")!.style.getPropertyPriority("color")).toBe("");
+    setDark(d, false);
+    expect(d.body.style.backgroundColor).toBe("rgb(17, 17, 17)");
+  });
 
   it("ändert Text und Hintergrund, aber keine Bilder, und nimmt alles zurück", () => {
     const d = doc(`<div id="box" style="background-color: #ffffff; color: #000000; padding: 2px">Text
@@ -184,5 +195,33 @@ describe("Lesbarkeit", () => {
     const red = darkText([229, 0, 18, 1], DARK_BASE);
     expect(contrast(red, DARK_BASE)).toBeGreaterThanOrEqual(4.5);
     expect(red[0]).toBeGreaterThan(red[1] + 40);
+  });
+});
+
+describe("Moderne Farbschreibweisen", () => {
+  const near = (c: Rgba | null, want: number[]) => {
+    expect(c).not.toBeNull();
+    c!.slice(0, 3).forEach((v, i) => expect(Math.abs(v - want[i])).toBeLessThan(2));
+  };
+  it("oklch, oklab, lab, lch und color() werden gelesen", () => {
+    near(parseColor("oklch(1 0 0)"), [255, 255, 255]);
+    near(parseColor("oklch(0 0 0)"), [0, 0, 0]);
+    near(parseColor("oklab(0.628 0.2249 0.1258)"), [255, 0, 0]);
+    near(parseColor("oklch(62.8% 0.2577 29.23)"), [255, 0, 0]);
+    near(parseColor("lab(54.29 80.82 69.89)"), [255, 0, 0]);
+    near(parseColor("lch(100 0 0)"), [255, 255, 255]);
+    near(parseColor("color(srgb 0 0.5 1)"), [0, 128, 255]);
+    near(parseColor("color(display-p3 1 1 1)"), [255, 255, 255]);
+    expect(parseColor("oklch(0.5 0.1 120 / 0.5)")![3]).toBeCloseTo(0.5);
+    expect(parseColor("hwb(0 0% 0%)")).toBeNull();
+  });
+});
+
+describe("Eigene dunkle Darstellung", () => {
+  it("erkennt color-scheme und prefers-color-scheme", () => {
+    expect(supportsDark(":root{color-scheme:light dark}")).toBe(true);
+    expect(supportsDark("@media (prefers-color-scheme: dark) { body { background: #000 } }")).toBe(true);
+    expect(supportsDark("body{color-scheme: light}")).toBe(false);
+    expect(supportsDark("p{color:red}")).toBe(false);
   });
 });

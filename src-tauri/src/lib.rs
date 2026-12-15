@@ -85,15 +85,15 @@ fn show_notification_with_image(app: &AppHandle, title: &str, body: &str, image:
 }
 
 /// Avatar des Absenders als PNG im Cache-Ordner ablegen: Logo der Domain, wenn „Logos“
-/// eingestellt ist und es eines gibt, sonst Initialen.
-async fn notification_avatar(app: &AppHandle, from: &Address) -> Option<std::path::PathBuf> {
+/// eingestellt ist, der Absender per DMARC bestätigt ist und es eines gibt, sonst Initialen.
+async fn notification_avatar(app: &AppHandle, from: &Address, verified: bool) -> Option<std::path::PathBuf> {
     let state = app.state::<AppState>();
-    let logos = state.avatar_logos.load(std::sync::atomic::Ordering::Relaxed);
+    let logos = state.avatar_logos.load(std::sync::atomic::Ordering::Relaxed) && verified;
     let av = avatar::avatar_for(from.name.as_deref(), &from.email);
     let (fallback, logo) = match av {
-        avatar::Avatar::Favicon { domain, candidates, fallback } if logos => {
+        avatar::Avatar::Favicon { domain, fallback } if logos => {
             let bytes = match state.engine() {
-                Ok(engine) => favicons::load(&engine, &domain, &candidates).await.ok().flatten().map(|(_, b)| b),
+                Ok(engine) => favicons::load(&engine, &domain).await.ok().flatten().map(|(_, b)| b),
                 Err(_) => None,
             };
             (fallback, bytes)
@@ -143,8 +143,9 @@ impl Notify for Events {
                 // Eine einzelne Mail: mit Absenderbild (Logo oder Initialen, je nach Einstellung).
                 let app = self.0.clone();
                 let from = m.from.clone();
+                let verified = m.verified == Some(true);
                 tauri::async_runtime::spawn(async move {
-                    match notification_avatar(&app, &from).await {
+                    match notification_avatar(&app, &from, verified).await {
                         Some(path) => { let _ = show_notification_with_image(&app, &title, &body, &path); }
                         None => { let _ = show_notification(&app, &title, &body); }
                     }
@@ -191,6 +192,9 @@ struct SummaryWithAvatar {
 impl From<MessageSummary> for SummaryWithAvatar {
     fn from(summary: MessageSummary) -> Self {
         let avatar = avatar::avatar_for(summary.from.name.as_deref(), &summary.from.email);
+        // Markenlogo nur, wenn der eigene Mailserver den Absender per DMARC bestätigt hat.
+        // Sonst könnte eine gefälschte Mail mit dem echten Logo vertrauenswürdig wirken.
+        let avatar = if summary.verified == Some(true) { avatar } else { avatar::initials_only(avatar) };
         let to_avatar = summary.to.first().map(|a| avatar::avatar_for(a.name.as_deref(), &a.email));
         let suspicious = mail_core::phishing::name_mismatch(summary.from.name.as_deref(), &summary.from.email).is_some();
         Self { summary, avatar, to_avatar, suspicious }
@@ -221,6 +225,8 @@ struct MessageView {
     spam: Vec<String>,
     /// Oberster Kopf „Authentication-Results“ (für „Details“).
     auth_results: Option<String>,
+    /// Abbestellen laut `List-Unsubscribe`, falls angegeben.
+    unsubscribe: Option<mail_core::parse::Unsubscribe>,
 }
 
 #[derive(Serialize)]
@@ -410,6 +416,7 @@ fn get_outbox_message(state: State<'_, AppState>, account_id: String, id: i64) -
         to: head.to.into_iter().take(5).collect(),
         keywords: Vec::new(),
         importance: head.importance,
+        verified: None,
     };
     let m = mail_core::parse::to_message(summary, &raw);
     let images = || mail_core::parse::inline_images(&raw).into_iter().map(|(cid, mime, data)| (cid, (mime, data))).collect();
@@ -432,6 +439,7 @@ fn get_outbox_message(state: State<'_, AppState>, account_id: String, id: i64) -
         phishing: Vec::new(),
         spam: Vec::new(),
         auth_results: None,
+        unsubscribe: None,
     })
 }
 
@@ -462,6 +470,30 @@ async fn send_outbox(app: AppHandle, state: State<'_, AppState>) -> Result<usize
     Ok(sent)
 }
 
+/// Blockierte Absender (Adressen oder `@domain`), für alle Konten.
+#[tauri::command]
+fn blocked_senders(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    state.engine()?.blocked_senders()
+}
+
+#[tauri::command]
+fn set_blocked_senders(state: State<'_, AppState>, list: Vec<String>) -> Result<Vec<String>, String> {
+    state.engine()?.set_blocked_senders(list)
+}
+
+/// Absender blockieren; vorhandene Mails von ihm wandern aus allen Posteingängen in Junk.
+#[tauri::command]
+async fn block_sender(app: AppHandle, state: State<'_, AppState>, entry: String) -> Result<usize, String> {
+    let engine = state.engine()?;
+    let n = engine.block_sender(&entry).await?;
+    if n > 0 {
+        for acc in engine.accounts() {
+            let _ = app.emit("mail://changed", Changed { account_id: acc.id, folder: None });
+        }
+    }
+    Ok(n)
+}
+
 #[tauri::command]
 fn get_rules(state: State<'_, AppState>, account_id: String) -> Result<Vec<mail_core::rules::Rule>, String> {
     state.engine()?.rules(&account_id)
@@ -482,8 +514,8 @@ async fn run_rules(app: AppHandle, state: State<'_, AppState>, account_id: Strin
 
 /// Wiedervorlage bis `until` (Unix-Sekunden); gibt den Ordner „Wiedervorlage“ zurück.
 #[tauri::command]
-async fn snooze_message(state: State<'_, AppState>, account_id: String, folder: String, id: String, until: i64) -> Result<String, String> {
-    state.engine()?.snooze(&account_id, &folder, &id, until).await
+async fn snooze_message(state: State<'_, AppState>, account_id: String, folder: String, id: String, until: i64, unless_reply: Option<bool>) -> Result<String, String> {
+    state.engine()?.snooze(&account_id, &folder, &id, until, unless_reply.unwrap_or(false)).await
 }
 
 /// Zeitpunkte der Wiedervorlage für die Mails im Ordner „Wiedervorlage“ (Nachrichten-ID, Unix-Sekunden).
@@ -1022,6 +1054,8 @@ async fn get_message(
         let images = mail_core::parse::inline_images(&raw).into_iter().map(|(cid, mime, data)| (cid, (mime, data))).collect();
         mail_core::html::sanitize(html, images, allow)
     });
+    let mut m = m;
+    m.summary.verified = Some(mail_core::phishing::sender_verified(&m.auth_results, &m.summary.from.email));
     let phishing = mail_core::phishing::reasons(m.summary.from.name.as_deref(), &m.summary.from.email, &m.auth_results);
     let spam = mail_core::phishing::spam_reasons(m.summary.from.name.as_deref(), &m.summary.from.email, &m.summary.subject, &m.auth_results);
     Ok(MessageView {
@@ -1040,7 +1074,49 @@ async fn get_message(
         phishing,
         spam,
         auth_results: m.auth_results.into_iter().next(),
+        unsubscribe: mail_core::parse::unsubscribe(&raw),
     })
+}
+
+/// Ergebnis von „Abbestellen“: erledigt (Ein-Klick oder Mail) oder eine Webseite zum Öffnen.
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+enum UnsubscribeResult {
+    Done { how: String },
+    Open { url: String },
+}
+
+/// Newsletter abbestellen. Bevorzugt Ein-Klick (RFC 8058), sonst eine Abbestell-Mail über
+/// den Postausgang; bleibt nur eine Webseite, öffnet die Oberfläche sie nach Rückfrage.
+#[tauri::command]
+async fn unsubscribe(app: AppHandle, state: State<'_, AppState>, account_id: String, folder: String, id: String) -> Result<UnsubscribeResult, String> {
+    let engine = state.engine()?;
+    let raw = engine.raw(&account_id, &folder, &id).await?;
+    let u = mail_core::parse::unsubscribe(&raw).ok_or("Diese Mail bietet kein Abbestellen an")?;
+    if u.one_click {
+        if let Some(url) = &u.https {
+            mail_auth::web::unsubscribe_one_click(url).await?;
+            return Ok(UnsubscribeResult::Done { how: "web".into() });
+        }
+    }
+    if let Some(to) = &u.mailto {
+        let draft = Draft {
+            to: vec![Address { name: None, email: to.clone() }],
+            subject: u.mailto_subject.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "unsubscribe".into()),
+            text: "unsubscribe".into(),
+            ..Default::default()
+        };
+        let qid = engine.queue(&account_id, &draft, 0)?;
+        Events(app.clone()).outbox(&account_id);
+        tauri::async_runtime::spawn(async move {
+            engine.deliver_queued(&account_id, qid, &Events(app)).await;
+        });
+        return Ok(UnsubscribeResult::Done { how: "mail".into() });
+    }
+    match u.https {
+        Some(url) => Ok(UnsubscribeResult::Open { url }),
+        None => Err("Diese Mail bietet kein Abbestellen an".into()),
+    }
 }
 
 /// Dateiendungen, die Briefkarsten nie direkt öffnet, nur speichert.
@@ -1236,25 +1312,44 @@ async fn send_message(
     draft: Draft,
     draft_id: Option<String>,
     replace_id: Option<String>,
-) -> Result<Option<String>, String> {
+    send_at: Option<i64>,
+) -> Result<i64, String> {
     let engine = state.engine()?;
-    // Sofort in den Postausgang, damit der Editor gleich schließt; gesendet wird im Hintergrund.
-    let id = engine.queue(&account_id, &draft)?;
+    // Sofort in den Postausgang, damit der Editor gleich schließt; gesendet wird im Hintergrund,
+    // mit `send_at` erst zu diesem Zeitpunkt (Senden rückgängig, Später senden).
+    let send_at = send_at.filter(|t| *t > chrono::Utc::now().timestamp()).unwrap_or(0);
+    let id = engine.queue(&account_id, &draft, send_at)?;
     Events(app.clone()).outbox(&account_id);
     tauri::async_runtime::spawn(async move {
         let notify = Events(app);
-        engine.deliver_queued(&account_id, id, &notify).await;
+        // Der Inhalt liegt jetzt im Postausgang; der Entwurf wird nicht mehr gebraucht.
         if let Some(d) = draft_id {
             if let Err(e) = engine.discard_draft(&account_id, &d, replace_id).await {
-                notify.error(&account_id, &format!("Gesendet, aber der Entwurf konnte nicht entfernt werden: {e}"));
+                notify.error(&account_id, &format!("Der Entwurf konnte nicht entfernt werden: {e}"));
             }
         }
+        let wait = send_at - chrono::Utc::now().timestamp();
+        if wait > 0 {
+            // Kurze Wartezeit (Rückgängig) hier abwarten; Späteres übernimmt `send_due`.
+            if wait > 120 {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(wait as u64)).await;
+        }
+        engine.deliver_queued(&account_id, id, &notify).await;
         // „Gesendete Elemente“ nachziehen.
         if let Err(e) = engine.sync_account(&account_id, &notify).await {
             notify.error(&account_id, &e);
         }
     });
-    Ok(None)
+    Ok(id)
+}
+
+/// „Rückgängig“ nach dem Senden: die Mail bleibt im Postausgang und wird nicht gesendet,
+/// bis sie im Editor erneut gesendet oder verworfen wird.
+#[tauri::command]
+fn undo_send(state: State<'_, AppState>, account_id: String, id: i64) -> Result<(), String> {
+    state.engine()?.undo_send(&account_id, id)
 }
 
 #[tauri::command]
@@ -1330,6 +1425,15 @@ fn start(app: &AppHandle, state: &AppState, engine: Result<Arc<Engine>, String>)
         loop {
             polling.sync_all(&notify).await;
             tokio::time::sleep(SYNC_INTERVAL).await;
+        }
+    });
+    // Geplante Mails (Später senden, auch nach einem Neustart) zu ihrem Zeitpunkt senden.
+    let (handle, due) = (app.clone(), engine.clone());
+    tauri::async_runtime::spawn(async move {
+        let notify = Events(handle);
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            due.send_due(&notify).await;
         }
     });
     start_idle(app.clone(), engine.clone());
@@ -1547,6 +1651,7 @@ pub fn run() {
             app_status,
             favicons::favicon,
             memory::hardware_acceleration,
+            memory::gpu_active,
             memory::set_hardware_acceleration,
             fonts::system_fonts,
             update::check_update,
@@ -1560,6 +1665,11 @@ pub fn run() {
             snooze_message,
             list_snoozed,
             snooze_labels,
+            blocked_senders,
+            set_blocked_senders,
+            block_sender,
+            undo_send,
+            unsubscribe,
             get_rules,
             set_rules,
             run_rules,

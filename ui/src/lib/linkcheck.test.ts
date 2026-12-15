@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkLink, domainInText, registrableDomain } from "./linkcheck";
+import { checkLink, domainInText, registrableDomain, splitUrl } from "./linkcheck";
 
 describe("Linkprüfung", () => {
   it("registrierbare Domain", () => {
@@ -74,5 +74,14 @@ describe("strengere Bewertung typischer Spam-Links", () => {
     // Gewöhnliche Subdomains, die zufällig wie eine Domain aussehen, sind kein Tarnversuch.
     expect(lvl("https://news.de.shop-canda.com/abc?x=1")).toBe("ok");
     expect(lvl("https://mail.shop.de.example.com/")).toBe("ok");
+  });
+});
+
+describe("Adresse für die Linkleiste", () => {
+  it("trennt Schema, Rechner und Rest", () => {
+    expect(splitUrl("https://www.dhl.de/de/verfolgen.html?x=1")).toEqual({ scheme: "https://", host: "www.dhl.de", rest: "/de/verfolgen.html?x=1" });
+    expect(splitUrl("http://e.customeriomail.com")).toEqual({ scheme: "http://", host: "e.customeriomail.com", rest: "" });
+    expect(splitUrl("mailto:anna@firma.de")).toEqual({ scheme: "mailto:", host: "anna@firma.de", rest: "" });
+    expect(splitUrl("kaputt")).toEqual({ scheme: "", host: "", rest: "kaputt" });
   });
 });

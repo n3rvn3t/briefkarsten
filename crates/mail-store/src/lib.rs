@@ -22,7 +22,7 @@ pub type Result<T> = std::result::Result<T, StoreError>;
 /// Länge des Rohschlüssels in Bytes (256 Bit).
 pub const KEY_LEN: usize = 32;
 
-const SCHEMA_VERSION: i32 = 5;
+const SCHEMA_VERSION: i32 = 6;
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS folders (
@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS messages (
     recipients   TEXT NOT NULL DEFAULT '',
     keywords     TEXT NOT NULL DEFAULT '',
     importance   INTEGER NOT NULL DEFAULT 0,
+    verified     INTEGER,
     PRIMARY KEY (account_id, folder, id)
 );
 CREATE INDEX IF NOT EXISTS messages_by_date ON messages(account_id, folder, date DESC);
@@ -142,6 +143,9 @@ pub struct OutboxItem {
     pub recipients: Vec<String>,
     pub attempts: u32,
     pub last_error: String,
+    /// Frühester Sendezeitpunkt (Unix-Sekunden); 0 = sofort. Für „Senden rückgängig“
+    /// (wenige Sekunden) und „Später senden“.
+    pub send_at: i64,
 }
 
 pub struct Store {
@@ -190,12 +194,12 @@ fn hex(key: &[u8; KEY_LEN]) -> String {
 }
 
 const SUMMARY_COLS: &str =
-    "account_id, folder, id, from_name, from_email, subject, preview, date, seen, flagged, attachments, recipients, keywords, importance";
+    "account_id, folder, id, from_name, from_email, subject, preview, date, seen, flagged, attachments, recipients, keywords, importance, verified";
 
 /// Wie `SUMMARY_COLS`, aber zum Lesen: Tags vom Server und nur lokal gespeicherte zusammen.
 const READ_COLS: &str = "account_id, folder, id, from_name, from_email, subject, preview, date, seen, flagged, attachments, recipients,
     keywords || ' ' || coalesce((SELECT group_concat(t.keyword, ' ') FROM local_tags t
-        WHERE t.account_id = messages.account_id AND t.folder = messages.folder AND t.id = messages.id), ''), importance";
+        WHERE t.account_id = messages.account_id AND t.folder = messages.folder AND t.id = messages.id), ''), importance, verified";
 
 /// Empfänger als Text: Einträge durch U+001E getrennt, Name und Adresse durch U+001F.
 fn encode_addrs(list: &[Address]) -> String {
@@ -239,7 +243,27 @@ fn summary_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<MessageSummary> {
             out
         },
         importance: mail_core::Importance::from_i64(r.get(13)?),
+        verified: r.get(14)?,
     })
+}
+
+/// OpenSSL (von SQLCipher für Verschlüsselung und Zufallszahlen genutzt) räumt sich
+/// standardmäßig per `atexit` auf, sobald das Programm endet. Laufen dann noch andere
+/// Threads, die gerade in eine Datenbank schreiben (etwa ein Abgleich beim Beenden),
+/// liefert `RAND_bytes()` 0 und SQLCipher meldet „RAND_bytes() returned 0“ beim
+/// Verschlüsseln einer Seite. Mit `OPENSSL_INIT_NO_ATEXIT` bleibt OpenSSL bis zum
+/// letzten Thread nutzbar; den Speicher gibt ohnehin das Betriebssystem frei.
+fn openssl_no_atexit() {
+    use std::sync::Once;
+    static ONCE: Once = Once::new();
+    unsafe extern "C" {
+        fn OPENSSL_init_crypto(opts: u64, settings: *const std::ffi::c_void) -> std::ffi::c_int;
+    }
+    const OPENSSL_INIT_NO_ATEXIT: u64 = 0x0008_0000;
+    // SAFETY: Erlaubter Aufruf vor jeder anderen OpenSSL-Nutzung; ohne Einstellungen (NULL).
+    ONCE.call_once(|| unsafe {
+        OPENSSL_init_crypto(OPENSSL_INIT_NO_ATEXIT, std::ptr::null());
+    });
 }
 
 impl Store {
@@ -254,6 +278,7 @@ impl Store {
     }
 
     fn init(conn: Connection, key: &[u8; KEY_LEN]) -> Result<Self> {
+        openssl_no_atexit();
         // Rohschlüssel (x'…') statt Passphrase: keine Schlüsselableitung nötig.
         conn.execute_batch(&format!("PRAGMA key = \"x'{}'\";", hex(key)))?;
         // Erster echter Zugriff prüft den Schlüssel.
@@ -290,10 +315,25 @@ impl Store {
             // Mails gelten als normal, neue bringen den Wert aus den Kopfzeilen mit.
             conn.execute_batch("ALTER TABLE messages ADD COLUMN importance INTEGER NOT NULL DEFAULT 0;")?;
         }
+        if (1..6).contains(&version) {
+            // Version 6: DMARC-Ergebnis je Mail (Logos nur bei bestätigtem Absender). Ältere
+            // Einträge bleiben „unbekannt“ (NULL) und werden beim Abgleich nachgeholt.
+            conn.execute_batch("ALTER TABLE messages ADD COLUMN verified INTEGER;")?;
+        }
+        if (1..6).contains(&version) {
+            // Absenderbilder werden seit Version 6 anders gesucht (große Symbole, nur Hauptdomain).
+            // Die alten kleinen Favicons verwerfen; die Tabelle legt FAVICONS gleich neu an.
+            conn.execute_batch("DROP TABLE IF EXISTS favicons;")?;
+        }
         // Neue Tabellen sind rein additiv; bei jedem Start sicherstellen (idempotent),
         // so fehlt auch nach einem Zwischenstand keine.
         conn.execute_batch(V3)?;
         conn.execute_batch(OUTBOX)?;
+        // Sendezeitpunkt im Postausgang (0.3.6), rein additiv.
+        let has_send_at = conn.prepare("SELECT send_at FROM outbox LIMIT 0").is_ok();
+        if !has_send_at {
+            conn.execute_batch("ALTER TABLE outbox ADD COLUMN send_at INTEGER NOT NULL DEFAULT 0;")?;
+        }
         conn.execute_batch(LOCAL_TAGS)?;
         conn.execute_batch(FAVICONS)?;
         if version < SCHEMA_VERSION {
@@ -426,13 +466,14 @@ impl Store {
                 }
             }
             let mut ins = tx.prepare(
-                &format!("INSERT INTO messages ({SUMMARY_COLS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)
-                 ON CONFLICT(account_id, folder, id) DO UPDATE SET seen=excluded.seen, flagged=excluded.flagged, keywords=excluded.keywords"),
+                &format!("INSERT INTO messages ({SUMMARY_COLS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)
+                 ON CONFLICT(account_id, folder, id) DO UPDATE SET seen=excluded.seen, flagged=excluded.flagged, keywords=excluded.keywords,
+                 verified=coalesce(excluded.verified, verified)"),
             )?;
             for m in &sync.new_messages {
                 ins.execute(params![
                     account_id, folder, m.id, m.from.name, m.from.email, m.subject, m.preview,
-                    m.date.timestamp(), m.seen, m.flagged, m.has_attachments, encode_addrs(&m.to), m.keywords.join(" "), m.importance.as_i64()
+                    m.date.timestamp(), m.seen, m.flagged, m.has_attachments, encode_addrs(&m.to), m.keywords.join(" "), m.importance.as_i64(), m.verified
                 ])?;
             }
             if let Some(st) = sync.state {
@@ -606,14 +647,37 @@ impl Store {
         let tx = self.conn.transaction()?;
         {
             let mut stmt = tx.prepare(
-                &format!("INSERT INTO messages ({SUMMARY_COLS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)
-                 ON CONFLICT(account_id, folder, id) DO UPDATE SET seen=excluded.seen, flagged=excluded.flagged, keywords=excluded.keywords"),
+                &format!("INSERT INTO messages ({SUMMARY_COLS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)
+                 ON CONFLICT(account_id, folder, id) DO UPDATE SET seen=excluded.seen, flagged=excluded.flagged, keywords=excluded.keywords,
+                 verified=coalesce(excluded.verified, verified)"),
             )?;
             for m in items {
                 stmt.execute(params![
                     m.account_id, m.folder, m.id, m.from.name, m.from.email, m.subject, m.preview,
-                    m.date.timestamp(), m.seen, m.flagged, m.has_attachments, encode_addrs(&m.to), m.keywords.join(" "), m.importance.as_i64()
+                    m.date.timestamp(), m.seen, m.flagged, m.has_attachments, encode_addrs(&m.to), m.keywords.join(" "), m.importance.as_i64(), m.verified
                 ])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Mails ohne DMARC-Ergebnis (aus älteren Versionen), neueste zuerst.
+    pub fn unverified(&self, account_id: &str, folder: &str, limit: u32) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id FROM messages WHERE account_id=?1 AND folder=?2 AND verified IS NULL ORDER BY date DESC LIMIT ?3",
+        )?;
+        let rows = stmt.query_map(params![account_id, folder, limit], |r| r.get(0))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// DMARC-Ergebnisse nachtragen (andere Felder bleiben, wie sie sind).
+    pub fn set_verified(&mut self, account_id: &str, folder: &str, items: &[(String, bool)]) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        {
+            let mut stmt = tx.prepare("UPDATE messages SET verified=?4 WHERE account_id=?1 AND folder=?2 AND id=?3")?;
+            for (id, ok) in items {
+                stmt.execute(params![account_id, folder, id, ok])?;
             }
         }
         tx.commit()?;
@@ -938,16 +1002,16 @@ impl Store {
 
     // ---- Postausgang ----
 
-    pub fn outbox_add(&mut self, sender: &str, recipients: &[String], subject: &str, raw: &[u8]) -> Result<i64> {
+    pub fn outbox_add(&mut self, sender: &str, recipients: &[String], subject: &str, raw: &[u8], send_at: i64) -> Result<i64> {
         self.conn.execute(
-            "INSERT INTO outbox (created, sender, recipients, subject, raw) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![Utc::now().timestamp(), sender, recipients.join("\n"), subject, raw],
+            "INSERT INTO outbox (created, sender, recipients, subject, raw, send_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![Utc::now().timestamp(), sender, recipients.join("\n"), subject, raw, send_at],
         )?;
         Ok(self.conn.last_insert_rowid())
     }
 
     pub fn outbox(&self) -> Result<Vec<OutboxItem>> {
-        let mut stmt = self.conn.prepare("SELECT id, created, subject, recipients, attempts, last_error FROM outbox ORDER BY id")?;
+        let mut stmt = self.conn.prepare("SELECT id, created, subject, recipients, attempts, last_error, send_at FROM outbox ORDER BY id")?;
         let rows = stmt.query_map([], |r| {
             let rcpt: String = r.get(3)?;
             Ok(OutboxItem {
@@ -957,6 +1021,7 @@ impl Store {
                 recipients: rcpt.split('\n').filter(|s| !s.is_empty()).map(String::from).collect(),
                 attempts: r.get(4)?,
                 last_error: r.get(5)?,
+                send_at: r.get(6)?,
             })
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
@@ -1016,6 +1081,7 @@ mod tests {
             to: vec![Address { name: Some("Anna".into()), email: "anna@example.net".into() }, Address { name: None, email: "b@c.de".into() }],
             keywords: vec![],
             importance: Default::default(),
+            verified: Some(true),
         }
     }
 
@@ -1115,7 +1181,8 @@ mod tests {
             let v1 = SCHEMA
                 .replace("    recipients   TEXT NOT NULL DEFAULT '',\n", "")
                 .replace("    keywords     TEXT NOT NULL DEFAULT '',\n", "")
-                .replace("    importance   INTEGER NOT NULL DEFAULT 0,\n", "");
+                .replace("    importance   INTEGER NOT NULL DEFAULT 0,\n", "")
+                .replace("    verified     INTEGER,\n", "");
             assert_ne!(v1, SCHEMA);
             conn.execute_batch(&v1).unwrap();
             conn.execute_batch(
@@ -1131,6 +1198,11 @@ mod tests {
         assert!(old.to.is_empty());
         assert!(old.keywords.is_empty());
         assert_eq!(old.importance, mail_core::Importance::Normal);
+        assert_eq!(old.verified, None);
+        assert_eq!(s.unverified("a", "Sent", 10).unwrap(), ["1"]);
+        s.set_verified("a", "Sent", &[("1".into(), true)]).unwrap();
+        assert_eq!(s.summary("a", "Sent", "1").unwrap().unwrap().verified, Some(true));
+        assert!(s.unverified("a", "Sent", 10).unwrap().is_empty());
         s.set_keyword("a", "Sent", "1", "$label1", true).unwrap();
         s.set_keyword("a", "Sent", "1", "projekt", true).unwrap();
         s.set_keyword("a", "Sent", "1", "$Label1", false).unwrap();
@@ -1250,7 +1322,8 @@ mod tests {
     #[test]
     fn outbox_roundtrip() {
         let mut s = Store::in_memory().unwrap();
-        let id = s.outbox_add("ich@x.de", &["a@b.de".into(), "c@d.de".into()], "Hallo", b"raw").unwrap();
+        let id = s.outbox_add("ich@x.de", &["a@b.de".into(), "c@d.de".into()], "Hallo", b"raw", 42).unwrap();
+        assert_eq!(s.outbox().unwrap()[0].send_at, 42);
         let list = s.outbox().unwrap();
         assert_eq!(list.len(), 1);
         assert_eq!((list[0].subject.as_str(), list[0].recipients.len(), list[0].attempts), ("Hallo", 2, 0));

@@ -26,6 +26,7 @@ header: Some(
         ),
         has_attachments: false,
         importance: Normal,
+        verified: false,
     },
 )
 draft: DraftInfo {
@@ -74,6 +75,7 @@ body: Some(
         attachments: [],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 
@@ -101,6 +103,7 @@ header: Some(
         ),
         has_attachments: false,
         importance: Normal,
+        verified: false,
     },
 )
 draft: DraftInfo {
@@ -132,6 +135,7 @@ body: Some(
         attachments: [],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 
@@ -155,6 +159,7 @@ header: Some(
         ),
         has_attachments: false,
         importance: Normal,
+        verified: false,
     },
 )
 draft: DraftInfo {
@@ -186,6 +191,7 @@ body: Some(
         attachments: [],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 
@@ -211,6 +217,7 @@ header: Some(
         ),
         has_attachments: true,
         importance: Normal,
+        verified: false,
     },
 )
 draft: DraftInfo {
@@ -264,6 +271,7 @@ body: Some(
         ],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 attachment_data(3): Some(("logo.png", "image/png", "256 Bytes, 4242dc5249c33625"))
@@ -293,6 +301,7 @@ header: Some(
         ),
         has_attachments: false,
         importance: Normal,
+        verified: false,
     },
 )
 draft: DraftInfo {
@@ -324,6 +333,7 @@ body: Some(
         attachments: [],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 
@@ -349,6 +359,7 @@ header: Some(
         ),
         has_attachments: true,
         importance: Normal,
+        verified: false,
     },
 )
 draft: DraftInfo {
@@ -400,6 +411,7 @@ body: Some(
             },
         ],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 attachment_data(2): Some(("Anhang 1", "text/calendar", "242 Bytes, 448c0f5427969d89"))
@@ -425,6 +437,7 @@ header: Some(
         ),
         has_attachments: true,
         importance: Normal,
+        verified: false,
     },
 )
 draft: DraftInfo {
@@ -462,6 +475,7 @@ body: Some(
         ],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 attachment_data(2): Some(("Anhang 1", "message/rfc822", "148 Bytes, c040a96820476c3e"))
@@ -487,6 +501,7 @@ header: Some(
         ),
         has_attachments: false,
         importance: Normal,
+        verified: false,
     },
 )
 draft: DraftInfo {
@@ -527,6 +542,7 @@ body: Some(
         attachments: [],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 
@@ -543,6 +559,7 @@ header: Some(
         date: None,
         has_attachments: true,
         importance: Normal,
+        verified: false,
     },
 )
 draft: DraftInfo {
@@ -571,6 +588,7 @@ body: Some(
         ],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 attachment_data(0): Some(("Anhang 1", "multipart/mixed", "60 Bytes, b774a253d1a6f17f"))
@@ -593,6 +611,7 @@ header: Some(
         ),
         has_attachments: false,
         importance: Normal,
+        verified: false,
     },
 )
 draft: DraftInfo {
@@ -630,6 +649,7 @@ body: Some(
         attachments: [],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 
@@ -655,6 +675,7 @@ header: Some(
         ),
         has_attachments: false,
         importance: Normal,
+        verified: false,
     },
 )
 draft: DraftInfo {
@@ -682,6 +703,7 @@ body: Some(
         attachments: [],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 
@@ -698,6 +720,7 @@ header: Some(
         date: None,
         has_attachments: false,
         importance: Normal,
+        verified: false,
     },
 )
 draft: DraftInfo {
@@ -720,6 +743,7 @@ body: Some(
         attachments: [],
         invites: [],
         auth_results: [],
+        unsubscribe: None,
     },
 )
 

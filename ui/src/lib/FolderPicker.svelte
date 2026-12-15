@@ -81,26 +81,26 @@
     display: flex; align-items: center; justify-content: center; z-index: 20;
   }
   .dialog {
-    width: 400px; max-height: 80vh; padding: 18px 20px; background: var(--pane); color: var(--text); border-radius: 8px;
-    box-shadow: 0 12px 40px rgb(0 0 0 / 0.3); display: flex; flex-direction: column; gap: 10px;
+    width: 400px; max-height: 80vh; padding: 18px 20px; background: var(--pane); color: var(--text); border-radius: var(--r-lg);
+    box-shadow: var(--shadow-dialog); display: flex; flex-direction: column; gap: 10px;
   }
-  h2 { margin: 0; font-size: 17px; font-weight: 600; }
+  h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
   input {
     font: inherit; color: var(--text); background: var(--bg); padding: 6px 8px;
-    border: 1px solid var(--border); border-radius: 4px;
+    border: 1px solid var(--border); border-radius: var(--r-sm);
   }
   input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  .tree { overflow-y: auto; min-height: 120px; max-height: 50vh; border: 1px solid var(--border); border-radius: 4px; padding: 4px; }
+  .tree { overflow-y: auto; min-height: 120px; max-height: 50vh; border: 1px solid var(--border); border-radius: var(--r-sm); padding: 4px; }
   .tree button {
-    display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border-radius: 4px; text-align: left; font-size: 13px;
+    display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border-radius: var(--r-sm); text-align: left; font-size: var(--fs-md);
   }
   .tree button :global(svg) { color: var(--muted); flex: none; }
   .tree button:hover { background: var(--hover); }
   .tree button.active { background: var(--accent-soft); }
   .tree span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .hint { margin: 8px; font-size: 13px; color: var(--muted); }
+  .hint { margin: 8px; font-size: var(--fs-md); color: var(--muted); }
   .actions { display: flex; justify-content: flex-end; gap: 8px; }
-  .actions button { padding: 6px 14px; border-radius: 4px; border: 1px solid var(--border); }
+  .actions button { padding: 6px 14px; border-radius: var(--r-sm); border: 1px solid var(--border); }
   .actions .primary { border-color: var(--accent-base); background: var(--accent-base); color: #fff; }
   .actions button:disabled { opacity: 0.6; cursor: default; }
 </style>

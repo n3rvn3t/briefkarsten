@@ -24,8 +24,9 @@ const PALETTE: &[&str] = &[
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Avatar {
-    /// Favicon der Domain; `candidates` werden nacheinander probiert.
-    Favicon { domain: String, candidates: Vec<String>, fallback: Initials },
+    /// Logo der Domain. Welche Adressen dafür abgefragt werden, entscheidet allein das
+    /// Backend (`favicons.rs`), und zwar nur auf der registrierbaren Hauptdomain.
+    Favicon { domain: String, fallback: Initials },
     Initials(Initials),
 }
 
@@ -67,13 +68,26 @@ pub fn color_for(email: &str) -> &'static str {
     PALETTE[(h as usize) % PALETTE.len()]
 }
 
-/// Registrierbare Domain grob bestimmen: `news.shop.example.de` → `example.de`.
-/// Reicht für Favicons; eine vollständige Public-Suffix-Liste folgt später.
-pub fn base_domain(domain: &str) -> String {
-    let parts: Vec<&str> = domain.split('.').filter(|p| !p.is_empty()).collect();
-    let two_level = ["co.uk", "com.au", "co.at", "or.at", "co.jp", "com.br"];
-    let keep = if parts.len() >= 3 && two_level.contains(&parts[parts.len() - 2..].join(".").as_str()) { 3 } else { 2 };
-    parts[parts.len().saturating_sub(keep)..].join(".")
+/// Domain, deren Logo abgefragt werden darf: die registrierbare Hauptdomain laut
+/// Public Suffix List (`news.shop.example.co.uk` → `example.co.uk`).
+///
+/// `None`, wenn kein Logo geholt werden soll:
+/// - Die Endung steht nicht in der Liste (etwa interne Namen wie `firma.intern`).
+/// - Die Domain liegt unter einer Plattform, auf der jeder eigene Subdomains anlegen
+///   kann (privater Teil der Liste, etwa `github.io`, `netlify.app`). Dort könnte ein
+///   Absender je Empfänger eine eigene Subdomain nutzen und am Abruf des Logos sehen,
+///   wer die Mail wann geöffnet hat.
+pub fn logo_domain(domain: &str) -> Option<String> {
+    let domain = domain.trim().trim_end_matches('.').to_ascii_lowercase();
+    if domain.is_empty() || domain.parse::<std::net::IpAddr>().is_ok() {
+        return None;
+    }
+    let suffix = psl::suffix(domain.as_bytes())?;
+    if suffix.typ() != Some(psl::Type::Icann) {
+        return None;
+    }
+    let base = psl::domain_str(&domain)?;
+    Some(base.to_string())
 }
 
 pub fn avatar_for(name: Option<&str>, email: &str) -> Avatar {
@@ -85,12 +99,18 @@ pub fn avatar_for(name: Option<&str>, email: &str) -> Avatar {
     if is_freemail(&domain) {
         return Avatar::Initials(fallback);
     }
-    let base = base_domain(&domain);
-    let mut candidates = vec![format!("https://{domain}/favicon.ico")];
-    if base != domain {
-        candidates.push(format!("https://{base}/favicon.ico"));
+    match logo_domain(&domain) {
+        Some(base) if !is_freemail(&base) => Avatar::Favicon { domain: base, fallback },
+        _ => Avatar::Initials(fallback),
     }
-    Avatar::Favicon { domain: base, candidates, fallback }
+}
+
+/// Nur Initialen, etwa wenn der Absender nicht per DMARC bestätigt ist.
+pub fn initials_only(avatar: Avatar) -> Avatar {
+    match avatar {
+        Avatar::Favicon { fallback, .. } => Avatar::Initials(fallback),
+        a => a,
+    }
 }
 
 #[cfg(test)]
@@ -117,17 +137,32 @@ mod tests {
     }
 
     #[test]
-    fn company_gets_favicon_with_base_domain() {
+    fn company_gets_favicon_of_main_domain() {
         match avatar_for(None, "newsletter@news.github.com") {
-            Avatar::Favicon { domain, candidates, .. } => {
-                assert_eq!(domain, "github.com");
-                assert_eq!(candidates, vec![
-                    "https://news.github.com/favicon.ico".to_string(),
-                    "https://github.com/favicon.ico".to_string(),
-                ]);
-            }
+            Avatar::Favicon { domain, .. } => assert_eq!(domain, "github.com"),
             other => panic!("unerwartet: {other:?}"),
         }
-        assert_eq!(base_domain("shop.example.co.uk"), "example.co.uk");
+        assert_eq!(logo_domain("shop.example.co.uk").as_deref(), Some("example.co.uk"));
+        assert_eq!(logo_domain("a.b.c.example.de").as_deref(), Some("example.de"));
+        assert_eq!(logo_domain("Mail.Example.COM.").as_deref(), Some("example.com"));
+    }
+
+    #[test]
+    fn keine_logos_von_plattformen_und_unbekannten_endungen() {
+        // Jeder kann sich hier Subdomains anlegen: kein Abruf.
+        assert_eq!(logo_domain("tracker123.github.io"), None);
+        assert_eq!(logo_domain("x.netlify.app"), None);
+        assert_eq!(logo_domain("github.io"), None);
+        assert_eq!(logo_domain("server.firma.intern"), None);
+        assert_eq!(logo_domain("192.168.1.1"), None);
+        assert_eq!(logo_domain("co.uk"), None);
+        assert!(matches!(avatar_for(None, "a@user42.github.io"), Avatar::Initials(_)));
+        // Freemail auch über Subdomain nicht.
+        assert!(matches!(avatar_for(None, "a@mx.gmail.com"), Avatar::Initials(_)));
+    }
+
+    #[test]
+    fn nur_initialen() {
+        assert!(matches!(initials_only(avatar_for(None, "a@github.com")), Avatar::Initials(_)));
     }
 }

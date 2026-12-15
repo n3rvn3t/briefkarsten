@@ -69,11 +69,12 @@ export const MENUS: readonly MenuDef[] = [
       { id: "category", label: "Tag", group: 2 }, { id: "archive", label: "Archivieren", group: 3 },
       { id: "move", label: "Verschieben …", group: 3 }, { id: "copy", label: "Kopieren …", group: 3 },
       { id: "print", label: "Drucken / als PDF …", group: 3 }, { id: "source", label: "Quellcode anzeigen", group: 3 },
-      { id: "junk", label: "Junk", group: 3 }, { id: "delete", label: "Löschen", group: 4 },
+      { id: "junk", label: "Junk", group: 3 }, { id: "block", label: "Absender blockieren", group: 3 },
+      { id: "delete", label: "Löschen", group: 4 },
     ],
-    defaultItems: ["reply", "replyAll", "forward", "unread", "flag", "snooze", "category", "archive", "move", "copy", "print", "source", "junk", "delete"],
+    defaultItems: ["reply", "replyAll", "forward", "unread", "flag", "snooze", "category", "archive", "move", "copy", "print", "source", "junk", "block", "delete"],
     defaultText: null,
-    added: ["source"],
+    added: ["source", "block"],
   },
 ];
 

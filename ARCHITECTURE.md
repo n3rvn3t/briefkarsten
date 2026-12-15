@@ -32,16 +32,18 @@ briefkarsten/
 │   │                 Wichtigkeit als `Importance`, `X-Priority` und `Priority`
 │   ├── mail-auth     Google- und Microsoft-OAuth2 (Auth-Code + PKCE, Loopback-Redirect),
 │   │                 Token-Refresh, Passwörter/Tokens im OS-Schlüsselbund (keyring),
-│   │                 kleine HTTPS-Abrufe (`web`, z. B. Favicons)
+│   │                 kleine HTTPS-Abrufe (`web`: Favicons, Startseiten,
+│   │                 Ein-Klick-Abbestellen nach RFC 8058)
 │   ├── mail-store    Lokaler Cache je Konto, verschlüsselt mit SQLCipher; Ordner,
 │   │                 Kopfdaten, Rohmails, Postausgang; dazu `local.db` für
 │   │                 Kontakte, Kalender und zwischengespeicherte Favicons
 │   ├── mail-pst      Outlook-Datendateien lesen (Microsofts outlook-pst) und
 │   │                 jede Mail als RFC 822 bauen; RTF-Körper → HTML (MS-OXRTFEX)
-│   └── avatar        Absender-Avatare: Favicon-Adressen der Domain,
-│                     Fallback Initialen mit stabiler Farbe
+│   └── avatar        Absender-Avatare: Hauptdomain fürs Logo (Public Suffix
+│                     List, Crate `psl`), Fallback Initialen mit stabiler Farbe
 ├── src-tauri/        Tauri-App: Commands, Events ans Frontend, `engine` (Abgleich,
-│                     Verbindungen, Regeln, Wiedervorlage, PST-Import), Favicon-Cache
+│                     Verbindungen, Regeln, Wiedervorlage, blockierte Absender,
+│                     Offline-Warteschlange, PST-Import), Favicon-Cache
 │                     (`favicons`), Tray, Fensterlage (`winstate`),
 │                     Auto-Update, Datenordner (`paths`), Systemschriften
 ├── ui/               Svelte-Frontend (Drei-Spalten-Layout, Menüleiste, Kalender,
@@ -128,6 +130,23 @@ ein Klick zeigt den Stand je Konto.
 Schrift ist die mitgelieferte Variable Font Inter (OFL), wahlweise die
 Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
 
+Einheitliche Maße (seit 0.3.6) kommen aus CSS-Variablen in `ui/src/app.css`:
+Schriftgrößen `--fs-xs` bis `--fs-xl` (11, 12, 13, 14, 16 und 20 Pixel), Eckenradien
+`--r-xs` bis `--r-xl` (2, 4, 6, 8 und 12 Pixel) und `--r-pill`, Schatten `--shadow-pop` für
+Menüs und `--shadow-dialog` für Dialoge, Dauern `--dur-fast` (120 ms) und `--dur-slow`
+(200 ms). Menüs und Aufklapplisten (`[role=menu]`, `[role=listbox]` ohne Klasse `static`)
+blenden mit der Animation `bk-pop` ein, Hover-Zustände gehen weich über. Meldet der
+Command `gpu_active`, dass die Hardwarebeschleunigung aus ist, setzt `main.ts`
+`data-motion="off"` am Wurzelelement; dann sind alle Animationen und Übergänge aus, weil
+der Prozessor sonst jedes Zwischenbild zeichnen müsste.
+
+Linkleiste (`ui/src/lib/HtmlView.svelte`, seit 0.3.6): Beim Überfahren eines Links in der
+Mail zeigt eine Leiste unten links im Lesebereich die Adresse wie die Statusleiste eines
+Browsers. `splitUrl` (`ui/src/lib/linkcheck.ts`) trennt Schema, Rechnername und Rest,
+damit der Rechnername hervorgehoben wird; zu lange Adressen kürzt CSS hinten mit „…“. Mit
+eingeschalteter Linkprüfung färbt sich die Leiste nach der Einstufung von `checkLink`
+(unauffällig, unklar, gefährlich) und nennt die Gründe in einer zweiten Zeile.
+
 HTML-Mails im dunklen Modus (`ui/src/lib/darkmail.ts`): Kein CSS-Filter mehr über
 der ganzen Mail. Stattdessen liest die App die berechneten Farben jedes Elements im
 Mail-iframe und setzt dunkle Entsprechungen als Inline-Stil: Helligkeit im OKLab-Farbraum
@@ -153,6 +172,15 @@ sehen Logos und Fotos echt aus. Einzige Ausnahme: Ein Bild mit `mix-blend-mode` 
 bekommt die ursprüngliche helle Kachelfarbe als Hintergrund, sonst färbte der dunkle Grund
 das ganze Foto dunkel. Sonne/Mond nimmt nur die eigenen Inline-Werte zurück.
 
+Seit 0.3.6 werden Mails nicht umgefärbt, die selbst eine dunkle Darstellung mitbringen
+(`supportsDark`: `color-scheme` mit „dark“ oder eine Regel `prefers-color-scheme: dark`;
+der iframe bekommt dann `color-scheme: dark`) oder schon dunkel gestaltet sind
+(`alreadyDark`). Eine `<meta name="color-scheme">` mit „dark“ erkennt schon
+`mail_core::html::sanitize` (`declares_dark`). `parseColor` liest neben rgb und hsl auch
+`oklch()`, `oklab()`, `lab()`, `lch()` und `color()` (srgb, srgb-linear, display-p3). Damit
+kein weißes Aufblitzen entsteht, bleibt der iframe unsichtbar, bis die Abdunkelung
+gesetzt ist, höchstens 250 ms; danach erscheint die Mail auf jeden Fall.
+
 Avatare mit Logo stehen im dunklen Modus auf einem dunklen Kreis; überwiegend dunkle
 Logos (mittlere Helligkeit der deckenden Pixel unter 30 %, gemessen über ein 32×32-Canvas)
 bekommen einen hellen Kreis (`ui/src/lib/avatar.ts`, `isDarkLogo`).
@@ -173,7 +201,7 @@ Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
   die Zeile unter der Maus oder mit Fokus gerendert. Die Pfeiltasten scrollen zu
   Zeilen außerhalb des gerenderten Bereichs (`revealRow`). Beim Scrollen hängt die
   Liste nur die nächsten 200 Mails an, statt alle neu zu laden.
-- **Windows (WebView2)**, ebenfalls `memory.rs`: Ohne Hardwarebeschleunigung (unter Windows Standard)
+- **Windows (WebView2)**, ebenfalls `memory.rs`: Ohne Hardwarebeschleunigung (bis 0.3.5 unter Windows Standard, seit 0.3.6 nur nach Abschalten)
   startet WebView2 mit `--disable-gpu` (dazu die Vorgabe von wry, `msWebOOUI` usw. aus).
   Die Argumente werden beim ersten Fenster festgelegt, weil WebView2 für alle Fenster
   dieselben verlangt; eine Änderung gilt nach einem Neustart. Ist ein Fenster minimiert,
@@ -185,7 +213,8 @@ Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
   166 MB, GPU-Prozess 14 MB, Renderer 111 MB. Im Infobereich (Oberfläche entladen, keine
   WebView2-Prozesse mehr) nur noch 20 MB. Eine Messung mit minimiertem Fenster fehlt noch.
 - **Hardwarebeschleunigung** (Linux, `src-tauri/src/memory.rs`): Standard ist
-  an (`HardwareAccelerationPolicy::Always`). Ausgeschaltet (`Never`) legt WebKit für
+  überall an (`DEFAULT_ON`, unter Linux `HardwareAccelerationPolicy::Always`). Ist sie aus,
+  schaltet die Oberfläche alle Animationen ab (Command `gpu_active`). Ausgeschaltet (`Never`) legt WebKit für
   Oberfläche und Mails keine eigenen Grafikpuffer an. Unter Wayland blieb das Fenster damit
   aber mit manchen Treibern schwarz (getestet: AMD, KDE). Deshalb setzt `webkit_env` vor dem
   ersten Thread `WEBKIT_DISABLE_DMABUF_RENDERER=1`, wenn die Beschleunigung aus ist und
@@ -253,6 +282,12 @@ Task-Manager oben.
 
 1. Senden legt die Mail sofort in den Postausgang (`Engine::queue`) und sendet sie
    im Hintergrund (`deliver_queued`); ein Eintrag wird nie doppelt gesendet.
+   Seit 0.3.6 trägt jeder Eintrag `send_at` (Spalte im Postausgang, 0 = sofort). Für
+   „Senden rückgängig“ setzt `send_message` ihn einige Sekunden in die Zukunft und wartet
+   selbst; `undo_send` hält den Eintrag fest (`held`), danach holt die Oberfläche ihn mit
+   `get_outbox_message` zurück in den Editor. „Später senden“ setzt einen späteren
+   Zeitpunkt; `send_due` prüft alle fünf Sekunden alle Konten und sendet Fälliges, auch
+   nach einem Neustart. `flush_outbox` überspringt Einträge, die noch nicht dran sind.
    Meldet IDLE Neues, holt `sync_inbox` die Kopfdaten über die Bedien-Verbindung,
    damit ein laufender Hintergrund-Abgleich nicht bremst; ein Schloss je Ordner
    verhindert doppelte Abgleiche. IDLE wird alle fünf Minuten erneuert.
@@ -269,9 +304,10 @@ Task-Manager oben.
    Erst wenn lokal nichts mehr kommt und der Offline-Zeitraum begrenzt ist, holt
    „Ältere Nachrichten vom Server laden“ (`load_older`) Mails außerhalb des
    Zeitraums.
-5. Avatare: Rust liefert je Absender Favicon-Adressen der Domain oder Initialen;
-   das Favicon holt der Command `favicon` einmal und hebt es verschlüsselt auf
-   (abschaltbar, dann nur Initialen).
+5. Avatare: Rust liefert je Absender die Hauptdomain fürs Logo oder Initialen;
+   das Symbol holt der Command `favicon` einmal und hebt es verschlüsselt auf
+   (abschaltbar, dann nur Initialen). In Mailliste und Benachrichtigung gibt es ein
+   Logo nur, wenn `MessageSummary.verified` wahr ist (siehe „Avatare im Detail“).
 6. Phishing-Hinweis: `get_message` liefert Gründe aus `mail_core::phishing`
    (Anzeigename gegen Absender-Domain, oberster Kopf „Authentication-Results“);
    die Mailliste bekommt je Mail `suspicious` (nur Namensprüfung).
@@ -311,16 +347,54 @@ Task-Manager oben.
     (`request_quit`): Läuft die Oberfläche, bekommt sie `app://quit-request`; ohne
     Oberfläche wird sie nur geöffnet, wenn es etwas zu fragen gibt (`take_quit_request`),
     sonst endet die App sofort.
+14. Blockierte Absender (`engine/blocked.rs`): Die Liste (Adressen oder `@domain`) liegt
+    unter `blocked_senders` in `local.db`. Beim Abgleich läuft `apply_blocked` vor den
+    Regeln: Treffer werden als gelesen markiert, in den Junk-Ordner verschoben und lösen
+    keine Benachrichtigung aus. `block_sender` verschiebt auch vorhandene Mails aus allen
+    Posteingängen.
+15. Offline-Warteschlange (`engine/offline.rs`): Gelesen, Markieren, „Ordner als gelesen“,
+    Verschieben und Löschen wirken zuerst im lokalen Cache. Scheitert danach der
+    Server-Befehl, weil keine Verbindung zustande kommt (Fehler „Verbindung
+    fehlgeschlagen“ oder bei OAuth das Erneuern des Tokens), merkt `defer` die Aktion
+    unter `pending_actions:<Konto>` in `local.db` und meldet Erfolg. `replay_pending`
+    sendet sie vor jedem Abgleich (`sync_account`, `sync_inbox`, `sync_folder`) in
+    derselben Reihenfolge; ohne Verbindung bleibt der Rest liegen, vom Server abgelehnte
+    Aktionen entfallen. Eine Anzeige der wartenden Aktionen gibt es noch nicht.
+16. Newsletter abbestellen: `mail_core::parse::unsubscribe` liest `List-Unsubscribe` und
+    `List-Unsubscribe-Post`. `get_message` liefert das Ergebnis als `unsubscribe`, die
+    Oberfläche zeigt dann eine Leiste „Abbestellen“ (nicht bei Phishing-Verdacht). Der
+    Command `unsubscribe` nimmt nach Rückfrage zuerst Ein-Klick (HTTPS-POST mit
+    `List-Unsubscribe=One-Click`, `mail_auth::web::unsubscribe_one_click`), sonst eine
+    Abmelde-Mail über den Postausgang; bleibt nur eine HTTPS-Seite, öffnet die
+    Oberfläche sie im Browser. Adressen mit http werden nicht verwendet.
+17. Wiedervorlage „Ohne Antwort erinnern“ (`engine/snooze.rs`, `unless_reply`): Vor dem
+    Zeitpunkt sucht `has_reply` im Posteingang nach einer Mail, deren `In-Reply-To` oder
+    `References` die Message-ID nennt. Gibt es eine, geht die Mail still in ihren Ordner
+    zurück; sonst liegt sie zum Zeitpunkt im Posteingang.
 
 ## Avatare im Detail
 
-- Domain aus der Absenderadresse; für Freemailer (gmail.com, web.de, gmx.de,
-  outlook.com …) keine Favicons, sondern Initialen, damit nicht jede
-  Gmail-Mail das Google-Logo bekommt.
-- Reihenfolge: `https://<domain>/favicon.ico`, dann die Hauptdomain → Initialen.
-- Abgerufen wird im Rust-Teil (`src-tauri/src/favicons.rs`), nur
-  `https://<Domain oder Subdomain>/favicon.ico`, höchstens 200 KB, und nur echte
-  Bilder (PNG, ICO, GIF, JPEG, WebP, SVG anhand der ersten Bytes). Das Ergebnis
+- Domain aus der Absenderadresse, davon nur die registrierbare Hauptdomain laut Public
+  Suffix List (`avatar::logo_domain`, Crate `psl`, nur ICANN-Endungen, keine IP-Adressen).
+  Eine Subdomain wird nie abgefragt, damit ein Absender nicht über eine eigene Subdomain
+  je Empfänger mitlesen kann, wann seine Mail geöffnet wurde; Domains unter Plattformen
+  wie `github.io` bekommen gar keinen Abruf. Für Freemailer (gmail.com, web.de, gmx.de,
+  outlook.com …) keine Favicons, sondern Initialen, damit nicht jede Gmail-Mail das
+  Google-Logo bekommt.
+- Logo nur nach DMARC (seit 0.3.6): `mail_core::phishing::sender_verified` prüft den
+  obersten Kopf „Authentication-Results“ (vom eigenen Server) auf `dmarc=pass` mit
+  passendem `header.from`. IMAP holt diesen Kopf beim Abgleich mit; das Ergebnis steht als
+  `verified` in `mail-store` (Schema 6). Ältere Mails ohne Wert prüft `backfill_verified`
+  beim Abgleich nach (je Ordner bis zu 300). Ohne Bestätigung zeigen Mailliste und
+  Benachrichtigung Initialen.
+- Reihenfolge (`favicons.rs`, `candidates`): zuerst Apple-Touch-Symbole der Startseite,
+  dann das größte dort angegebene Symbol, dann `/apple-touch-icon.png` und `/favicon.ico`.
+  Gelesen werden höchstens 256 KB der Startseite, abgerufen höchstens fünf Bilder.
+  Symbole unter 32 Pixeln gelten als keins (dann Initialen).
+- Abgerufen wird im Rust-Teil (`src-tauri/src/favicons.rs`), nur über HTTPS ohne Port,
+  Zugangsdaten oder IP-Adresse (`fetchable`, auch nach Weiterleitungen), höchstens 200 KB
+  je Bild, und nur echte Bilder (PNG, ICO, GIF, JPEG, WebP, SVG anhand der ersten Bytes).
+  In der Oberfläche blenden Symbole weich ein. Das Ergebnis
   liegt in der Tabelle `favicons` von `local.db` (SQLCipher): gefundene Symbole
   30 Tage, „keins gefunden“ 7 Tage; offline bleibt das alte Symbol. Die
   Oberfläche bekommt eine data:-URL, je Sitzung ein Aufruf pro Domain.
@@ -353,7 +427,11 @@ Task-Manager oben.
   (AES-256-CBC mit HMAC-SHA512 je Seite), Kontakte und Kalender in `local.db`.
   Jeder 256-Bit-Schlüssel wird zufällig erzeugt und im Schlüsselbund oder Tresor
   abgelegt. Es gibt keine unverschlüsselten Mailkopien auf der Platte;
-  `secure_delete` überschreibt gelöschte Daten.
+  `secure_delete` überschreibt gelöschte Daten. Vor dem ersten Öffnen ruft
+  `mail-store` `OPENSSL_init_crypto` mit `OPENSSL_INIT_NO_ATEXIT` auf (seit 0.3.6):
+  Sonst räumt sich OpenSSL beim Beenden per atexit auf, während andere Threads noch
+  schreiben, und SQLCipher meldet „RAND_bytes() returned 0“ (wahrscheinliche Ursache,
+  nicht nachgestellt).
 - **Konto-Konfiguration** (`accounts.json`) enthält nur Server, Ports und
   Benutzernamen, keine Geheimnisse.
 - **Netzwerk**: nur TLS oder STARTTLS, Klartext-Verbindungen werden abgelehnt. TLS läuft über rustls mit dem Kryptoanbieter ring
@@ -364,7 +442,8 @@ Task-Manager oben.
   Zertifikate werden gegen den Zertifikatsspeicher des Systems geprüft.
 - **HTML-Mails**: bereinigt, in einem abgeschotteten Rahmen mit eigener
   Content-Security-Policy, externe Inhalte erst nach Freigabe; Links werden beim
-  Überfahren auf Täuschungen geprüft (`ui/src/lib/linkcheck.ts`, rein lokal). Eine
+  Überfahren auf Täuschungen geprüft (`ui/src/lib/linkcheck.ts`, rein lokal) und in
+  der Linkleiste unten im Lesebereich angezeigt. Eine
   Domain vor der eigentlichen („paypal.com.konto-check.info“) gilt nur als Tarnung, wenn
   sie zu einer bekannten Marke gehört; „news.de.shop.com“ ist eine gewöhnliche Subdomain.
   Domainnamen mit Spam-Wörtern (Casino, Bonus …) geben zwei Punkte, und wirkt die Mail
@@ -384,6 +463,10 @@ Task-Manager oben.
   die nur die Marke selbst vergibt (`BRAND_TLDS`, etwa „teams.mail.microsoft“, „.dhl“),
   und Länderdomains mit genau dem Markennamen bei verbreiteten Endungen („amazon.at“,
   „paypal.ch“; nur Marken ab fünf Buchstaben). Ausnahmen je Absender unter Einstellungen › Datenschutz.
+- **Absenderbilder**: nur von der Hauptdomain, nur über HTTPS, in Mailliste und
+  Benachrichtigung nur nach bestandener DMARC-Prüfung (siehe „Avatare im Detail“).
+- **Blockierte Absender** und **Newsletter abbestellen**: siehe Datenfluss. Abbestellt
+  wird nur nach Rückfrage, nie bei Phishing-Verdacht und nie über http.
 - **Anhänge speichern**: Ein Systemdialog (`tauri-plugin-dialog`) fragt nach dem
   Ziel; der zuletzt gewählte Ordner gilt für die laufende Sitzung als Vorgabe.
   „Im Ordner zeigen“ öffnet nur den Download-Ordner oder Dateien, die in dieser

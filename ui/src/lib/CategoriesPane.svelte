@@ -77,13 +77,13 @@
 </section>
 
 <style>
-  .ct-note { margin: 0 0 10px; font-size: 13px; color: var(--muted); max-width: 560px; }
+  .ct-note { margin: 0 0 10px; font-size: var(--fs-md); color: var(--muted); max-width: 560px; }
   .ct-list { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 4px; max-width: 560px; }
   .ct-list li { display: flex; align-items: center; gap: 8px; }
   .ct-pick { position: relative; display: inline-flex; }
   .ct-swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--border); padding: 0; }
   .ct-colors { position: absolute; z-index: 5; top: 28px; left: -6px; display: grid; grid-template-columns: repeat(5, 22px); gap: 6px;
-    padding: 8px; background: var(--panel, var(--bg)); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.15); }
+    padding: 8px; background: var(--panel, var(--bg)); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); }
   .ct-colors button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; padding: 0; }
   .ct-colors button.sel { border-color: var(--text); }
   /* Eigene Farbe: Regenbogen-Kreis, das Farbfeld liegt unsichtbar darüber. */
@@ -91,11 +91,11 @@
     background: conic-gradient(#e81123, #ff8c00, #fff100, #16c60c, #0078d7, #886ce4, #e81123); }
   .ct-custom.sel { background: var(--c); border-color: var(--text); }
   .ct-custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: none; padding: 0; }
-  .ct-name { flex: 1; min-width: 0; font: inherit; font-size: 13px; color: var(--text); background: var(--bg); padding: 5px 7px; border: 1px solid var(--border); border-radius: 4px; }
-  .ct-kw { font-size: 11px; color: var(--muted); min-width: 90px; }
+  .ct-name { flex: 1; min-width: 0; font: inherit; font-size: var(--fs-md); color: var(--text); background: var(--bg); padding: 5px 7px; border: 1px solid var(--border); border-radius: var(--r-sm); }
+  .ct-kw { font-size: var(--fs-xs); color: var(--muted); min-width: 90px; }
   .ct-add { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; max-width: 560px; }
-  .ct-add input { flex: 1; min-width: 200px; font: inherit; font-size: 13px; color: var(--text); background: var(--bg); padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; }
-  .ct-add button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 4px; border: 1px solid var(--border); }
+  .ct-add input { flex: 1; min-width: 200px; font: inherit; font-size: var(--fs-md); color: var(--text); background: var(--bg); padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-sm); }
+  .ct-add button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--r-sm); border: 1px solid var(--border); }
   .ct-add button:disabled { opacity: 0.55; cursor: default; }
   .ct-add .link { border: none; color: var(--accent); padding: 6px 4px; }
 </style>

@@ -30,13 +30,15 @@
   import RecipientInput from "./RecipientInput.svelte";
   import type { Suggestion } from "./compose";
   import { settings } from "./settings.svelte";
+  import { sendLaterOptions } from "./snooze";
   import type { Account, Importance, OutgoingAttachment } from "./types";
 
   let { init, accounts, onclose, onsent, ondiscarded, onsaved, maximized = false, onmaximize, ondetach }: {
     init: ComposeInit;
     accounts: Account[];
     onclose: () => void;
-    onsent: (warning: string | null) => void;
+    /** Mail liegt im Postausgang; `sendAt` (Unix-Sekunden) ist der geplante Sendezeitpunkt oder null. */
+    onsent: (sent: { accountId: string; id: number; sendAt: number | null; later: boolean }) => void;
     /** Nach „Verwerfen“ eines gespeicherten Entwurfs. */
     ondiscarded?: (note: string, accountId: string) => void;
     /** Nach jedem erfolgreichen Speichern in „Entwürfe“ (auch beim automatischen Speichern). */
@@ -106,7 +108,8 @@
   const draftId = start.draftId ?? crypto.randomUUID();
   let replaceId = start.replaceId ?? null;
   let savedOnce = !!start.draftId;
-  let dirty = $state(false);
+  // svelte-ignore state_referenced_locally
+  let dirty = $state(!!init.unsaved);
   let savedAt = $state<Date | null>(null);
   let saving = $state(false);
   let finished = false;
@@ -209,7 +212,10 @@
   // Schriftfarbe: Knopf färbt mit der zuletzt gewählten Farbe, der Pfeil öffnet die Auswahl
   // mit 16 Standardfarben und einem Farbwähler für eigene Farben.
   let textColor = $state(TEXT_COLORS[4]);
-  let pop = $state<"color" | "emoji" | null>(null);
+  let pop = $state<"color" | "emoji" | "later" | null>(null);
+  // „Später senden“: eigene Zeit als Wert für <input type="datetime-local">.
+  let laterValue = $state("");
+  const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
   function applyColor(c: string) {
     textColor = c;
     pop = null;
@@ -333,7 +339,7 @@
   }
 
   function keys(e: KeyboardEvent) {
-    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") send();
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { later = null; send(); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
       e.preventDefault();
       save();
@@ -421,6 +427,18 @@
   $effect(() => { if (!attachMissing) askAttach = false; });
   onDestroy(() => clearTimeout(attachTimer));
 
+  /** Geplanter Sendezeitpunkt („Später senden“); null = jetzt (mit „Senden rückgängig“). */
+  let later: Date | null = null;
+  function sendLater(d: Date) {
+    if (d.getTime() <= Date.now() + 30_000) {
+      error = "Der Zeitpunkt liegt nicht in der Zukunft.";
+      return;
+    }
+    later = d;
+    pop = null;
+    send();
+  }
+
   async function send() {
     if (busy) return;
     if (editor) attachWord = attachmentWord(ownText(editor));
@@ -451,10 +469,13 @@
     error = null;
     try {
       finished = true;
-      const warning = await sendMessage(accountId, draft, savedOnce || replaceId ? draftId : null, replaceId);
+      // Ohne festen Zeitpunkt wartet die Mail die eingestellten Sekunden („Senden rückgängig“).
+      const sendAt = later ? Math.floor(later.getTime() / 1000)
+        : settings.undoSend > 0 ? Math.floor(Date.now() / 1000) + settings.undoSend : null;
+      const id = await sendMessage(accountId, draft, savedOnce || replaceId ? draftId : null, replaceId, sendAt);
       sentOk = true;
       if (start.outbox) await removeOutbox(start.outbox.accountId, start.outbox.id).catch(() => {});
-      onsent(warning);
+      onsent({ accountId, id, sendAt, later: !!later });
     } catch (e) {
       finished = false;
       error = String(e);
@@ -469,7 +490,26 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section class="composer" aria-label="Neue Nachricht" onkeydown={keys} oninput={() => { dirty = true; checkAttach(); }}>
   <div class="bar">
-    <button class="primary" onclick={send} disabled={busy} title="Senden (Strg+Enter)"><SendIcon size={16} /> {busy ? "Wird gesendet …" : "Senden"}</button>
+    <span class="popwrap">
+      <span class="split sendsplit">
+        <button class="primary" onclick={() => { later = null; send(); }} disabled={busy} title="Senden (Strg+Enter)"><SendIcon size={16} /> {busy ? "Wird gesendet …" : "Senden"}</button>
+        <button class="primary caret" class:on={pop === "later"} disabled={busy} aria-label="Später senden" title="Später senden" aria-expanded={pop === "later"}
+          onclick={() => { laterValue = localInput(new Date(Date.now() + 3600_000)); pop = pop === "later" ? null : "later"; }}><ChevronDown size={14} /></button>
+      </span>
+      {#if pop === "later"}
+        <div class="pop later" role="dialog" aria-label="Später senden">
+          <div class="poptitle">Später senden</div>
+          {#each sendLaterOptions() as o (o.label)}
+            <button class="opt" onclick={() => sendLater(o.at)}><span>{o.label}</span><span class="hint">{o.hint}</span></button>
+          {/each}
+          <form class="own" onsubmit={(e) => { e.preventDefault(); if (laterValue) sendLater(new Date(laterValue)); }}>
+            <input type="datetime-local" bind:value={laterValue} aria-label="Datum und Uhrzeit" />
+            <button type="submit" disabled={!laterValue}>Planen</button>
+          </form>
+          <p class="hint">Die Mail wartet im Postausgang und geht zu diesem Zeitpunkt raus, sobald Briefkarsten läuft.</p>
+        </div>
+      {/if}
+    </span>
     <button onclick={() => save()} disabled={busy || saving} title="Als Entwurf speichern (Strg+S)"><Save size={16} /> Speichern</button>
     <button onclick={discard} disabled={busy} title="Entwurf verwerfen und aus „Entwürfe“ löschen"><Trash2 size={16} /> Verwerfen</button>
     <span class="importance" role="group" aria-label="Wichtigkeit">
@@ -635,20 +675,20 @@
 
 <style>
   .files { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--border); }
-  .file { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
-  .file .size { color: var(--muted); font-size: 12px; }
-  .file button { display: flex; padding: 2px; border-radius: 4px; color: var(--muted); }
+  .file { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 8px; border: 1px solid var(--border); border-radius: var(--r-md); font-size: var(--fs-md); }
+  .file .size { color: var(--muted); font-size: var(--fs-sm); }
+  .file button { display: flex; padding: 2px; border-radius: var(--r-sm); color: var(--muted); }
   .file button:hover { background: var(--hover); color: var(--text); }
-  .file .fname { display: inline-flex; align-items: center; gap: 6px; color: var(--text); border-radius: 4px; padding: 1px 4px; }
-  .savedfile { color: var(--muted); font-size: 12.5px; align-self: center; }
+  .file .fname { display: inline-flex; align-items: center; gap: 6px; color: var(--text); border-radius: var(--r-sm); padding: 1px 4px; }
+  .savedfile { color: var(--muted); font-size: var(--fs-md); align-self: center; }
   .bar .right { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
   .bar .winbtns { display: inline-flex; gap: 2px; margin-left: 6px; }
   .fmt { display: flex; align-items: center; gap: 4px; padding: 6px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-  .fmt button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 6px; }
+  .fmt button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: var(--r-md); }
   .fmt button:hover { background: var(--hover); }
   .fmt select {
-    font: inherit; font-size: 13px; color: var(--text); background: transparent; border: 1px solid var(--border);
-    border-radius: 6px; padding: 3px 6px; cursor: pointer;
+    font: inherit; font-size: var(--fs-md); color: var(--text); background: transparent; border: 1px solid var(--border);
+    border-radius: var(--r-md); padding: 3px 6px; cursor: pointer;
   }
   .fmt .fontsel { width: 118px; }
   .fmt .sizesel { width: 80px; }
@@ -658,50 +698,60 @@
   .fmt .split .caret { padding: 5px 3px; border-radius: 0 6px 6px 0; color: var(--muted); }
   .fmt button.on { background: var(--hover); }
   .colorbtn { display: inline-flex; flex-direction: column; align-items: center; gap: 0; }
-  .colorbar { width: 16px; height: 4px; border-radius: 2px; margin-top: -2px; border: 1px solid rgb(0 0 0 / 0.12); }
+  .colorbar { width: 16px; height: 4px; border-radius: var(--r-xs); margin-top: -2px; border: 1px solid rgb(0 0 0 / 0.12); }
   .pop {
     position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; padding: 10px;
-    background: var(--pane); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 28px rgb(0 0 0 / 0.2);
+    background: var(--pane); border: 1px solid var(--border); border-radius: var(--r-xl); box-shadow: 0 10px 28px rgb(0 0 0 / 0.2);
   }
-  .poptitle { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 0 8px; }
+  .poptitle { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); margin: 0 0 8px; }
   .colors { width: 216px; }
   .swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
-  .fmt .sw { width: 20px; height: 20px; padding: 0; border-radius: 5px; border: 1px solid rgb(0 0 0 / 0.18); }
+  .fmt .sw { width: 20px; height: 20px; padding: 0; border-radius: var(--r-md); border: 1px solid rgb(0 0 0 / 0.18); }
   .fmt .sw:hover { transform: scale(1.12); background-blend-mode: normal; }
   .fmt .sw.on { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .custom { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 13px; cursor: pointer; position: relative; }
+  .custom { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: var(--fs-md); cursor: pointer; position: relative; }
   .custom input { position: absolute; left: 0; top: 10px; width: 22px; height: 22px; opacity: 0; cursor: pointer; }
   .rainbow { width: 22px; height: 22px; border-radius: 50%; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); border: 1px solid rgb(0 0 0 / 0.15); }
-  .hex { margin-left: auto; font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); }
+  .hex { margin-left: auto; font-family: ui-monospace, monospace; font-size: var(--fs-sm); color: var(--muted); }
   .emojis { width: 316px; }
   .tabs { display: flex; gap: 2px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
-  .fmt .tabs button { padding: 3px 5px; font-size: 16px; line-height: 1; }
+  .fmt .tabs button { padding: 3px 5px; font-size: var(--fs-lg); line-height: 1; }
   .emojigrid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; max-height: 220px; overflow-y: auto; }
-  .fmt .emojigrid button { justify-content: center; padding: 3px; font-size: 21px; line-height: 1.2; }
-  .none { grid-column: 1 / -1; margin: 6px 0; font-size: 13px; color: var(--muted); }
+  .fmt .emojigrid button { justify-content: center; padding: 3px; font-size: var(--fs-xl); line-height: 1.2; }
+  .none { grid-column: 1 / -1; margin: 6px 0; font-size: var(--fs-md); color: var(--muted); }
   .editor :global(img) { max-width: 100%; height: auto; }
-  .toobig { color: #c50f1f; font-size: 13px; align-self: center; }
+  .toobig { color: #c50f1f; font-size: var(--fs-md); align-self: center; }
   .composer { display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .bar { display: flex; align-items: center; gap: 4px; padding: 8px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-  .bar button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 6px; }
+  .bar button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: var(--r-md); }
   .bar button:hover { background: var(--hover); }
   .importance { display: inline-flex; gap: 2px; margin-left: 4px; padding-left: 6px; border-left: 1px solid var(--border); }
   .imp { width: 30px; justify-content: center; }
   .imp[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
-  .imp.high .bang { font-weight: 800; font-size: 16px; line-height: 16px; color: #d13438; }
+  .imp.high .bang { font-weight: 800; font-size: var(--fs-lg); line-height: 16px; color: #d13438; }
   .imp.low { color: #0f6cbd; }
   :global([data-theme="dark"]) .imp.high .bang { color: #ff8c8f; }
   :global([data-theme="dark"]) .imp.low { color: #6cb4ff; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .bar .primary { background: var(--accent-base); color: #fff; padding: 6px 16px; }
   .bar .primary:hover { background: var(--accent-base); filter: brightness(1.1); }
-  .bar .state { color: var(--muted); font-size: 12px; margin: 0 6px; white-space: nowrap; }
+  .sendsplit .primary:first-child { border-radius: var(--r-md) 0 0 var(--r-md); }
+  .sendsplit .primary.caret { padding: 6px 7px; border-radius: 0 var(--r-md) var(--r-md) 0; border-left: 1px solid rgb(255 255 255 / 0.35); }
+  .pop.later { left: 0; right: auto; width: 260px; display: flex; flex-direction: column; gap: 2px; }
+  .later .opt { display: flex; justify-content: space-between; gap: 12px; padding: 6px 8px; border-radius: var(--r-sm); text-align: left; }
+  .later .opt:hover { background: var(--hover); }
+  .later .hint { color: var(--muted); font-size: var(--fs-sm); }
+  .later p.hint { margin: 8px 0 0; }
+  .later .own { display: flex; gap: 6px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
+  .later .own input { flex: 1; min-width: 0; font: inherit; font-size: var(--fs-md); color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 3px 6px; }
+  .later .own button { padding: 3px 10px; border: 1px solid var(--border); border-radius: var(--r-sm); }
+  .bar .state { color: var(--muted); font-size: var(--fs-sm); margin: 0 6px; white-space: nowrap; }
   button:disabled { opacity: 0.6; cursor: default; }
   .fields { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 6px 10px; padding: 12px 20px; border-bottom: 1px solid var(--border); }
-  .fields label { color: var(--muted); font-size: 13px; }
+  .fields label { color: var(--muted); font-size: var(--fs-md); }
   .fields .who {
-    justify-self: start; padding: 3px 10px; font-size: 13px; color: var(--text);
-    border: 1px solid var(--border); border-radius: 6px; background: var(--pane);
+    justify-self: start; padding: 3px 10px; font-size: var(--fs-md); color: var(--text);
+    border: 1px solid var(--border); border-radius: var(--r-md); background: var(--pane);
   }
   .fields .who:hover { border-color: var(--accent); color: var(--accent); }
   .fields input, .fields select {
@@ -710,23 +760,23 @@
   }
   .fields input:focus, .fields select:focus { outline: none; border-bottom-color: var(--accent); }
   .linkform { display: flex; gap: 4px; }
-  .linkform input { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 3px 6px; width: 220px; }
+  .linkform input { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 3px 6px; width: 220px; }
   .with-toggle { display: flex; gap: 8px; align-items: center; }
-  .link { color: var(--accent); font-size: 13px; }
+  .link { color: var(--accent); font-size: var(--fs-md); }
   .editor { flex: 1; overflow-y: auto; padding: 16px 20px; line-height: 1.5; outline: none; }
   .editor :global(blockquote) { margin: 0 0 0 4px; padding-left: 10px; border-left: 2px solid var(--border); color: var(--muted); }
-  .editor :global(.quote-head) { font-size: 13px; margin: 8px 0; }
+  .editor :global(.quote-head) { font-size: var(--fs-md); margin: 8px 0; }
   .editor :global(hr) { border: 0; border-top: 1px solid var(--border); }
   .attachhint {
-    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 16px; font-size: 13px;
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 16px; font-size: var(--fs-md);
     background: color-mix(in srgb, #f7c948 22%, var(--pane)); border-bottom: 1px solid color-mix(in srgb, #c99a06 40%, transparent);
   }
   .attachhint .msg { flex: 1; min-width: 160px; }
   .attachhint .acts { display: flex; gap: 6px; flex-wrap: nowrap; }
-  .attachhint button { padding: 3px 10px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--text) 20%, transparent); }
+  .attachhint button { padding: 3px 10px; border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--text) 20%, transparent); }
   .attachhint button:hover { background: var(--hover); }
   .attachhint.ask { background: color-mix(in srgb, #f7c948 38%, var(--pane)); }
   .attachhint .go { background: var(--accent-base); color: #fff; border-color: transparent; }
   .attachhint .go:hover { background: var(--accent-base); filter: brightness(1.1); }
-  .error { margin: 8px 16px 0; background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: 4px; font-size: 13px; }
+  .error { margin: 8px 16px 0; background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); }
 </style>

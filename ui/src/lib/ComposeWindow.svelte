@@ -42,10 +42,10 @@
     document.title = t;
   });
 
-  function sent(warning: string | null) {
-    if (!warning) return closeWindow();
+  function sent(info: { sendAt: number | null; later: boolean }) {
+    if (!info.later || !info.sendAt) return closeWindow();
     init = null;
-    note = warning;
+    note = `Geplant für ${new Date(info.sendAt * 1000).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}. Bis dahin liegt die Nachricht im Postausgang.`;
   }
 </script>
 
@@ -62,5 +62,5 @@
 <style>
   .cw { height: 100vh; display: flex; flex-direction: column; background: var(--pane); }
   .msg { margin: auto; max-width: 420px; text-align: center; }
-  .msg button { padding: 6px 16px; border: 1px solid var(--border); border-radius: 6px; background: var(--pane); }
+  .msg button { padding: 6px 16px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--pane); }
 </style>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { snoozeOptions } from "./snooze";
+import { sendLaterOptions, snoozeOptions } from "./snooze";
 
 describe("Wiedervorlage", () => {
   it("bietet am Dienstagvormittag alle Vorschläge", () => {
@@ -21,5 +21,15 @@ describe("Wiedervorlage", () => {
     expect(o[1].at).toEqual(new Date(2026, 11, 7, 8));
     const sun = snoozeOptions(new Date(2026, 11, 6, 10));
     expect(sun.find((x) => x.label === "Nächste Woche")!.at).toEqual(new Date(2026, 11, 7, 8));
+  });
+});
+
+describe("Später senden", () => {
+  it("heute Abend nur vor 17 Uhr, Montag früh nur, wenn nicht morgen", () => {
+    const mi = new Date(2026, 11, 16, 10, 0); // Mittwoch, 10 Uhr
+    expect(sendLaterOptions(mi).map((o) => o.label)).toEqual(["Heute Abend", "Morgen früh", "Montag früh"]);
+    const so = new Date(2026, 11, 20, 19, 0); // Sonntag, 19 Uhr
+    expect(sendLaterOptions(so).map((o) => o.label)).toEqual(["Morgen früh"]);
+    expect(sendLaterOptions(mi)[1].at.getHours()).toBe(8);
   });
 });

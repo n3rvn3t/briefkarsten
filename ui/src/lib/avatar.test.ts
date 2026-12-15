@@ -23,7 +23,6 @@ describe("Avatare für Adressen", () => {
     expect(avatarFor("Tom", "tom@gmail.com").kind).toBe("initials");
     expect(avatarFor(null, "newsletter@news.github.com")).toEqual({
       kind: "favicon", domain: "github.com",
-      candidates: ["https://news.github.com/favicon.ico", "https://github.com/favicon.ico"],
       fallback: { text: "N", color: colorFor("newsletter@news.github.com") },
     });
     expect(baseDomain("shop.example.co.uk")).toBe("example.co.uk");

@@ -179,6 +179,10 @@ pub struct MessageSummary {
     /// Wichtigkeit laut Kopfzeilen (`Importance`, `X-Priority`, `Priority`).
     #[serde(default)]
     pub importance: Importance,
+    /// Absender per DMARC bestätigt; nur dann zeigt die Liste das Logo der Domain.
+    /// `None`: unbekannt (ältere Einträge im Zwischenspeicher, lokale Mails).
+    #[serde(default)]
+    pub verified: Option<bool>,
 }
 
 /// Wichtigkeit einer Mail, wie Outlook sie setzt und anzeigt.

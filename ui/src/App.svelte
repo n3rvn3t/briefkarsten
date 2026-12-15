@@ -26,6 +26,8 @@
   import * as api from "./lib/api";
   import MenuIcon from "@lucide/svelte/icons/menu";
   import UserPlus from "@lucide/svelte/icons/user-plus";
+  import UserX from "@lucide/svelte/icons/user-x";
+  import MailX from "@lucide/svelte/icons/mail-x";
   import SettingsIcon from "@lucide/svelte/icons/settings";
   import Palette from "@lucide/svelte/icons/palette";
   import Power from "@lucide/svelte/icons/power";
@@ -74,7 +76,7 @@
   import OutboxIcon from "@lucide/svelte/icons/clock-arrow-up";
   import ListFilterIcon from "@lucide/svelte/icons/list-filter";
   import AlarmClock from "@lucide/svelte/icons/alarm-clock";
-  import { snoozeOptions } from "./lib/snooze";
+  import { replyReminderOptions, snoozeOptions } from "./lib/snooze";
   import { addOperator, matches, OPERATORS, parseQuery } from "./lib/search";
   import { imagesTrusted, MAIL_ZOOM, signsReplies, trustImages } from "./lib/settings.svelte";
   import { groupOf, menuConf, type MenuId } from "./lib/menus";
@@ -116,7 +118,7 @@
   import Tag from "@lucide/svelte/icons/tag";
   import { noticeDuration } from "./lib/notice";
   import { listDate } from "./lib/dates";
-  import type { Account, CalEvent, Folder, FolderRole, Message, MessageSummary, Status } from "./lib/types";
+  import type { Account, CalEvent, Folder, FolderRole, Message, MessageSummary, Status, Unsubscribe } from "./lib/types";
 
   let status = $state<Status | null>(null);
   let accounts = $state<Account[]>([]);
@@ -152,7 +154,7 @@
   }
   $effect(() => { if (notice) holdNotice(noticeDuration(notice)); else clearTimeout(noticeTimer); });
   // Kurze Meldung unten nach Verschieben, Archivieren, Junk und Löschen, mit „Rückgängig“.
-  let toast = $state<{ text: string; undo: api.UndoMove[]; id: number } | null>(null);
+  let toast = $state<{ text: string; undo: api.UndoMove[]; id: number; action?: { label: string; run: () => void } } | null>(null);
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   function report(text: string, moved: api.Moved | api.Moved[] | null) {
     clearTimeout(toastTimer);
@@ -414,10 +416,43 @@
     draftsChanged(accountId);
   }
 
-  function sent(warning: string | null) {
+  function sent(info: { accountId: string; id: number; sendAt: number | null; later: boolean }) {
     compose = null;
     if (paneOff) fullView = false;
-    notice = warning ?? "Nachricht liegt im Postausgang und wird gesendet.";
+    if (info.later && info.sendAt) {
+      const when = new Date(info.sendAt * 1000).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+      notice = `Geplant für ${when}. Bis dahin liegt die Nachricht im Postausgang.`;
+      return;
+    }
+    if (!info.sendAt) {
+      notice = "Nachricht liegt im Postausgang und wird gesendet.";
+      return;
+    }
+    // „Senden rückgängig“: so lange, wie die Mail wartet, mit Knopf „Rückgängig“.
+    clearTimeout(toastTimer);
+    const tid = Date.now();
+    toast = { text: "Wird gesendet …", undo: [], id: tid, action: { label: "Rückgängig", run: () => undoSent(info.accountId, info.id) } };
+    toastTimer = setTimeout(() => { if (toast?.id === tid) toast = null; }, Math.max(1000, info.sendAt * 1000 - Date.now()));
+  }
+
+  /** „Rückgängig“ nach dem Senden: Mail aus dem Postausgang zurück in den Editor. */
+  async function undoSent(accountId: string, id: number) {
+    clearTimeout(toastTimer);
+    toast = null;
+    try {
+      await api.undoSend(accountId, id);
+      const msg = await api.getOutboxMessage(accountId, id);
+      const files = await api.attachmentFiles(accountId, api.OUTBOX, `outbox:${id}`);
+      await api.removeOutbox(accountId, id);
+      compose = { ...initFromDraft(msg), draftId: null, replaceId: null, files, outbox: null, unsaved: true };
+      composeKey += 1;
+      if (paneOff) fullView = true;
+      notice = "Senden abgebrochen. Die Nachricht ist wieder im Editor.";
+    } catch (e) {
+      show(e);
+    } finally {
+      await loadOutbox();
+    }
   }
 
   const icons: Record<FolderRole, typeof Inbox> = {
@@ -1186,14 +1221,16 @@
     }
   }
 
-  async function snooze(m: MessageSummary, at: Date) {
+  async function snooze(m: MessageSummary, at: Date, unlessReply = false) {
     if (isOutbox(m)) return;
     takeOut(m);
     try {
-      await api.snoozeMessage(m.account_id, m.folder, m.id, Math.floor(at.getTime() / 1000));
+      await api.snoozeMessage(m.account_id, m.folder, m.id, Math.floor(at.getTime() / 1000), unlessReply);
       await loadFolders(m.account_id);
       const when = at.toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
-      notice = `Bis ${when} in der Wiedervorlage. Danach liegt sie wieder in „${folderName(m.account_id, m.folder)}“.`;
+      notice = unlessReply
+        ? `Kommt bis ${when} keine Antwort, liegt die Nachricht dann im Posteingang. Mit Antwort geht sie still zurück in „${folderName(m.account_id, m.folder)}“.`
+        : `Bis ${when} in der Wiedervorlage. Danach liegt sie wieder in „${folderName(m.account_id, m.folder)}“.`;
     } catch (e) {
       show(e);
       await loadMessages();
@@ -1214,6 +1251,59 @@
       show(e);
       await loadMessages();
     }
+  }
+
+  /** Absender blockieren (nach Rückfrage): künftige Mails landen in allen Konten gelesen in Junk. */
+  function blockSender(m: MessageSummary) {
+    const email = m.from.email;
+    if (!email) return;
+    const domain = email.slice(email.lastIndexOf("@"));
+    prompt = {
+      title: "Absender blockieren",
+      text: `Neue Mails von ${email} landen dann in allen Konten gelesen im Junk-Ordner, ohne Benachrichtigung. `
+        + "Vorhandene Mails von dieser Adresse wandern aus den Posteingängen ebenfalls dorthin. "
+        + "In den Einstellungen unter „Datenschutz“ lässt sich das wieder aufheben.",
+      action: "Blockieren",
+      danger: true,
+      onsubmit: async () => {
+        const n = await api.blockSender(email);
+        report(n ? `${email} blockiert, ${n === 1 ? "eine Mail" : `${n} Mails`} in Junk verschoben.` : `${email} blockiert.`, null);
+        await loadMessages();
+      },
+      alt: { label: `Ganze Domain ${domain}`, onclick: async () => {
+        const n = await api.blockSender(domain);
+        report(n ? `${domain} blockiert, ${n === 1 ? "eine Mail" : `${n} Mails`} in Junk verschoben.` : `${domain} blockiert.`, null);
+        await loadMessages();
+      } },
+    };
+  }
+
+  // Abbestellte Mails (Konto/Ordner/ID), damit die Leiste danach verschwindet.
+  let unsubscribed = $state<string[]>([]);
+  const unsubKey = (m: MessageSummary) => `${m.account_id}\u0001${m.folder}\u0001${m.id}`;
+
+  /** Newsletter abbestellen, nach Rückfrage. Bevorzugt Ein-Klick, dann Abmelde-Mail, sonst Webseite. */
+  function unsubscribe(m: MessageSummary, u: Unsubscribe) {
+    const sender = m.from.name ?? m.from.email;
+    const how = u.one_click
+      ? "Briefkarsten meldet dich direkt beim Absender ab, ohne eine Webseite zu öffnen."
+      : u.mailto
+        ? `Briefkarsten schickt dazu eine kurze Abmelde-Mail an ${u.mailto}.`
+        : `Der Absender bietet nur eine Webseite zum Abmelden an. Sie öffnet sich im Browser:\n\n${u.https}`;
+    prompt = {
+      title: "Newsletter abbestellen",
+      text: `Keine weiteren Mails von ${sender} über diesen Verteiler erhalten? ${how}`,
+      action: u.one_click || u.mailto ? "Abbestellen" : "Webseite öffnen",
+      onsubmit: async () => {
+        const r = await api.unsubscribe(m.account_id, m.folder, m.id);
+        if (r.kind === "open") {
+          await api.openLink(r.url);
+          return;
+        }
+        unsubscribed = [...unsubscribed, unsubKey(m)];
+        report(r.how === "mail" ? `Abmelde-Mail an ${u.mailto} wird gesendet.` : `Bei ${sender} abgemeldet.`, null);
+      },
+    };
   }
 
   // ----- Kontextmenüs, Ordnerauswahl, Eingabedialoge -----
@@ -1268,7 +1358,8 @@
       unread: { label: m.seen ? "Als ungelesen markieren" : "Als gelesen markieren", icon: m.seen ? Mail : MailOpen, action: () => toggleSeen(m) },
       flag: { label: m.flagged ? "Markierung entfernen" : "Markieren", icon: Flag, action: () => toggleFlag(m) },
       snooze: { label: "Wiedervorlage", icon: AlarmClock, disabled: !isImap(m.account_id) || folderName(m.account_id, m.folder) === "Wiedervorlage",
-        submenu: snoozeOptions().map((o) => ({ label: o.label, hint: o.hint, action: () => snooze(m, o.at) })) },
+        submenu: [...snoozeOptions().map((o) => ({ label: o.label, hint: o.hint, action: () => snooze(m, o.at) })),
+          ...replyReminderOptions().map((o) => ({ label: o.label, hint: o.hint, action: () => snooze(m, o.at, true) }))] },
       category: { label: "Tag", icon: Tag, disabled: !isImap(m.account_id), submenu: categoryMenu(m),
         swatches: categoriesOf(m.keywords, settings.categories).map((c) => c.color) },
       archive: { label: "Archivieren", icon: Archive, action: () => archive(m), hint: "Rücktaste",
@@ -1278,6 +1369,7 @@
       print: { label: "Drucken / als PDF …", icon: Printer, action: () => printMail(m), hint: "Strg+P" },
       source: { label: "Quellcode anzeigen", icon: CodeXml, action: () => (sourceOf = m), hint: "Strg+U" },
       junk: { label: isJunk ? "Kein Junk" : "Junk", icon: Ban, action: () => junk(m), disabled: !junkPath(m.account_id) },
+      block: { label: "Absender blockieren …", icon: UserX, action: () => blockSender(m), disabled: isOutbox(m) || !m.from.email },
       delete: { label: "Löschen", icon: Trash2, action: () => remove(m), danger: true, hint: "Entf" },
     };
     const order = menuConf(settings.menus, "context").items;
@@ -1844,7 +1936,9 @@
       return {
         id: `outbox:${o.id}`, account_id: o.account_id, folder: api.OUTBOX,
         from: { name: a?.display_name ?? null, email: a?.email ?? "" },
-        subject: o.subject, preview: o.last_error ? `Nicht gesendet: ${o.last_error}` : "Wartet auf Verbindung zum Postausgangsserver",
+        subject: o.subject, preview: o.last_error ? `Nicht gesendet: ${o.last_error}`
+          : o.send_at * 1000 > Date.now() + 60_000 ? `Geplant für ${new Date(o.send_at * 1000).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}`
+          : o.send_at * 1000 > Date.now() ? "Wird gleich gesendet" : "Wartet auf Verbindung zum Postausgangsserver",
         date: new Date(o.created * 1000).toISOString(), seen: true, flagged: false, has_attachments: false,
         avatar: { kind: "initials", text: first.slice(0, 1).toUpperCase(), color: "#8a8886" },
         to: o.recipients.map((email) => ({ name: null, email })), keywords: [],
@@ -2114,6 +2208,7 @@
           <div class="acts">
             {#if junkPath(o.summary.account_id) && o.summary.folder !== junkPath(o.summary.account_id)}
               <button class="danger" onclick={() => junk(o.summary)}>In Junk verschieben</button>{/if}
+            <button onclick={() => blockSender(o.summary)}>Absender blockieren</button>
             <button onclick={() => trustPhish(o.summary.from.email)}>Absender vertrauen</button>
             <button onclick={() => (phishDetails = !phishDetails)} aria-expanded={phishDetails}>{phishDetails ? "Details ausblenden" : "Details"}</button>
           </div>
@@ -2128,8 +2223,16 @@
           <div class="acts">
             {#if junkPath(o.summary.account_id) && o.summary.folder !== junkPath(o.summary.account_id)}
               <button class="danger" onclick={() => junk(o.summary)}>In Junk verschieben</button>{/if}
+            <button onclick={() => blockSender(o.summary)}>Absender blockieren</button>
             <button onclick={() => trustPhish(o.summary.from.email)}>Absender vertrauen</button>
           </div>
+        </div>
+      {/if}
+      {#if open.unsubscribe && !open.phishing?.length && !unsubscribed.includes(unsubKey(open.summary))}
+        {@const o = open}{@const u = open.unsubscribe}
+        <div class="remote-bar unsub-bar">
+          <MailX size={15} /> <span class="remote-text">Diese Mail kommt über einen Verteiler.</span>
+          <button onclick={() => unsubscribe(o.summary, u)}>Abbestellen</button>
         </div>
       {/if}
       {#each open.invites ?? [] as ev (ev.uid || ev.start)}
@@ -2678,6 +2781,7 @@
   <div class="toast" role="status" transition:fly={{ y: 10, duration: calm() ? 0 : 220 }}>
     <span>{toast.text}</span>
     {#if toast.undo.length}<button onclick={undoLast} title="Strg+Z">Rückgängig</button>{/if}
+    {#if toast.action}{@const a = toast.action}<button onclick={a.run}>{a.label}</button>{/if}
     <button class="x" onclick={() => (toast = null)} aria-label="Schließen"><X size={14} /></button>
   </div>
 {/if}

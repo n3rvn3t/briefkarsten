@@ -1,4 +1,4 @@
-import type { UpdateInfo, Account, CalEvent, Draft, Folder, Message, MessageSummary, NewAccount, OutgoingAttachment, Status } from "./types";
+import type { UpdateInfo, Account, CalEvent, Draft, Folder, Message, MessageSummary, NewAccount, OutgoingAttachment, Status, UnsubscribeResult } from "./types";
 
 // Im Tauri-Fenster gehen Aufrufe ans Rust-Backend. Im normalen Browser
 // (`npm run dev` ohne Tauri) liefert ein kleiner Mock Daten für UI-Arbeit.
@@ -35,10 +35,11 @@ export const appStatus = () => call<Status>("app_status");
 /** Website-Symbol einer Domain als data:-URL (aus dem lokalen Speicher, sonst einmal geladen); je Sitzung nur ein Aufruf pro Domain. */
 const favicons = new Map<string, Promise<string | null>>();
 const faviconsKnown = new Map<string, string | null>();
-export function favicon(domain: string, candidates: string[]): Promise<string | null> {
+export function favicon(domain: string): Promise<string | null> {
   let p = favicons.get(domain);
   if (!p) {
-    p = call<string | null>("favicon", { domain, candidates }).catch(() => null);
+    // Welche Adressen abgefragt werden, entscheidet das Backend (nur die Hauptdomain).
+    p = call<string | null>("favicon", { domain }).catch(() => null);
     p.then((url) => faviconsKnown.set(domain, url));
     favicons.set(domain, p);
   }
@@ -68,6 +69,8 @@ export const testNotification = () => call<void>("test_notification");
 export const setBackground = (enabled: boolean) => call<void>("set_background", { enabled });
 /** Hardwarebeschleunigung der WebView; `null`, wo es die Einstellung nicht gibt (nur Linux). */
 export const hardwareAcceleration = () => call<boolean | null>("hardware_acceleration");
+/** Läuft dieser Start mit Hardwarebeschleunigung? Ohne sie gibt es keine Animationen. */
+export const gpuActive = () => call<boolean>("gpu_active");
 export const setHardwareAcceleration = (enabled: boolean) => call<void>("set_hardware_acceleration", { enabled });
 /** Ungelesene Mails in den Posteingängen: Hinweis an Taskleisten- und Tray-Symbol. */
 export const setUnread = (count: number) => call<void>("set_unread", { count });
@@ -127,6 +130,11 @@ export const copyMessage = (accountId: string, folder: string, id: string, targe
   call<void>("copy_message", { accountId, folder, id, target });
 export const archiveMessage = (accountId: string, folder: string, id: string) =>
   call<Moved>("archive_message", { accountId, folder, id });
+/** Blockierte Absender (Adressen oder „@domain“), für alle Konten. */
+export const blockedSenders = () => call<string[]>("blocked_senders");
+export const setBlockedSenders = (list: string[]) => call<string[]>("set_blocked_senders", { list });
+/** Absender blockieren; gibt zurück, wie viele vorhandene Mails in Junk gewandert sind. */
+export const blockSender = (entry: string) => call<number>("block_sender", { entry });
 export const junkMessage = (accountId: string, folder: string, id: string) =>
   call<Moved>("junk_message", { accountId, folder, id });
 export const createFolder = (accountId: string, parent: string | null, name: string) =>
@@ -134,8 +142,13 @@ export const createFolder = (accountId: string, parent: string | null, name: str
 export const renameFolder = (accountId: string, path: string, parent: string | null, name: string) =>
   call<string>("rename_folder", { accountId, path, parent, name });
 export const deleteFolder = (accountId: string, path: string) => call<void>("delete_folder", { accountId, path });
-export const sendMessage = (accountId: string, draft: Draft, draftId: string | null = null, replaceId: string | null = null) =>
-  call<string | null>("send_message", { accountId, draft, draftId, replaceId });
+/** Legt die Mail in den Postausgang; `sendAt` (Unix-Sekunden) verzögert das Senden. Gibt die Nummer im Postausgang zurück. */
+export const sendMessage = (accountId: string, draft: Draft, draftId: string | null = null, replaceId: string | null = null, sendAt: number | null = null) =>
+  call<number>("send_message", { accountId, draft, draftId, replaceId, sendAt });
+/** „Rückgängig“ nach dem Senden: Mail bleibt im Postausgang und geht nicht raus. */
+export const unsubscribe = (accountId: string, folder: string, id: string) =>
+  call<UnsubscribeResult>("unsubscribe", { accountId, folder, id });
+export const undoSend = (accountId: string, id: number) => call<void>("undo_send", { accountId, id });
 export const saveDraft = (accountId: string, draft: Draft, draftId: string, replaceId: string | null) =>
   call<void>("save_draft", { accountId, draft, draftId, replaceId });
 export const discardDraft = (accountId: string, draftId: string, replaceId: string | null) =>
@@ -174,7 +187,9 @@ export type PstImported = { folder: string; imported: number; failed: number; er
 /** Dateiauswahl; `null`, wenn abgebrochen. Den Pfad behält die Rust-Seite. */
 export const choosePstFile = () => call<PstChosen | null>("choose_pst_file");
 export const importPst = (accountId: string) => call<PstImported>("import_pst", { accountId });
-export type OutboxEntry = { account_id: string; id: number; created: number; subject: string; recipients: string[]; attempts: number; last_error: string };
+export type OutboxEntry = { account_id: string; id: number; created: number; subject: string; recipients: string[]; attempts: number; last_error: string;
+  /** Frühester Sendezeitpunkt (Unix-Sekunden), 0 = sofort. */
+  send_at: number };
 export const listOutbox = () => call<OutboxEntry[]>("list_outbox");
 export const removeOutbox = (accountId: string, id: number) => call<void>("remove_outbox", { accountId, id });
 /** Sendet alles im Postausgang, soweit möglich; Anzahl gesendeter Mails. */
@@ -211,5 +226,6 @@ export const setRules = (accountId: string, rules: Rule[]) => call<void>("set_ru
 /** Wendet die Regeln auf den ganzen Posteingang an; Anzahl betroffener Mails. */
 export const runRules = (accountId: string) => call<number>("run_rules", { accountId });
 /** Wiedervorlage bis `until` (Unix-Sekunden); Ergebnis ist der Ordner „Wiedervorlage“. */
-export const snoozeMessage = (accountId: string, folder: string, id: string, until: number) =>
-  call<string>("snooze_message", { accountId, folder, id, until });
+/** `unlessReply`: Kommt vorher eine Antwort, endet die Wiedervorlage still; sonst Erinnerung im Posteingang. */
+export const snoozeMessage = (accountId: string, folder: string, id: string, until: number, unlessReply = false) =>
+  call<string>("snooze_message", { accountId, folder, id, until, unlessReply });

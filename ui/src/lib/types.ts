@@ -73,7 +73,7 @@ export interface Initials {
 }
 
 export type Avatar =
-  | { kind: "favicon"; domain: string; candidates: string[]; fallback: Initials }
+  | { kind: "favicon"; domain: string; fallback: Initials }
   | ({ kind: "initials" } & Initials);
 
 export interface MessageSummary {
@@ -121,7 +121,20 @@ export interface Message {
   spam?: string[];
   /** Oberster Kopf „Authentication-Results“ für „Details“. */
   auth_results?: string | null;
+  /** Abbestellen laut `List-Unsubscribe`, falls die Mail es anbietet. */
+  unsubscribe?: Unsubscribe | null;
 }
+
+export interface Unsubscribe {
+  https: string | null;
+  mailto: string | null;
+  mailto_subject: string | null;
+  /** Ein-Klick nach RFC 8058: ohne Webseite möglich. */
+  one_click: boolean;
+}
+
+/** Ergebnis von „Abbestellen“: erledigt oder eine Webseite zum Öffnen. */
+export type UnsubscribeResult = { kind: "done"; how: "web" | "mail" } | { kind: "open"; url: string };
 
 export interface Attachment {
   part: number;

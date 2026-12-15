@@ -4,34 +4,47 @@ Was schon da ist und was noch kommt. Die Reihenfolge der offenen Punkte kann sic
 
 Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 
-## Stand (Dezember 2026, Version 0.3.5)
+## Stand (Dezember 2026, Version 0.3.6-RC1)
 
-Die ersten Vorabversionen 0.3.5-RC1 bis RC4 wurden zurückgezogen (unter Linux Absturz beim Start bzw. schwarzes Fenster). Messwerte unten, die eine dieser Versionen nennen, bleiben gültig. Auf die neue 0.3.5-RC1 vom 12. Dezember folgt die fertige Version 0.3.5.
+Die ersten Vorabversionen 0.3.5-RC1 bis RC4 wurden zurückgezogen (unter Linux Absturz beim Start bzw. schwarzes Fenster). Messwerte unten, die eine dieser Versionen nennen, bleiben gültig. Die fertige Version 0.3.5 erschien im Dezember 2026; 0.3.6-RC1 ist die erste Vorabversion von 0.3.6 und wird nicht per Auto-Update verteilt.
 
 | Bereich | Stand |
 |---|---|
-| Konten | Cache-Größe je Konto mit „Komprimieren“ und „Cache leeren“ ✅ · IMAP und SMTP mit Passwort ✅ · Gmail per OAuth2 ✅ (Google-Freigabe steht aus, bis dahin nur Testkonten) · Microsoft per OAuth2 🟡 (eingebaut, Test mit echtem Konto steht aus) · POP3 🟡 (nur Grundgerüst) · mehrere Konten mit „Alle Posteingänge“, Reihenfolge per Ziehen in der Ordnerleiste, Anzeigename, Farbe und Signatur je Konto ✅ |
+| Konten | Cache-Größe je Konto mit „Komprimieren“ und „Cache leeren“ ✅ · IMAP und SMTP mit Passwort ✅ · Gmail per OAuth2 ✅ (die Google-App ist veröffentlicht, aber noch nicht von Google geprüft: Google zeigt einen Warnhinweis, höchstens 100 Konten) · Gmail mit App-Passwort als eigene Karte im Kontodialog (0.3.6) ✅ · Microsoft per OAuth2 🟡 (eingebaut, Test mit echtem Konto steht aus) · POP3 🟡 (nur Grundgerüst) · mehrere Konten mit „Alle Posteingänge“, Reihenfolge per Ziehen in der Ordnerleiste, Anzeigename, Farbe und Signatur je Konto ✅ |
 | Ordner | Sonderordner mit Rollen und Symbolen, Stammordner wählbar, anlegen, umbenennen, verschieben, löschen, Farben, ausblenden, Konten und Ordner einklappbar, Zähler je Ordner wählbar (ungelesene oder Gesamtzahl in eckigen Klammern, „Entwürfe“ standardmäßig [n]; 0.3.5), ganze Ordnerleiste zur schmalen Symbolleiste einklappbar (fester Ausklapp-Pfeil oben) ✅ |
-| Lesen | Lesebereich rechts/unten/aus, als gelesen erst beim Wechsel zu einer anderen Mail oder einem anderen Ordner, sichere HTML-Ansicht, externe Bilder je Absender erlauben, Linkprüfung, Phishing-Hinweis, Unterhaltungen, Zoom, Quellcode anzeigen, dunkle Mails im dunklen Modus mit farbechten Bildern und Logos (Text, Hintergründe und Rahmen werden umgefärbt, immer helle Schrift auf dunklem Grund, Knöpfe und farbige Abschnitte behalten ihren Farbton, dunkel gestaltete Blöcke bleiben dunkel; 0.3.5), einzelne Mail per Sonne/Mond hell zeigen (gemerkt je Mail), Wichtigkeit hoch/niedrig in der Mailliste ✅ |
-| Schreiben | Formatierter Text, Schriftart, -größe und -farbe (16 Standardfarben und eigene), Bilder direkt im Text, Emoji-Auswahl, Anhänge, Weiterleiten mit Anhängen, Speichern mit Zielauswahl, Entwürfe (beim Öffnen einer anderen Mail automatisch gesichert, „Verwerfen“ mit Mülleimer löscht sie aus „Entwürfe“; 0.3.5), Signaturen je Konto, Adressvorschläge mit Empfänger-Verlauf je Konto und Avataren (abschaltbar, Liste öffnet sich erst beim Klicken oder Tippen), Wichtigkeit hoch oder niedrig, Anhang-Erinnerung („anbei“ ohne Anhang), Postausgang ohne Verbindung, eigenes Editor-Fenster, beim Beenden Entwürfe sichern und bei offenem Editor oder vollem Postausgang nachfragen (20-Sekunden-Timer) ✅ |
-| Ordnen | Verschieben und Kopieren per Drag & Drop, Archivieren, Mehrfachauswahl mit Rückgängig, Tags (IMAP-Schlüsselwörter, bei Microsoft lokal), Wiedervorlage, Regeln für neue Mails (einklappbar) ✅ |
+| Lesen | Lesebereich rechts/unten/aus, als gelesen erst beim Wechsel zu einer anderen Mail oder einem anderen Ordner, sichere HTML-Ansicht, externe Bilder je Absender erlauben, Linkprüfung, Phishing-Hinweis, Unterhaltungen, Zoom, Quellcode anzeigen, dunkle Mails im dunklen Modus mit farbechten Bildern und Logos (Text, Hintergründe und Rahmen werden umgefärbt, immer helle Schrift auf dunklem Grund, Knöpfe und farbige Abschnitte behalten ihren Farbton, dunkel gestaltete Blöcke bleiben dunkel; 0.3.5), einzelne Mail per Sonne/Mond hell zeigen (gemerkt je Mail), Wichtigkeit hoch/niedrig in der Mailliste ✅ · 0.3.6: Mails mit eigener dunkler Darstellung und schon dunkle Mails bleiben unverändert, moderne Farbangaben (oklch, oklab, lab, lch, color()) werden richtig umgefärbt, kein weißes Aufblitzen (Mail erscheint erst umgefärbt, spätestens nach 250 ms), Linkleiste unten links im Lesebereich mit Linkprüfung (lange Adressen mit „…“ gekürzt), Newsletter abbestellen (List-Unsubscribe, bevorzugt Ein-Klick nach RFC 8058) ✅ |
+| Schreiben | Formatierter Text, Schriftart, -größe und -farbe (16 Standardfarben und eigene), Bilder direkt im Text, Emoji-Auswahl, Anhänge, Weiterleiten mit Anhängen, Speichern mit Zielauswahl, Entwürfe (beim Öffnen einer anderen Mail automatisch gesichert, „Verwerfen“ mit Mülleimer löscht sie aus „Entwürfe“; 0.3.5), Signaturen je Konto, Adressvorschläge mit Empfänger-Verlauf je Konto und Avataren (abschaltbar, Liste öffnet sich erst beim Klicken oder Tippen), Wichtigkeit hoch oder niedrig, Anhang-Erinnerung („anbei“ ohne Anhang), Postausgang ohne Verbindung, eigenes Editor-Fenster, beim Beenden Entwürfe sichern und bei offenem Editor oder vollem Postausgang nachfragen (20-Sekunden-Timer) ✅ · 0.3.6: Senden rückgängig (5 bis 30 Sekunden, Standard 10), Später senden (Zeitpunkt wählbar, geplante Mails warten im Postausgang) ✅ |
+| Ordnen | Verschieben und Kopieren per Drag & Drop, Archivieren, Mehrfachauswahl mit Rückgängig, Tags (IMAP-Schlüsselwörter, bei Microsoft lokal), Wiedervorlage (0.3.6: auch „Ohne Antwort erinnern“), Regeln für neue Mails (einklappbar), Absender oder Domain blockieren (0.3.6), Offline-Warteschlange für Gelesen, Markieren, Verschieben und Löschen (0.3.6) ✅ |
 | Suche | Sofortfilter, Volltext auf dem Server, alle Ordner, Operatoren (`from:`, `has:attachment`, `after:` …), Schnellfilter und Tag-Filter, Suchfeld wird beim Tippen breiter ✅ |
 | Kalender | Lokal und verschlüsselt: Tag, Arbeitswoche, Woche, Monat, Termine per Ziehen anlegen und verschieben, Einladungen aus Mails übernehmen ✅ |
 | Kontakte | Adressbuch (lokal, verschlüsselt) mit „Häufig verwendet“ und Kontaktauswahl ✅ |
 | Import | Outlook-Datendateien (.pst) mit Ordnerstruktur 🟡 (eingebaut, Test mit echten Dateien steht aus) |
-| Sicherheit | TLS/STARTTLS, Schlüsselbund oder Tresor mit Master-Passwort, verschlüsselter Cache (SQLCipher), HTML-Bereinigung, Linkprüfung mit Warnung vor Täuschungen, Phishing-Hinweis (Anzeigename gegen Absender-Domain inklusive Marken-Endungen wie „.microsoft“, SPF/DKIM/DMARC aus Authentication-Results), Spam-Verdacht mit Punktwertung (Spam-Wörter, Name ohne Bezug zur Adresse, unbestätigter Absender), signierte Updates ✅ |
-| Oberfläche | Hell/Dunkel, Stil Modern/Klassisch, frei wählbare Akzentfarbe, alle Menüs anpassbar, Befehlspalette, Textgröße, Statusanzeige neben der Suche, Tray (Linksklick öffnet, Rechtsklick zeigt das Menü, unter Linux als StatusNotifierItem) und Benachrichtigungen (einzelne Mail mit Absenderbild), Avatare im dunklen Modus auf dunklem Kreis (dunkle Logos hell), Einstellungsfenster verschiebbar und in der Größe änderbar, Hauptfenster merkt sich Größe, Position, Monitor und „maximiert“ (unter Wayland nur Größe und „maximiert“; 0.3.5), Auto-Update, Minispiel „Briefkarsten Simulator“ (scharf in jeder Größe, startbar über Strg+K, 10 Stufen bis zu Kampfrobotern mit Laseraugen, verschieden große Kometen mit passend breitem Warnkreis und brennendem Krater zum Überspringen, Godmode zum Testen mit zehnmal G), Schnellaktionen nur beim Überfahren ✅ |
+| Sicherheit | TLS/STARTTLS, Schlüsselbund oder Tresor mit Master-Passwort, verschlüsselter Cache (SQLCipher), HTML-Bereinigung, Linkprüfung mit Warnung vor Täuschungen, Phishing-Hinweis (Anzeigename gegen Absender-Domain inklusive Marken-Endungen wie „.microsoft“, SPF/DKIM/DMARC aus Authentication-Results), Spam-Verdacht mit Punktwertung (Spam-Wörter, Name ohne Bezug zur Adresse, unbestätigter Absender), signierte Updates ✅ · 0.3.6: Absenderbilder nur von der Hauptdomain laut Public Suffix List, Logos in Liste und Benachrichtigung nur bei bestandener DMARC-Prüfung, sonst Initialen; OpenSSL räumt sich beim Beenden nicht mehr vorzeitig auf (wahrscheinliche Ursache für „RAND_bytes() returned 0“) ✅ |
+| Oberfläche | Hell/Dunkel, Stil Modern/Klassisch, frei wählbare Akzentfarbe, alle Menüs anpassbar, Befehlspalette, Textgröße, Statusanzeige neben der Suche, Tray (Linksklick öffnet, Rechtsklick zeigt das Menü, unter Linux als StatusNotifierItem) und Benachrichtigungen (einzelne Mail mit Absenderbild), Avatare im dunklen Modus auf dunklem Kreis (dunkle Logos hell), Einstellungsfenster verschiebbar und in der Größe änderbar, Hauptfenster merkt sich Größe, Position, Monitor und „maximiert“ (unter Wayland nur Größe und „maximiert“; 0.3.5), Auto-Update, Minispiel „Briefkarsten Simulator“ (scharf in jeder Größe, startbar über Strg+K, 10 Stufen bis zu Kampfrobotern mit Laseraugen, verschieden große Kometen mit passend breitem Warnkreis und brennendem Krater zum Überspringen, Godmode zum Testen mit zehnmal G), Schnellaktionen nur beim Überfahren ✅ · 0.3.6: einheitliche Schriftgrößen, Eckenradien und Schatten, Menüs blenden kurz ein, weiche Hover-Übergänge, ohne Hardwarebeschleunigung keine Animationen; Absenderbilder blenden weich ein; Taskleisten-Zähler schickt sein Signal nur an vorhandene Desktop-Dateien ✅ |
 | Pakete | Windows-Setup und portable ZIP, AppImage, deb, Arch-Paket ✅ |
 | Minispiel | „Briefkarsten Simulator“ mit 20 Stufen, ab Stufe 11 je eine Katastrophe (Erdbeben, Sturm, Tornado, Gewitter mit Strompinguin, Winter mit Hagel, Eisblöcken, Geschenken und Weihnachtsmann, Sandsturm, Ufos, Felslawine, Schwarzes Loch), feste Mengen an Briefkästen und Paketen je Stufe, garantiert ohne Schaden schaffbar (geprüft per Testspieler), Godmode zum Testen (0.3.5); Kristall-Echse: beim Erwischen große rote Einblendung über die ganze Breite ✅ |
-| Speicher | Virtuelle Mailliste (nur sichtbare Zeilen im DOM), Nachladen seitenweise, Hardwarebeschleunigung unter Linux und Windows schaltbar (unter Linux Standard an, ohne sie ein einfacherer Zeichenweg gegen schwarze Fenster; unter Windows Standard aus), unter Windows niedriges WebView2-Speicherziel bei minimiertem Fenster, Oberfläche im Infobereich entladen, Rust-Teil gibt freien Speicher zurück; rund 280 statt 680 MB nach dem Start ✅ · Windows mit 0.3.5-RC2: GPU-Prozess 14 statt 70 MB, im Infobereich 20 MB ✅ · Messung mit minimiertem Fenster ⬜ |
+| Speicher | Virtuelle Mailliste (nur sichtbare Zeilen im DOM), Nachladen seitenweise, Hardwarebeschleunigung unter Linux und Windows schaltbar (ab 0.3.6 überall Standard an; ohne sie unter Linux ein einfacherer Zeichenweg gegen schwarze Fenster und keine Animationen), unter Windows niedriges WebView2-Speicherziel bei minimiertem Fenster, Oberfläche im Infobereich entladen, Rust-Teil gibt freien Speicher zurück; rund 280 statt 680 MB nach dem Start ✅ · Windows mit 0.3.5-RC2: GPU-Prozess 14 statt 70 MB, im Infobereich 20 MB ✅ · Messung mit minimiertem Fenster ⬜ |
 
 ## Als Nächstes
 
 - 🟡 CalDAV und CardDAV: Grundlage liegt im Zweig `feat/dav`, Abgleich von Kalender und Kontakten fehlt noch
 - 🟡 PST-Import mit echten Outlook-Dateien testen
 - 🟡 Microsoft-Anmeldung mit echtem Konto testen
-- 🟡 Google-Anmeldung von Google freigeben lassen
+- 🟡 Google-Anmeldung von Google prüfen lassen (die App ist veröffentlicht, bis zur Prüfung höchstens 100 Konten mit Warnhinweis)
 - ⬜ Arbeitsspeicher unter Windows mit minimiertem Fenster messen (Speicherziel „niedrig“); mit 0.3.5-RC2 sank der GPU-Prozess schon von 70 auf 14 MB
+- ⬜ Tray unter Linux und Taskleisten-Zähler unter KDE mit 0.3.6-RC1 testen
+
+**Vorschläge aus einem Vergleich mit anderen Mailclients (15. Dezember 2026, noch keiner Version zugeordnet)**
+- 🟡 Flüssigere Oberfläche: einheitliche Schriftgrößen, Eckenradien und Schatten, kurze Einblendung der Menüs und weiche Übergänge sind da (0.3.6); offen sind eine Abstandsskala, Übergänge beim Auf- und Zuklappen und Platzhalter statt leerer Flächen beim Laden
+- ✅ Hardwarebeschleunigung überall standardmäßig an, ohne sie keine Animationen (0.3.6)
+- ✅ Gmail im Kontodialog mit App-Passwort, Server vorausgefüllt, Knopf zur Google-Seite (0.3.6)
+- ✅ Senden rückgängig (0.3.6)
+- 🟡 Später senden: geplante Mails warten mit ihrem Zeitpunkt im Postausgang (0.3.6); ein eigener Ordner „Geplant“ mit „Zeit ändern“ fehlt noch
+- ⬜ Eigene Tastenkürzel: frei belegbar, Übersicht aller Kürzel (vorerst zurückgestellt)
+- ✅ Absender blockieren (0.3.6)
+- 🟡 Markenlogos nur bei bestandener DMARC-Prüfung (Favicons in 0.3.6); BIMI-Logos fehlen noch
+- ✅ Wiedervorlage „Ohne Antwort erinnern“ (0.3.6)
+- ⬜ Speicher: nur eine Mail im Hintergrund vorhalten, Mailtexte verlassener Ordner freigeben, Avatare auf Anzeigegröße verkleinern
 
 ## Später
 
@@ -42,10 +55,7 @@ Die ersten Vorabversionen 0.3.5-RC1 bis RC4 wurden zurückgezogen (unter Linux A
 **Schreiben**
 - ⬜ Rechtschreibprüfung
 - ⬜ Vorlagen für häufige Nachrichten
-- ⬜ Zeitversetzt senden
 - ⬜ Lesebestätigung anfordern und beantworten
-- ⬜ Senden rückgängig: Mail wartet nach „Senden“ einige Sekunden mit „Rückgängig“
-- ⬜ Erinnern, wenn auf eine gesendete Mail keine Antwort kommt
 - ⬜ Mehrere Absenderadressen (Aliase) je Konto mit Auswahl im Editor
 - ⬜ Automatisches Cc oder Bcc je Konto
 - ⬜ Große Anhänge als Link (Nextcloud, OneDrive, Google Drive)
@@ -55,12 +65,15 @@ Die ersten Vorabversionen 0.3.5-RC1 bis RC4 wurden zurückgezogen (unter Linux A
 - ⬜ Gespeicherte Suchen als virtuelle Ordner
 - ⬜ Regeln und Abwesenheitsnotiz auf dem Server (Sieve)
 - ⬜ POP3 mit lokalen Ordnern vollständig
-- ⬜ Newsletter mit einem Klick abbestellen (List-Unsubscribe)
-- ⬜ Absender blockieren, Mails gehen in allen Konten in den Spam
 - ⬜ Links in Mails gegen öffentliche Phishing-Listen prüfen (abschaltbar, Standard aus): Liste herunterladen (etwa URLhaus von abuse.ch), Abgleich nur lokal, damit keine Links oder Adressen das Gerät verlassen. DNS-Blocklisten für Absender-IPs (etwa Spamhaus) funktionieren über öffentliche DNS-Server nicht zuverlässig und verraten der Liste, wer einem schreibt; deshalb vorerst nicht
 - ⬜ Papierkorb und Spam nach einstellbarer Zeit automatisch leeren
 - ⬜ Profile: Konten zu Gruppen wie „Arbeit“ und „Privat“ bündeln
 - ⬜ Download-Umfang je Konto (nur Kopfzeilen, Mails, mit Anhängen) und Ordner vom Abgleich ausnehmen
+
+**Größere Vorschläge aus dem Vergleich mit anderen Mailclients**
+- ⬜ Anzeige der offline wartenden Aktionen (die Warteschlange selbst gibt es seit 0.3.6)
+- ⬜ Knöpfe in Benachrichtigungen (Archivieren, Gelesen, Löschen)
+- ⬜ Weitere Avatar-Quellen (etwa Gravatar, standardmäßig aus) mit wählbarer Reihenfolge
 
 **Import, Export und Sicherung**
 - ⬜ Import aus Thunderbird, mbox und .eml, Export als mbox
