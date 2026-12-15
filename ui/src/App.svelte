@@ -16,7 +16,7 @@
   import { detachedComposers, openComposerCount, quitQuestion, saveDetached, saveOpenComposers } from "./lib/quit";
   import UpdateBar from "./lib/UpdateBar.svelte";
   import SyncStatus from "./lib/SyncStatus.svelte";
-  import { onSync, onError as onSyncError, type AcctSync, type LoadProgress } from "./lib/syncstatus";
+  import { onSync, onError as onSyncError, onOnline, noticeFor, type AcctSync, type LoadProgress, type SyncError } from "./lib/syncstatus";
   import Splitter from "./lib/Splitter.svelte";
   import { arrange, autoRoot, collapseEnd, collapseTree, decodeUtf7, ROLE_NAMES } from "./lib/folders";
   import {
@@ -1936,7 +1936,8 @@
       return {
         id: `outbox:${o.id}`, account_id: o.account_id, folder: api.OUTBOX,
         from: { name: a?.display_name ?? null, email: a?.email ?? "" },
-        subject: o.subject, preview: o.last_error ? `Nicht gesendet: ${o.last_error}`
+        subject: o.subject, preview: o.last_error.startsWith("Möglicherweise gesendet") ? o.last_error
+          : o.last_error ? `Nicht gesendet: ${o.last_error}`
           : o.send_at * 1000 > Date.now() + 60_000 ? `Geplant für ${new Date(o.send_at * 1000).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}`
           : o.send_at * 1000 > Date.now() ? "Wird gleich gesendet" : "Wartet auf Verbindung zum Postausgangsserver",
         date: new Date(o.created * 1000).toISOString(), seen: true, flagged: false, has_attachments: false,
@@ -2033,7 +2034,13 @@
         if (current?.account === c.account_id && (c.folder === null || c.folder === current.folder)) await loadMessages();
         else if (unified) await loadMessages();
       }),
-      api.on<{ account_id: string; message: string }>("mail://error", (e) => { syncInfo = onSyncError(syncInfo, e.account_id, e.message); show(e.message); }),
+      api.on<SyncError>("mail://error", (e) => {
+        // Jede Meldung nur einmal; offline und Ordnerfehler zeigt nur die Statusanzeige.
+        const msg = noticeFor(syncInfo, accounts.map((a) => a.id), e);
+        syncInfo = onSyncError(syncInfo, e);
+        if (msg) show(msg);
+      }),
+      api.on<{ account_id: string }>("mail://online", (e) => { syncInfo = onOnline(syncInfo, e.account_id); }),
       api.on<{ account_id: string; running: boolean }>("mail://sync", (e) => { syncInfo = onSync(syncInfo, e.account_id, e.running); }),
       api.on<{ account_id: string }>("mail://outbox", () => { if (status?.ready) loadOutbox(); }),
       api.on<LoadProgress>("mail://progress", (p) => {

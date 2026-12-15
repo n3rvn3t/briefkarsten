@@ -26,6 +26,7 @@ mod offline;
 pub use offline::Pending;
 mod rules;
 pub mod snooze;
+pub mod status;
 
 pub type Shared<T> = Arc<Mutex<T>>;
 
@@ -51,12 +52,21 @@ pub struct Engine {
     /// Wann jede Verbindung zuletzt benutzt wurde. Nach längerer Pause wird sie vor dem
     /// nächsten Befehl geprüft, weil Router ruhende Verbindungen oft still kappen.
     last_used: StdMutex<HashMap<(AccountId, Lane), Instant>>,
+    /// Konten, deren Anmeldung der Server abgelehnt hat. Für sie wird nicht automatisch neu
+    /// angemeldet, weil manche Anbieter Konten nach mehreren Fehlversuchen sperren. Erst ein
+    /// neues Passwort, eine neue Anmeldung oder „Jetzt erneut versuchen“ gibt sie frei.
+    signed_out: StdMutex<HashSet<AccountId>>,
 }
 
 /// Ab dieser Pause wird eine Verbindung vor dem nächsten Befehl geprüft.
 const STALE_AFTER: Duration = Duration::from_secs(60);
 /// Höchstdauer für das Ablegen in „Gesendete Elemente“ je Versuch.
 const APPEND_TIMEOUT: Duration = Duration::from_secs(45);
+/// Höchstdauer für jeden Schritt eines Abgleichs (Ordnerliste, ein Ordner, ein Paket).
+/// Nichts, was als „läuft“ angezeigt wird, darf ewig warten.
+const SYNC_TIMEOUT: Duration = Duration::from_secs(120);
+/// Höchstdauer für Verbindungsaufbau, TLS und Anmeldung.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(45);
 
 /// Genug Angaben, um ein Verschieben rückgängig zu machen: Die Nachricht wird im
 /// Zielordner über ihre `Message-ID` wiedergefunden, weil sie dort eine neue UID hat.
@@ -102,6 +112,12 @@ pub trait Notify: Send + Sync {
     fn outbox(&self, _account_id: &str) {}
     /// Abgleich eines Kontos beginnt (`running`) oder ist fertig (für die Statusanzeige).
     fn sync(&self, _account_id: &str, _running: bool) {}
+    /// Fehler eines einzelnen Ordners (etwa ohne Rechte): Hinweis beim Ordner, das Konto bleibt grün.
+    fn folder_error(&self, account_id: &str, folder: &str, message: &str) {
+        self.error(account_id, &format!("{folder}: {message}"));
+    }
+    /// Der Server hat geantwortet: ein früherer Fehler oder „offline“ ist erledigt.
+    fn online(&self, _account_id: &str) {}
 }
 
 /// Ausgang eines Versandversuchs.
@@ -109,6 +125,8 @@ enum Delivery {
     /// Server nicht erreichbar: später erneut versuchen.
     Offline(String),
     Failed(String),
+    /// Verbindung riss beim Übertragen ab: nicht automatisch erneut senden.
+    MaybeSent(String),
 }
 
 /// Ladestand eines Ordners für die Statusleiste.
@@ -163,6 +181,7 @@ impl Engine {
             sending: StdMutex::new(HashSet::new()),
             folder_locks: StdMutex::new(HashMap::new()),
             last_used: StdMutex::new(HashMap::new()),
+            signed_out: StdMutex::new(HashSet::new()),
         })
     }
 
@@ -279,6 +298,7 @@ impl Engine {
         let folders = Self::verify(&account, creds).await?;
         secrets::store_refresh_token(self.secrets.as_ref(), &account.id, &refresh).map_err(err)?;
         self.tokens.lock().await.insert(account.id.clone(), login.tokens);
+        self.clear_signed_out(Some(&account.id));
         self.save_new_account(account, folders)
     }
 
@@ -314,6 +334,8 @@ impl Engine {
             Self::verify(&changed, creds).await?;
             secrets::store_password(self.secrets.as_ref(), &changed.id, &password).map_err(err)?;
         }
+        // Geprüfte Zugangsdaten: wieder automatisch anmelden.
+        self.clear_signed_out(Some(&changed.id));
         {
             let mut list = self.accounts.write().unwrap();
             let before = list.clone();
@@ -478,6 +500,7 @@ impl Engine {
     }
 
     pub async fn remove_account(&self, id: &str) -> R<()> {
+        self.clear_signed_out(Some(id));
         for c in self.take_connections(id) {
             let _ = c.lock().await.disconnect().await;
         }
@@ -559,16 +582,34 @@ impl Engine {
     where
         F: for<'a> FnMut(&'a mut Box<dyn MailBackend>) -> futures_like::BoxFut<'a, Result<T>>,
     {
+        if let Some(e) = self.signed_out_error(&account.id) {
+            return Err(e);
+        }
+        let oauth = matches!(account.auth, AuthMethod::OAuth2 { .. });
         for attempt in 0..2 {
             // Für eine (Neu-)Anmeldung immer gültige Zugangsdaten setzen; bei OAuth
             // läuft das Zugriffstoken nach etwa einer Stunde ab.
-            if matches!(account.auth, AuthMethod::OAuth2 { .. }) {
+            if oauth {
                 b.set_credentials(self.credentials(account).await?);
             }
-            if let Err(e) = b.connect().await {
-                if matches!(e, MailError::Auth(_)) || attempt == 1 {
+            let connected = tokio::time::timeout(CONNECT_TIMEOUT, b.connect())
+                .await
+                .unwrap_or_else(|_| Err(MailError::Connection("Anmeldung dauert zu lange (Zeitüberschreitung)".into())));
+            if let Err(e) = connected {
+                if matches!(e, MailError::Auth(_)) {
+                    // OAuth: Das Token kann widerrufen sein, also einmal ein frisches holen.
+                    if oauth && attempt == 0 {
+                        self.tokens.lock().await.remove(&account.id);
+                        continue;
+                    }
+                    self.sign_out(&account.id);
                     return Err(err(e));
                 }
+                if attempt == 1 {
+                    let _ = b.disconnect().await;
+                    return Err(err(e));
+                }
+                let _ = b.disconnect().await;
                 continue;
             }
             let done = match limit {
@@ -580,7 +621,13 @@ impl Engine {
             match done {
                 Ok(v) => return Ok(v),
                 Err(e @ MailError::NotImplemented(_)) => return Err(err(e)),
-                Err(e) if attempt == 1 => return Err(err(e)),
+                Err(e) if attempt == 1 => {
+                    // Eine hängende oder abgerissene Verbindung nicht weiterverwenden.
+                    if matches!(e, MailError::Connection(_)) {
+                        let _ = b.disconnect().await;
+                    }
+                    return Err(err(e));
+                }
                 Err(_) => {
                     // Verbindung vermutlich abgerissen: neu aufbauen und wiederholen.
                     let _ = b.disconnect().await;
@@ -588,6 +635,44 @@ impl Engine {
             }
         }
         unreachable!()
+    }
+
+    /// Merkt sich eine abgelehnte Anmeldung (siehe `signed_out`).
+    pub fn sign_out(&self, account_id: &str) {
+        self.signed_out.lock().unwrap().insert(account_id.to_string());
+    }
+
+    /// Fehlermeldung für ein abgemeldetes Konto, ohne den Server zu fragen.
+    fn signed_out_error(&self, account_id: &str) -> Option<String> {
+        self.is_signed_out(account_id).then(|| {
+            "Anmeldung abgelehnt. Briefkarsten versucht es nicht automatisch erneut, damit der Anbieter das Konto \
+             nicht sperrt. Bitte das Passwort in den Kontoeinstellungen prüfen oder „Jetzt erneut versuchen“ wählen."
+                .to_string()
+        })
+    }
+
+    pub fn is_oauth(&self, account_id: &str) -> bool {
+        self.account(account_id).is_ok_and(|a| matches!(a.auth, AuthMethod::OAuth2 { .. }))
+    }
+
+    /// Verwirft das zwischengespeicherte OAuth-Zugriffstoken; das nächste wird frisch geholt.
+    pub async fn forget_token(&self, account_id: &str) {
+        self.tokens.lock().await.remove(account_id);
+    }
+
+    pub fn is_signed_out(&self, account_id: &str) -> bool {
+        self.signed_out.lock().unwrap().contains(account_id)
+    }
+
+    /// Gibt abgemeldete Konten wieder frei (alle mit `None`), etwa für „Jetzt erneut versuchen“.
+    pub fn clear_signed_out(&self, account_id: Option<&str>) {
+        let mut set = self.signed_out.lock().unwrap();
+        match account_id {
+            Some(id) => {
+                set.remove(id);
+            }
+            None => set.clear(),
+        }
     }
 
     pub async fn get_message(&self, account_id: &str, folder: &str, id: &str) -> R<(Message, Vec<u8>)> {
@@ -659,7 +744,7 @@ impl Engine {
     async fn download_body_on(&self, account_id: &str, folder: &str, id: &str, lane: Lane) -> R<Vec<u8>> {
         let (f, i) = (folder.to_string(), id.to_string());
         let raw = self
-            .with_backend_on(account_id, lane, None, |b| {
+            .with_backend_on(account_id, lane, (lane == Lane::Background).then_some(SYNC_TIMEOUT), |b| {
                 let (f, i) = (f.clone(), i.clone());
                 Box::pin(async move { b.fetch_raw(&f, &i).await })
             })
@@ -1125,6 +1210,10 @@ impl Engine {
             }
             // Bleibt im Postausgang und geht beim nächsten Abgleich raus.
             Err(Delivery::Offline(_)) => Ok(()),
+            Err(Delivery::MaybeSent(e)) => {
+                self.db(account_id)?.lock().unwrap().outbox_stop(id, &maybe_sent_note(&e)).map_err(err)?;
+                Err(maybe_sent_note(&e))
+            }
             Err(Delivery::Failed(e)) => {
                 self.db(account_id)?.lock().unwrap().outbox_failed(id, &e).map_err(err)?;
                 Err(format!("Senden fehlgeschlagen, die Nachricht liegt im Postausgang: {e}"))
@@ -1140,6 +1229,7 @@ impl Engine {
         match sender.send(from, recipients, raw).await {
             Ok(()) => {}
             Err(MailError::Connection(e)) => return Err(Delivery::Offline(e)),
+            Err(e @ MailError::MaybeSent(_)) => return Err(Delivery::MaybeSent(err(e))),
             Err(e) => return Err(Delivery::Failed(err(e))),
         }
 
@@ -1229,6 +1319,10 @@ impl Engine {
                 Ok(warning)
             }
             Err(Delivery::Offline(e)) => Err(format!("Noch keine Verbindung zum Postausgangsserver ({e}). Die Nachricht wartet weiter.")),
+            Err(Delivery::MaybeSent(e)) => {
+                self.db(account_id)?.lock().unwrap().outbox_stop(id, &maybe_sent_note(&e)).map_err(err)?;
+                Err(maybe_sent_note(&e))
+            }
             Err(Delivery::Failed(e)) => {
                 self.db(account_id)?.lock().unwrap().outbox_failed(id, &e).map_err(err)?;
                 Err(e)
@@ -1272,6 +1366,10 @@ impl Engine {
                     }
                 }
                 Err(Delivery::Offline(_)) => break,
+                Err(Delivery::MaybeSent(e)) => {
+                    self.db(account_id)?.lock().unwrap().outbox_stop(item.id, &maybe_sent_note(&e)).map_err(err)?;
+                    notify.error(account_id, &format!("Postausgang, „{}“: {}", item.subject, maybe_sent_note(&e)));
+                }
                 Err(Delivery::Failed(e)) => {
                     self.db(account_id)?.lock().unwrap().outbox_failed(item.id, &e).map_err(err)?;
                     notify.error(account_id, &format!("Postausgang: „{}“ ließ sich nicht senden: {e}", item.subject));
@@ -1303,8 +1401,9 @@ impl Engine {
             notify.error(account_id, &e);
         }
         let folders = self
-            .with_backend_on(account_id, Lane::Background, None, |b| Box::pin(async move { b.list_folders().await }))
+            .with_backend_on(account_id, Lane::Background, Some(SYNC_TIMEOUT), |b| Box::pin(async move { b.list_folders().await }))
             .await?;
+        notify.online(account_id);
         self.db(account_id)?.lock().unwrap().replace_folders(account_id, &folders).map_err(err)?;
         notify.changed(Changed { account_id: account_id.into(), folder: None });
 
@@ -1312,7 +1411,12 @@ impl Engine {
         order.sort_by_key(|f| f.role != FolderRole::Inbox);
         for folder in order {
             if let Err(e) = self.sync_one(account_id, folder, notify, Lane::Background).await {
-                notify.error(account_id, &format!("{}: {e}", folder.name));
+                // Netz weg, Anmeldung abgelehnt, Frist verstrichen: Die übrigen Ordner würden
+                // genauso scheitern, also einmal für das Konto melden statt je Ordner.
+                if status::is_account_wide(status::kind(&e)) {
+                    return Err(e);
+                }
+                notify.folder_error(account_id, &folder.path, &e);
             }
         }
 
@@ -1340,11 +1444,12 @@ impl Engine {
         let known = self.db(account_id)?.lock().unwrap().sync_state(account_id, &path).map_err(err)?;
         let had_state = known.is_some();
         let sync = self
-            .with_backend_on(account_id, lane, None, |b| {
+            .with_backend_on(account_id, lane, Some(SYNC_TIMEOUT), |b| {
                 let p = path.clone();
                 Box::pin(async move { b.sync_folder(&p, known).await })
             })
             .await?;
+        notify.online(account_id);
         let mut changed = sync.reset || !sync.new_messages.is_empty() || !sync.flag_updates.is_empty();
         self.db(account_id)?.lock().unwrap().apply_sync(account_id, &path, &sync).map_err(err)?;
         if !sync.fill_ids.is_empty() && self.fill_gaps(account_id, &path, &sync.fill_ids, notify, lane).await? {
@@ -1386,7 +1491,7 @@ impl Engine {
         let p = path.to_string();
         let batch = ids.clone();
         let found = self
-            .with_backend_on(account_id, lane, None, |b| {
+            .with_backend_on(account_id, lane, Some(SYNC_TIMEOUT), |b| {
                 let (p, batch) = (p.clone(), batch.clone());
                 Box::pin(async move { b.fetch_summaries(&p, &batch).await })
             })
@@ -1419,7 +1524,7 @@ impl Engine {
             let batch: Vec<String> = chunk.iter().map(u32::to_string).collect();
             let p = path.to_string();
             let found = self
-                .with_backend_on(account_id, lane, None, |b| {
+                .with_backend_on(account_id, lane, Some(SYNC_TIMEOUT), |b| {
                     let (p, batch) = (p.clone(), batch.clone());
                     Box::pin(async move { b.fetch_summaries(&p, &batch).await })
                 })
@@ -1505,6 +1610,15 @@ impl Engine {
             }
         }
     }
+}
+
+/// Hinweis am Postausgang-Eintrag, wenn unklar ist, ob die Mail angekommen ist.
+fn maybe_sent_note(e: &str) -> String {
+    format!(
+        "Möglicherweise gesendet: Die Verbindung riss beim Senden ab ({}). Bitte in „Gesendete Elemente“ \
+         oder beim Empfänger prüfen, bevor du erneut sendest; automatisch wird nicht noch einmal gesendet.",
+        e.trim_start_matches("Möglicherweise gesendet, die Verbindung riss beim Senden ab: ")
+    )
 }
 
 /// Zeitstempel, vor dem lokal nichts aufbewahrt wird; `None` = alles behalten.

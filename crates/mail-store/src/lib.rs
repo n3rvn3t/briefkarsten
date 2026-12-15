@@ -1043,6 +1043,12 @@ impl Store {
         Ok(())
     }
 
+    /// Eintrag nicht mehr automatisch senden (etwa „möglicherweise gesendet“); von Hand geht es weiter.
+    pub fn outbox_stop(&mut self, id: i64, error: &str) -> Result<()> {
+        self.conn.execute("UPDATE outbox SET attempts = MAX(attempts, 3), last_error = ?2 WHERE id=?1", params![id, error])?;
+        Ok(())
+    }
+
     pub fn outbox_remove(&mut self, id: i64) -> Result<()> {
         self.conn.execute("DELETE FROM outbox WHERE id=?1", [id])?;
         Ok(())
@@ -1329,6 +1335,8 @@ mod tests {
         assert_eq!((list[0].subject.as_str(), list[0].recipients.len(), list[0].attempts), ("Hallo", 2, 0));
         s.outbox_failed(id, "kaputt").unwrap();
         assert_eq!(s.outbox().unwrap()[0].last_error, "kaputt");
+        s.outbox_stop(id, "vielleicht angekommen").unwrap();
+        assert_eq!((s.outbox().unwrap()[0].attempts, s.outbox().unwrap()[0].last_error.as_str()), (3, "vielleicht angekommen"));
         assert_eq!(s.outbox_message(id).unwrap().unwrap(), ("ich@x.de".into(), vec!["a@b.de".into(), "c@d.de".into()], b"raw".to_vec()));
         s.outbox_remove(id).unwrap();
         assert!(s.outbox().unwrap().is_empty());

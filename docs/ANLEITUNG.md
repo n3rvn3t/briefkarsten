@@ -65,9 +65,22 @@ wenn du mit der Maus darüber fährst, auch bei der gerade geöffneten Mail.
 
 **Statusanzeige:** Oben rechts neben der Suche zeigt ein Ring den Abgleich: grün
 heißt alles aktuell, ein gelber Teilring dreht sich, solange abgeglichen oder
-nachgeladen wird, rot mit „!“ meldet einen Fehler. Ein Klick zeigt je Konto den
-Stand, beim ersten Laden mit Ordner und Fortschritt, bei Fehlern den Grund und
-„Jetzt erneut versuchen“.
+nachgeladen wird, grau heißt offline, rot mit „!“ meldet einen Fehler. Ein Klick zeigt
+je Konto den Stand, beim ersten Laden mit Ordner und Fortschritt, bei Fehlern die Art
+(etwa „Anmeldung abgelehnt“ oder „Server antwortet nicht“), den Grund und „Jetzt erneut
+versuchen“.
+
+Ohne Netz zeigt Briefkarsten einfach den lokalen Stand: Der Ring wird grau, und es
+kommt eine einzige Meldung, nicht eine je Ordner. Sobald der Server wieder erreichbar ist
+oder der Rechner aus dem Ruhezustand aufwacht, gleicht Briefkarsten sofort ab, ohne auf
+den nächsten Fünf-Minuten-Takt zu warten. Ein Fehler verschwindet, sobald der Server
+wieder antwortet. Scheitert nur ein einzelner Ordner (etwa einer ohne Leserechte), bleibt
+das Konto grün; der Ordner steht mit dem Grund im Statusfenster. Hängt ein Abgleich, bricht
+Briefkarsten ihn nach zwei Minuten ab und meldet „Server antwortet nicht“.
+
+Lehnt der Server das Passwort ab, versucht Briefkarsten es nicht immer wieder, weil manche
+Anbieter das Konto sonst sperren. Nach einem neuen Passwort in den Kontoeinstellungen,
+einer neuen Anmeldung oder einem Klick auf „Jetzt erneut versuchen“ geht es weiter.
 
 **Sortieren und Filtern:** Oben rechts über der Liste sitzt das Sortiermenü
 (Anordnen nach Datum, Von, An, Betreff …, auf- oder absteigend, Unterhaltungen).
@@ -87,7 +100,11 @@ Mails darunter auf. Gilt bei Sortierung nach Datum.
 Postausgang (verschlüsselt in der Kontodatei) und geht von dort im Hintergrund
 raus; danach verschwindet sie aus dem Postausgang. Ist der Postausgangsserver
 nicht erreichbar, bleibt sie dort und wird beim nächsten Abgleich automatisch
-gesendet. Jedes Konto hat dafür einen Ordner
+gesendet. Reißt die Verbindung ab, während die Mail schon übertragen wird, kann sie
+trotzdem angekommen sein. Dann sendet Briefkarsten sie nicht automatisch noch einmal,
+sondern lässt sie mit dem Hinweis „Möglicherweise gesendet“ im Postausgang liegen. Prüfe
+in „Gesendete Elemente“ oder beim Empfänger, ob sie da ist, und sende sie sonst mit
+„Jetzt senden“ von Hand. Jedes Konto hat dafür einen Ordner
 „Postausgang“ unter „Gesendet“, mit der Zahl wartender Mails. Er verhält sich
 wie ein normaler Ordner: Die Liste zeigt Empfänger, Betreff und Zeit, eine
 geöffnete Mail lässt sich mit „Jetzt senden“ sofort verschicken, mit
@@ -409,7 +426,8 @@ Bei Gmail wird die Anfrage in Gmails eigene Suchsprache übersetzt.
 
 Neue Mails im Posteingang erscheinen per IMAP IDLE sofort, auch wenn im
 Hintergrund gerade ein langer Abgleich läuft; die Verbindung wird alle fünf
-Minuten erneuert, damit Router sie nicht still kappen. Gelesen und Markierung
+Minuten erneuert, damit Router sie nicht still kappen. Nach dem Aufwachen aus dem
+Ruhezustand oder wenn das Netz zurückkommt, baut Briefkarsten sie sofort neu auf. Gelesen und Markierung
 aus anderen Programmen kommen für den Posteingang ebenfalls per IMAP IDLE an, für den angezeigten Ordner außerdem beim Öffnen, wenn das
 Fenster in den Vordergrund kommt, und alle zwei Minuten.
 

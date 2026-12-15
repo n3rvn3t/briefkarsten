@@ -124,8 +124,11 @@ Geschenke und Weihnachtsmann kommen nicht zufällig, sondern nach einem Plan je 
 Entfernung zum nächsten Paketkasten oder Weihnachtsmann für die Anzeige. Der Test
 `minigame.bot.test.ts` spielt mit einem vorausschauenden Testspieler über alle Stufen und
 stellt sicher, dass jede Runde ohne Schaden schaffbar ist. Statt einer Statusleiste unten zeigt ein Ring neben
-der Suche den Abgleich (grün aktuell, gelb drehend beim Abgleich, rot bei Fehler),
-ein Klick zeigt den Stand je Konto.
+der Suche den Abgleich (grün aktuell, gelb drehend beim Abgleich, grau offline, rot bei Fehler),
+ein Klick zeigt den Stand je Konto. Die Logik steht in `ui/src/lib/syncstatus.ts`: Der Stand
+eines Kontos richtet sich nach dem letzten Ergebnis (`mail://online` löscht Fehler und
+„offline“), Ordnerfehler stehen nur im Statusfenster, und `noticeFor` sorgt dafür, dass jede
+Meldung nur einmal erscheint (offline einmal für alle Konten).
 
 Schrift ist die mitgelieferte Variable Font Inter (OFL), wahlweise die
 Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
@@ -296,7 +299,12 @@ Task-Manager oben.
    gibt es eine Verbindung für Benutzeraktionen und eine für den Hintergrund.
 3. Neue Mails landen über `mail-store` im verschlüsselten Cache; die App sendet
    Events (`mail://changed`, `mail://new`, `mail://progress`, `mail://outbox`,
-   `mail://sync` für Beginn und Ende eines Abgleichs, `mail://error`) ans Frontend.
+   `mail://sync` für Beginn und Ende eines Abgleichs, `mail://error`, `mail://online`) ans Frontend.
+   Seit 0.3.6 trägt `mail://error` die Fehlerart (`kind`: `offline`, `timeout`, `auth`,
+   `certificate`, `server`, `maybe_sent`, `other`) und bei Fehlern eines einzelnen Ordners
+   dessen Pfad (`folder`). Die Art leitet `engine/status.rs` aus dem Fehlertext ab, dessen
+   Wortlaut aus `MailError` und `AuthError` fest ist. `mail://online` kommt nach jeder Antwort
+   des Servers im Abgleich (Ordnerliste, ein Ordner, auch über IDLE).
 4. Das Frontend liest per Tauri-Command (`list_folders`, `list_messages`,
    `get_message` …) aus dem Cache; Änderungen wie Ordner anlegen oder löschen
    gehen zum Server und werden danach nur lokal nachgetragen. Die Mailliste holt
@@ -360,6 +368,34 @@ Task-Manager oben.
     sendet sie vor jedem Abgleich (`sync_account`, `sync_inbox`, `sync_folder`) in
     derselben Reihenfolge; ohne Verbindung bleibt der Rest liegen, vom Server abgelehnte
     Aktionen entfallen. Eine Anzeige der wartenden Aktionen gibt es noch nicht.
+17. Zuverlässiger Sync-Status (0.3.6):
+    - Fristen: Ordnerliste, Abgleich eines Ordners, Nachladen von Kopfdaten und Vorladen von
+      Texten im Hintergrund haben je 120 Sekunden (`SYNC_TIMEOUT`), Verbindungsaufbau samt
+      TLS und Anmeldung 45 Sekunden (`CONNECT_TIMEOUT`). Danach wird die Verbindung verworfen
+      und „Zeitüberschreitung“ gemeldet, nie endlos „läuft“. Eine abgerissene Verbindung
+      wird nach dem zweiten Fehlversuch getrennt, damit der nächste Befehl neu verbindet.
+    - Fehlerarten: `mail-imap` meldet abgerissene Verbindungen (IO-Fehler, „connection
+      lost“) als Verbindungsfehler statt als Protokollfehler, ebenso einen Abbruch während
+      der Anmeldung und `[UNAVAILABLE]`. Scheitert im vollen Abgleich ein Ordner am Netz, an
+      der Anmeldung, am Zertifikat oder an der Frist, bricht `sync_account` ab und meldet
+      einmal für das Konto; andere Ordnerfehler gehen über `Notify::folder_error`.
+    - Abgelehnte Anmeldung: `run_on` merkt das Konto in `signed_out` vor (bei OAuth erst,
+      nachdem ein frisches Token ebenfalls abgelehnt wurde). Für solche Konten fragen weder
+      Abgleich noch IDLE den Server, bis ein neues Passwort (`update_account`), eine neue
+      OAuth-Anmeldung oder „Jetzt erneut versuchen“ (`sync_now`) sie freigibt.
+    - Senden: `mail-smtp` baut die Verbindung selbst auf (`AsyncSmtpConnection`), meldet
+      sich an und sendet dann. Reißt die Verbindung erst nach der Anmeldung ab oder
+      antwortet der Server nicht binnen 180 Sekunden, gibt es `MailError::MaybeSent`. Der
+      Postausgang hält den Eintrag dann mit `outbox_stop` an (keine automatischen
+      Versuche mehr, „Jetzt senden“ geht weiter) und zeigt „Möglicherweise gesendet“.
+    - Wecken (`src-tauri/src/netwatch.rs`): Eine Schleife schläft 15 Sekunden und vergleicht
+      die Uhrzeit; ist deutlich mehr vergangen, war der Rechner im Ruhezustand. Dann bekommen
+      alle IDLE-Verbindungen ein Wecksignal (`tokio::sync::watch`), bauen sich neu auf, und
+      alle Konten werden abgeglichen. Gilt ein Konto als offline, prüft die Schleife alle
+      30 Sekunden per TCP-Verbindungsaufbau (ohne Anmeldung), ob sein Server erreichbar ist,
+      und gleicht dann sofort ab. Die IDLE-Wartezeit nach Fehlern beginnt bei 5 Sekunden und
+      verdoppelt sich bis 5 Minuten, nach Erfolg oder Wecksignal wieder von vorn. Fehler beim
+      Abgleich nach einer IDLE-Meldung werden jetzt gemeldet statt verschluckt.
 16. Newsletter abbestellen: `mail_core::parse::unsubscribe` liest `List-Unsubscribe` und
     `List-Unsubscribe-Post`. `get_message` liefert das Ergebnis als `unsubscribe`, die
     Oberfläche zeigt dann eine Leiste „Abbestellen“ (nicht bei Phishing-Verdacht). Der

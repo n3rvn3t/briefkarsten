@@ -13,7 +13,9 @@ use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine as _;
 use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart};
 use lettre::transport::smtp::authentication::{Credentials as SmtpCredentials, Mechanism};
-use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
+use lettre::transport::smtp::client::{AsyncSmtpConnection, TlsParameters};
+use lettre::transport::smtp::extension::ClientId;
+use lettre::{AsyncSmtpTransport, Tokio1Executor};
 use mail_core::{Address, Credentials, Draft, Importance, MailError, MailSender, Result, Security, ServerConfig};
 use std::time::Duration;
 
@@ -222,7 +224,48 @@ fn random_hex() -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
+/// Frist für Verbindungsaufbau und jede einzelne Antwort des Servers.
+const SMTP_TIMEOUT: Duration = Duration::from_secs(30);
+/// Höchstdauer für die Übertragung einer Mail samt Anhängen.
+const SEND_TIMEOUT: Duration = Duration::from_secs(180);
+
 impl SmtpSender {
+    fn auth(&self) -> (SmtpCredentials, Vec<Mechanism>) {
+        match &self.credentials {
+            Credentials::Password { username, password } => {
+                (SmtpCredentials::new(username.clone(), password.clone()), vec![Mechanism::Plain, Mechanism::Login])
+            }
+            Credentials::OAuth2 { username, access_token } => {
+                (SmtpCredentials::new(username.clone(), access_token.clone()), vec![Mechanism::Xoauth2])
+            }
+        }
+    }
+
+    /// Verbindung aufbauen, verschlüsseln und anmelden. Scheitert hier etwas, ist sicher
+    /// nichts gesendet worden.
+    async fn open(&self) -> Result<AsyncSmtpConnection> {
+        let host = self.server.host.trim();
+        let tls = TlsParameters::new(host.into()).map_err(|e| MailError::Connection(e.to_string()))?;
+        let hello = ClientId::default();
+        let wrapper = self.server.security == Security::Tls;
+        let mut conn = AsyncSmtpConnection::connect_tokio1(
+            (host, self.server.port),
+            Some(SMTP_TIMEOUT),
+            &hello,
+            wrapper.then(|| tls.clone()),
+            None,
+        )
+        .await
+        .map_err(map_err)?;
+        if !wrapper {
+            // STARTTLS ist Pflicht: Ohne bricht der Versand ab, bevor Zugangsdaten fließen.
+            conn.starttls(tls, &hello).await.map_err(map_err)?;
+        }
+        let (creds, mechanisms) = self.auth();
+        conn.auth(&mechanisms, &creds).await.map_err(map_err)?;
+        Ok(conn)
+    }
+
     fn transport(&self) -> Result<AsyncSmtpTransport<Tokio1Executor>> {
         let host = self.server.host.trim();
         let builder = match self.server.security {
@@ -230,19 +273,12 @@ impl SmtpSender {
             Security::StartTls => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(host),
         }
         .map_err(|e| MailError::Connection(e.to_string()))?;
-        let (creds, mechanisms) = match &self.credentials {
-            Credentials::Password { username, password } => {
-                (SmtpCredentials::new(username.clone(), password.clone()), vec![Mechanism::Plain, Mechanism::Login])
-            }
-            Credentials::OAuth2 { username, access_token } => {
-                (SmtpCredentials::new(username.clone(), access_token.clone()), vec![Mechanism::Xoauth2])
-            }
-        };
+        let (creds, mechanisms) = self.auth();
         Ok(builder
             .port(self.server.port)
             .credentials(creds)
             .authentication(mechanisms)
-            .timeout(Some(Duration::from_secs(30)))
+            .timeout(Some(SMTP_TIMEOUT))
             .build())
     }
 
@@ -260,7 +296,8 @@ fn map_err(e: lettre::transport::smtp::Error) -> MailError {
     let text = e.to_string();
     if e.is_permanent() && (text.contains("535") || text.to_lowercase().contains("auth")) {
         MailError::Auth(text)
-    } else if e.is_permanent() || e.is_transient() {
+    } else if e.is_permanent() || e.is_transient() || e.is_client() || e.is_response() {
+        // Der Server hat geantwortet, oder die Mail passt nicht (etwa Umlaute ohne SMTPUTF8).
         MailError::Protocol(text)
     } else {
         MailError::Connection(text)
@@ -276,7 +313,24 @@ impl MailSender for SmtpSender {
             .map(|r| r.parse().map_err(|e| MailError::Protocol(format!("Empfänger {r}: {e}"))))
             .collect::<Result<Vec<_>>>()?;
         let envelope = Envelope::new(Some(from), to).map_err(|e| MailError::Protocol(e.to_string()))?;
-        self.transport()?.send_raw(&envelope, raw).await.map(|_| ()).map_err(map_err)
+        let mut conn = self.open().await?;
+        // Ab hier kann die Mail schon beim Server liegen: Reißt die Verbindung jetzt ab,
+        // heißt das „möglicherweise gesendet“, damit der Postausgang nicht doppelt sendet.
+        let sent = tokio::time::timeout(SEND_TIMEOUT, conn.send(&envelope, raw)).await;
+        let result = match sent {
+            Ok(Ok(_)) => Ok(()),
+            Ok(Err(e)) => match map_err(e) {
+                MailError::Connection(t) => Err(MailError::MaybeSent(t)),
+                other => Err(other),
+            },
+            Err(_) => Err(MailError::MaybeSent("Server antwortet nicht (Zeitüberschreitung)".into())),
+        };
+        if result.is_ok() {
+            let _ = tokio::time::timeout(Duration::from_secs(5), conn.quit()).await;
+        } else {
+            let _ = tokio::time::timeout(Duration::from_secs(5), conn.abort()).await;
+        }
+        result
     }
 }
 

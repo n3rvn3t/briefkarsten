@@ -4,6 +4,7 @@ mod engine;
 mod favicons;
 mod fonts;
 mod memory;
+mod netwatch;
 mod notify_avatar;
 mod paths;
 mod tray;
@@ -174,7 +175,19 @@ impl Notify for Events {
         let _ = self.0.emit("mail://sync", serde_json::json!({ "account_id": account_id, "running": running }));
     }
     fn error(&self, account_id: &str, message: &str) {
-        let _ = self.0.emit("mail://error", serde_json::json!({ "account_id": account_id, "message": message }));
+        let kind = engine::status::kind(message);
+        if kind == engine::status::Kind::Offline {
+            netwatch::set_offline(account_id, true);
+        }
+        let _ = self.0.emit("mail://error", serde_json::json!({ "account_id": account_id, "message": message, "kind": kind, "folder": null }));
+    }
+    fn folder_error(&self, account_id: &str, folder: &str, message: &str) {
+        let kind = engine::status::kind(message);
+        let _ = self.0.emit("mail://error", serde_json::json!({ "account_id": account_id, "message": message, "kind": kind, "folder": folder }));
+    }
+    fn online(&self, account_id: &str) {
+        netwatch::set_offline(account_id, false);
+        let _ = self.0.emit("mail://online", serde_json::json!({ "account_id": account_id }));
     }
 }
 
@@ -911,6 +924,9 @@ async fn remove_account(state: State<'_, AppState>, account_id: String) -> Resul
 #[tauri::command]
 async fn sync_now(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     let engine = state.engine()?;
+    // Ausdrücklich gewünscht: auch abgelehnte Anmeldungen einmal neu versuchen.
+    engine.clear_signed_out(None);
+    netwatch::wake();
     tauri::async_runtime::spawn(async move { engine.sync_all(&Events(app)).await });
     Ok(())
 }
@@ -1437,6 +1453,7 @@ fn start(app: &AppHandle, state: &AppState, engine: Result<Arc<Engine>, String>)
         }
     });
     start_idle(app.clone(), engine.clone());
+    netwatch::spawn(engine.clone(), Events(app.clone()));
     // Abgleiche (auch per IDLE und beim Öffnen von Ordnern) hinterlassen freien, aber
     // nicht zurückgegebenen Speicher; alle 30 Sekunden ans System zurückgeben.
     tauri::async_runtime::spawn(async {
@@ -1453,6 +1470,7 @@ fn start(app: &AppHandle, state: &AppState, engine: Result<Arc<Engine>, String>)
 /// Wechselt der Ordner, wird die Verbindung beendet und für den neuen aufgebaut.
 async fn watch_loop(app: AppHandle, engine: Arc<Engine>, mut rx: tokio::sync::watch::Receiver<Option<(String, String)>>) {
     let notify = Events(app);
+    let mut wake = netwatch::subscribe();
     loop {
         let target = rx.borrow_and_update().clone();
         let Some((account, folder)) = target else {
@@ -1461,6 +1479,15 @@ async fn watch_loop(app: AppHandle, engine: Arc<Engine>, mut rx: tokio::sync::wa
             }
             continue;
         };
+        // Abgelehnte Anmeldung: nicht erneut probieren, bis das Konto freigegeben ist.
+        if engine.is_signed_out(&account) {
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_secs(60)) => {}
+                r = rx.changed() => if r.is_err() { return },
+                _ = wake.changed() => {}
+            }
+            continue;
+        }
         let mut backend = match engine.idle_backend(&account).await {
             Ok(Some((b, inbox))) if inbox != folder => b,
             // Posteingang (läuft schon) oder kein IMAP: auf den nächsten Wechsel warten.
@@ -1483,6 +1510,8 @@ async fn watch_loop(app: AppHandle, engine: Arc<Engine>, mut rx: tokio::sync::wa
             let res = tokio::select! {
                 r = backend.idle(&folder, IDLE_TIMEOUT) => Some(r),
                 _ = rx.changed() => None,
+                // Aufgewacht oder Netz zurück: neu verbinden.
+                _ = wake.changed() => None,
             };
             match res {
                 // Ordner gewechselt: Verbindung aufgeben, neu beginnen.
@@ -1495,6 +1524,14 @@ async fn watch_loop(app: AppHandle, engine: Arc<Engine>, mut rx: tokio::sync::wa
                     let _ = backend.disconnect().await;
                     if rx.changed().await.is_err() {
                         return;
+                    }
+                    break;
+                }
+                // Abgelehnt: Der Posteingang-IDLE entscheidet über die Abmeldung, hier nur aufhören.
+                Some(Err(MailError::Auth(_))) => {
+                    tokio::select! {
+                        _ = tokio::time::sleep(Duration::from_secs(60)) => {}
+                        _ = rx.changed() => {}
                     }
                     break;
                 }
@@ -1534,35 +1571,74 @@ fn start_idle(app: AppHandle, engine: Arc<Engine>) {
 /// oft still, dann kämen keine Meldungen mehr an, bis die Verbindung neu aufgebaut wird.
 const IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
+/// Wartezeit nach einem Fehler: beginnt bei 5 Sekunden, verdoppelt sich bis 5 Minuten.
+const IDLE_BACKOFF_MIN: Duration = Duration::from_secs(5);
+const IDLE_BACKOFF_MAX: Duration = Duration::from_secs(5 * 60);
+
 async fn idle_loop(app: AppHandle, engine: Arc<Engine>, id: String, running: Arc<std::sync::Mutex<std::collections::HashSet<String>>>) {
     let notify = Events(app);
-    let mut backoff = Duration::from_secs(10);
+    let mut wake = netwatch::subscribe();
+    let mut backoff = IDLE_BACKOFF_MIN;
+    let next = |b: Duration| (b * 2).min(IDLE_BACKOFF_MAX);
+    // OAuth: Ein abgelehntes Token wird einmal durch ein frisches ersetzt, erst dann gilt
+    // die Anmeldung als abgelehnt.
+    let mut fresh_token_tried = false;
     while engine.has_account(&id) {
+        // Abgelehnte Anmeldung: nicht erneut probieren, bis jemand das Konto freigibt.
+        if engine.is_signed_out(&id) {
+            netwatch::sleep_or_wake(&mut wake, Duration::from_secs(60)).await;
+            continue;
+        }
         let (mut backend, inbox) = match engine.idle_backend(&id).await {
             Ok(Some(b)) => b,
             // Kein IMAP: nie wieder versuchen (Konto bleibt als „läuft“ markiert).
             Ok(None) => return,
             Err(_) => {
-                tokio::time::sleep(backoff).await;
-                backoff = (backoff * 2).min(Duration::from_secs(600));
+                netwatch::sleep_or_wake(&mut wake, backoff).await;
+                backoff = next(backoff);
                 continue;
             }
         };
         // Nach (Wieder-)Verbinden einmal nachsehen: Während die Verbindung weg war, kann
         // etwas angekommen sein, das IDLE nicht mehr gemeldet hat.
-        let _ = engine.sync_inbox(&id, &notify).await;
+        if let Err(e) = engine.sync_inbox(&id, &notify).await {
+            notify.error(&id, &e);
+        }
         // Einige Runden auf derselben Verbindung, dann frisch anmelden (OAuth-Token).
         for _ in 0..12 {
-            match backend.idle(&inbox, IDLE_TIMEOUT).await {
-                Ok(true) => {
-                    backoff = Duration::from_secs(10);
-                    let _ = engine.sync_inbox(&id, &notify).await;
+            let res = tokio::select! {
+                r = backend.idle(&inbox, IDLE_TIMEOUT) => Some(r),
+                // Aufgewacht oder Netz zurück: Die Verbindung ist vermutlich tot, neu aufbauen.
+                _ = wake.changed() => None,
+            };
+            match res {
+                None => {
+                    backoff = IDLE_BACKOFF_MIN;
+                    break;
                 }
-                Ok(false) => backoff = Duration::from_secs(10),
-                Err(MailError::NotImplemented(_)) => return,
-                Err(_) => {
-                    tokio::time::sleep(backoff).await;
-                    backoff = (backoff * 2).min(Duration::from_secs(600));
+                Some(Ok(changed)) => {
+                    backoff = IDLE_BACKOFF_MIN;
+                    fresh_token_tried = false;
+                    if changed {
+                        if let Err(e) = engine.sync_inbox(&id, &notify).await {
+                            notify.error(&id, &e);
+                        }
+                    }
+                }
+                Some(Err(MailError::NotImplemented(_))) => return,
+                Some(Err(e @ MailError::Auth(_))) => {
+                    if engine.is_oauth(&id) && !fresh_token_tried {
+                        fresh_token_tried = true;
+                        engine.forget_token(&id).await;
+                    } else {
+                        engine.sign_out(&id);
+                        notify.error(&id, &e.to_string());
+                    }
+                    break;
+                }
+                Some(Err(_)) => {
+                    netwatch::sleep_or_wake(&mut wake, backoff).await;
+                    backoff = next(backoff);
                     break;
                 }
             }

@@ -191,8 +191,14 @@ impl ImapBackend {
     }
 }
 
+/// Abgerissene Verbindungen gelten als Verbindungsfehler (offline), Antworten des
+/// Servers (NO, BAD, nicht lesbar) als Protokollfehler.
 fn proto(e: async_imap::error::Error) -> MailError {
-    MailError::Protocol(e.to_string())
+    use async_imap::error::Error;
+    match e {
+        Error::Io(_) | Error::ConnectionLost => MailError::Connection(e.to_string()),
+        _ => MailError::Protocol(e.to_string()),
+    }
 }
 
 fn io(e: std::io::Error) -> MailError {
@@ -480,7 +486,13 @@ impl MailBackend for ImapBackend {
                 client.authenticate("XOAUTH2", XOAuth2(token)).await
             }
         }
-        .map_err(|(e, _)| MailError::Auth(e.to_string()))?;
+        .map_err(|(e, _)| match e {
+            // Abbruch während der Anmeldung ist kein abgelehntes Passwort.
+            async_imap::error::Error::Io(_) | async_imap::error::Error::ConnectionLost => MailError::Connection(e.to_string()),
+            // Vorübergehend nicht verfügbar (RFC 5530): später erneut versuchen.
+            async_imap::error::Error::No(ref t) if t.contains("[UNAVAILABLE]") => MailError::Connection(e.to_string()),
+            _ => MailError::Auth(e.to_string()),
+        })?;
         self.session = Some(session);
         self.selected = None;
         Ok(())
