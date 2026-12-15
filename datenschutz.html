@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Datenschutzerklärung – Briefkarsten</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <p><a href="./">← Zurück zur Startseite</a></p>
+  <h1>Datenschutzerklärung</h1>
+  <p class="lead">Stand: 15. Dezember 2026</p>
+
+  <h2>Kurz gesagt</h2>
+  <p>Briefkarsten ist ein Mailprogramm, das vollständig auf deinem eigenen Gerät läuft. Es gibt keinen
+    Briefkarsten-Server, kein Benutzerkonto bei uns, keine Werbung und keine Telemetrie. Deine Mails,
+    Kontakte, Termine und Zugangsdaten verlassen dein Gerät nur in Richtung der Mailserver, die du selbst
+    eingerichtet hast. Wir als Entwickler bekommen davon nichts zu sehen.</p>
+
+  <h2>Wer ist verantwortlich?</h2>
+  <p>Briefkarsten ist ein privat entwickeltes Open-Source-Projekt. Der Quellcode ist öffentlich unter
+    <a href="https://github.com/n3rvn3t/briefkarsten">github.com/n3rvn3t/briefkarsten</a> einsehbar.
+    Kontakt ist über die <a href="https://github.com/n3rvn3t/briefkarsten/issues">Issues auf GitHub</a> möglich.</p>
+
+  <h2>Welche Daten Briefkarsten verarbeitet</h2>
+  <ul>
+    <li><strong>Mails, Ordner, Kontakte und Termine</strong> deiner Konten. Sie werden von deinem Mailanbieter
+      geladen und für die Offline-Nutzung auf deinem Gerät gespeichert. Dieser Speicher ist je Konto mit
+      SQLCipher (AES-256) verschlüsselt.</li>
+    <li><strong>Kontoeinstellungen</strong> wie Servernamen und Benutzernamen. Sie liegen in einer Datei auf
+      deinem Gerät.</li>
+    <li><strong>Passwörter, OAuth-Token und Cache-Schlüssel.</strong> Sie liegen nur im Schlüsselbund deines
+      Systems (Windows-Anmeldeinformationsverwaltung, unter Linux z. B. GNOME Keyring oder KWallet) oder, wenn
+      du das wählst, in einem mit Master-Passwort verschlüsselten Tresor auf deinem Gerät.</li>
+  </ul>
+  <p>Keine dieser Daten wird an uns oder an Dritte übertragen.</p>
+
+  <h2>Anmeldung mit Google</h2>
+  <p>Wenn du ein Gmail-Konto hinzufügst, meldest du dich im Browser direkt bei Google an. Briefkarsten fragt
+    dabei folgende Berechtigungen an:</p>
+  <ul>
+    <li><code>https://mail.google.com/</code>: Lesen, Verwalten und Senden deiner Mails über IMAP und SMTP.</li>
+    <li><code>openid</code> und <code>email</code>: deine E-Mail-Adresse, damit Briefkarsten das Konto richtig
+      zuordnen kann.</li>
+  </ul>
+  <p>Google schickt die Anmeldung an einen nur kurz geöffneten Anschluss auf deinem eigenen Gerät
+    (<code>127.0.0.1</code>) zurück. Das Zugriffs- und das Aktualisierungs-Token werden ausschließlich lokal
+    gespeichert, wie oben beschrieben. Briefkarsten verwendet die Daten aus deinem Google-Konto nur, um dir deine
+    Mails auf deinem Gerät anzuzeigen, sie zu verwalten (zum Beispiel verschieben, markieren, löschen) und um
+    Mails in deinem Auftrag zu senden. Die Daten werden nicht an Dritte weitergegeben, nicht für Werbung genutzt,
+    nicht verkauft und nicht zum Trainieren von KI-Modellen verwendet. Menschen lesen deine Daten nicht.</p>
+  <p>Die Nutzung und Weitergabe von Informationen, die Briefkarsten über Google-APIs erhält, hält sich an die
+    <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data
+    Policy</a>, einschließlich der Anforderungen zur eingeschränkten Nutzung (Limited Use).</p>
+  <p>Du kannst den Zugriff jederzeit widerrufen: in Briefkarsten durch Entfernen des Kontos (dabei werden die
+    lokal gespeicherten Daten und Token gelöscht) und in deinem Google-Konto unter
+    <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p>
+
+  <h2>Anmeldung mit Microsoft</h2>
+  <p>Für Outlook.com und Microsoft 365 gilt dasselbe: Die Anmeldung läuft direkt bei Microsoft, Briefkarsten
+    fragt nur den Zugriff auf IMAP und SMTP sowie deine Anmeldeadresse an, und die Token bleiben auf deinem Gerät.</p>
+
+  <h2>Verbindungen ins Internet</h2>
+  <p>Briefkarsten baut nur diese Verbindungen auf:</p>
+  <ul>
+    <li><strong>Zu deinen Mailservern</strong> (IMAP, POP3, SMTP) und, bei OAuth-Konten, zu den Anmeldediensten
+      von Google oder Microsoft. Verbindungen laufen nur verschlüsselt über TLS oder STARTTLS.</li>
+    <li><strong>Absender-Logos:</strong> Für die Avatare lädt Briefkarsten das Website-Symbol
+      (<code>https://&lt;Domain&gt;/favicon.ico</code>) der Absender-Domain. Dabei sieht der Webserver dieser Domain
+      deine IP-Adresse, aber keine Mailinhalte und keine Adresse. Symbole werden verschlüsselt zwischengespeichert
+      und erst nach Tagen erneut abgefragt. Unter Einstellungen › Darstellung › Avatare kannst du „Initialen“
+      wählen, dann wird nichts geladen.</li>
+    <li><strong>Externe Bilder in Mails</strong> werden standardmäßig blockiert und nur geladen, wenn du das für
+      eine Mail, einen Absender oder eine Domain erlaubst. Dann sieht der jeweilige Server deine IP-Adresse.</li>
+    <li><strong>Updates:</strong> Briefkarsten fragt bei GitHub
+      (<code>github.com/n3rvn3t/briefkarsten/releases</code>) nach neuen Versionen. Dabei sieht GitHub deine
+      IP-Adresse. Unter Einstellungen › Allgemein › Updates lässt sich das abschalten.</li>
+  </ul>
+
+  <h2>Diese Website</h2>
+  <p>Diese Seite wird von GitHub Pages ausgeliefert. Sie setzt keine Cookies, enthält keine Analyse- oder
+    Tracking-Werkzeuge und lädt keine fremden Schriften oder Skripte. GitHub verarbeitet beim Abruf technisch
+    notwendige Daten wie deine IP-Adresse, siehe die
+    <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement">Datenschutzerklärung von GitHub</a>.</p>
+
+  <h2>Deine Rechte</h2>
+  <p>Da wir keine personenbezogenen Daten von dir speichern, gibt es bei uns nichts zu beauskunften oder zu
+    löschen. Alle Daten liegen auf deinem Gerät und lassen sich dort jederzeit löschen, indem du ein Konto
+    entfernst oder Briefkarsten samt Datenordner deinstallierst. Bei Fragen erreichst du uns über die
+    <a href="https://github.com/n3rvn3t/briefkarsten/issues">Issues auf GitHub</a>.</p>
+
+  <h2>Änderungen</h2>
+  <p>Ändert sich etwas an der Datenverarbeitung, wird diese Seite angepasst. Ältere Fassungen sind im
+    <a href="https://github.com/n3rvn3t/briefkarsten/commits/gh-pages">Verlauf auf GitHub</a> nachvollziehbar.</p>
+
+  <footer>
+    <a href="./">Startseite</a> ·
+    <a href="https://github.com/n3rvn3t/briefkarsten">GitHub</a>
+  </footer>
+</main>
+</body>
+</html>
