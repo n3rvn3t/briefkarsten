@@ -178,7 +178,12 @@ das ganze Foto dunkel. Sonne/Mond nimmt nur die eigenen Inline-Werte zurück.
 Seit 0.3.6 werden Mails nicht umgefärbt, die selbst eine dunkle Darstellung mitbringen
 (`supportsDark`: `color-scheme` mit „dark“ oder eine Regel `prefers-color-scheme: dark`;
 der iframe bekommt dann `color-scheme: dark`) oder schon dunkel gestaltet sind
-(`alreadyDark`). Eine `<meta name="color-scheme">` mit „dark“ erkennt schon
+(`alreadyDark`). In solchen Mails dunkelt `repairIslands` nur helle Flächen ab, auf denen
+Schrift mit weniger als 3:1 Kontrast steht (die eigenen Dunkel-Regeln färben oft nur die
+Schrift), und hellt Schrift darin bei Bedarf auf. In jedem Fall macht `pageLayers` den
+Seitenhintergrund durchsichtig (html, body und Blöcke über mindestens 95 % der Breite in
+derselben Farbe), und das Dokument bekommt `color-scheme: dark`; sonst legt Chromium hinter
+ein helles Dokument im dunklen iframe eine weiße Fläche. Eine `<meta name="color-scheme">` mit „dark“ erkennt schon
 `mail_core::html::sanitize` (`declares_dark`). `parseColor` liest neben rgb und hsl auch
 `oklch()`, `oklab()`, `lab()`, `lch()` und `color()` (srgb, srgb-linear, display-p3). Damit
 kein weißes Aufblitzen entsteht, bleibt der iframe unsichtbar, bis die Abdunkelung

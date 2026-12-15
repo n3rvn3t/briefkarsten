@@ -249,7 +249,10 @@ Knöpfe und Abschnitte (sie behalten ihren Farbton), und jede Schrift wird hell 
 sich klar abzuheben. Was schon dunkel gestaltet ist, etwa ein schwarzer Block mit weißer
 Schrift, bleibt so, wie der Absender ihn gestaltet hat. Mails, die selbst eine dunkle
 Darstellung mitbringen oder schon ganz dunkel gestaltet sind, zeigt Briefkarsten so, wie
-der Absender sie gedacht hat. Damit nichts weiß aufblitzt, erscheint eine Mail erst,
+der Absender sie gedacht hat. Bleiben darin trotzdem helle Flächen mit heller Schrift
+(etwa in Sicherheitsmails von Google), werden nur diese Flächen abgedunkelt. Der
+Seitenhintergrund einer Mail geht im dunklen Modus nahtlos in den Lesebereich über, ohne
+abgesetzten Kasten und ohne hellen Streifen unter kurzen Mails. Damit nichts weiß aufblitzt, erscheint eine Mail erst,
 wenn sie fertig umgefärbt ist, spätestens nach einer Viertelsekunde.
 
 **Mail hell anzeigen:** Im dunklen Modus werden HTML-Mails abgedunkelt. Ist

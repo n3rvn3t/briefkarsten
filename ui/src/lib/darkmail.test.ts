@@ -80,15 +80,39 @@ describe("Mail abdunkeln", () => {
     return d;
   }
 
-  it("lässt schon dunkel gestaltete Mails unangetastet", () => {
+  it("lässt schon dunkel gestaltete Mails unangetastet, nur der Seitenhintergrund wird durchsichtig", () => {
     const d = doc(`<p id="t" style="color: #eeeeee">Hallo</p>`);
     d.body.style.backgroundColor = "#111111";
     setDark(d, true);
     expect(isDark(d)).toBe(true);
     expect(d.getElementById("t")!.style.getPropertyValue("color")).toBe("rgb(238, 238, 238)");
     expect(d.getElementById("t")!.style.getPropertyPriority("color")).toBe("");
+    // Kein abgesetzter Kasten, kein heller Streifen unter der Mail.
+    expect(d.body.style.getPropertyValue("background-color")).toBe("transparent");
+    expect(d.documentElement.style.getPropertyValue("color-scheme")).toBe("dark");
     setDark(d, false);
     expect(d.body.style.backgroundColor).toBe("rgb(17, 17, 17)");
+    expect(d.documentElement.style.getPropertyValue("color-scheme")).toBe("");
+  });
+
+  it("dunkelt helle Inseln mit heller Schrift in einer dunklen Mail ab", () => {
+    // Wie die Sicherheitsmail von Google: Die eigenen Regeln für den dunklen Modus machen die
+    // Schrift hell, die Tabelle mit weißem Hintergrund bleibt aber weiß.
+    const d = doc(`<table id="card" style="background-color: #ffffff"><tr><td>
+      <h1 id="h" style="color: #e8eaed">Zugriff gewährt</h1><p id="g" style="color: #5f6368">Fußzeile</p></td></tr></table>
+      <div id="logo" style="background-color: #ffffff; color: #111111">Claude</div>`);
+    d.body.style.backgroundColor = "#202124";
+    setDark(d, true);
+    const card = d.getElementById("card")!;
+    expect(L(parseColor(card.style.getPropertyValue("background-color"))!)).toBeLessThan(60);
+    expect(L(parseColor(d.getElementById("h")!.style.getPropertyValue("color") || "rgb(232, 234, 237)")!)).toBeGreaterThan(200);
+    // Dunkelgraue Schrift auf der jetzt dunklen Fläche wird hell.
+    expect(L(parseColor(d.getElementById("g")!.style.getPropertyValue("color"))!)).toBeGreaterThan(180);
+    // Ein heller Kasten mit lesbarer dunkler Schrift bleibt hell.
+    expect(d.getElementById("logo")!.style.getPropertyValue("background-color")).toBe("rgb(255, 255, 255)");
+    setDark(d, false);
+    expect(card.style.getPropertyValue("background-color")).toBe("rgb(255, 255, 255)");
+    expect(d.getElementById("g")!.style.getPropertyValue("color")).toBe("rgb(95, 99, 104)");
   });
 
   it("ändert Text und Hintergrund, aber keine Bilder, und nimmt alles zurück", () => {

@@ -147,7 +147,7 @@ prüfen `darkmail.test.ts` (dunkler Modus für Mails, mit jsdom), `avatar.test.t
 `dialogbox.test.ts` (Einstellungsfenster verschieben), `snooze.test.ts` (Zeiten für
 Später senden und „Ohne Antwort erinnern“) und `linkcheck.test.ts` (auch `splitUrl` für die
 Linkleiste); `darkmail.test.ts` prüft zudem moderne Farbangaben (oklch, lab …) und das
-Erkennen schon dunkler Mails. `syncstatus.test.ts` prüft die Statusanzeige: offline grau
+Erkennen schon dunkler Mails, helle Inseln darin und den durchsichtigen Seitenhintergrund. `syncstatus.test.ts` prüft die Statusanzeige: offline grau
 statt rot, Ordnerfehler ohne roten Ring, Fehler bis zur nächsten Antwort des Servers und
 jede Meldung nur einmal.
 
