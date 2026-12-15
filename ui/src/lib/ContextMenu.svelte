@@ -150,17 +150,17 @@
 <style>
   .ctx {
     position: fixed; z-index: 30; min-width: 230px; padding: 4px;
-    background: var(--pane); color: var(--text); border: 1px solid var(--border); border-radius: 6px;
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.2); display: flex; flex-direction: column; outline: none;
+    background: var(--pane); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-lg);
+    box-shadow: var(--shadow-pop); display: flex; flex-direction: column; outline: none;
   }
   button {
-    display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 4px; text-align: left; font-size: 13px;
+    display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: var(--r-sm); text-align: left; font-size: var(--fs-md);
   }
   button:hover:not(:disabled), button:focus-visible { background: var(--hover); outline: none; }
   button:disabled { opacity: 0.45; cursor: default; }
   .ic { display: flex; width: 16px; color: var(--muted); }
   .lbl { flex: 1; }
-  .hint { color: var(--muted); font-size: 12px; }
+  .hint { color: var(--muted); font-size: var(--fs-sm); }
   .danger .lbl, .danger .ic { color: #c50f1f; }
   .subwrap { position: relative; display: flex; flex-direction: column; }
   .subwrap > button.open { background: var(--hover); }
@@ -168,8 +168,8 @@
   .swatch { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
   .flyout {
     position: absolute; left: calc(100% + 2px); top: -5px; min-width: 170px; padding: 4px; white-space: nowrap;
-    background: var(--pane); border: 1px solid var(--border); border-radius: 6px;
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.2); display: flex; flex-direction: column;
+    background: var(--pane); border: 1px solid var(--border); border-radius: var(--r-lg);
+    box-shadow: var(--shadow-pop); display: flex; flex-direction: column;
   }
   .flyout.flip { left: auto; right: calc(100% + 2px); }
   /* Brücke über den Spalt, damit das Untermenü beim Hinüberfahren offen bleibt. */

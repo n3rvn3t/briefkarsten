@@ -69,6 +69,8 @@ export const testNotification = () => call<void>("test_notification");
 export const setBackground = (enabled: boolean) => call<void>("set_background", { enabled });
 /** Hardwarebeschleunigung der WebView; `null`, wo es die Einstellung nicht gibt (nur Linux). */
 export const hardwareAcceleration = () => call<boolean | null>("hardware_acceleration");
+/** Läuft dieser Start mit Hardwarebeschleunigung? Ohne sie gibt es keine Animationen. */
+export const gpuActive = () => call<boolean>("gpu_active");
 export const setHardwareAcceleration = (enabled: boolean) => call<void>("set_hardware_acceleration", { enabled });
 /** Ungelesene Mails in den Posteingängen: Hinweis an Taskleisten- und Tray-Symbol. */
 export const setUnread = (count: number) => call<void>("set_unread", { count });

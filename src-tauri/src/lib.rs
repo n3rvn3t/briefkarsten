@@ -1578,6 +1578,7 @@ pub fn run() {
             app_status,
             favicons::favicon,
             memory::hardware_acceleration,
+            memory::gpu_active,
             memory::set_hardware_acceleration,
             fonts::system_fonts,
             update::check_update,

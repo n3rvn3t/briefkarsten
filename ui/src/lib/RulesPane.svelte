@@ -187,31 +187,31 @@
 {/if}
 
 <style>
-  .rl-acc { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); max-width: 360px; }
-  .rl-card { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .rl-acc { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-md); color: var(--muted); max-width: 360px; }
+  .rl-card { border: 1px solid var(--border); border-radius: var(--r-lg); padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
   .rl-card.off { opacity: 0.65; }
   .rl-card.closed { padding: 6px 12px; }
-  .rl-sum { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; padding: 4px 6px; border-radius: 4px; text-align: left; overflow: hidden; }
+  .rl-sum { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; padding: 4px 6px; border-radius: var(--r-sm); text-align: left; overflow: hidden; }
   .rl-sum:hover { background: var(--hover); }
   .rl-sum b { font-weight: 600; white-space: nowrap; }
-  .rl-sum span { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rl-sum span { color: var(--muted); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .rl-head { display: flex; align-items: center; gap: 4px; }
-  .rl-name { flex: 1; min-width: 0; font: inherit; font-weight: 600; padding: 4px 6px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--text); }
+  .rl-name { flex: 1; min-width: 0; font: inherit; font-weight: 600; padding: 4px 6px; border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; color: var(--text); }
   .rl-name:hover, .rl-name:focus { border-color: var(--border); background: var(--bg); }
-  .rl-on { display: inline-flex; align-items: center; gap: 5px; margin: 0 8px; font-size: 13px; color: var(--muted); }
+  .rl-on { display: inline-flex; align-items: center; gap: 5px; margin: 0 8px; font-size: var(--fs-md); color: var(--muted); }
   .rl-grid { display: grid; grid-template-columns: 44px 1fr; gap: 8px 10px; align-items: start; }
-  .rl-label { font-size: 12px; font-weight: 600; color: var(--muted); padding-top: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .rl-label { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); padding-top: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
   .rl-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
-  .rl-fields label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); min-width: 0; }
+  .rl-fields label { display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); color: var(--muted); min-width: 0; }
   .rl-fields input:not([type="checkbox"]), .rl-fields select, .rl-acc select {
-    font: inherit; font-size: 13px; color: var(--text); background: var(--bg); padding: 5px 7px; border: 1px solid var(--border); border-radius: 4px; min-width: 0;
+    font: inherit; font-size: var(--fs-md); color: var(--text); background: var(--bg); padding: 5px 7px; border: 1px solid var(--border); border-radius: var(--r-sm); min-width: 0;
   }
-  .rl-fields .rl-check { flex-direction: row; align-items: center; gap: 6px; font-size: 13px; color: var(--text); }
-  .rl-warn { margin: 0; font-size: 12px; color: #a4262c; }
+  .rl-fields .rl-check { flex-direction: row; align-items: center; gap: 6px; font-size: var(--fs-md); color: var(--text); }
+  .rl-warn { margin: 0; font-size: var(--fs-sm); color: #a4262c; }
   .rl-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .rl-actions button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 4px; border: 1px solid var(--border); }
+  .rl-actions button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--r-sm); border: 1px solid var(--border); }
   .rl-actions .primary { border-color: var(--accent-base); background: var(--accent-base); color: #fff; }
   .rl-actions button:disabled { opacity: 0.55; cursor: default; }
   .rl-spacer { flex: 1; }
-  .rl-note { margin: 0; font-size: 13px; color: var(--muted); }
+  .rl-note { margin: 0; font-size: var(--fs-md); color: var(--muted); }
 </style>

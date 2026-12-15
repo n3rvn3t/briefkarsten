@@ -86,24 +86,24 @@
     display: flex; align-items: center; justify-content: center; z-index: 10;
   }
   .dialog {
-    width: 460px; padding: 22px 24px; background: var(--pane); color: var(--text); border-radius: 8px;
-    box-shadow: 0 12px 40px rgb(0 0 0 / 0.3); display: flex; flex-direction: column; gap: 10px;
+    width: 460px; padding: 22px 24px; background: var(--pane); color: var(--text); border-radius: var(--r-lg);
+    box-shadow: var(--shadow-dialog); display: flex; flex-direction: column; gap: 10px;
   }
-  h2 { margin: 0 0 6px; font-size: 18px; font-weight: 600; }
-  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  h2 { margin: 0 0 6px; font-size: var(--fs-lg); font-weight: 600; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-md); color: var(--muted); }
   label.option {
     flex-direction: row; align-items: flex-start; gap: 10px; color: var(--text);
-    padding: 10px; border: 1px solid var(--border); border-radius: 6px; cursor: pointer;
+    padding: 10px; border: 1px solid var(--border); border-radius: var(--r-md); cursor: pointer;
   }
   label.option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
   input[type="password"] {
     font: inherit; color: var(--text); background: var(--bg); padding: 6px 8px;
-    border: 1px solid var(--border); border-radius: 4px;
+    border: 1px solid var(--border); border-radius: var(--r-sm);
   }
   input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  .hint { margin: 0; font-size: 12px; color: var(--muted); }
-  .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: 4px; font-size: 13px; }
+  .hint { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+  .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); }
   .actions { display: flex; justify-content: flex-end; margin-top: 6px; }
-  .actions button { padding: 6px 14px; border-radius: 4px; border: 1px solid var(--accent-base); background: var(--accent-base); color: #fff; }
+  .actions button { padding: 6px 14px; border-radius: var(--r-sm); border: 1px solid var(--accent-base); background: var(--accent-base); color: #fff; }
   button:disabled { opacity: 0.6; cursor: default; }
 </style>

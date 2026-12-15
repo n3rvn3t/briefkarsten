@@ -74,23 +74,23 @@
   }
   .dialog {
     width: min(960px, 94vw); height: min(720px, 88vh); display: flex; flex-direction: column;
-    background: var(--pane); color: var(--text); border-radius: 12px; box-shadow: 0 12px 40px rgb(0 0 0 / 0.3); overflow: hidden;
+    background: var(--pane); color: var(--text); border-radius: var(--r-xl); box-shadow: var(--shadow-dialog); overflow: hidden;
   }
   header { display: flex; align-items: center; gap: 12px; padding: 14px 16px 8px 20px; }
-  h2 { flex: 1; min-width: 0; margin: 0; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .icon { padding: 6px; border-radius: 6px; display: flex; color: var(--muted); }
+  h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-base); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .icon { padding: 6px; border-radius: var(--r-md); display: flex; color: var(--muted); }
   .icon:hover { background: var(--hover); color: var(--text); }
   .bar { display: flex; align-items: center; justify-content: space-between; padding: 0 16px 0 20px; border-bottom: 1px solid var(--border); }
   .tabs { display: flex; gap: 4px; }
-  .tabs button { padding: 8px 10px; font-size: 13px; color: var(--muted); border-bottom: 2px solid transparent; }
+  .tabs button { padding: 8px 10px; font-size: var(--fs-md); color: var(--muted); border-bottom: 2px solid transparent; }
   .tabs button[aria-selected="true"] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
-  .copy { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 6px; font-size: 13px; }
+  .copy { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: var(--r-md); font-size: var(--fs-md); }
   .copy:hover:not(:disabled) { background: var(--hover); }
   .body { flex: 1; min-height: 0; overflow: auto; padding: 12px 20px 16px; }
   pre {
-    margin: 0; font-family: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", Menlo, monospace; font-size: 12.5px; line-height: 1.5;
+    margin: 0; font-family: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", Menlo, monospace; font-size: var(--fs-md); line-height: 1.5;
     white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; outline: none;
   }
-  .hint { color: var(--muted); font-size: 12.5px; }
-  .error { color: var(--danger, #d13438); font-size: 13px; }
+  .hint { color: var(--muted); font-size: var(--fs-md); }
+  .error { color: var(--danger, #d13438); font-size: var(--fs-md); }
 </style>

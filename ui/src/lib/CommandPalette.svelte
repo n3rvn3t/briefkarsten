@@ -67,19 +67,19 @@
   }
   .palette {
     width: min(560px, calc(100vw - 32px)); max-height: 60vh; display: flex; flex-direction: column;
-    background: var(--pane); color: var(--text); border: 1px solid var(--border); border-radius: 12px;
-    box-shadow: 0 24px 64px rgb(0 0 0 / 0.3); overflow: hidden;
+    background: var(--pane); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-xl);
+    box-shadow: var(--shadow-dialog); overflow: hidden;
   }
   .field { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); color: var(--muted); }
-  input { flex: 1; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 15px; }
+  input { flex: 1; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-base); }
   .items { overflow-y: auto; padding: 6px; }
-  .group { padding: 8px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
-  button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border-radius: 8px; }
+  .group { padding: 8px 10px 4px; font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+  button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border-radius: var(--r-lg); }
   button.on { background: var(--accent-soft); }
   .label { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   kbd {
-    font: inherit; font-size: 11px; color: var(--muted); padding: 1px 6px;
-    border: 1px solid var(--border); border-radius: 4px; background: var(--bg);
+    font: inherit; font-size: var(--fs-xs); color: var(--muted); padding: 1px 6px;
+    border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg);
   }
   .none { padding: 16px; color: var(--muted); text-align: center; }
 </style>

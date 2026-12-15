@@ -28,10 +28,10 @@ use tauri::{AppHandle, Manager, State};
 #[derive(Default)]
 pub struct Gpu(AtomicBool, bool);
 
-/// Ohne gemerkte Wahl: unter Linux an (WebKitGTK zeigt ohne Beschleunigung unter Wayland
-/// mit manchen Treibern nur ein schwarzes Fenster und ist ohne DMABUF träge), unter Windows
-/// aus (spart den großen WebView2-GPU-Prozess).
-const DEFAULT_ON: bool = cfg!(target_os = "linux");
+/// Ohne gemerkte Wahl überall an: Die Oberfläche läuft damit flüssig, und WebKitGTK zeigt
+/// ohne Beschleunigung unter Wayland mit manchen Treibern nur ein schwarzes Fenster. Wer sie
+/// ausschaltet (etwa um unter Windows den GPU-Prozess zu sparen), bekommt keine Animationen.
+const DEFAULT_ON: bool = true;
 
 /// Inhalt der Datei `hardware-acceleration` auswerten.
 fn parse(content: Option<&str>) -> bool {
@@ -155,6 +155,13 @@ pub fn hardware_acceleration(gpu: State<'_, Gpu>) -> Option<bool> {
     cfg!(any(target_os = "linux", windows)).then(|| gpu.0.load(Ordering::Relaxed))
 }
 
+/// Läuft dieser Start mit Hardwarebeschleunigung? Ohne sie schaltet die Oberfläche alle
+/// Animationen ab, weil sonst der Prozessor jedes Zwischenbild zeichnen müsste.
+#[tauri::command]
+pub fn gpu_active(app: AppHandle) -> bool {
+    !cfg!(any(target_os = "linux", windows)) || enabled(&app)
+}
+
 #[tauri::command]
 pub fn set_hardware_acceleration(app: AppHandle, gpu: State<'_, Gpu>, enabled: bool) -> Result<(), String> {
     gpu.0.store(enabled, Ordering::Relaxed);
@@ -195,8 +202,8 @@ mod webkit_tests {
 
     #[test]
     fn ohne_datei_unter_linux_an() {
-        assert_eq!(super::parse(None), cfg!(target_os = "linux"));
-        assert_eq!(super::parse(Some("kaputt")), cfg!(target_os = "linux"));
+        assert!(super::parse(None));
+        assert!(super::parse(Some("kaputt")));
         assert!(super::parse(Some("on\n")));
         assert!(!super::parse(Some("off")));
     }

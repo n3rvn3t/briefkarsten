@@ -359,28 +359,28 @@
   .cal { flex: 1; display: flex; min-width: 0; min-height: 0; background: var(--pane); }
   .month { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 12px 16px 16px; }
   header { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; flex-wrap: wrap; }
-  h2 { margin: 0; font-size: 20px; font-weight: 600; min-width: 190px; }
-  .modes { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-left: auto; }
-  .modes button { padding: 4px 12px; font-size: 13px; }
+  h2 { margin: 0; font-size: var(--fs-xl); font-weight: 600; min-width: 190px; }
+  .modes { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; margin-left: auto; }
+  .modes button { padding: 4px 12px; font-size: var(--fs-md); }
   .modes button + button { border-left: 1px solid var(--border); }
   .modes button:hover { background: var(--hover); }
   .modes button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
   .nav { display: inline-flex; align-items: center; gap: 2px; }
-  .nav button { display: flex; align-items: center; padding: 5px 8px; border-radius: 6px; }
+  .nav button { display: flex; align-items: center; padding: 5px 8px; border-radius: var(--r-md); }
   .nav button:hover { background: var(--hover); }
-  .nav .today { border: 1px solid var(--border); font-size: 13px; padding: 4px 12px; }
-  .new { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px; background: var(--accent-base); color: #fff; }
+  .nav .today { border: 1px solid var(--border); font-size: var(--fs-md); padding: 4px 12px; }
+  .new { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--r-lg); background: var(--accent-base); color: #fff; }
   .new:hover { filter: brightness(1.1); }
   .grid { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto repeat(6, minmax(0, 1fr)); border-top: 1px solid var(--border); border-left: 1px solid var(--border); min-height: 0; }
-  .wd { padding: 6px 8px; font-size: 12px; font-weight: 600; color: var(--muted); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .wd { padding: 6px 8px; font-size: var(--fs-sm); font-weight: 600; color: var(--muted); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
   .day { display: flex; flex-direction: column; gap: 2px; padding: 4px; min-height: 0; overflow: hidden; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
   .day.other { background: color-mix(in srgb, var(--bg) 60%, transparent); }
   .day.other .num { color: var(--muted); }
-  .num { align-self: flex-start; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; font-size: 13px; }
+  .num { align-self: flex-start; min-width: 24px; height: 24px; padding: 0 6px; border-radius: var(--r-xl); font-size: var(--fs-md); }
   .num:hover { background: var(--hover); }
   .day.today .num { background: var(--accent-base); color: #fff; font-weight: 600; }
   .ev {
-    display: block; width: 100%; padding: 1px 6px; border-radius: 4px; font-size: 12px; text-align: left;
+    display: block; width: 100%; padding: 1px 6px; border-radius: var(--r-sm); font-size: var(--fs-sm); text-align: left;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--accent-soft); color: var(--text);
     border-left: 3px solid var(--accent);
   }
@@ -392,22 +392,22 @@
   .alldaycol.pending { background-color: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
   .ev.sel { outline: 2px solid var(--accent); outline-offset: -1px; }
   .ev .t { color: var(--muted); margin-right: 4px; font-variant-numeric: tabular-nums; }
-  .more { align-self: flex-start; font-size: 11px; color: var(--muted); padding: 0 6px; border-radius: 4px; }
+  .more { align-self: flex-start; font-size: var(--fs-xs); color: var(--muted); padding: 0 6px; border-radius: var(--r-sm); }
   .more:hover { background: var(--hover); color: var(--text); }
 
   /* Zeitraster (Tag, Woche, Arbeitswoche) */
   .tg { flex: 1; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--border); }
   .tghead { display: grid; grid-template-columns: 64px repeat(var(--n), minmax(0, 1fr)); border-bottom: 1px solid var(--border); padding-right: var(--sbw, 0px); }
   .colhead { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-left: 1px solid var(--border); }
-  .colhead .wdn { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .colhead .wdn { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
   .colhead.today .num { background: var(--accent-base); color: #fff; font-weight: 600; }
-  .gutter { font-size: 11px; color: var(--muted); }
+  .gutter { font-size: var(--fs-xs); color: var(--muted); }
   .allday-label { display: flex; align-items: flex-end; justify-content: flex-end; padding: 0 6px 4px 0; border-top: 1px solid var(--border); }
   .alldaycol { display: flex; flex-direction: column; gap: 2px; padding: 3px; min-height: 26px; border-left: 1px solid var(--border); border-top: 1px solid var(--border); }
   .tgbody { flex: 1; overflow-y: auto; display: grid; grid-template-columns: 64px repeat(var(--n), minmax(0, 1fr)); scrollbar-gutter: stable; }
   .tghead { scrollbar-gutter: stable; overflow-y: hidden; }
   .hours { position: relative; }
-  .hour { position: absolute; right: 6px; transform: translateY(-50%); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .hour { position: absolute; right: 6px; transform: translateY(-50%); font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
   .col {
     position: relative; border-left: 1px solid var(--border); cursor: default;
     background-image: linear-gradient(to bottom, var(--border) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--border) 50%, transparent) 1px, transparent 1px);
@@ -416,39 +416,39 @@
   .col.today { background-color: color-mix(in srgb, var(--accent-soft) 35%, transparent); }
   .tev {
     position: absolute; display: flex; flex-direction: column; align-items: flex-start; overflow: hidden; padding: 2px 6px;
-    border-radius: 4px; font-size: 12px; text-align: left; background: var(--accent-soft); color: var(--text);
+    border-radius: var(--r-sm); font-size: var(--fs-sm); text-align: left; background: var(--accent-soft); color: var(--text);
     border-left: 3px solid var(--accent); box-shadow: 0 0 0 1px var(--pane);
   }
   .tev:hover { filter: brightness(0.97); }
   .tev.sel { outline: 2px solid var(--accent); outline-offset: -1px; z-index: 1; }
   .tev .tt { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-  .tev .t { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .tev .t { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .dragsel {
-    position: absolute; left: 2px; right: 2px; border-radius: 6px; pointer-events: none;
+    position: absolute; left: 2px; right: 2px; border-radius: var(--r-md); pointer-events: none;
     background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid var(--accent);
-    color: var(--accent); font-size: 12px; font-weight: 600; padding: 2px 6px; user-select: none;
+    color: var(--accent); font-size: var(--fs-sm); font-weight: 600; padding: 2px 6px; user-select: none;
   }
   .nowline { position: absolute; left: 0; right: 0; height: 2px; background: #d13438; pointer-events: none; }
   .nowline::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: #d13438; }
   .detail { width: 340px; flex: none; overflow-y: auto; padding: 16px 20px; border-left: 1px solid var(--border); }
   form { display: flex; flex-direction: column; gap: 10px; }
   .head { display: flex; align-items: center; justify-content: space-between; }
-  .close { display: flex; padding: 4px; border-radius: 6px; color: var(--muted); }
+  .close { display: flex; padding: 4px; border-radius: var(--r-md); color: var(--muted); }
   .close:hover { background: var(--hover); }
-  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-md); color: var(--muted); }
   label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); }
   .dt { display: flex; gap: 8px; }
   .dt label { flex: 1; }
   input:not([type="checkbox"]), textarea {
     font: inherit; color: var(--text); background: var(--bg); padding: 6px 8px;
-    border: 1px solid var(--border); border-radius: 6px; resize: vertical; min-width: 0;
+    border: 1px solid var(--border); border-radius: var(--r-md); resize: vertical; min-width: 0;
   }
   input:focus, textarea:focus { outline: none; border-color: var(--accent); }
   .actions { display: flex; gap: 8px; }
-  .actions button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 6px; }
+  .actions button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 1px solid var(--border); border-radius: var(--r-md); }
   .actions .primary { background: var(--accent-base); border-color: var(--accent-base); color: #fff; }
   .actions .danger { color: #c50f1f; }
-  .hint { display: flex; align-items: center; gap: 4px; margin: 0; font-size: 12px; color: var(--muted); }
-  .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: 4px; font-size: 13px; }
+  .hint { display: flex; align-items: center; gap: 4px; margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+  .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); }
   .error.float { position: absolute; right: 24px; bottom: 24px; }
 </style>

@@ -196,12 +196,12 @@
 
 <style>
   .wrap { position: relative; margin-top: 16px; }
-  .mail-html { display: block; width: 100%; border: 0; background: #fff; color-scheme: light; border-radius: 6px; }
+  .mail-html { display: block; width: 100%; border: 0; background: #fff; color-scheme: light; border-radius: var(--r-md); }
   /* Bis das Abdunkeln greift, nicht weiß aufblitzen. */
   .mail-html.dark { background: transparent; }
   .linktip {
-    position: absolute; z-index: 5; max-width: min(480px, 90%); padding: 8px 10px; border-radius: 8px; pointer-events: none;
-    background: var(--pane); color: var(--text); font-size: 12px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); border: 1px solid var(--border);
+    position: absolute; z-index: 5; max-width: min(480px, 90%); padding: 8px 10px; border-radius: var(--r-lg); pointer-events: none;
+    background: var(--pane); color: var(--text); font-size: var(--fs-sm); box-shadow: var(--shadow-pop); border: 1px solid var(--border);
     border-left: 4px solid var(--lt);
   }
   .linktip.above { transform: translateY(-100%); }
@@ -210,9 +210,9 @@
   .linktip.danger { --lt: #c50f1f; }
   .linktip.plain { --lt: var(--muted); }
   .head { display: flex; align-items: center; gap: 6px; color: var(--lt); }
-  .head strong { font-size: 12px; }
+  .head strong { font-size: var(--fs-sm); }
   .dom { margin-left: auto; color: var(--text); font-weight: 600; }
-  .url { margin-top: 4px; word-break: break-all; color: var(--muted); font-family: ui-monospace, monospace; font-size: 11px; max-height: 4.5em; overflow: hidden; }
+  .url { margin-top: 4px; word-break: break-all; color: var(--muted); font-family: ui-monospace, monospace; font-size: var(--fs-xs); max-height: 4.5em; overflow: hidden; }
   ul { margin: 6px 0 0; padding-left: 16px; }
   li { margin: 1px 0; }
 </style>

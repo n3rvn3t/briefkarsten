@@ -335,6 +335,8 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     }
     case "undo_move":
       return null;
+    case "gpu_active":
+      return true;
     case "hardware_acceleration":
       return false;
     case "get_message": {
