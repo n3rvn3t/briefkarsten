@@ -4,9 +4,9 @@ Was schon da ist und was noch kommt. Die Reihenfolge der offenen Punkte kann sic
 
 Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 
-## Stand (Dezember 2026, Version 0.3.6-RC1)
+## Stand (Dezember 2026, Version 0.3.6-RC2)
 
-Die ersten Vorabversionen 0.3.5-RC1 bis RC4 wurden zurückgezogen (unter Linux Absturz beim Start bzw. schwarzes Fenster). Messwerte unten, die eine dieser Versionen nennen, bleiben gültig. Die fertige Version 0.3.5 erschien im Dezember 2026; 0.3.6-RC1 ist die erste Vorabversion von 0.3.6 und wird nicht per Auto-Update verteilt.
+Die ersten Vorabversionen 0.3.5-RC1 bis RC4 wurden zurückgezogen (unter Linux Absturz beim Start bzw. schwarzes Fenster). Messwerte unten, die eine dieser Versionen nennen, bleiben gültig. Die fertige Version 0.3.5 erschien im Dezember 2026; 0.3.6-RC1 und 0.3.6-RC2 sind Vorabversionen von 0.3.6 und werden nicht per Auto-Update verteilt.
 
 | Bereich | Stand |
 |---|---|
