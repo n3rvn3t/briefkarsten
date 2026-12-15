@@ -23,18 +23,19 @@
 ![Briefkarsten](docs/screenshot.png)
 
 > **Testphase:** Fehler sind möglich, wichtige Mails bitte nicht nur hier verwalten.
-> „Mit Google anmelden“ ist noch nicht von Google freigegeben und geht nur für
-> eingetragene Testkonten. IMAP mit Passwort und Microsoft sind davon nicht betroffen.
+> „Mit Google anmelden“ ist noch nicht von Google geprüft: Google zeigt einen
+> Warnhinweis, und bis zur Prüfung können sich höchstens 100 Konten anmelden.
+> Gmail mit App-Passwort, IMAP mit Passwort und Microsoft sind davon nicht betroffen.
 
 ## Funktionen
 
-- **Konten:** IMAP und SMTP mit Passwort, Gmail und Microsoft (Outlook.com, Microsoft 365) per OAuth2, mehrere Konten mit „Alle Posteingänge“, Reihenfolge per Ziehen
-- **Lesen:** sichere HTML-Ansicht ohne Skripte, externe Bilder nur auf Wunsch, Linkprüfung, Phishing-Hinweis (Anzeigename gegen Absender-Domain, SPF/DKIM/DMARC), Spam-Verdacht, Unterhaltungen, Zoom für den Mailtext, dunkler Modus mit heller Schrift auf dunklem Grund und farbechten Logos und Bildern, einzelne Mails per Sonne/Mond hell zeigen, Wichtigkeit hoch/niedrig in der Mailliste
-- **Ordnen:** Verschieben und Kopieren per Drag & Drop, Archivieren, farbige Tags, Wiedervorlage, Regeln für neue Mails, Zähler je Ordner wählbar (ungelesene oder Gesamtzahl wie „Entwürfe [10]“)
-- **Schreiben:** Schriftart, -größe und -farbe, Bilder im Text, Emojis, eigenes Fenster, Anhänge (Speichern fragt nach dem Ziel), Signaturen und Anzeigename je Konto, Empfänger-Verlauf je Konto mit Avataren (abschaltbar), Wichtigkeit hoch oder niedrig, Anhang-Erinnerung, Postausgang ohne Verbindung, andere Mails lesen während des Schreibens (der Entwurf landet automatisch in „Entwürfe“, „Verwerfen“ löscht ihn dort), beim Beenden werden offene Mails als Entwurf gesichert und die App fragt nach, wenn noch etwas im Postausgang liegt
+- **Konten:** IMAP und SMTP mit Passwort, Gmail per App-Passwort (Server vorausgefüllt) oder OAuth2, Microsoft (Outlook.com, Microsoft 365) per OAuth2, mehrere Konten mit „Alle Posteingänge“, Reihenfolge per Ziehen
+- **Lesen:** sichere HTML-Ansicht ohne Skripte, externe Bilder nur auf Wunsch, Linkprüfung, Phishing-Hinweis (Anzeigename gegen Absender-Domain, SPF/DKIM/DMARC), Spam-Verdacht, Unterhaltungen, Zoom für den Mailtext, dunkler Modus mit heller Schrift auf dunklem Grund und farbechten Logos und Bildern, Mails mit eigener dunkler Darstellung bleiben unverändert, einzelne Mails per Sonne/Mond hell zeigen, Linkleiste unten im Lesebereich mit Linkprüfung, Newsletter abbestellen, Wichtigkeit hoch/niedrig in der Mailliste
+- **Ordnen:** Verschieben und Kopieren per Drag & Drop, Archivieren, farbige Tags, Wiedervorlage (auch „Ohne Antwort erinnern“), Regeln für neue Mails, Absender oder ganze Domains blockieren, ohne Verbindung wirken Gelesen, Markieren, Verschieben und Löschen sofort und werden später nachgeholt, Zähler je Ordner wählbar (ungelesene oder Gesamtzahl wie „Entwürfe [10]“)
+- **Schreiben:** Schriftart, -größe und -farbe, Bilder im Text, Emojis, eigenes Fenster, Anhänge (Speichern fragt nach dem Ziel), Signaturen und Anzeigename je Konto, Empfänger-Verlauf je Konto mit Avataren (abschaltbar), Wichtigkeit hoch oder niedrig, Anhang-Erinnerung, Senden rückgängig, Später senden, Postausgang ohne Verbindung, andere Mails lesen während des Schreibens (der Entwurf landet automatisch in „Entwürfe“, „Verwerfen“ löscht ihn dort), beim Beenden werden offene Mails als Entwurf gesichert und die App fragt nach, wenn noch etwas im Postausgang liegt
 - **Suchen:** Sofortfilter, Volltext auf dem Server, alle Ordner, Operatoren wie `from:` oder `has:attachment`
 - **Cache:** Größe je Konto unter Einstellungen › Konten, mit „Komprimieren“ und „Cache leeren“
-- **Sparsam:** Mailliste rendert nur die sichtbaren Zeilen, unter Windows ohne Hardwarebeschleunigung (einschaltbar), unter Windows weniger Speicher bei minimiertem Fenster, im Infobereich ohne geladene Oberfläche. Gemessen etwa 280 MB statt 680 MB nach dem Start und 136 MB im Infobereich
+- **Sparsam:** Mailliste rendert nur die sichtbaren Zeilen, Hardwarebeschleunigung abschaltbar (dann auch ohne Animationen), unter Windows weniger Speicher bei minimiertem Fenster, im Infobereich ohne geladene Oberfläche. Gemessen etwa 280 MB statt 680 MB nach dem Start und 136 MB im Infobereich
 - **Außerdem:** Kalender mit Einladungen, Adressbuch, PST-Import, Drucken und PDF, Befehlspalette (Strg+K), Statusanzeige neben der Suche, einklappbare Ordnerleiste, Schnellaktionen beim Überfahren, helles und dunkles Design mit frei wählbarer Akzentfarbe, verschiebbares Einstellungsfenster, Fenster öffnet sich mit gemerkter Größe, Position und maximiert, Tray (Linksklick öffnet, Rechtsklick zeigt das Menü, auch unter Linux) und Benachrichtigungen (bei einer einzelnen Mail mit Absenderbild), automatische Updates
 - **Sicherheit:** Zugangsdaten im Schlüsselbund des Systems oder in einem Tresor mit Master-Passwort, Offline-Speicher (auch zwischengespeicherte Absender-Logos) mit SQLCipher verschlüsselt, nur TLS
 
@@ -60,6 +61,9 @@ automatische Update bietet nur fertige Versionen an.
 - Der Offline-Speicher ist je Konto mit SQLCipher 4 verschlüsselt (AES-256, eigener zufälliger Schlüssel). `accounts.json` enthält nur Server und Benutzernamen.
 - Verbindungen nur über TLS oder STARTTLS, Zertifikate werden gegen den Systemspeicher geprüft.
 - HTML-Mails werden bereinigt und in einem abgeschotteten Rahmen ohne Skripte angezeigt.
+- Absenderbilder kommen nur von der Hauptdomain des Absenders (Public Suffix List) und nur über HTTPS. In der Mailliste und in Benachrichtigungen erscheint ein Logo nur, wenn der eigene Mailserver den Absender per DMARC bestätigt hat, sonst Initialen.
+- Blockierte Absender landen gelesen und ohne Benachrichtigung im Junk-Ordner.
+- Newsletter werden nur nach Rückfrage abbestellt, bevorzugt per Ein-Klick (RFC 8058) ohne Webseite; bei Phishing-Verdacht wird kein Abbestellen angeboten.
 - Updates werden nur installiert, wenn ihre Signatur zum Schlüssel in `src-tauri/updater.pub` passt.
 
 ## Entwicklung

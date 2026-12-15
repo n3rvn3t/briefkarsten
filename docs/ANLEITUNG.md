@@ -5,7 +5,8 @@ Ausführliche Beschreibung der Funktionen. Kurzüberblick: [README](../README.md
 ## Mails und Ordner verwalten
 
 Rechtsklick auf eine Mail öffnet ein Menü mit Antworten, Weiterleiten,
-Gelesen/Ungelesen, Markieren, Verschieben, Kopieren, Junk und Löschen.
+Gelesen/Ungelesen, Markieren, Verschieben, Kopieren, Junk, „Absender blockieren …“
+und Löschen.
 Mails lassen sich auch auf einen Ordner ziehen (mit Strg: kopieren).
 Rechtsklick auf einen Ordner: Unterordner anlegen, umbenennen, verschieben,
 löschen. Externe Bilder lassen sich je Absender oder Domain immer erlauben
@@ -94,6 +95,37 @@ geöffnete Mail lässt sich mit „Jetzt senden“ sofort verschicken, mit
 „Senden abbrechen“ entfernen. Lehnt der Server eine Mail ab (etwa unbekannter Empfänger), steht der
 Grund dabei; nach drei Fehlversuchen wird sie nur noch per Hand erneut versucht.
 
+**Senden rückgängig:** Nach „Senden“ wartet die Mail einige Sekunden im Postausgang,
+unten erscheint „Rückgängig“. Ein Klick darauf holt sie zurück in den Editor, nichts
+wird gesendet. Wie lange sie wartet (aus, 5, 10, 20 oder 30 Sekunden, Standard 10),
+stellst du unter Einstellungen › Allgemein › Senden rückgängig ein.
+
+**Später senden:** Der kleine Pfeil rechts neben „Senden“ im Editor bietet „Heute
+Abend“ (bis 17 Uhr), „Morgen früh“, „Montag früh“ und eine eigene Zeit. Die Mail wartet
+im Postausgang, dort steht „Geplant für …“ mit dem Zeitpunkt. Sie geht pünktlich raus,
+auch wenn Briefkarsten zwischendurch beendet war (dann beim nächsten Start). „Jetzt
+senden“ schickt sie sofort, „Senden abbrechen“ entfernt sie.
+
+**Ohne Verbindung arbeiten:** Gelesen/Ungelesen, Markieren, „Alle als gelesen
+markieren“, Verschieben und Löschen wirken sofort, auch ohne Internet. Erreicht
+Briefkarsten den Server nicht, merkt es sich die Aktion und holt sie beim nächsten
+Abgleich mit Verbindung in derselben Reihenfolge nach. Lehnt der Server eine Aktion
+ab (etwa weil die Mail dort schon gelöscht ist), entfällt sie.
+
+**Absender blockieren:** Rechtsklick auf eine Mail › „Absender blockieren …“ oder der
+Knopf im Phishing- bzw. Spam-Hinweis. Wähle die Adresse oder die ganze Domain. Neue
+Mails davon landen in allen Konten gelesen im Junk-Ordner, ohne Benachrichtigung;
+vorhandene Mails aus den Posteingängen wandern ebenfalls dorthin. Die Liste steht
+unter Einstellungen › Datenschutz › Blockierte Absender, dort lässt sich ein Eintrag
+wieder entfernen oder eine Adresse von Hand hinzufügen.
+
+**Newsletter abbestellen:** Bietet eine Mail das Abbestellen an (Kopfzeile
+„List-Unsubscribe“), steht über dem Text „Diese Mail kommt über einen Verteiler.“ mit
+dem Knopf „Abbestellen“. Nach einer Rückfrage meldet Briefkarsten dich direkt ab, wenn
+der Absender das ohne Webseite erlaubt (Ein-Klick), sonst mit einer kurzen Abmelde-Mail.
+Bietet der Absender nur eine Webseite an, öffnet sie sich nach der Rückfrage im Browser.
+Bei Phishing-Verdacht erscheint der Knopf nicht.
+
 **Regeln:** Einstellungen › Regeln (oder Rechtsklick aufs Konto). Vorhandene
 Regeln sind zugeklappt und zeigen nur Name und Kurzfassung, ein Klick klappt sie
 auf. Je Regel:
@@ -107,13 +139,23 @@ Morgen, Am Wochenende, Nächste Woche oder In einem Monat. Die Mail wandert in
 den Ordner „Wiedervorlage“ und kommt zum Zeitpunkt (beim nächsten Abgleich, also
 spätestens nach fünf Minuten) zurück in ihren Ordner. Der Ordner trägt ein
 Uhrensymbol, jede Mail darin zeigt, wann sie zurückkommt. Wird sie vorher von
-Hand verschoben, bleibt sie dort.
+Hand verschoben, bleibt sie dort. „Ohne Antwort erinnern“ (in 3 Tagen oder in einer
+Woche) passt etwa für eigene gesendete Mails: Kommt vorher eine Antwort in den
+Posteingang, geht die Mail still in ihren Ordner zurück; sonst liegt sie zum
+Zeitpunkt im Posteingang.
 
 **Lesen:** Aktionen, Betreff, Absender, Tags, Einladungen, Anhänge und
 Hinweise bleiben oben stehen, nur der Mailtext scrollt. Unten rechts vergrößert
 oder verkleinert ein Regler den Mailtext (50 bis 200 %), ein Klick auf die
 Prozentzahl setzt ihn zurück. Die Größe der ganzen Oberfläche stellst du unter
 Einstellungen › Darstellung › Textgröße ein.
+
+**Links prüfen:** Fährst du mit der Maus über einen Link in der Mail, zeigt eine Leiste
+unten links im Lesebereich, wohin er führt, wie die Statusleiste eines Browsers. Der
+Rechnername ist hervorgehoben, lange Adressen sind hinten mit „…“ gekürzt. Ist die
+Linkprüfung an (Einstellungen › Allgemein), färbt sich die Leiste bei unklaren Links
+gelb und bei gefährlichen rot und nennt die Gründe. Gefährliche Links öffnen sich erst
+nach einer Rückfrage.
 
 **Schreiben:** Im Editor gibt es Schriftart (alle installierten Systemschriften) und -größe, Maximieren (die Liste
 wird ausgeblendet) und ein eigenes Fenster für die Mail. Angehängte Dateien
@@ -188,7 +230,10 @@ Produktfotos, die eine Mail mit ihrer hellen Kachel verschmilzt.
 Grundsatz ist helle Schrift auf dunklem Grund: Jede Fläche wird dunkel, auch farbige
 Knöpfe und Abschnitte (sie behalten ihren Farbton), und jede Schrift wird hell genug, um
 sich klar abzuheben. Was schon dunkel gestaltet ist, etwa ein schwarzer Block mit weißer
-Schrift, bleibt so, wie der Absender ihn gestaltet hat.
+Schrift, bleibt so, wie der Absender ihn gestaltet hat. Mails, die selbst eine dunkle
+Darstellung mitbringen oder schon ganz dunkel gestaltet sind, zeigt Briefkarsten so, wie
+der Absender sie gedacht hat. Damit nichts weiß aufblitzt, erscheint eine Mail erst,
+wenn sie fertig umgefärbt ist, spätestens nach einer Viertelsekunde.
 
 **Mail hell anzeigen:** Im dunklen Modus werden HTML-Mails abgedunkelt. Ist
 eine Mail so schlecht lesbar, zeigt die Sonne rechts in der Leiste über der Mail
@@ -196,6 +241,15 @@ diese eine Mail weiß wie im Original; der Mond dunkelt sie wieder ab. Briefkars
 merkt sich die Wahl je Mail. Im hellen Modus und bei „Mails immer mit weißem
 Hintergrund“ (Einstellungen › Darstellung) gibt es den Knopf nicht. Unter
 Einstellungen › Menüs lässt er sich ausblenden.
+
+**Gmail mit App-Passwort:** Beim Hinzufügen eines Kontos gibt es die Karte „Gmail mit
+App-Passwort“. Die Server von Gmail sind dann schon eingetragen, du gibst nur deine
+Adresse und ein App-Passwort ein. Der Knopf daneben öffnet die Google-Seite
+„App-Passwörter“, auf der du eines erstellst; das setzt die Bestätigung in zwei
+Schritten voraus und geht bei manchen Firmenkonten nicht. Leerzeichen im kopierten
+Passwort entfernt Briefkarsten selbst. „Mit Google anmelden“ bleibt der zweite Weg;
+diese Anmeldung ist noch nicht von Google geprüft, Google zeigt deshalb einen
+Warnhinweis.
 
 **Konten:** Unter Einstellungen › Konten hat jedes Konto einen Anzeigenamen,
 den Empfänger als Absender sehen („Vorname Nachname <adresse>“), eine Farbe
@@ -244,7 +298,13 @@ Absender sie gestaltet hat.
 
 **Absender-Logos:** Die Website-Symbole (Favicons) der Absender-Domains werden
 einmal geladen und verschlüsselt im lokalen Speicher aufgehoben, gefundene
-30 Tage, fehlende 7 Tage. Unter Einstellungen › Darstellung lässt sich „nur
+30 Tage, fehlende 7 Tage. Geladen wird nur von der Hauptdomain (bei
+„news.shop.example“ also von „shop.example“), zuerst das große Symbol für
+Startbildschirme, dann das größte Symbol der Startseite, dann „favicon.ico“. Sehr
+kleine Symbole (unter 32 Pixeln) ersetzt Briefkarsten durch Initialen. In der Mailliste
+und in Benachrichtigungen erscheint ein Logo nur, wenn dein Mailserver den Absender
+per DMARC bestätigt hat; sonst stehen dort die Initialen, damit eine gefälschte Mail
+nicht mit dem echten Firmenlogo daherkommt. Unter Einstellungen › Darstellung lässt sich „nur
 Initialen“ wählen, dann wird nichts geladen. Im dunklen Modus stehen die Logos auf
 einem dunklen Kreis; sehr dunkle Logos (etwa schwarze) bekommen automatisch einen
 hellen Kreis, damit sie zu sehen sind.
@@ -395,13 +455,14 @@ setzen; dort merkt sich Briefkarsten Größe und „maximiert“, und auf welche
 Fenster erscheint, entscheidet die Arbeitsumgebung (unter KDE Plasma lässt sich das über
 eine Fensterregel festlegen).
 
-**Hardwarebeschleunigung** (Linux und Windows, Einstellungen › Darstellung): Unter
-Linux ist sie anfangs an. Ohne sie zeigt WebKit unter Wayland mit manchen Grafiktreibern
-nur ein schwarzes Fenster. Schaltest du sie aus, verwendet Briefkarsten deshalb einen
-einfacheren Zeichenweg, der immer ein Bild zeigt, aber langsamer reagiert. Unter Windows
-ist sie anfangs aus, weil die Grafikkarte für die Oberfläche zusätzlichen Speicher belegt
-(der „WebView2 GPU-Prozess“ im Task-Manager). Ruckelt dort das Scrollen, schalte sie ein.
-Die Änderung gilt nach einem Neustart von Briefkarsten.
+**Hardwarebeschleunigung** (Linux und Windows, Einstellungen › Darstellung): Seit
+Version 0.3.6 ist sie überall anfangs an. Ohne sie zeigt WebKit unter Linux mit Wayland
+und manchen Grafiktreibern nur ein schwarzes Fenster; schaltest du sie aus, verwendet
+Briefkarsten deshalb einen einfacheren Zeichenweg, der immer ein Bild zeigt, aber
+langsamer reagiert. Unter Windows spart das Ausschalten Speicher (der „WebView2
+GPU-Prozess“ im Task-Manager). Ohne Hardwarebeschleunigung schaltet Briefkarsten alle
+Animationen ab, etwa das Einblenden der Menüs. Die Änderung gilt nach einem Neustart
+von Briefkarsten.
 
 Unter Windows gibt Briefkarsten außerdem Speicher frei, solange das Fenster minimiert ist.
 
@@ -431,8 +492,12 @@ mit Link zum Download. Dort steht auch die installierte Version.
   wo der Rahmen für die Linkprüfung Ereignis-Handler der Oberfläche zulassen muss.
 - Phishing-Hinweise prüfen Anzeigename gegen Absender-Domain und den obersten
   Kopf „Authentication-Results“ des eigenen Servers (tiefere Köpfe kann der Absender fälschen).
-- Absender-Logos liegen verschlüsselt in `cache/local.db`; geladen wird nur
-  `https://<Domain>/favicon.ico` und nur, wenn es wirklich ein Bild ist.
+- Absender-Logos liegen verschlüsselt in `cache/local.db`; geladen wird nur über HTTPS
+  von der Hauptdomain des Absenders (nie von einer Subdomain, die verraten könnte, wann
+  du eine Mail geöffnet hast), und nur, was wirklich ein Bild ist. In der Mailliste und in
+  Benachrichtigungen erscheinen Logos nur bei bestandener DMARC-Prüfung.
+- Newsletter werden nur nach Rückfrage abbestellt und nie über unverschlüsselte
+  http-Adressen.
 - Ein losgelöstes Editor-Fenster bekommt seinen Inhalt nur im Arbeitsspeicher übergeben.
 - Updates werden nur installiert, wenn ihre Signatur zum öffentlichen Schlüssel in
   `src-tauri/updater.pub` passt. Der private Schlüssel liegt nur als GitHub-Secret vor.

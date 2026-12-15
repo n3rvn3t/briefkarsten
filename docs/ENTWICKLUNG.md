@@ -59,14 +59,15 @@ Private Konten verbinden sich mit `outlook.office365.com` (IMAP) und
 ## Releases
 
 Die Download-Knöpfe oben in der README zeigen direkt auf die Dateien einer Version.
-Bei jedem Release die Versionsnummer dort mit anheben.
+Nur bei fertigen Versionen die Versionsnummer dort mit anheben; Vorabversionen
+(`0.3.6-RC1`) ändern die Knöpfe nicht, sie zeigen weiter auf die letzte fertige Version.
 
 Versionsnummern steigen in kleinen Schritten: Fehlerbehebungen und kleinere
 Neuerungen erhöhen die letzte Stelle (0.2.0 → 0.2.1), nur große Änderungen die
 mittlere. Die Nummer wird vor jedem Release mit dem Maintainer abgesprochen.
 
-Ein neuer Release entsteht über ein Tag: Version in `src-tauri/tauri.conf.json`
-und `Cargo.toml` anheben, dann z. B. `git tag v0.2.0 && git push origin v0.2.0`.
+Ein neuer Release entsteht über ein Tag: Version in `src-tauri/tauri.conf.json`,
+`Cargo.toml`, `ui/package.json` (samt Lockfiles) und `packaging/arch/PKGBUILD` anheben, dann z. B. `git tag v0.2.0 && git push origin v0.2.0`.
 Die CI baut alle Pakete und legt unter „Releases“ einen Eintrag mit portablem ZIP,
 MSI, Setup-EXE, AppImage, deb, Arch-Paket und `SHA256SUMS.txt` an. Passt das Tag
 nicht zur Version, bricht der Release ab.
@@ -129,11 +130,22 @@ der Favicon-Cache in `src-tauri/src/favicons.rs`, das Absenderbild der
 Benachrichtigungen in `src-tauri/src/notify_avatar.rs`, die Wichtigkeit in
 `crates/mail-core/src/parse.rs` und `crates/mail-smtp/src/lib.rs`, die gemerkte Fensterlage
 (Monitorprüfung, Datei) in `src-tauri/src/winstate.rs`, das Anpassen der Ordner-Gesamtzahl in
-`crates/mail-store/src/lib.rs`. In der Oberfläche
+`crates/mail-store/src/lib.rs`. Seit 0.3.6 kommen dazu: Hauptdomain fürs Logo in
+`crates/avatar/src/lib.rs`, Symbolsuche auf der Startseite und erlaubte Adressen in
+`src-tauri/src/favicons.rs`, DMARC-Bestätigung (`sender_verified`) in
+`crates/mail-core/src/phishing.rs`, List-Unsubscribe in `crates/mail-core/src/parse.rs`,
+blockierte Absender in `src-tauri/src/engine/blocked.rs`, die Offline-Warteschlange in
+`src-tauri/src/engine/offline.rs` und `engine.rs` (Test `offline_aktion_wird_nachgeholt`
+mit einem Backend, das ohne Netz nicht verbindet), Postausgang mit Sendezeitpunkt in
+`crates/mail-store/src/lib.rs` und die Desktop-Dateien für den Taskleisten-Zähler in
+`src-tauri/src/tray.rs`. In der Oberfläche
 prüft `settings.test.ts` unter anderem die Zähler je Ordner (Standard „Entwürfe“ = alle). Weiter
 prüfen `darkmail.test.ts` (dunkler Modus für Mails, mit jsdom), `avatar.test.ts`
 (gleiche Avatare wie das Rust-Crate), `quit.test.ts` (Beenden mit Rückfrage) und
-`dialogbox.test.ts` (Einstellungsfenster verschieben).
+`dialogbox.test.ts` (Einstellungsfenster verschieben), `snooze.test.ts` (Zeiten für
+Später senden und „Ohne Antwort erinnern“) und `linkcheck.test.ts` (auch `splitUrl` für die
+Linkleiste); `darkmail.test.ts` prüft zudem moderne Farbangaben (oklch, lab …) und das
+Erkennen schon dunkler Mails.
 
 Die Mock-Daten im Browser-Modus enthalten eine Mail mit hoher und eine mit niedriger
 Wichtigkeit; „Beenden“ im Hauptmenü zeigt dort die Rückfrage, weil der Mock-Postausgang
@@ -143,6 +155,8 @@ Im Browser-Modus (`npm --prefix ui run dev`) lassen sich Ereignisse nachstellen,
 etwa für die Statusanzeige:
 `bkEmit("mail://sync", { account_id: "demo", running: true })` oder
 `bkEmit("mail://error", { account_id: "demo", message: "keine Verbindung" })`.
-Die Mock-Mail „Ihr Paket kommt heute“ zeigt den Phishing-Hinweis.
+Die Mock-Mail „Ihr Paket kommt heute“ zeigt den Phishing-Hinweis, beim Überfahren
+ihrer Links die Linkleiste in allen drei Stufen. Die GitHub-Mail bietet „Abbestellen“ an,
+im Mock-Postausgang liegt eine geplante Mail.
 
 `tools/testmail/fill-maildir.py` füllt ein Maildir mit 40 Testnachrichten.
