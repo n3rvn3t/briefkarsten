@@ -28,6 +28,14 @@ export function sendLaterOptions(now = new Date()): SnoozeOption[] {
   return out.map((o) => ({ ...o, hint: fmt(o.at, now) }));
 }
 
+/** „Ohne Antwort erinnern“: Wiedervorlage, die eine Antwort vorzeitig beendet. */
+export function replyReminderOptions(now = new Date()): SnoozeOption[] {
+  return [
+    { label: "Ohne Antwort erinnern", hint: "", at: at(now, 3, 8) },
+    { label: "Ohne Antwort erinnern", hint: "", at: at(now, 7, 8) },
+  ].map((o) => ({ ...o, hint: fmt(o.at, now) }));
+}
+
 export function snoozeOptions(now = new Date()): SnoozeOption[] {
   const out: SnoozeOption[] = [];
   const later = new Date(now.getTime() + 3 * 3600_000);

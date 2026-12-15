@@ -511,8 +511,8 @@ async fn run_rules(app: AppHandle, state: State<'_, AppState>, account_id: Strin
 
 /// Wiedervorlage bis `until` (Unix-Sekunden); gibt den Ordner „Wiedervorlage“ zurück.
 #[tauri::command]
-async fn snooze_message(state: State<'_, AppState>, account_id: String, folder: String, id: String, until: i64) -> Result<String, String> {
-    state.engine()?.snooze(&account_id, &folder, &id, until).await
+async fn snooze_message(state: State<'_, AppState>, account_id: String, folder: String, id: String, until: i64, unless_reply: Option<bool>) -> Result<String, String> {
+    state.engine()?.snooze(&account_id, &folder, &id, until, unless_reply.unwrap_or(false)).await
 }
 
 /// Zeitpunkte der Wiedervorlage für die Mails im Ordner „Wiedervorlage“ (Nachrichten-ID, Unix-Sekunden).

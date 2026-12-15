@@ -224,5 +224,6 @@ export const setRules = (accountId: string, rules: Rule[]) => call<void>("set_ru
 /** Wendet die Regeln auf den ganzen Posteingang an; Anzahl betroffener Mails. */
 export const runRules = (accountId: string) => call<number>("run_rules", { accountId });
 /** Wiedervorlage bis `until` (Unix-Sekunden); Ergebnis ist der Ordner „Wiedervorlage“. */
-export const snoozeMessage = (accountId: string, folder: string, id: string, until: number) =>
-  call<string>("snooze_message", { accountId, folder, id, until });
+/** `unlessReply`: Kommt vorher eine Antwort, endet die Wiedervorlage still; sonst Erinnerung im Posteingang. */
+export const snoozeMessage = (accountId: string, folder: string, id: string, until: number, unlessReply = false) =>
+  call<string>("snooze_message", { accountId, folder, id, until, unlessReply });

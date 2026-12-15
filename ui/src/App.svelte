@@ -75,7 +75,7 @@
   import OutboxIcon from "@lucide/svelte/icons/clock-arrow-up";
   import ListFilterIcon from "@lucide/svelte/icons/list-filter";
   import AlarmClock from "@lucide/svelte/icons/alarm-clock";
-  import { snoozeOptions } from "./lib/snooze";
+  import { replyReminderOptions, snoozeOptions } from "./lib/snooze";
   import { addOperator, matches, OPERATORS, parseQuery } from "./lib/search";
   import { imagesTrusted, MAIL_ZOOM, signsReplies, trustImages } from "./lib/settings.svelte";
   import { groupOf, menuConf, type MenuId } from "./lib/menus";
@@ -1220,14 +1220,16 @@
     }
   }
 
-  async function snooze(m: MessageSummary, at: Date) {
+  async function snooze(m: MessageSummary, at: Date, unlessReply = false) {
     if (isOutbox(m)) return;
     takeOut(m);
     try {
-      await api.snoozeMessage(m.account_id, m.folder, m.id, Math.floor(at.getTime() / 1000));
+      await api.snoozeMessage(m.account_id, m.folder, m.id, Math.floor(at.getTime() / 1000), unlessReply);
       await loadFolders(m.account_id);
       const when = at.toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
-      notice = `Bis ${when} in der Wiedervorlage. Danach liegt sie wieder in „${folderName(m.account_id, m.folder)}“.`;
+      notice = unlessReply
+        ? `Kommt bis ${when} keine Antwort, liegt die Nachricht dann im Posteingang. Mit Antwort geht sie still zurück in „${folderName(m.account_id, m.folder)}“.`
+        : `Bis ${when} in der Wiedervorlage. Danach liegt sie wieder in „${folderName(m.account_id, m.folder)}“.`;
     } catch (e) {
       show(e);
       await loadMessages();
@@ -1327,7 +1329,8 @@
       unread: { label: m.seen ? "Als ungelesen markieren" : "Als gelesen markieren", icon: m.seen ? Mail : MailOpen, action: () => toggleSeen(m) },
       flag: { label: m.flagged ? "Markierung entfernen" : "Markieren", icon: Flag, action: () => toggleFlag(m) },
       snooze: { label: "Wiedervorlage", icon: AlarmClock, disabled: !isImap(m.account_id) || folderName(m.account_id, m.folder) === "Wiedervorlage",
-        submenu: snoozeOptions().map((o) => ({ label: o.label, hint: o.hint, action: () => snooze(m, o.at) })) },
+        submenu: [...snoozeOptions().map((o) => ({ label: o.label, hint: o.hint, action: () => snooze(m, o.at) })),
+          ...replyReminderOptions().map((o) => ({ label: o.label, hint: o.hint, action: () => snooze(m, o.at, true) }))] },
       category: { label: "Tag", icon: Tag, disabled: !isImap(m.account_id), submenu: categoryMenu(m),
         swatches: categoriesOf(m.keywords, settings.categories).map((c) => c.color) },
       archive: { label: "Archivieren", icon: Archive, action: () => archive(m), hint: "Rücktaste",
