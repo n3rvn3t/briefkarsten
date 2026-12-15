@@ -22,6 +22,8 @@ const PREFETCH_BODIES: u32 = 30;
 
 pub mod pst_import;
 mod blocked;
+mod offline;
+pub use offline::Pending;
 mod rules;
 pub mod snooze;
 
@@ -39,6 +41,8 @@ pub struct Engine {
     tokens: Mutex<HashMap<AccountId, TokenSet>>,
     /// Postausgang-Einträge, die gerade im Editor bearbeitet werden: nicht automatisch senden.
     held: StdMutex<HashSet<(AccountId, i64)>>,
+    /// Schützt die Offline-Warteschlange beim Lesen und Zurückschreiben.
+    pending_lock: StdMutex<()>,
     /// Postausgang-Einträge, die gerade gesendet werden: nicht doppelt anfassen.
     sending: StdMutex<HashSet<(AccountId, i64)>>,
     /// Je Ordner ein Schloss, damit derselbe Ordner nie gleichzeitig auf zwei Verbindungen
@@ -155,6 +159,7 @@ impl Engine {
             connections: StdMutex::new(HashMap::new()),
             tokens: Mutex::new(HashMap::new()),
             held: StdMutex::new(HashSet::new()),
+            pending_lock: StdMutex::new(()),
             sending: StdMutex::new(HashSet::new()),
             folder_locks: StdMutex::new(HashMap::new()),
             last_used: StdMutex::new(HashMap::new()),
@@ -671,21 +676,25 @@ impl Engine {
     pub async fn set_seen(&self, account_id: &str, folder: &str, id: &str, seen: bool) -> R<()> {
         self.db(account_id)?.lock().unwrap().set_seen(account_id, folder, id, seen).map_err(err)?;
         let (f, i) = (folder.to_string(), id.to_string());
-        self.with_backend(account_id, |b| {
-            let (f, i) = (f.clone(), i.clone());
-            Box::pin(async move { b.set_seen(&f, &i, seen).await })
-        })
-        .await
+        let r = self
+            .with_backend(account_id, |b| {
+                let (f, i) = (f.clone(), i.clone());
+                Box::pin(async move { b.set_seen(&f, &i, seen).await })
+            })
+            .await;
+        self.defer(account_id, Pending::Seen { folder: folder.into(), id: id.into(), on: seen }, r)
     }
 
     pub async fn set_flagged(&self, account_id: &str, folder: &str, id: &str, flagged: bool) -> R<()> {
         self.db(account_id)?.lock().unwrap().set_flagged(account_id, folder, id, flagged).map_err(err)?;
         let (f, i) = (folder.to_string(), id.to_string());
-        self.with_backend(account_id, |b| {
-            let (f, i) = (f.clone(), i.clone());
-            Box::pin(async move { b.set_flagged(&f, &i, flagged).await })
-        })
-        .await
+        let r = self
+            .with_backend(account_id, |b| {
+                let (f, i) = (f.clone(), i.clone());
+                Box::pin(async move { b.set_flagged(&f, &i, flagged).await })
+            })
+            .await;
+        self.defer(account_id, Pending::Flagged { folder: folder.into(), id: id.into(), on: flagged }, r)
     }
 
     /// Tag (IMAP-Schlüsselwort) setzen oder entfernen: erst auf dem Server,
@@ -725,11 +734,13 @@ impl Engine {
     pub async fn mark_folder_seen(&self, account_id: &str, folder: &str) -> R<()> {
         self.db(account_id)?.lock().unwrap().set_folder_seen(account_id, folder).map_err(err)?;
         let f = folder.to_string();
-        self.with_backend(account_id, |b| {
-            let f = f.clone();
-            Box::pin(async move { b.mark_folder_seen(&f).await })
-        })
-        .await
+        let r = self
+            .with_backend(account_id, |b| {
+                let f = f.clone();
+                Box::pin(async move { b.mark_folder_seen(&f).await })
+            })
+            .await;
+        self.defer(account_id, Pending::FolderSeen { folder: folder.into() }, r)
     }
 
     /// Papierkorb oder Junk-Ordner endgültig leeren. Andere Ordner lehnt die Engine ab.
@@ -764,11 +775,13 @@ impl Engine {
         };
         self.db(account_id)?.lock().unwrap().delete_message(account_id, folder, id).map_err(err)?;
         let (f, i) = (folder.to_string(), id.to_string());
-        self.with_backend(account_id, |b| {
-            let (f, i, t) = (f.clone(), i.clone(), trash.clone());
-            Box::pin(async move { b.delete(&f, &i, t.as_deref()).await })
-        })
-        .await?;
+        let r = self
+            .with_backend(account_id, |b| {
+                let (f, i, t) = (f.clone(), i.clone(), trash.clone());
+                Box::pin(async move { b.delete(&f, &i, t.as_deref()).await })
+            })
+            .await;
+        self.defer(account_id, Pending::Delete { folder: folder.into(), id: id.into(), trash }, r)?;
         Ok(Moved { target, undo })
     }
 
@@ -819,11 +832,13 @@ impl Engine {
         }
         self.db(account_id)?.lock().unwrap().delete_message(account_id, folder, id).map_err(err)?;
         let (f, i, t) = (folder.to_string(), id.to_string(), target.to_string());
-        self.with_backend(account_id, |b| {
-            let (f, i, t) = (f.clone(), i.clone(), t.clone());
-            Box::pin(async move { b.move_message(&f, &i, &t).await })
-        })
-        .await
+        let r = self
+            .with_backend(account_id, |b| {
+                let (f, i, t) = (f.clone(), i.clone(), t.clone());
+                Box::pin(async move { b.move_message(&f, &i, &t).await })
+            })
+            .await;
+        self.defer(account_id, Pending::Move { folder: folder.into(), id: id.into(), target: target.into() }, r)
     }
 
     pub async fn copy_message(&self, account_id: &str, folder: &str, id: &str, target: &str) -> R<()> {
@@ -1279,6 +1294,8 @@ impl Engine {
     }
 
     async fn sync_account_inner(&self, account_id: &str, notify: &dyn Notify) -> R<()> {
+        // Offline Erledigtes zuerst zum Server, sonst holt der Abgleich alte Stände zurück.
+        self.replay_pending(account_id).await?;
         if let Err(e) = self.flush_outbox(account_id, notify, false).await {
             notify.error(account_id, &e);
         }
@@ -1430,7 +1447,10 @@ impl Engine {
     pub async fn sync_folder(&self, account_id: &str, path: &str, notify: &dyn Notify) -> R<()> {
         let folder = self.db(account_id)?.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.path == path);
         match folder {
-            Some(f) => self.sync_one(account_id, &f, notify, Lane::User).await,
+            Some(f) => {
+                self.replay_pending(account_id).await?;
+                self.sync_one(account_id, &f, notify, Lane::User).await
+            }
             None => Ok(()),
         }
     }
@@ -1439,6 +1459,7 @@ impl Engine {
     pub async fn sync_inbox(&self, account_id: &str, notify: &dyn Notify) -> R<()> {
         let inbox = self.db(account_id)?.lock().unwrap().folders(account_id).map_err(err)?.into_iter().find(|f| f.role == FolderRole::Inbox);
         let Some(inbox) = inbox else { return self.sync_account(account_id, notify).await };
+        self.replay_pending(account_id).await?;
         // Neue Mails über die Bedien-Verbindung holen: Die Hintergrund-Verbindung kann gerade
         // mit einem langen Abgleich beschäftigt sein, dann käme die Mail erst Minuten später.
         self.sync_one(account_id, &inbox, notify, Lane::User).await?;
@@ -1536,6 +1557,21 @@ mod tests {
         appends: Arc<AtomicUsize>,
         pings: Arc<AtomicUsize>,
         connects: Arc<AtomicUsize>,
+        /// Ohne Netz: Verbinden scheitert.
+        offline: Arc<std::sync::atomic::AtomicBool>,
+        seen: Arc<AtomicUsize>,
+    }
+
+    impl Stalling {
+        fn twin(&self) -> Self {
+            Self {
+                appends: self.appends.clone(),
+                pings: self.pings.clone(),
+                connects: self.connects.clone(),
+                offline: self.offline.clone(),
+                seen: self.seen.clone(),
+            }
+        }
     }
 
     #[async_trait]
@@ -1543,6 +1579,9 @@ mod tests {
         fn set_credentials(&mut self, _: Credentials) {}
         async fn connect(&mut self) -> Result<()> {
             self.connects.fetch_add(1, Ordering::SeqCst);
+            if self.offline.load(Ordering::SeqCst) {
+                return Err(MailError::Connection("Netzwerk nicht erreichbar".into()));
+            }
             Ok(())
         }
         async fn ping(&mut self) {
@@ -1560,7 +1599,10 @@ mod tests {
         async fn list_folders(&mut self) -> Result<Vec<Folder>> { unimplemented!() }
         async fn sync_folder(&mut self, _: &str, _: Option<FolderSyncState>) -> Result<FolderSync> { unimplemented!() }
         async fn fetch_raw(&mut self, _: &str, _: &str) -> Result<Vec<u8>> { unimplemented!() }
-        async fn set_seen(&mut self, _: &str, _: &str, _: bool) -> Result<()> { unimplemented!() }
+        async fn set_seen(&mut self, _: &str, _: &str, _: bool) -> Result<()> {
+            self.seen.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
         async fn set_flagged(&mut self, _: &str, _: &str, _: bool) -> Result<()> { unimplemented!() }
         async fn search(&mut self, _: &str, _: &str, _: usize) -> Result<Vec<MessageSummary>> { unimplemented!() }
         async fn delete(&mut self, _: &str, _: &str, _: Option<&str>) -> Result<()> { unimplemented!() }
@@ -1600,9 +1642,29 @@ mod tests {
             auth: AuthMethod::Password { username: "t".into() },
             offline_months: 0,
         });
+        let bg: Box<dyn MailBackend> = Box::new(backend.twin());
+        engine.connections.lock().unwrap().insert(("a1".into(), Lane::Background), Arc::new(Mutex::new(bg)));
         let b: Box<dyn MailBackend> = Box::new(backend);
         engine.connections.lock().unwrap().insert(("a1".into(), Lane::User), Arc::new(Mutex::new(b)));
         engine
+    }
+
+    #[test]
+    fn offline_aktion_wird_nachgeholt() {
+        let b = Stalling::default();
+        let (offline, seen) = (b.offline.clone(), b.seen.clone());
+        let engine = engine_with(b);
+        offline.store(true, Ordering::SeqCst);
+        let r = tauri::async_runtime::block_on(engine.set_seen("a1", "INBOX", "7", true));
+        assert!(r.is_ok(), "ohne Netz gilt die Aktion als erledigt: {r:?}");
+        assert_eq!(engine.pending_actions("a1").unwrap(), vec![Pending::Seen { folder: "INBOX".into(), id: "7".into(), on: true }]);
+        // Weiter offline: bleibt gemerkt.
+        assert_eq!(tauri::async_runtime::block_on(engine.replay_pending("a1")).unwrap(), 0);
+        assert_eq!(engine.pending_actions("a1").unwrap().len(), 1);
+        offline.store(false, Ordering::SeqCst);
+        assert_eq!(tauri::async_runtime::block_on(engine.replay_pending("a1")).unwrap(), 1);
+        assert_eq!(seen.load(Ordering::SeqCst), 1);
+        assert!(engine.pending_actions("a1").unwrap().is_empty());
     }
 
     #[test]
