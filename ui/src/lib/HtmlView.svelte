@@ -25,6 +25,15 @@
   } = $props();
 
   let frame = $state<HTMLIFrameElement | null>(null);
+  // Im dunklen Modus bleibt die Mail unsichtbar, bis sie umgefärbt ist: kein weißes Aufblitzen.
+  // Dauert das länger als 250 ms (etwa wenn WebKitGTK das Laden spät meldet), erscheint sie trotzdem.
+  let shown = $state(false);
+  $effect(() => {
+    void html;
+    shown = false;
+    const t = setTimeout(() => (shown = true), 250);
+    return () => clearTimeout(t);
+  });
   let height = $state(200);
   let wrap = $state<HTMLDivElement | null>(null);
   /** Linkleiste: Prüfergebnis und Lage (fest am unteren Rand des Lesebereichs). */
@@ -55,6 +64,7 @@
     applyZoom(doc);
     applyDark(doc);
     measure();
+    shown = true;
     // Bilder laden nach: Höhe nachziehen.
     new ResizeObserver(measure).observe(doc.body);
     doc.addEventListener("click", (e) => {
@@ -173,6 +183,7 @@
     srcdoc={html}
     style:height="{height}px"
     class:dark={darkMail}
+    class:pending={darkMail && !shown}
     onload={setup}
   ></iframe>
   {#if tip}
@@ -201,7 +212,8 @@
   .wrap { position: relative; margin-top: 16px; }
   .mail-html { display: block; width: 100%; border: 0; background: #fff; color-scheme: light; border-radius: var(--r-md); }
   /* Bis das Abdunkeln greift, nicht weiß aufblitzen. */
-  .mail-html.dark { background: transparent; }
+  .mail-html.dark { background: transparent; color-scheme: dark; }
+  .mail-html.pending { visibility: hidden; }
   .linkbar {
     position: fixed; z-index: 20; box-sizing: border-box; overflow: hidden; pointer-events: none;
     display: flex; flex-direction: column; gap: 2px; padding: 4px 10px 5px 8px;

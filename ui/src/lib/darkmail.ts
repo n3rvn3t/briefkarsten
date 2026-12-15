@@ -22,15 +22,105 @@ export const DARK_BASE: Rgba = [34, 35, 38, 1];
 const L_DARK = 0.25;
 const L_LIGHT = 0.94;
 
-/** Liest Farben, wie getComputedStyle sie liefert: rgb()/rgba() mit Komma oder Leerzeichen, „transparent“. */
+/**
+ * Liest Farben, wie getComputedStyle sie liefert: rgb()/rgba() mit Komma oder Leerzeichen,
+ * „transparent“ und moderne Schreibweisen, die der Browser unverändert durchreicht
+ * (oklch(), oklab(), lab(), lch(), color(srgb …), color(display-p3 …)). Farben außerhalb
+ * von sRGB werden auf sRGB abgebildet.
+ */
 export function parseColor(s: string): Rgba | null {
   const t = s.trim().toLowerCase();
   if (t === "transparent") return [0, 0, 0, 0];
   const m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%?))?\s*\)$/.exec(t);
+  if (m) {
+    let a = m[4] === undefined ? 1 : Number(m[4]);
+    if (m[5] === "%") a /= 100;
+    return [Number(m[1]), Number(m[2]), Number(m[3]), Math.max(0, Math.min(1, a))];
+  }
+  return parseModern(t);
+}
+
+/** Zahl aus einer Farbangabe; „none“ ist 0, Prozent wird mit `pct` (Wert bei 100 %) umgerechnet. */
+function num(v: string, pct: number): number {
+  if (v === "none") return 0;
+  if (v.endsWith("%")) return (parseFloat(v) / 100) * pct;
+  if (v.endsWith("deg")) return parseFloat(v);
+  return parseFloat(v);
+}
+
+function parseModern(t: string): Rgba | null {
+  const m = /^(oklch|oklab|lab|lch|color)\(\s*([^)]*)\)$/.exec(t);
   if (!m) return null;
-  let a = m[4] === undefined ? 1 : Number(m[4]);
-  if (m[5] === "%") a /= 100;
-  return [Number(m[1]), Number(m[2]), Number(m[3]), Math.max(0, Math.min(1, a))];
+  const [main, alpha] = m[2].split("/").map((x) => x.trim());
+  let parts = main.split(/[\s,]+/).filter(Boolean);
+  let space = m[1];
+  if (space === "color") {
+    space = parts[0] ?? "";
+    parts = parts.slice(1);
+  }
+  if (parts.length < 3) return null;
+  const a = alpha === undefined ? 1 : Math.max(0, Math.min(1, num(alpha, 1)));
+  const clampLin = (lin: number[]): Rgba => {
+    const c = (v: number) => Math.max(0, Math.min(255, fromLin(Math.max(0, Math.min(1, v)))));
+    return [c(lin[0]), c(lin[1]), c(lin[2]), a];
+  };
+  let rgb: [number, number, number] | null = null;
+  switch (space) {
+    case "oklab": {
+      rgb = fromOklab(num(parts[0], 1), num(parts[1], 0.4), num(parts[2], 0.4));
+      break;
+    }
+    case "oklch": {
+      const L = num(parts[0], 1), C = num(parts[1], 0.4), h = (num(parts[2], 1) * Math.PI) / 180;
+      rgb = fromOklab(L, C * Math.cos(h), C * Math.sin(h));
+      break;
+    }
+    case "lab":
+    case "lch": {
+      const L = num(parts[0], 100);
+      let A: number, B: number;
+      if (space === "lab") {
+        A = num(parts[1], 125); B = num(parts[2], 125);
+      } else {
+        const C = num(parts[1], 150), h = (num(parts[2], 1) * Math.PI) / 180;
+        A = C * Math.cos(h); B = C * Math.sin(h);
+      }
+      return clampLin(labToLinSrgb(L, A, B));
+    }
+    case "srgb":
+      return [num(parts[0], 1) * 255, num(parts[1], 1) * 255, num(parts[2], 1) * 255, a].map((v, i) => (i < 3 ? Math.max(0, Math.min(255, v)) : v)) as Rgba;
+    case "srgb-linear":
+      return clampLin([num(parts[0], 1), num(parts[1], 1), num(parts[2], 1)]);
+    case "display-p3": {
+      const [r, g, b] = [num(parts[0], 1), num(parts[1], 1), num(parts[2], 1)].map((v) => toLin(v * 255));
+      // Display-P3 (linear) nach sRGB (linear).
+      return clampLin([
+        1.2249401 * r - 0.2249404 * g + 0 * b,
+        -0.0420569 * r + 1.0420571 * g + 0 * b,
+        -0.0196376 * r - 0.0786361 * g + 1.0982735 * b,
+      ]);
+    }
+    default:
+      return null;
+  }
+  return rgb ? [rgb[0], rgb[1], rgb[2], a] : null;
+}
+
+/** CIE Lab (D50) nach linearem sRGB (D65, mit Bradford-Anpassung). */
+function labToLinSrgb(L: number, A: number, B: number): number[] {
+  const fy = (L + 16) / 116, fx = fy + A / 500, fz = fy - B / 200;
+  const e = 216 / 24389, k = 24389 / 27;
+  const f = (v: number) => (v ** 3 > e ? v ** 3 : (116 * v - 16) / k);
+  const X = f(fx) * 0.3457 / 0.3585, Y = L > k * e ? fy ** 3 : L / k, Z = f(fz) * (1 - 0.3457 - 0.3585) / 0.3585;
+  // D50 → D65 (Bradford), dann XYZ → lineares sRGB.
+  const X65 = 0.9554734527042182 * X - 0.023098536874261423 * Y + 0.0632593086610217 * Z;
+  const Y65 = -0.028369706963208136 * X + 1.0099954580058226 * Y + 0.021041398966943008 * Z;
+  const Z65 = 0.012314001688319899 * X - 0.020507696433477912 * Y + 1.3303659366080753 * Z;
+  return [
+    3.2409699419045226 * X65 - 1.537383177570094 * Y65 - 0.4986107602930034 * Z65,
+    -0.9692436362808796 * X65 + 1.8759675015077202 * Y65 + 0.04155505740717559 * Z65,
+    0.05563007969699366 * X65 - 0.20397695888897652 * Y65 + 1.0569715142428786 * Z65,
+  ];
 }
 
 export function formatColor([r, g, b, a]: Rgba): string {
@@ -198,6 +288,45 @@ const SIDES = ["top", "right", "bottom", "left"] as const;
 type Undo = { el: HTMLElement; prop: string; value: string; priority: string };
 const saved = new WeakMap<Document, Undo[]>();
 
+/**
+ * Bringt die Mail eine eigene dunkle Darstellung mit? Erkennbar an `color-scheme` mit „dark“
+ * oder an Regeln für `prefers-color-scheme: dark` in ihren Stilen.
+ */
+export function supportsDark(css: string): boolean {
+  return /prefers-color-scheme\s*:\s*dark/i.test(css) || /color-scheme\s*:[^;}]*\bdark\b/i.test(css);
+}
+
+/**
+ * Ist die Mail schon dunkel gestaltet? Maßgeblich ist der Hintergrund der Seite oder des
+ * ersten großen Blocks, der fast die ganze Breite einnimmt (typisch für Newsletter).
+ */
+export function alreadyDark(doc: Document): boolean {
+  const view = doc.defaultView;
+  const body = doc.body;
+  if (!view || !body) return false;
+  const width = body.getBoundingClientRect().width || 1;
+  const bgOf = (el: Element) => parseColor(view.getComputedStyle(el).backgroundColor);
+  for (const el of [doc.documentElement, body]) {
+    const c = bgOf(el);
+    if (c && c[3] > 0.5) return luminance(c) < 0.2;
+  }
+  // Erster großer Block (bis drei Ebenen tief) mit eigener Hintergrundfarbe.
+  let level: Element[] = [body];
+  for (let depth = 0; depth < 3; depth++) {
+    const next: Element[] = [];
+    for (const parent of level) {
+      for (const el of Array.from(parent.children)) {
+        if (el.getBoundingClientRect().width < width * 0.8) continue;
+        const c = bgOf(el);
+        if (c && c[3] > 0.5) return luminance(c) < 0.2;
+        next.push(el);
+      }
+    }
+    level = next;
+  }
+  return false;
+}
+
 /** Ist die Mail gerade abgedunkelt? */
 export function isDark(doc: Document): boolean {
   return saved.has(doc);
@@ -218,6 +347,22 @@ export function setDark(doc: Document, on: boolean): void {
   const view = doc.defaultView;
   const root = doc.documentElement;
   if (!view || !root) return;
+  // Mails mit eigener dunkler Darstellung: die nutzen statt umzufärben.
+  const css = Array.from(doc.querySelectorAll("style")).map((st) => st.textContent ?? "").join("\n") + (root.getAttribute("style") ?? "");
+  const undoScheme: Undo[] = [];
+  if (supportsDark(css)) {
+    undoScheme.push({ el: root, prop: "color-scheme", value: root.style.getPropertyValue("color-scheme"), priority: root.style.getPropertyPriority("color-scheme") });
+    root.style.setProperty("color-scheme", "dark", "important");
+  }
+  // Schon dunkel gestaltete Mails bleiben, wie sie sind.
+  if (alreadyDark(doc)) {
+    saved.set(doc, undoScheme);
+    root.classList.add("bk-dark");
+    return;
+  }
+  for (const u of undoScheme) {
+    if (u.value) u.el.style.setProperty(u.prop, u.value, u.priority); else u.el.style.removeProperty(u.prop);
+  }
   // Externe Bilder erlaubt? Steht in der Content-Security-Policy der Mailansicht.
   const csp = doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content") ?? "";
   const remote = /img-src[^;]*https?:/i.test(csp) || !csp;

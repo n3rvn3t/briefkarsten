@@ -21,6 +21,9 @@ pub struct SafeHtml {
 
 /// Bereinigt `html`. `images` sind eingebettete Bilder: Content-ID → (MIME, Bytes).
 pub fn sanitize(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_remote: bool) -> SafeHtml {
+    // Nur der Anfang (der Kopf); an einer Zeichengrenze schneiden.
+    let cut = (0..=html.len().min(64 * 1024)).rev().find(|&i| html.is_char_boundary(i)).unwrap_or(0);
+    let raw_lower = html[..cut].to_ascii_lowercase();
     let blocked = Arc::new(AtomicBool::new(false));
     let flag = blocked.clone();
     let is_remote = move |v: &str| {
@@ -87,7 +90,26 @@ pub fn sanitize(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_re
         })
         .clean(html)
         .to_string();
+    // Die Mail kündigt per <meta name="color-scheme"> eine eigene dunkle Darstellung an. Das
+    // Meta-Element fällt beim Bereinigen weg; als Stilregel bleibt die Angabe erhalten, damit
+    // der dunkle Modus die Mail nicht umfärbt, sondern ihre eigenen Farben nutzt.
+    let html = if declares_dark(&raw_lower) { format!("<style>:root{{color-scheme:light dark}}</style>{html}") } else { html };
     SafeHtml { html, blocked_remote: blocked.load(Ordering::Relaxed) }
+}
+
+/// Steht im Kopf ein `<meta name="color-scheme">` (oder `supported-color-schemes`) mit „dark“?
+fn declares_dark(lower: &str) -> bool {
+    let mut from = 0;
+    while let Some(i) = lower[from..].find("<meta") {
+        let start = from + i;
+        let end = lower[start..].find('>').map_or(lower.len(), |e| start + e);
+        let tag = &lower[start..end];
+        if tag.contains("color-scheme") && tag.contains("content") && tag[tag.find("content").unwrap_or(0)..].contains("dark") {
+            return true;
+        }
+        from = end;
+    }
+    false
 }
 
 fn percent_decode(s: &str) -> String {
@@ -124,6 +146,16 @@ pub fn wrap_document(body: &str, allow_remote: bool, dark: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn eigene_dunkle_darstellung_bleibt_erkennbar() {
+        let s = sanitize(r#"<html><head><meta name="color-scheme" content="light dark"></head><body><p>x</p></body></html>"#, HashMap::new(), false);
+        assert!(s.html.starts_with("<style>:root{color-scheme:light dark}</style>"), "{}", s.html);
+        let s = sanitize(r#"<meta name="supported-color-schemes" content="light dark"><p>x</p>"#, HashMap::new(), false);
+        assert!(s.html.contains("color-scheme:light dark"));
+        let s = sanitize(r#"<meta name="color-scheme" content="light"><p>x</p>"#, HashMap::new(), false);
+        assert!(!s.html.contains("color-scheme"));
+    }
 
     #[test]
     fn removes_scripts_handlers_and_forms() {
