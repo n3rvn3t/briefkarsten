@@ -30,13 +30,15 @@
   import RecipientInput from "./RecipientInput.svelte";
   import type { Suggestion } from "./compose";
   import { settings } from "./settings.svelte";
+  import { sendLaterOptions } from "./snooze";
   import type { Account, Importance, OutgoingAttachment } from "./types";
 
   let { init, accounts, onclose, onsent, ondiscarded, onsaved, maximized = false, onmaximize, ondetach }: {
     init: ComposeInit;
     accounts: Account[];
     onclose: () => void;
-    onsent: (warning: string | null) => void;
+    /** Mail liegt im Postausgang; `sendAt` (Unix-Sekunden) ist der geplante Sendezeitpunkt oder null. */
+    onsent: (sent: { accountId: string; id: number; sendAt: number | null; later: boolean }) => void;
     /** Nach „Verwerfen“ eines gespeicherten Entwurfs. */
     ondiscarded?: (note: string, accountId: string) => void;
     /** Nach jedem erfolgreichen Speichern in „Entwürfe“ (auch beim automatischen Speichern). */
@@ -106,7 +108,8 @@
   const draftId = start.draftId ?? crypto.randomUUID();
   let replaceId = start.replaceId ?? null;
   let savedOnce = !!start.draftId;
-  let dirty = $state(false);
+  // svelte-ignore state_referenced_locally
+  let dirty = $state(!!init.unsaved);
   let savedAt = $state<Date | null>(null);
   let saving = $state(false);
   let finished = false;
@@ -209,7 +212,10 @@
   // Schriftfarbe: Knopf färbt mit der zuletzt gewählten Farbe, der Pfeil öffnet die Auswahl
   // mit 16 Standardfarben und einem Farbwähler für eigene Farben.
   let textColor = $state(TEXT_COLORS[4]);
-  let pop = $state<"color" | "emoji" | null>(null);
+  let pop = $state<"color" | "emoji" | "later" | null>(null);
+  // „Später senden“: eigene Zeit als Wert für <input type="datetime-local">.
+  let laterValue = $state("");
+  const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
   function applyColor(c: string) {
     textColor = c;
     pop = null;
@@ -333,7 +339,7 @@
   }
 
   function keys(e: KeyboardEvent) {
-    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") send();
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { later = null; send(); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
       e.preventDefault();
       save();
@@ -421,6 +427,18 @@
   $effect(() => { if (!attachMissing) askAttach = false; });
   onDestroy(() => clearTimeout(attachTimer));
 
+  /** Geplanter Sendezeitpunkt („Später senden“); null = jetzt (mit „Senden rückgängig“). */
+  let later: Date | null = null;
+  function sendLater(d: Date) {
+    if (d.getTime() <= Date.now() + 30_000) {
+      error = "Der Zeitpunkt liegt nicht in der Zukunft.";
+      return;
+    }
+    later = d;
+    pop = null;
+    send();
+  }
+
   async function send() {
     if (busy) return;
     if (editor) attachWord = attachmentWord(ownText(editor));
@@ -451,10 +469,13 @@
     error = null;
     try {
       finished = true;
-      const warning = await sendMessage(accountId, draft, savedOnce || replaceId ? draftId : null, replaceId);
+      // Ohne festen Zeitpunkt wartet die Mail die eingestellten Sekunden („Senden rückgängig“).
+      const sendAt = later ? Math.floor(later.getTime() / 1000)
+        : settings.undoSend > 0 ? Math.floor(Date.now() / 1000) + settings.undoSend : null;
+      const id = await sendMessage(accountId, draft, savedOnce || replaceId ? draftId : null, replaceId, sendAt);
       sentOk = true;
       if (start.outbox) await removeOutbox(start.outbox.accountId, start.outbox.id).catch(() => {});
-      onsent(warning);
+      onsent({ accountId, id, sendAt, later: !!later });
     } catch (e) {
       finished = false;
       error = String(e);
@@ -469,7 +490,26 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section class="composer" aria-label="Neue Nachricht" onkeydown={keys} oninput={() => { dirty = true; checkAttach(); }}>
   <div class="bar">
-    <button class="primary" onclick={send} disabled={busy} title="Senden (Strg+Enter)"><SendIcon size={16} /> {busy ? "Wird gesendet …" : "Senden"}</button>
+    <span class="popwrap">
+      <span class="split sendsplit">
+        <button class="primary" onclick={() => { later = null; send(); }} disabled={busy} title="Senden (Strg+Enter)"><SendIcon size={16} /> {busy ? "Wird gesendet …" : "Senden"}</button>
+        <button class="primary caret" class:on={pop === "later"} disabled={busy} aria-label="Später senden" title="Später senden" aria-expanded={pop === "later"}
+          onclick={() => { laterValue = localInput(new Date(Date.now() + 3600_000)); pop = pop === "later" ? null : "later"; }}><ChevronDown size={14} /></button>
+      </span>
+      {#if pop === "later"}
+        <div class="pop later" role="dialog" aria-label="Später senden">
+          <div class="poptitle">Später senden</div>
+          {#each sendLaterOptions() as o (o.label)}
+            <button class="opt" onclick={() => sendLater(o.at)}><span>{o.label}</span><span class="hint">{o.hint}</span></button>
+          {/each}
+          <form class="own" onsubmit={(e) => { e.preventDefault(); if (laterValue) sendLater(new Date(laterValue)); }}>
+            <input type="datetime-local" bind:value={laterValue} aria-label="Datum und Uhrzeit" />
+            <button type="submit" disabled={!laterValue}>Planen</button>
+          </form>
+          <p class="hint">Die Mail wartet im Postausgang und geht zu diesem Zeitpunkt raus, sobald Briefkarsten läuft.</p>
+        </div>
+      {/if}
+    </span>
     <button onclick={() => save()} disabled={busy || saving} title="Als Entwurf speichern (Strg+S)"><Save size={16} /> Speichern</button>
     <button onclick={discard} disabled={busy} title="Entwurf verwerfen und aus „Entwürfe“ löschen"><Trash2 size={16} /> Verwerfen</button>
     <span class="importance" role="group" aria-label="Wichtigkeit">
@@ -695,6 +735,16 @@
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .bar .primary { background: var(--accent-base); color: #fff; padding: 6px 16px; }
   .bar .primary:hover { background: var(--accent-base); filter: brightness(1.1); }
+  .sendsplit .primary:first-child { border-radius: var(--r-md) 0 0 var(--r-md); }
+  .sendsplit .primary.caret { padding: 6px 7px; border-radius: 0 var(--r-md) var(--r-md) 0; border-left: 1px solid rgb(255 255 255 / 0.35); }
+  .pop.later { left: 0; right: auto; width: 260px; display: flex; flex-direction: column; gap: 2px; }
+  .later .opt { display: flex; justify-content: space-between; gap: 12px; padding: 6px 8px; border-radius: var(--r-sm); text-align: left; }
+  .later .opt:hover { background: var(--hover); }
+  .later .hint { color: var(--muted); font-size: var(--fs-sm); }
+  .later p.hint { margin: 8px 0 0; }
+  .later .own { display: flex; gap: 6px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
+  .later .own input { flex: 1; min-width: 0; font: inherit; font-size: var(--fs-md); color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 3px 6px; }
+  .later .own button { padding: 3px 10px; border: 1px solid var(--border); border-radius: var(--r-sm); }
   .bar .state { color: var(--muted); font-size: var(--fs-sm); margin: 0 6px; white-space: nowrap; }
   button:disabled { opacity: 0.6; cursor: default; }
   .fields { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 6px 10px; padding: 12px 20px; border-bottom: 1px solid var(--border); }

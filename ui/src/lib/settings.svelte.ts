@@ -105,6 +105,8 @@ export interface Settings {
   avatars: "logos" | "initials";
   /** Avatare auch in den Vorschlägen des Empfängerfelds (Verlauf, Kontakte) zeigen. */
   recipientAvatars: boolean;
+  /** „Senden rückgängig“: so viele Sekunden wartet eine Mail nach „Senden“ (0 = sofort). */
+  undoSend: number;
   /** Animationen beim Öffnen und Schreiben von Mails. */
   animMail: boolean;
   /** Animationen beim Ordnerwechsel (Liste und rutschende Markierung in der Ordnerleiste). */
@@ -180,6 +182,7 @@ export const DEFAULTS: Settings = {
   replySignature: {},
   avatars: "logos",
   recipientAvatars: true,
+  undoSend: 10,
   animMail: true,
   animFolders: true,
   calView: "month",
@@ -230,6 +233,9 @@ export function migrateAnimations(raw: Record<string, unknown>) {
   return raw;
 }
 
+/** Wählbare Wartezeiten für „Senden rückgängig“ in Sekunden. */
+export const UNDO_SEND = [0, 5, 10, 20, 30];
+
 function load(): Settings {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}");
@@ -247,6 +253,7 @@ function load(): Settings {
     if (!isHexColor(raw.accent) && !ACCENTS.some((a) => a.id === raw.accent)) delete raw.accent;
     raw.textScale = clampPercent(raw.textScale, 50, 200);
     raw.mailZoom = clampPercent(raw.mailZoom, MAIL_ZOOM.min, MAIL_ZOOM.max);
+    if (!UNDO_SEND.includes(raw.undoSend)) delete raw.undoSend;
     if (!raw.menus || typeof raw.menus !== "object" || Array.isArray(raw.menus)) raw.menus = {};
     return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) }, replySignature: { ...(raw.replySignature ?? {}) },
       hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, folderColors: { ...(raw.folderColors ?? {}) }, folderCounts: cleanFolderCounts(raw.folderCounts), moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], ribbon, ribbonText, trustedImages, phishTrusted, mailLight, categories: cleanCategories(raw.categories) };

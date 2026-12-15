@@ -142,8 +142,11 @@ export const createFolder = (accountId: string, parent: string | null, name: str
 export const renameFolder = (accountId: string, path: string, parent: string | null, name: string) =>
   call<string>("rename_folder", { accountId, path, parent, name });
 export const deleteFolder = (accountId: string, path: string) => call<void>("delete_folder", { accountId, path });
-export const sendMessage = (accountId: string, draft: Draft, draftId: string | null = null, replaceId: string | null = null) =>
-  call<string | null>("send_message", { accountId, draft, draftId, replaceId });
+/** Legt die Mail in den Postausgang; `sendAt` (Unix-Sekunden) verzögert das Senden. Gibt die Nummer im Postausgang zurück. */
+export const sendMessage = (accountId: string, draft: Draft, draftId: string | null = null, replaceId: string | null = null, sendAt: number | null = null) =>
+  call<number>("send_message", { accountId, draft, draftId, replaceId, sendAt });
+/** „Rückgängig“ nach dem Senden: Mail bleibt im Postausgang und geht nicht raus. */
+export const undoSend = (accountId: string, id: number) => call<void>("undo_send", { accountId, id });
 export const saveDraft = (accountId: string, draft: Draft, draftId: string, replaceId: string | null) =>
   call<void>("save_draft", { accountId, draft, draftId, replaceId });
 export const discardDraft = (accountId: string, draftId: string, replaceId: string | null) =>
@@ -182,7 +185,9 @@ export type PstImported = { folder: string; imported: number; failed: number; er
 /** Dateiauswahl; `null`, wenn abgebrochen. Den Pfad behält die Rust-Seite. */
 export const choosePstFile = () => call<PstChosen | null>("choose_pst_file");
 export const importPst = (accountId: string) => call<PstImported>("import_pst", { accountId });
-export type OutboxEntry = { account_id: string; id: number; created: number; subject: string; recipients: string[]; attempts: number; last_error: string };
+export type OutboxEntry = { account_id: string; id: number; created: number; subject: string; recipients: string[]; attempts: number; last_error: string;
+  /** Frühester Sendezeitpunkt (Unix-Sekunden), 0 = sofort. */
+  send_at: number };
 export const listOutbox = () => call<OutboxEntry[]>("list_outbox");
 export const removeOutbox = (accountId: string, id: number) => call<void>("remove_outbox", { accountId, id });
 /** Sendet alles im Postausgang, soweit möglich; Anzahl gesendeter Mails. */

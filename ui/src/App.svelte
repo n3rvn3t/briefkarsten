@@ -153,7 +153,7 @@
   }
   $effect(() => { if (notice) holdNotice(noticeDuration(notice)); else clearTimeout(noticeTimer); });
   // Kurze Meldung unten nach Verschieben, Archivieren, Junk und Löschen, mit „Rückgängig“.
-  let toast = $state<{ text: string; undo: api.UndoMove[]; id: number } | null>(null);
+  let toast = $state<{ text: string; undo: api.UndoMove[]; id: number; action?: { label: string; run: () => void } } | null>(null);
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   function report(text: string, moved: api.Moved | api.Moved[] | null) {
     clearTimeout(toastTimer);
@@ -415,10 +415,43 @@
     draftsChanged(accountId);
   }
 
-  function sent(warning: string | null) {
+  function sent(info: { accountId: string; id: number; sendAt: number | null; later: boolean }) {
     compose = null;
     if (paneOff) fullView = false;
-    notice = warning ?? "Nachricht liegt im Postausgang und wird gesendet.";
+    if (info.later && info.sendAt) {
+      const when = new Date(info.sendAt * 1000).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+      notice = `Geplant für ${when}. Bis dahin liegt die Nachricht im Postausgang.`;
+      return;
+    }
+    if (!info.sendAt) {
+      notice = "Nachricht liegt im Postausgang und wird gesendet.";
+      return;
+    }
+    // „Senden rückgängig“: so lange, wie die Mail wartet, mit Knopf „Rückgängig“.
+    clearTimeout(toastTimer);
+    const tid = Date.now();
+    toast = { text: "Wird gesendet …", undo: [], id: tid, action: { label: "Rückgängig", run: () => undoSent(info.accountId, info.id) } };
+    toastTimer = setTimeout(() => { if (toast?.id === tid) toast = null; }, Math.max(1000, info.sendAt * 1000 - Date.now()));
+  }
+
+  /** „Rückgängig“ nach dem Senden: Mail aus dem Postausgang zurück in den Editor. */
+  async function undoSent(accountId: string, id: number) {
+    clearTimeout(toastTimer);
+    toast = null;
+    try {
+      await api.undoSend(accountId, id);
+      const msg = await api.getOutboxMessage(accountId, id);
+      const files = await api.attachmentFiles(accountId, api.OUTBOX, `outbox:${id}`);
+      await api.removeOutbox(accountId, id);
+      compose = { ...initFromDraft(msg), draftId: null, replaceId: null, files, outbox: null, unsaved: true };
+      composeKey += 1;
+      if (paneOff) fullView = true;
+      notice = "Senden abgebrochen. Die Nachricht ist wieder im Editor.";
+    } catch (e) {
+      show(e);
+    } finally {
+      await loadOutbox();
+    }
   }
 
   const icons: Record<FolderRole, typeof Inbox> = {
@@ -1871,7 +1904,9 @@
       return {
         id: `outbox:${o.id}`, account_id: o.account_id, folder: api.OUTBOX,
         from: { name: a?.display_name ?? null, email: a?.email ?? "" },
-        subject: o.subject, preview: o.last_error ? `Nicht gesendet: ${o.last_error}` : "Wartet auf Verbindung zum Postausgangsserver",
+        subject: o.subject, preview: o.last_error ? `Nicht gesendet: ${o.last_error}`
+          : o.send_at * 1000 > Date.now() + 60_000 ? `Geplant für ${new Date(o.send_at * 1000).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}`
+          : o.send_at * 1000 > Date.now() ? "Wird gleich gesendet" : "Wartet auf Verbindung zum Postausgangsserver",
         date: new Date(o.created * 1000).toISOString(), seen: true, flagged: false, has_attachments: false,
         avatar: { kind: "initials", text: first.slice(0, 1).toUpperCase(), color: "#8a8886" },
         to: o.recipients.map((email) => ({ name: null, email })), keywords: [],
@@ -2707,6 +2742,7 @@
   <div class="toast" role="status" transition:fly={{ y: 10, duration: calm() ? 0 : 220 }}>
     <span>{toast.text}</span>
     {#if toast.undo.length}<button onclick={undoLast} title="Strg+Z">Rückgängig</button>{/if}
+    {#if toast.action}{@const a = toast.action}<button onclick={a.run}>{a.label}</button>{/if}
     <button class="x" onclick={() => (toast = null)} aria-label="Schließen"><X size={14} /></button>
   </div>
 {/if}

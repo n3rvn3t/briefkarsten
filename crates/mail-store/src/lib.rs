@@ -143,6 +143,9 @@ pub struct OutboxItem {
     pub recipients: Vec<String>,
     pub attempts: u32,
     pub last_error: String,
+    /// Frühester Sendezeitpunkt (Unix-Sekunden); 0 = sofort. Für „Senden rückgängig“
+    /// (wenige Sekunden) und „Später senden“.
+    pub send_at: i64,
 }
 
 pub struct Store {
@@ -326,6 +329,11 @@ impl Store {
         // so fehlt auch nach einem Zwischenstand keine.
         conn.execute_batch(V3)?;
         conn.execute_batch(OUTBOX)?;
+        // Sendezeitpunkt im Postausgang (0.3.6), rein additiv.
+        let has_send_at = conn.prepare("SELECT send_at FROM outbox LIMIT 0").is_ok();
+        if !has_send_at {
+            conn.execute_batch("ALTER TABLE outbox ADD COLUMN send_at INTEGER NOT NULL DEFAULT 0;")?;
+        }
         conn.execute_batch(LOCAL_TAGS)?;
         conn.execute_batch(FAVICONS)?;
         if version < SCHEMA_VERSION {
@@ -994,16 +1002,16 @@ impl Store {
 
     // ---- Postausgang ----
 
-    pub fn outbox_add(&mut self, sender: &str, recipients: &[String], subject: &str, raw: &[u8]) -> Result<i64> {
+    pub fn outbox_add(&mut self, sender: &str, recipients: &[String], subject: &str, raw: &[u8], send_at: i64) -> Result<i64> {
         self.conn.execute(
-            "INSERT INTO outbox (created, sender, recipients, subject, raw) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![Utc::now().timestamp(), sender, recipients.join("\n"), subject, raw],
+            "INSERT INTO outbox (created, sender, recipients, subject, raw, send_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![Utc::now().timestamp(), sender, recipients.join("\n"), subject, raw, send_at],
         )?;
         Ok(self.conn.last_insert_rowid())
     }
 
     pub fn outbox(&self) -> Result<Vec<OutboxItem>> {
-        let mut stmt = self.conn.prepare("SELECT id, created, subject, recipients, attempts, last_error FROM outbox ORDER BY id")?;
+        let mut stmt = self.conn.prepare("SELECT id, created, subject, recipients, attempts, last_error, send_at FROM outbox ORDER BY id")?;
         let rows = stmt.query_map([], |r| {
             let rcpt: String = r.get(3)?;
             Ok(OutboxItem {
@@ -1013,6 +1021,7 @@ impl Store {
                 recipients: rcpt.split('\n').filter(|s| !s.is_empty()).map(String::from).collect(),
                 attempts: r.get(4)?,
                 last_error: r.get(5)?,
+                send_at: r.get(6)?,
             })
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
@@ -1313,7 +1322,8 @@ mod tests {
     #[test]
     fn outbox_roundtrip() {
         let mut s = Store::in_memory().unwrap();
-        let id = s.outbox_add("ich@x.de", &["a@b.de".into(), "c@d.de".into()], "Hallo", b"raw").unwrap();
+        let id = s.outbox_add("ich@x.de", &["a@b.de".into(), "c@d.de".into()], "Hallo", b"raw", 42).unwrap();
+        assert_eq!(s.outbox().unwrap()[0].send_at, 42);
         let list = s.outbox().unwrap();
         assert_eq!(list.len(), 1);
         assert_eq!((list[0].subject.as_str(), list[0].recipients.len(), list[0].attempts), ("Hallo", 2, 0));

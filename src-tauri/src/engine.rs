@@ -1063,7 +1063,8 @@ impl Engine {
     /// Legt eine Nachricht sofort in den Postausgang (wie andere Mailprogramme), damit der
     /// Editor gleich schließen kann. Gesendet wird danach mit `deliver_queued`.
     /// Gibt die Nummer des Eintrags zurück.
-    pub fn queue(&self, account_id: &str, draft: &Draft) -> R<i64> {
+    /// `send_at`: frühester Sendezeitpunkt (Unix-Sekunden), 0 = sofort.
+    pub fn queue(&self, account_id: &str, draft: &Draft, send_at: i64) -> R<i64> {
         let account = self.account(account_id)?;
         if account.outgoing.host.trim().is_empty() {
             return Err("Für dieses Konto ist kein Postausgangsserver eingetragen".into());
@@ -1073,7 +1074,7 @@ impl Engine {
         self.db(account_id)?
             .lock()
             .unwrap()
-            .outbox_add(&built.from, &built.recipients, &draft.subject, &built.raw)
+            .outbox_add(&built.from, &built.recipients, &draft.subject, &built.raw, send_at)
             .map_err(err)
     }
 
@@ -1082,6 +1083,10 @@ impl Engine {
     /// Abgleich; abgelehnte Mails bleiben mit Fehlermeldung liegen.
     pub async fn deliver_queued(&self, account_id: &str, id: i64, notify: &dyn Notify) {
         let key = (account_id.to_string(), id);
+        // Zurückgeholt („Rückgängig“ oder im Editor) oder noch nicht an der Reihe: liegen lassen.
+        if self.held.lock().unwrap().contains(&key) || !self.is_due(account_id, id) {
+            return;
+        }
         if !self.sending.lock().unwrap().insert(key.clone()) {
             return;
         }
@@ -1150,6 +1155,39 @@ impl Engine {
         Ok(result.err().map(|e| format!("Gesendet, aber nicht in „Gesendete Elemente“ abgelegt: {e}")))
     }
 
+    /// Ist ein Eintrag fällig (kein Sendezeitpunkt oder schon erreicht)?
+    fn is_due(&self, account_id: &str, id: i64) -> bool {
+        let now = chrono::Utc::now().timestamp();
+        self.outbox(account_id).ok().and_then(|l| l.into_iter().find(|i| i.id == id)).is_some_and(|i| i.send_at <= now)
+    }
+
+    /// Fällige Einträge mit Sendezeitpunkt aller Konten senden (für „Senden rückgängig“ und
+    /// „Später senden“, auch nach einem Neustart). Läuft alle paar Sekunden.
+    pub async fn send_due(&self, notify: &dyn Notify) {
+        let now = chrono::Utc::now().timestamp();
+        for acc in self.accounts() {
+            let Ok(items) = self.outbox(&acc.id) else { continue };
+            for item in items.into_iter().filter(|i| i.send_at > 0 && i.send_at <= now && i.attempts < 3) {
+                self.deliver_queued(&acc.id, item.id, notify).await;
+            }
+        }
+    }
+
+    /// „Rückgängig“: Eintrag festhalten, damit er nicht gesendet wird. Fehler, wenn er gerade
+    /// rausgeht oder schon weg ist.
+    pub fn undo_send(&self, account_id: &str, id: i64) -> R<()> {
+        let key = (account_id.to_string(), id);
+        let mut held = self.held.lock().unwrap();
+        if self.sending.lock().unwrap().contains(&key) {
+            return Err("Die Nachricht wird gerade gesendet.".into());
+        }
+        if !self.outbox(account_id)?.iter().any(|i| i.id == id) {
+            return Err("Die Nachricht ist schon gesendet.".into());
+        }
+        held.insert(key);
+        Ok(())
+    }
+
     /// Wartende Mails eines Kontos.
     pub fn outbox(&self, account_id: &str) -> R<Vec<mail_store::OutboxItem>> {
         self.db(account_id)?.lock().unwrap().outbox().map_err(err)
@@ -1202,7 +1240,9 @@ impl Engine {
     pub async fn flush_outbox(&self, account_id: &str, notify: &dyn Notify, manual: bool) -> R<usize> {
         let items = self.outbox(account_id)?;
         let mut sent = 0;
-        for item in items.into_iter().filter(|i| manual || i.attempts < 3) {
+        let now = chrono::Utc::now().timestamp();
+        // Geplante Mails gehen erst zu ihrem Zeitpunkt raus, auch bei „Senden/Empfangen“.
+        for item in items.into_iter().filter(|i| (manual || i.attempts < 3) && i.send_at <= now) {
             let key = (account_id.to_string(), item.id);
             if self.held.lock().unwrap().contains(&key) || self.sending.lock().unwrap().contains(&key) {
                 continue;

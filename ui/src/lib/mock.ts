@@ -121,8 +121,9 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return "Wiedervorlage";
     case "list_outbox":
       return [
-        { account_id: "demo", id: 1, created: Math.floor(Date.now() / 1000) - 600, subject: "Angebot für Projekt Nord", recipients: ["anna.mueller@gmail.com"], attempts: 0, last_error: "" },
-        { account_id: "demo", id: 2, created: Math.floor(Date.now() / 1000) - 300, subject: "AW: Treffen am Donnerstag", recipients: ["max.mustermann@web.de", "anna.mueller@gmail.com"], attempts: 1, last_error: "550 Empfänger unbekannt" },
+        { account_id: "demo", id: 1, created: Math.floor(Date.now() / 1000) - 600, subject: "Angebot für Projekt Nord", recipients: ["anna.mueller@gmail.com"], attempts: 0, last_error: "", send_at: 0 },
+        { account_id: "demo", id: 4, created: Math.floor(Date.now() / 1000) - 60, subject: "Wochenbericht", recipients: ["team@example.org"], attempts: 0, last_error: "", send_at: Math.floor(Date.now() / 1000) + 86400 },
+        { account_id: "demo", id: 2, created: Math.floor(Date.now() / 1000) - 300, subject: "AW: Treffen am Donnerstag", recipients: ["max.mustermann@web.de", "anna.mueller@gmail.com"], attempts: 1, last_error: "550 Empfänger unbekannt", send_at: 0 },
       ];
     case "remove_outbox":
       return null;
@@ -262,6 +263,9 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "set_microsoft_app":
       return null;
     case "send_message":
+      return 3;
+    case "undo_send":
+      return null;
     case "save_draft":
     case "discard_draft":
       return null;

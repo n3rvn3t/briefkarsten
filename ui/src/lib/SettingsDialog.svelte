@@ -31,7 +31,7 @@
   import MenuEditor from "./MenuEditor.svelte";
   import { MENUS, menuConf, menuIds } from "./menus";
   import {
-    ACCENTS, DEFAULT_RIBBON, accentColor, accountTint, isHexColor, DEFAULT_RIBBON_TEXT, RIBBON_ITEMS, TEXT_SCALES, applyAppearance, save, settings, signsReplies, trustImages,
+    ACCENTS, DEFAULT_RIBBON, accentColor, accountTint, isHexColor, DEFAULT_RIBBON_TEXT, RIBBON_ITEMS, TEXT_SCALES, applyAppearance, save, settings, signsReplies, trustImages, UNDO_SEND,
     type ReadingPane, type RibbonId, type Style, type Theme,
   } from "./settings.svelte";
   import { autoRoot, rootCandidates } from "./folders";
@@ -317,6 +317,15 @@
         <label class="toggle"><span><strong>Unterhaltungen</strong>
           <small>Mails mit gleichem Betreff (ohne „AW:“, „WG:“ usw.) im selben Ordner werden in einer aufklappbaren Zeile zusammengefasst. Gilt bei Sortierung nach Datum.</small></span>
           <input type="checkbox" class="switch" bind:checked={settings.conversations} onchange={save} /></label>
+      </section>
+      <section>
+        <h4>Senden rückgängig</h4>
+        <div class="seg-lg" role="group" aria-label="Senden rückgängig">
+          {#each UNDO_SEND as sec (sec)}
+            <button aria-pressed={settings.undoSend === sec} onclick={() => { settings.undoSend = sec; save(); }}>{sec ? `${sec} Sekunden` : "Aus"}</button>
+          {/each}
+        </div>
+        <p class="hint">So lange wartet eine Mail nach „Senden“ im Postausgang. Bis dahin holt „Rückgängig“ sie zurück in den Editor.</p>
       </section>
       <section>
         <label class="toggle"><span><strong>Links prüfen</strong>

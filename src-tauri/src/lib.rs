@@ -1267,25 +1267,44 @@ async fn send_message(
     draft: Draft,
     draft_id: Option<String>,
     replace_id: Option<String>,
-) -> Result<Option<String>, String> {
+    send_at: Option<i64>,
+) -> Result<i64, String> {
     let engine = state.engine()?;
-    // Sofort in den Postausgang, damit der Editor gleich schließt; gesendet wird im Hintergrund.
-    let id = engine.queue(&account_id, &draft)?;
+    // Sofort in den Postausgang, damit der Editor gleich schließt; gesendet wird im Hintergrund,
+    // mit `send_at` erst zu diesem Zeitpunkt (Senden rückgängig, Später senden).
+    let send_at = send_at.filter(|t| *t > chrono::Utc::now().timestamp()).unwrap_or(0);
+    let id = engine.queue(&account_id, &draft, send_at)?;
     Events(app.clone()).outbox(&account_id);
     tauri::async_runtime::spawn(async move {
         let notify = Events(app);
-        engine.deliver_queued(&account_id, id, &notify).await;
+        // Der Inhalt liegt jetzt im Postausgang; der Entwurf wird nicht mehr gebraucht.
         if let Some(d) = draft_id {
             if let Err(e) = engine.discard_draft(&account_id, &d, replace_id).await {
-                notify.error(&account_id, &format!("Gesendet, aber der Entwurf konnte nicht entfernt werden: {e}"));
+                notify.error(&account_id, &format!("Der Entwurf konnte nicht entfernt werden: {e}"));
             }
         }
+        let wait = send_at - chrono::Utc::now().timestamp();
+        if wait > 0 {
+            // Kurze Wartezeit (Rückgängig) hier abwarten; Späteres übernimmt `send_due`.
+            if wait > 120 {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(wait as u64)).await;
+        }
+        engine.deliver_queued(&account_id, id, &notify).await;
         // „Gesendete Elemente“ nachziehen.
         if let Err(e) = engine.sync_account(&account_id, &notify).await {
             notify.error(&account_id, &e);
         }
     });
-    Ok(None)
+    Ok(id)
+}
+
+/// „Rückgängig“ nach dem Senden: die Mail bleibt im Postausgang und wird nicht gesendet,
+/// bis sie im Editor erneut gesendet oder verworfen wird.
+#[tauri::command]
+fn undo_send(state: State<'_, AppState>, account_id: String, id: i64) -> Result<(), String> {
+    state.engine()?.undo_send(&account_id, id)
 }
 
 #[tauri::command]
@@ -1361,6 +1380,15 @@ fn start(app: &AppHandle, state: &AppState, engine: Result<Arc<Engine>, String>)
         loop {
             polling.sync_all(&notify).await;
             tokio::time::sleep(SYNC_INTERVAL).await;
+        }
+    });
+    // Geplante Mails (Später senden, auch nach einem Neustart) zu ihrem Zeitpunkt senden.
+    let (handle, due) = (app.clone(), engine.clone());
+    tauri::async_runtime::spawn(async move {
+        let notify = Events(handle);
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            due.send_due(&notify).await;
         }
     });
     start_idle(app.clone(), engine.clone());
@@ -1595,6 +1623,7 @@ pub fn run() {
             blocked_senders,
             set_blocked_senders,
             block_sender,
+            undo_send,
             get_rules,
             set_rules,
             run_rules,

@@ -17,6 +17,17 @@ const fmt = (d: Date, now: Date) => {
   return `${soon ? d.toLocaleDateString("de-DE", { weekday: "short" }) : d.toLocaleDateString("de-DE", { day: "numeric", month: "numeric" })}, ${time}`;
 };
 
+/** Vorschläge für „Später senden“: heute Abend, morgen früh, Montag früh. */
+export function sendLaterOptions(now = new Date()): SnoozeOption[] {
+  const out: SnoozeOption[] = [];
+  if (now.getHours() < 17) out.push({ label: "Heute Abend", hint: "", at: at(now, 0, 18) });
+  out.push({ label: "Morgen früh", hint: "", at: at(now, 1, 8) });
+  const day = now.getDay();
+  const toMonday = ((8 - day) % 7) || 7;
+  if (toMonday > 1) out.push({ label: "Montag früh", hint: "", at: at(now, toMonday, 8) });
+  return out.map((o) => ({ ...o, hint: fmt(o.at, now) }));
+}
+
 export function snoozeOptions(now = new Date()): SnoozeOption[] {
   const out: SnoozeOption[] = [];
   const later = new Date(now.getTime() + 3 * 3600_000);
