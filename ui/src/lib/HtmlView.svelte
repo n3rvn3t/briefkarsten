@@ -3,13 +3,13 @@
   // Skriptrechte. „allow-same-origin“ ist nötig, damit die App die Höhe messen
   // und Link-Klicks abfangen kann; ohne „allow-scripts“ kann der Inhalt selbst
   // nichts ausführen. Zusätzlich gilt die CSP aus dem Dokument.
-  // Beim Überfahren eines Links zeigt eine Einblendung das echte Ziel und eine
-  // lokale Einschätzung (siehe linkcheck.ts).
+  // Beim Überfahren eines Links zeigt eine Leiste unten links im Lesebereich das echte
+  // Ziel und eine lokale Einschätzung (siehe linkcheck.ts), ähnlich der Statusleiste
+  // eines Browsers. Lange Adressen werden hinten mit „…“ gekürzt.
   import ShieldCheck from "@lucide/svelte/icons/shield-check";
   import ShieldQuestion from "@lucide/svelte/icons/shield-question-mark";
   import ShieldAlert from "@lucide/svelte/icons/shield-x";
-  import Link2 from "@lucide/svelte/icons/link-2";
-  import { checkLink, type LinkCheck } from "./linkcheck";
+  import { checkLink, splitUrl, type LinkCheck } from "./linkcheck";
   import { forwardKey } from "./shortcuts";
   import { settings } from "./settings.svelte";
   import { setDark } from "./darkmail";
@@ -26,7 +26,9 @@
 
   let frame = $state<HTMLIFrameElement | null>(null);
   let height = $state(200);
-  let tip = $state<{ check: LinkCheck; x: number; y: number; above: boolean } | null>(null);
+  let wrap = $state<HTMLDivElement | null>(null);
+  /** Linkleiste: Prüfergebnis und Lage (fest am unteren Rand des Lesebereichs). */
+  let tip = $state<{ check: LinkCheck; left: number; bottom: number; width: number } | null>(null);
 
   // Dokumente, an denen die Handler schon hängen (setup kann doppelt kommen).
   const ready = new WeakSet<Document>();
@@ -66,10 +68,13 @@
       const a = (e.target as Element | null)?.closest?.("a");
       const href = a?.getAttribute("href");
       if (!a || !href || href.startsWith("#")) return;
-      const r = a.getBoundingClientRect();
-      // Unten am Rahmen: Einblendung über dem Link.
-      const above = r.bottom + 90 > height;
-      tip = { check: checkLink(href, a.textContent ?? "", { spam, suspicious }), x: Math.max(0, r.left), y: above ? r.top - 6 : r.bottom + 6, above };
+      // Unten links im sichtbaren Lesebereich, unabhängig davon, wo der Link steht.
+      const box = (wrap?.closest(".reader") ?? wrap)?.getBoundingClientRect();
+      if (!box) return;
+      tip = {
+        check: checkLink(href, a.textContent ?? "", { spam, suspicious }),
+        left: box.left + 8, bottom: Math.max(8, window.innerHeight - box.bottom + 8), width: Math.max(160, box.width - 16),
+      };
     });
     doc.addEventListener("mouseout", (e) => {
       const to = (e as MouseEvent).relatedTarget as Element | null;
@@ -154,7 +159,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="wrap" onmouseleave={() => (tip = null)}>
+<div class="wrap" bind:this={wrap} onmouseleave={() => (tip = null)}>
   <!-- WebKit (Linux/WebKitGTK) ruft ohne allow-scripts auch die Maus-Handler der Oberfläche im
        Rahmen nicht auf; dann gäbe es keine Linkprüfung. Skripte aus der Mail laufen trotzdem nicht:
        der Bereiniger entfernt sie, und die CSP im Dokument (default-src 'none') sowie die der App
@@ -172,25 +177,23 @@
   ></iframe>
   {#if tip}
     {@const c = tip.check}
-    {#if !settings.linkCheck}
-      <!-- Linkprüfung aus: nur das echte Ziel zeigen, ohne Bewertung. -->
-      <div class="linktip plain" class:above={tip.above} style:left="{tip.x}px" style:top="{tip.y}px" role="tooltip">
-        <div class="head"><Link2 size={16} /><strong>Ziel</strong></div>
-        <div class="url">{c.url}</div>
+    {@const u = splitUrl(c.url)}
+    <!-- Ohne Linkprüfung nur das echte Ziel, ohne Bewertung. -->
+    {@const level = settings.linkCheck ? c.level : "plain"}
+    <div class="linkbar {level}" style:left="{tip.left}px" style:bottom="{tip.bottom}px" style:max-width="{tip.width}px" role="tooltip">
+      <div class="line">
+        {#if level !== "plain"}
+          <span class="lv">
+            {#if level === "ok"}<ShieldCheck size={14} />{:else if level === "unclear"}<ShieldQuestion size={14} />{:else}<ShieldAlert size={14} />{/if}
+            {#if level !== "ok"}{LABEL[c.level]}{/if}
+          </span>
+        {/if}
+        <span class="url">{u.scheme}<b>{u.host}</b>{u.rest}</span>
       </div>
-    {:else}
-    <div class="linktip {c.level}" class:above={tip.above} style:left="{tip.x}px" style:top="{tip.y}px" role="tooltip">
-      <div class="head">
-        {#if c.level === "ok"}<ShieldCheck size={16} />{:else if c.level === "unclear"}<ShieldQuestion size={16} />{:else}<ShieldAlert size={16} />{/if}
-        <strong>{LABEL[c.level]}</strong>
-        {#if c.domain}<span class="dom">{c.domain}</span>{/if}
-      </div>
-      <div class="url">{c.url}</div>
-      {#if c.level !== "ok"}
-        <ul>{#each c.reasons as r (r)}<li>{r}</li>{/each}</ul>
+      {#if level === "unclear" || level === "danger"}
+        <div class="why">{c.reasons.join(" · ")}</div>
       {/if}
     </div>
-    {/if}
   {/if}
 </div>
 
@@ -199,20 +202,28 @@
   .mail-html { display: block; width: 100%; border: 0; background: #fff; color-scheme: light; border-radius: var(--r-md); }
   /* Bis das Abdunkeln greift, nicht weiß aufblitzen. */
   .mail-html.dark { background: transparent; }
-  .linktip {
-    position: absolute; z-index: 5; max-width: min(480px, 90%); padding: 8px 10px; border-radius: var(--r-lg); pointer-events: none;
-    background: var(--pane); color: var(--text); font-size: var(--fs-sm); box-shadow: var(--shadow-pop); border: 1px solid var(--border);
-    border-left: 4px solid var(--lt);
+  .linkbar {
+    position: fixed; z-index: 20; box-sizing: border-box; overflow: hidden; pointer-events: none;
+    display: flex; flex-direction: column; gap: 2px; padding: 4px 10px 5px 8px;
+    background: var(--pane); color: var(--text); border: 1px solid var(--border); border-left: 3px solid var(--lv);
+    border-radius: var(--r-md); box-shadow: var(--shadow-pop); font-size: var(--fs-sm);
+    animation: bk-fade var(--dur-fast) ease-out;
   }
-  .linktip.above { transform: translateY(-100%); }
-  .linktip.ok { --lt: #107c41; }
-  .linktip.unclear { --lt: #c19c00; }
-  .linktip.danger { --lt: #c50f1f; }
-  .linktip.plain { --lt: var(--muted); }
-  .head { display: flex; align-items: center; gap: 6px; color: var(--lt); }
-  .head strong { font-size: var(--fs-sm); }
-  .dom { margin-left: auto; color: var(--text); font-weight: 600; }
-  .url { margin-top: 4px; word-break: break-all; color: var(--muted); font-family: ui-monospace, monospace; font-size: var(--fs-xs); max-height: 4.5em; overflow: hidden; }
-  ul { margin: 6px 0 0; padding-left: 16px; }
-  li { margin: 1px 0; }
+  .linkbar.ok { --lv: #107c41; }
+  .linkbar.unclear { --lv: #9a7b00; }
+  .linkbar.danger { --lv: #c50f1f; }
+  .linkbar.plain { --lv: var(--border); }
+  :global(:root[data-theme="dark"]) .linkbar.ok { --lv: #4cc38a; }
+  :global(:root[data-theme="dark"]) .linkbar.unclear { --lv: #e0b400; }
+  :global(:root[data-theme="dark"]) .linkbar.danger { --lv: #ff6b6b; }
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme="light"])) .linkbar.ok { --lv: #4cc38a; }
+    :global(:root:not([data-theme="light"])) .linkbar.unclear { --lv: #e0b400; }
+    :global(:root:not([data-theme="light"])) .linkbar.danger { --lv: #ff6b6b; }
+  }
+  .line { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+  .lv { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--lv); font-weight: 600; }
+  .url { overflow: hidden; text-overflow: ellipsis; min-width: 0; color: var(--muted); font-family: ui-monospace, "Cascadia Mono", monospace; font-size: var(--fs-xs); }
+  .url b { color: var(--text); font-weight: 600; }
+  .why { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 22px; }
 </style>
