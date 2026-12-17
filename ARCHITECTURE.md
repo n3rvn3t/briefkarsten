@@ -196,7 +196,11 @@ gesetzt ist, höchstens 250 ms; danach erscheint die Mail auf jeden Fall.
 
 Avatare mit Logo stehen im dunklen Modus auf einem dunklen Kreis; überwiegend dunkle
 Logos (mittlere Helligkeit der deckenden Pixel unter 30 %, gemessen über ein 32×32-Canvas)
-bekommen einen hellen Kreis (`ui/src/lib/avatar.ts`, `isDarkLogo`).
+bekommen einen hellen Kreis (`ui/src/lib/avatar.ts`, `isDarkLogo`). Ab 0.3.6 füllen
+Symbole mit eigenem Grund (eckig oder rund) den Kreis ganz aus: `fillsCircle` prüft 32
+Punkte auf einem Kreis mit 44 % der Bildbreite als Radius, sind mindestens 90 % davon
+deckend, wird das Bild randlos auf den Kreis zugeschnitten. Freigestellte Logos bleiben
+bei 62 % der Avatargröße auf ihrem Kreis. Gemessen wird einmal je Bild (`measureLogo`).
 
 Das Einstellungsfenster schließt nur über X oder Esc, lässt sich an der Kopfzeile
 verschieben (die Kopfzeile bleibt im Bild) und an der Ecke unten rechts in der Größe

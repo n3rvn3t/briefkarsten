@@ -334,7 +334,8 @@ per DMARC bestätigt hat; sonst stehen dort die Initialen, damit eine gefälscht
 nicht mit dem echten Firmenlogo daherkommt. Unter Einstellungen › Darstellung lässt sich „nur
 Initialen“ wählen, dann wird nichts geladen. Im dunklen Modus stehen die Logos auf
 einem dunklen Kreis; sehr dunkle Logos (etwa schwarze) bekommen automatisch einen
-hellen Kreis, damit sie zu sehen sind.
+hellen Kreis, damit sie zu sehen sind. Symbole mit eigenem farbigem Grund (etwa ein
+rotes Quadrat mit Buchstaben) füllen den runden Avatar ganz aus.
 
 **Minispiel:** Das versteckte Spiel heißt „Briefkarsten Simulator“. Starten
 lässt es sich auch über das Suchfeld: Strg+F oder Strg+K, dann „Starte Briefkarsten

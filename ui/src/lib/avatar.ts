@@ -73,14 +73,38 @@ export function isDarkLogo(rgba: ArrayLike<number>, threshold = 0.3): boolean {
   return n > 0 && sum / n < threshold;
 }
 
-const darkLogos = new Map<string, boolean>();
+/**
+ * Füllt das Bild den runden Avatar ganz aus? Das ist so, wenn ein Kreis knapp innerhalb
+ * des Bildrands fast überall deckend ist, etwa bei Symbolen mit eigenem farbigem Grund
+ * (eckig oder rund). Freigestellte Logos wie ein einzelner Buchstabe fallen durch und
+ * sitzen weiter kleiner auf einem Kreis. `rgba` ist ein quadratisches Bild mit `size` Pixeln Kantenlänge.
+ */
+export function fillsCircle(rgba: ArrayLike<number>, size: number, need = 0.9): boolean {
+  const steps = 32, r = size * 0.44, mid = (size - 1) / 2;
+  let solid = 0;
+  for (let i = 0; i < steps; i++) {
+    const t = (i / steps) * 2 * Math.PI;
+    const x = Math.round(mid + r * Math.cos(t)), y = Math.round(mid + r * Math.sin(t));
+    if (rgba[(y * size + x) * 4 + 3] >= 200) solid++;
+  }
+  return solid / steps >= need;
+}
 
-/** Logo vermessen (einmal je Bild). Gelingt das nicht, gilt es als hell. */
-export function darkLogo(img: HTMLImageElement): boolean {
+export interface LogoLook {
+  /** Überwiegend dunkel: im dunklen Modus heller Kreis. */
+  dark: boolean;
+  /** Füllt den Kreis ganz aus (siehe fillsCircle). */
+  fill: boolean;
+}
+
+const looks = new Map<string, LogoLook>();
+
+/** Logo vermessen (einmal je Bild). Gelingt das nicht, gilt es als hell und freigestellt. */
+export function measureLogo(img: HTMLImageElement): LogoLook {
   const key = img.currentSrc || img.src;
-  const known = darkLogos.get(key);
-  if (known !== undefined) return known;
-  let dark = false;
+  const known = looks.get(key);
+  if (known) return known;
+  const look: LogoLook = { dark: false, fill: false };
   try {
     const size = 32;
     const c = document.createElement("canvas");
@@ -88,9 +112,11 @@ export function darkLogo(img: HTMLImageElement): boolean {
     const ctx = c.getContext("2d", { willReadFrequently: true });
     if (ctx) {
       ctx.drawImage(img, 0, 0, size, size);
-      dark = isDarkLogo(ctx.getImageData(0, 0, size, size).data);
+      const data = ctx.getImageData(0, 0, size, size).data;
+      look.fill = fillsCircle(data, size);
+      look.dark = !look.fill && isDarkLogo(data);
     }
   } catch { /* fremdes Bild ohne Freigabe: nicht lesbar */ }
-  darkLogos.set(key, dark);
-  return dark;
+  looks.set(key, look);
+  return look;
 }
