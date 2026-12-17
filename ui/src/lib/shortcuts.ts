@@ -2,9 +2,12 @@
 
 type Keys = Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "metaKey" | "altKey">;
 
-/** Strg+K (Cmd+K): Befehlspalette. Auch bei Tastaturbelegungen, deren K-Taste kein „k“ liefert. */
-export function isPaletteKey(e: Keys): boolean {
-  return (e.ctrlKey || e.metaKey) && !e.altKey && (e.key.toLowerCase() === "k" || e.code === "KeyK");
+/** Strg+F oder Strg+K (Cmd+F, Cmd+K): Suchfeld mit Befehlen. Auch bei Tastaturbelegungen,
+ *  deren Tasten kein „f“ oder „k“ liefern. */
+export function isSearchKey(e: Keys): boolean {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return false;
+  const k = e.key.toLowerCase();
+  return k === "k" || k === "f" || e.code === "KeyK" || e.code === "KeyF";
 }
 
 /** Tasten, die aus dem Mailrahmen an das App-Fenster weitergereicht werden: Kürzel mit Strg/Cmd und Esc. */

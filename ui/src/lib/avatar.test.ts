@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avatarFor, baseDomain, colorFor, initials, isDarkLogo } from "./avatar";
+import { avatarFor, baseDomain, colorFor, fillsCircle, initials } from "./avatar";
 
 // Gleiche Fälle wie in crates/avatar/src/lib.rs, damit Oberfläche und Backend übereinstimmen.
 describe("Avatare für Adressen", () => {
@@ -29,14 +29,19 @@ describe("Avatare für Adressen", () => {
   });
 });
 
-describe("Dunkle Logos erkennen", () => {
-  const px = (...p: number[][]) => p.flat();
-  it("schwarzes Symbol auf transparentem Grund ist dunkel", () => {
-    expect(isDarkLogo(px([20, 20, 20, 255], [0, 0, 0, 0], [30, 30, 30, 255]))).toBe(true);
+describe("Logo füllt den Kreis", () => {
+  const img = (size: number, solid: (x: number, y: number) => boolean) => {
+    const d: number[] = [];
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) d.push(200, 0, 0, solid(x, y) ? 255 : 0);
+    return d;
+  };
+  const mid = 15.5;
+  it("deckendes Quadrat und runde Plakette füllen aus", () => {
+    expect(fillsCircle(img(32, () => true), 32)).toBe(true);
+    expect(fillsCircle(img(32, (x, y) => Math.hypot(x - mid, y - mid) <= 15.5), 32)).toBe(true);
   });
-  it("farbige und helle Logos sind nicht dunkel, leere Bilder auch nicht", () => {
-    expect(isDarkLogo(px([229, 0, 18, 255], [255, 255, 255, 255]))).toBe(false);
-    expect(isDarkLogo(px([255, 204, 0, 255]))).toBe(false);
-    expect(isDarkLogo(px([0, 0, 0, 0]))).toBe(false);
+  it("freigestelltes Logo und leeres Bild füllen nicht aus", () => {
+    expect(fillsCircle(img(32, (x, y) => Math.hypot(x - mid, y - mid) <= 9), 32)).toBe(false);
+    expect(fillsCircle(img(32, () => false), 32)).toBe(false);
   });
 });

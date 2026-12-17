@@ -58,29 +58,30 @@ export function avatarFor(name: string | null | undefined, email: string): Avata
 }
 
 /**
- * Ist ein Logo überwiegend dunkel (etwa ein schwarzes Symbol auf transparentem Grund)?
- * Dann bekommt es im dunklen Modus einen hellen Kreis, sonst ginge es unter.
- * `rgba` sind die Pixel aus getImageData; zählt nur, was deckend genug ist.
+ * Füllt das Bild den runden Avatar ganz aus? Das ist so, wenn ein Kreis knapp innerhalb
+ * des Bildrands fast überall deckend ist, etwa bei Symbolen mit eigenem farbigem Grund
+ * (eckig oder rund). Freigestellte Logos wie ein einzelner Buchstabe fallen durch und
+ * sitzen weiter kleiner auf einem Kreis. `rgba` ist ein quadratisches Bild mit `size` Pixeln Kantenlänge.
  */
-export function isDarkLogo(rgba: ArrayLike<number>, threshold = 0.3): boolean {
-  let sum = 0, n = 0;
-  for (let i = 0; i + 3 < rgba.length; i += 4) {
-    const a = rgba[i + 3];
-    if (a < 128) continue;
-    sum += (0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2]) / 255;
-    n++;
+export function fillsCircle(rgba: ArrayLike<number>, size: number, need = 0.9): boolean {
+  const steps = 32, r = size * 0.44, mid = (size - 1) / 2;
+  let solid = 0;
+  for (let i = 0; i < steps; i++) {
+    const t = (i / steps) * 2 * Math.PI;
+    const x = Math.round(mid + r * Math.cos(t)), y = Math.round(mid + r * Math.sin(t));
+    if (rgba[(y * size + x) * 4 + 3] >= 200) solid++;
   }
-  return n > 0 && sum / n < threshold;
+  return solid / steps >= need;
 }
 
-const darkLogos = new Map<string, boolean>();
+const fills = new Map<string, boolean>();
 
-/** Logo vermessen (einmal je Bild). Gelingt das nicht, gilt es als hell. */
-export function darkLogo(img: HTMLImageElement): boolean {
+/** Füllt das geladene Logo den Kreis aus? Einmal je Bild gemessen; gelingt das nicht, gilt es als freigestellt. */
+export function logoFills(img: HTMLImageElement): boolean {
   const key = img.currentSrc || img.src;
-  const known = darkLogos.get(key);
+  const known = fills.get(key);
   if (known !== undefined) return known;
-  let dark = false;
+  let fill = false;
   try {
     const size = 32;
     const c = document.createElement("canvas");
@@ -88,9 +89,9 @@ export function darkLogo(img: HTMLImageElement): boolean {
     const ctx = c.getContext("2d", { willReadFrequently: true });
     if (ctx) {
       ctx.drawImage(img, 0, 0, size, size);
-      dark = isDarkLogo(ctx.getImageData(0, 0, size, size).data);
+      fill = fillsCircle(ctx.getImageData(0, 0, size, size).data, size);
     }
   } catch { /* fremdes Bild ohne Freigabe: nicht lesbar */ }
-  darkLogos.set(key, dark);
-  return dark;
+  fills.set(key, fill);
+  return fill;
 }

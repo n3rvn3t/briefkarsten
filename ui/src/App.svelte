@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import CommandPalette from "./lib/CommandPalette.svelte";
-  import { isPaletteKey } from "./lib/shortcuts";
+  import SearchBox from "./lib/SearchBox.svelte";
+  import { isSearchKey } from "./lib/shortcuts";
   import { BLOCK, averageItemHeight, blockOffset, chunk, visibleWindow } from "./lib/vlist";
   import type { Command } from "./lib/palette";
   import Minigame from "./lib/Minigame.svelte";
@@ -78,7 +78,7 @@
   import ListFilterIcon from "@lucide/svelte/icons/list-filter";
   import AlarmClock from "@lucide/svelte/icons/alarm-clock";
   import { replyReminderOptions, snoozeOptions } from "./lib/snooze";
-  import { addOperator, matches, OPERATORS, parseQuery } from "./lib/search";
+  import { matches, parseQuery } from "./lib/search";
   import { imagesTrusted, MAIL_ZOOM, signsReplies, trustImages } from "./lib/settings.svelte";
   import { groupOf, menuConf, type MenuId } from "./lib/menus";
   import Minus from "@lucide/svelte/icons/minus";
@@ -138,12 +138,6 @@
   let open = $state<Message | null>(null);
   let loadingMessage = $state(false);
   let filter = $state("");
-  // Hilfe mit Suchoperatoren unter dem Suchfeld, solange es den Fokus hat.
-  let searchHelp = $state<{ top: number; right: number } | null>(null);
-  function openSearchHelp() {
-    const r = searchField?.getBoundingClientRect();
-    if (r) searchHelp = { top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) };
-  }
   let notice = $state<string | null>(null);
   // Statusmeldungen erscheinen oben rechts und verschwinden nach ein paar Sekunden von selbst
   // (beim Überfahren mit der Maus bleiben sie stehen).
@@ -186,7 +180,6 @@
   }
 
   let showDialog = $state(false);
-  let palette = $state(false);
   let searchField: HTMLInputElement | undefined = $state();
   let syncing = $state(false);
   let compose = $state<ComposeInit | null>(null);
@@ -1715,7 +1708,7 @@
     }
   }
 
-  // Befehle für die Palette (Strg+K), jedes Mal frisch aus dem aktuellen Zustand gebaut.
+  // Befehle für das Suchfeld (Strg+F, Strg+K), jedes Mal frisch aus dem aktuellen Zustand gebaut.
   function paletteCommands(): Command[] {
     const cmds: Command[] = [];
     const shortcuts: Partial<Record<RibbonId, string>> = { delete: "Entf", archive: "Rücktaste", print: "Strg+P" };
@@ -1725,7 +1718,6 @@
     }
     cmds.push({ id: "go:calendar", label: "Kalender", group: "Gehe zu", keywords: "termine", run: () => (view = "calendar") });
     cmds.push({ id: "go:contacts", label: "Kontakte", group: "Gehe zu", keywords: "adressbuch personen", run: () => (view = "contacts") });
-    cmds.push({ id: "do:search", label: "Suchen", group: "Befehle", keywords: "finden filter", run: () => searchField?.focus() });
     if (selected) {
       const m = selected;
       cmds.push({ id: "do:junk", label: "Als Junk markieren", group: "Befehle", keywords: "spam", run: () => junk(m) });
@@ -1785,12 +1777,14 @@
       return;
     }
     if (game) return;
-    if (isPaletteKey(e)) {
+    if (isSearchKey(e)) {
       e.preventDefault();
-      if (!compose && !showDialog && !editAccount && !prompt && !picker) palette = !palette;
+      if (!compose && !showDialog && !editAccount && !prompt && !picker && !settingsTab) {
+        searchField?.focus();
+        searchField?.select();
+      }
       return;
     }
-    if (palette) return;
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "p") {
       // Nie den Druck der ganzen App-Oberfläche zulassen.
       e.preventDefault();
@@ -1837,7 +1831,7 @@
   function arrowNav(e: KeyboardEvent): boolean {
     if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;
     const t = e.target as HTMLElement;
-    if (t.closest(".reader, .menu, .palette, [role=dialog]")) return false;
+    if (t.closest(".reader, .menu, .searchmenu, [role=dialog]")) return false;
     const dir = e.key === "ArrowDown" ? 1 : -1;
     if (t.closest(".folders")) {
       const items = [...(folderNav?.querySelectorAll<HTMLButtonElement>(".folder") ?? [])];
@@ -2415,21 +2409,10 @@
       </button>
     {/each}
     <button class="customize" onclick={() => (settingsTab = "ribbon")} title="Menüleiste anpassen" aria-label="Menüleiste anpassen"><SettingsIcon size={15} /></button>
-    <label class="searchbox" class:filled={!!filter}><Search size={15} />
-      <input class="search" type="search" bind:this={searchField} placeholder="Suchen (Strg+K: Befehle)" aria-label="Suchen" bind:value={filter}
-        oninput={searchInput} onfocus={openSearchHelp} onblur={() => (searchHelp = null)}
-        onkeydown={(e) => { if (e.key === "Enter") { searchHelp = null; search(!e.shiftKey); } else if (e.key === "Escape") { if (results) { filter = ""; endSearch(); } else searchHelp = null; } }}
-        title="Eingabe: auf dem Server suchen · Umschalt+Eingabe: in allen Ordnern" />
-      {#if searchHelp}
-        <div class="searchhelp" role="group" aria-label="Suchoperatoren" style="top: {searchHelp.top}px; right: {searchHelp.right}px">
-          {#each OPERATORS as o (o.insert)}
-            <button type="button" tabindex="-1" onmousedown={(e) => e.preventDefault()}
-              onclick={() => { filter = addOperator(filter, o.insert); searchInput(); searchField?.focus(); }}>
-              <code>{o.insert}</code><span>{o.label}</span></button>
-          {/each}
-          <p>Eingabe: auf dem Server · Umschalt+Eingabe: alle Ordner · <code>-wort</code> schließt aus · Datum als 31.03.2024</p>
-        </div>
-      {/if}</label>
+    <SearchBox bind:value={filter} bind:field={searchField} commands={paletteCommands}
+      where={current ? folderName(current.account, current.folder) : null} keep={results?.query ?? ""}
+      onsearch={(server) => { view = "mail"; search(server); }} oninput={searchInput}
+      onescape={() => { if (!results) return false; filter = ""; endSearch(); return true; }} />
     <SyncStatus {accounts} info={syncInfo} {loading} {folderName} onretry={sync} />
   </header>
 
@@ -2810,10 +2793,6 @@
 
 {#if pstDialog}
   <PstImportDialog {accounts} account={pstDialog.account} onstart={startPstImport} onclose={() => (pstDialog = null)} />
-{/if}
-
-{#if palette}
-  <CommandPalette commands={paletteCommands()} onclose={() => (palette = false)} />
 {/if}
 
 {#if ghost}
