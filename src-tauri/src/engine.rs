@@ -162,6 +162,11 @@ impl Engine {
         self.stores.account(account_id)
     }
 
+    /// Schlüsselbund bzw. Tresor, etwa für den API-Schlüssel von Safe Browsing.
+    pub fn secrets(&self) -> Arc<dyn SecretStore> {
+        self.secrets.clone()
+    }
+
     pub fn new(stores: Stores, account_file: AccountFile, secrets: Arc<dyn SecretStore>) -> R<Self> {
         let accounts = account_file.load()?;
         stores.remove_orphans(&accounts.iter().map(|a| a.id.clone()).collect::<Vec<_>>());

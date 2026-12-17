@@ -177,9 +177,21 @@ Einstellungen › Darstellung › Textgröße ein.
 **Links prüfen:** Fährst du mit der Maus über einen Link in der Mail, zeigt eine Leiste
 unten links im Lesebereich, wohin er führt, wie die Statusleiste eines Browsers. Der
 Rechnername ist hervorgehoben, lange Adressen sind hinten mit „…“ gekürzt. Ist die
-Linkprüfung an (Einstellungen › Allgemein), färbt sich die Leiste bei unklaren Links
+Linkprüfung an (Einstellungen › Datenschutz), färbt sich die Leiste bei unklaren Links
 gelb und bei gefährlichen rot und nennt die Gründe. Gefährliche Links öffnen sich erst
 nach einer Rückfrage.
+
+**Links online prüfen (ab 0.3.7):** Unter Einstellungen › Datenschutz lässt sich unter
+„Links prüfen“ zusätzlich „Zusätzlich online prüfen (Google Safe Browsing)“ einschalten.
+Dafür brauchst du einen eigenen, kostenlosen API-Schlüssel: In der Google Cloud Console
+ein Projekt anlegen, die „Safe Browsing API“ aktivieren und unter „Anmeldedaten“ einen
+API-Schlüssel erstellen. Den Schlüssel trägst du ein und klickst „Speichern und testen“;
+Briefkarsten speichert ihn nur, wenn eine Probeabfrage klappt. Danach zeigt die Linkleiste
+beim Überfahren erst ein Ladesymbol mit „Wird geprüft …“ und dann das Ergebnis. Meldet
+Google eine Adresse, wird die Leiste rot und ein Klick fragt nach („Trotzdem öffnen“).
+An Google geht nur der Anfang einer Prüfsumme der Adresse, nie die Adresse selbst. Kein
+Schutz ist lückenlos: Google kann nicht garantieren, dass die Daten vollständig und
+fehlerfrei sind. Ohne Schlüssel oder ohne Verbindung gilt nur die lokale Prüfung.
 
 **Schreiben:** Im Editor gibt es Schriftart (alle installierten Systemschriften) und -größe, Maximieren (die Liste
 wird ausgeblendet) und ein eigenes Fenster für die Mail. Angehängte Dateien

@@ -1294,6 +1294,42 @@ fn open_link(app: AppHandle, url: String) -> Result<(), String> {
     app.opener().open_url(parsed.as_str(), None::<&str>).map_err(|e| e.to_string())
 }
 
+/// Prüft einen Link online bei Google Safe Browsing (nur Hash-Präfixe gehen an Google).
+#[tauri::command]
+async fn check_link_online(state: State<'_, AppState>, url: String) -> Result<mail_auth::safebrowsing::Verdict, String> {
+    let store = state.engine()?.secrets();
+    let key = blocking(move || store.get(mail_auth::safebrowsing::KEY_NAME))
+        .await?
+        .ok_or("Kein API-Schlüssel für Google Safe Browsing hinterlegt")?;
+    mail_auth::safebrowsing::check(&key, &url).await
+}
+
+/// Probeabfrage mit dem Schlüssel; klappt sie, wird er im Schlüsselbund bzw. Tresor gespeichert.
+#[tauri::command]
+async fn test_safe_browsing_key(state: State<'_, AppState>, key: String) -> Result<(), String> {
+    let key = key.trim().to_string();
+    if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err("Der Schlüssel enthält ungültige Zeichen".into());
+    }
+    mail_auth::safebrowsing::test_key(&key).await?;
+    let store = state.engine()?.secrets();
+    blocking(move || store.set(mail_auth::safebrowsing::KEY_NAME, &key)).await
+}
+
+/// Ist ein Schlüssel für Safe Browsing hinterlegt?
+#[tauri::command]
+async fn safe_browsing_key_set(state: State<'_, AppState>) -> Result<bool, String> {
+    let store = state.engine()?.secrets();
+    Ok(blocking(move || store.get(mail_auth::safebrowsing::KEY_NAME)).await?.is_some())
+}
+
+/// Entfernt den Schlüssel für Safe Browsing.
+#[tauri::command]
+async fn clear_safe_browsing_key(state: State<'_, AppState>) -> Result<(), String> {
+    let store = state.engine()?.secrets();
+    blocking(move || store.delete(mail_auth::safebrowsing::KEY_NAME)).await
+}
+
 /// Sendet eine Nachricht; die Antwort ist eine Warnung oder `null`.
 #[tauri::command]
 async fn save_draft(
@@ -1768,6 +1804,10 @@ pub fn run() {
             add_account,
             oauth_providers,
             get_microsoft_app,
+            check_link_online,
+            test_safe_browsing_key,
+            safe_browsing_key_set,
+            clear_safe_browsing_key,
             list_contacts,
             list_events,
             save_event,
