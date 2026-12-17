@@ -35,7 +35,7 @@ Die ersten Vorabversionen 0.3.5-RC1 bis RC4 wurden zurückgezogen (unter Linux A
 - ⬜ Arbeitsspeicher unter Windows mit minimiertem Fenster messen (Speicherziel „niedrig“); mit 0.3.5-RC2 sank der GPU-Prozess schon von 70 auf 14 MB
 - ⬜ Tray unter Linux und Taskleisten-Zähler unter KDE mit 0.3.6-RC1 testen
 - ⬜ Sync-Status mit echtem Ruhezustand, WLAN-Wechsel und falschem Passwort testen (0.3.6)
-- ⬜ Linkprüfung online beim Klick, in den Einstellungen abschaltbar (geplant für 0.3.7, voraussichtlich Google Safe Browsing mit Hashpräfixen)
+- ⬜ Linkprüfung online beim Klick, in den Einstellungen abschaltbar (geplant für 0.3.7, voraussichtlich Google Safe Browsing mit Hashpräfixen); ist sie an, fließt ihr Ergebnis auch in die Linkleiste beim Überfahren ein
 
 **Vorschläge aus einem Vergleich mit anderen Mailclients (15. Dezember 2026, noch keiner Version zugeordnet)**
 - 🟡 Flüssigere Oberfläche: einheitliche Schriftgrößen, Eckenradien und Schatten, kurze Einblendung der Menüs und weiche Übergänge sind da (0.3.6); offen sind eine Abstandsskala, Übergänge beim Auf- und Zuklappen und Platzhalter statt leerer Flächen beim Laden
