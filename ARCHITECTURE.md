@@ -194,9 +194,13 @@ ein helles Dokument im dunklen iframe eine weiße Fläche. Eine `<meta name="col
 kein weißes Aufblitzen entsteht, bleibt der iframe unsichtbar, bis die Abdunkelung
 gesetzt ist, höchstens 250 ms; danach erscheint die Mail auf jeden Fall.
 
-Avatare mit Logo stehen im dunklen Modus auf einem dunklen Kreis; überwiegend dunkle
-Logos (mittlere Helligkeit der deckenden Pixel unter 30 %, gemessen über ein 32×32-Canvas)
-bekommen einen hellen Kreis (`ui/src/lib/avatar.ts`, `isDarkLogo`).
+Avatare mit Logo (`ui/src/lib/Avatar.svelte`, `ui/src/lib/avatar.ts`): Symbole mit
+eigenem Grund (eckig oder rund) füllen den Kreis ganz aus. `fillsCircle` zeichnet das Bild
+auf ein 32×32-Canvas und prüft 32 Punkte auf einem Kreis mit 44 % der Bildbreite als
+Radius; sind mindestens 90 % davon deckend, wird das Bild randlos auf den Kreis
+zugeschnitten. Freigestellte Logos stehen bei 62 % der Avatargröße auf einem weißen
+Kreis, im hellen wie im dunklen Modus (ab 0.3.6; vorher im dunklen Modus ein dunkler
+Kreis). Gemessen wird einmal je Bild (`logoFills`).
 
 Das Einstellungsfenster schließt nur über X oder Esc, lässt sich an der Kopfzeile
 verschieben (die Kopfzeile bleibt im Bild) und an der Ecke unten rechts in der Größe
@@ -285,11 +289,18 @@ Task-Manager oben.
   `HtmlView` bekommt `light` und lässt die Abdunkelung weg. Gemerkt werden die
   Mails in `settings.mailLight` (localStorage) über die Message-ID, sonst Konto,
   Ordner und Nummer, höchstens 1000 Einträge (`ui/src/lib/mailtheme.ts`).
-- **Befehlspalette** (Strg+K) für fast alle Befehle. Der Mailrahmen (iframe) reicht
-  Kürzel mit Strg/Cmd und Esc an die App weiter (`ui/src/lib/shortcuts.ts`), sonst
-  gingen sie verloren, sobald die Mail den Fokus hat. Doppelte Befehlskennungen
-  filtert die Palette heraus. Auch das Minispiel startet von dort („Starte
-  Briefkarsten Simulator“).
+- **Suche und Befehle in einem Feld** (`ui/src/lib/SearchBox.svelte`, ab 0.3.6;
+  vorher eigene Befehlspalette). Strg+F und Strg+K setzen den Fokus ins Suchfeld oben
+  rechts. Tippen filtert die Mailliste sofort; die Liste darunter (`searchEntries` in
+  `ui/src/lib/palette.ts`) zeigt zuerst „In ‚Ordner‘ suchen“ (Eingabe) und „In allen
+  Ordnern suchen“ (Umschalt+Eingabe), darunter passende Befehle, Ordner und
+  Verschiebeziele. Enthält die Eingabe Suchoperatoren (`from:`, `-wort`,
+  Anführungszeichen), erscheinen keine Befehle. Ohne Text stehen dort alle Befehle.
+  Nach einem Befehl wird das Feld geleert (bei laufender Suche bleibt deren Text).
+  Der Mailrahmen (iframe) reicht Kürzel mit Strg/Cmd und Esc an die App weiter
+  (`ui/src/lib/shortcuts.ts`), sonst gingen sie verloren, sobald die Mail den Fokus
+  hat. Doppelte Befehlskennungen werden herausgefiltert. Auch das Minispiel startet
+  von dort („Starte Briefkarsten Simulator“).
 
 ## Datenfluss
 

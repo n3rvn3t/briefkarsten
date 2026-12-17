@@ -735,8 +735,13 @@
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .bar .primary { background: var(--accent-base); color: #fff; padding: 6px 16px; }
   .bar .primary:hover { background: var(--accent-base); filter: brightness(1.1); }
-  .sendsplit .primary:first-child { border-radius: var(--r-md) 0 0 var(--r-md); }
-  .sendsplit .primary.caret { padding: 6px 7px; border-radius: 0 var(--r-md) var(--r-md) 0; border-left: 1px solid rgb(255 255 255 / 0.35); }
+  /* Senden und Pfeil als ein Knopf in voller Höhe, nur durch eine feine Linie getrennt. */
+  .sendsplit { align-items: stretch; }
+  .sendsplit .primary:first-child { padding-right: 12px; border-radius: var(--r-md) 0 0 var(--r-md); }
+  .sendsplit .primary.caret { position: relative; padding: 6px 8px; border-radius: 0 var(--r-md) var(--r-md) 0; }
+  .sendsplit .primary.caret::before {
+    content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 1px; background: rgb(255 255 255 / 0.45);
+  }
   .pop.later { left: 0; right: auto; width: 260px; display: flex; flex-direction: column; gap: 2px; }
   .later .opt { display: flex; justify-content: space-between; gap: 12px; padding: 6px 8px; border-radius: var(--r-sm); text-align: left; }
   .later .opt:hover { background: var(--hover); }

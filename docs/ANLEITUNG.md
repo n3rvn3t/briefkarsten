@@ -38,8 +38,9 @@ Klick daneben. An der Kopfzeile lässt es sich verschieben, an der Ecke unten re
 größer oder kleiner ziehen. Lage und Größe bleiben bis zum nächsten Start.
 
 Fast alles geht auch über
-die Befehlspalette (Strg+K). Strg+K, Strg+P, Strg+U und Esc wirken auch, wenn
-du vorher in den Mailtext geklickt hast; Strg+K schließt die Palette wieder.
+das Suchfeld oben rechts, das zugleich Befehle kennt (Strg+F oder Strg+K, siehe
+„Suche“). Strg+F, Strg+K, Strg+P, Strg+U und Esc wirken auch, wenn du vorher in den
+Mailtext geklickt hast.
 
 ![Rechtsklick-Menü](context-menu.png)
 
@@ -331,12 +332,12 @@ kleine Symbole (unter 32 Pixeln) ersetzt Briefkarsten durch Initialen. In der Ma
 und in Benachrichtigungen erscheint ein Logo nur, wenn dein Mailserver den Absender
 per DMARC bestätigt hat; sonst stehen dort die Initialen, damit eine gefälschte Mail
 nicht mit dem echten Firmenlogo daherkommt. Unter Einstellungen › Darstellung lässt sich „nur
-Initialen“ wählen, dann wird nichts geladen. Im dunklen Modus stehen die Logos auf
-einem dunklen Kreis; sehr dunkle Logos (etwa schwarze) bekommen automatisch einen
-hellen Kreis, damit sie zu sehen sind.
+Initialen“ wählen, dann wird nichts geladen. Symbole mit eigenem farbigem Grund (etwa ein
+rotes Quadrat mit Buchstaben) füllen den runden Avatar ganz aus. Logos ohne eigenen
+Grund stehen auf einem weißen Kreis, auch im dunklen Modus.
 
 **Minispiel:** Das versteckte Spiel heißt „Briefkarsten Simulator“. Starten
-lässt es sich auch über die Befehlspalette: Strg+K, dann „Starte Briefkarsten
+lässt es sich auch über das Suchfeld: Strg+F oder Strg+K, dann „Starte Briefkarsten
 Simulator“ (findet sich auch mit „Spiel“). Beim Stufenwechsel zeigt eine Einblendung jede
 Neuheit mit Symbol, Name und einem kurzen Hinweis darunter, ab drei Neuheiten
 in zwei Spalten. Die Tasten
@@ -415,6 +416,13 @@ das Feld breiter und bleibt es, solange etwas darin steht. **Eingabe** sucht
 im aktuellen Ordner auf dem Server (Volltext, bei Gmail mit der Gmail-Suche),
 **Umschalt+Eingabe** sucht in allen zwischengespeicherten Ordnern aller Konten.
 Treffer zeigen ihren Ordner; **Esc** oder „Suche beenden“ führt zurück.
+
+Das Suchfeld ist zugleich die Befehlsliste. **Strg+F** oder **Strg+K** springt
+hinein. Unter dem Feld stehen beim Tippen zuerst die beiden Mailsuchen, darunter
+passende Befehle, Ordner („Gehe zu“) und Ziele zum Verschieben, zum Beispiel
+„Kalender“, „Dunkler Modus“ oder „Verschieben nach Archiv“. Mit den Pfeiltasten
+wählst du aus, Eingabe führt aus. Ohne Text zeigt die Liste alle Befehle. Sobald
+Suchoperatoren wie `from:` oder `-wort` im Feld stehen, bleibt es bei der Mailsuche.
 
 Operatoren grenzen ein, im Sofortfilter, in der Serversuche und in allen Ordnern
 (beim Klick ins Suchfeld erscheint eine Übersicht zum Anklicken):
