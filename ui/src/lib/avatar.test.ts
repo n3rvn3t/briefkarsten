@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avatarFor, baseDomain, colorFor, fillsCircle, initials, isDarkLogo } from "./avatar";
+import { avatarFor, baseDomain, colorFor, fillsCircle, initials } from "./avatar";
 
 // Gleiche Fälle wie in crates/avatar/src/lib.rs, damit Oberfläche und Backend übereinstimmen.
 describe("Avatare für Adressen", () => {
@@ -26,18 +26,6 @@ describe("Avatare für Adressen", () => {
       fallback: { text: "N", color: colorFor("newsletter@news.github.com") },
     });
     expect(baseDomain("shop.example.co.uk")).toBe("example.co.uk");
-  });
-});
-
-describe("Dunkle Logos erkennen", () => {
-  const px = (...p: number[][]) => p.flat();
-  it("schwarzes Symbol auf transparentem Grund ist dunkel", () => {
-    expect(isDarkLogo(px([20, 20, 20, 255], [0, 0, 0, 0], [30, 30, 30, 255]))).toBe(true);
-  });
-  it("farbige und helle Logos sind nicht dunkel, leere Bilder auch nicht", () => {
-    expect(isDarkLogo(px([229, 0, 18, 255], [255, 255, 255, 255]))).toBe(false);
-    expect(isDarkLogo(px([255, 204, 0, 255]))).toBe(false);
-    expect(isDarkLogo(px([0, 0, 0, 0]))).toBe(false);
   });
 });
 

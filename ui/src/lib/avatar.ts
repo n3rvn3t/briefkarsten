@@ -58,22 +58,6 @@ export function avatarFor(name: string | null | undefined, email: string): Avata
 }
 
 /**
- * Ist ein Logo überwiegend dunkel (etwa ein schwarzes Symbol auf transparentem Grund)?
- * Dann bekommt es im dunklen Modus einen hellen Kreis, sonst ginge es unter.
- * `rgba` sind die Pixel aus getImageData; zählt nur, was deckend genug ist.
- */
-export function isDarkLogo(rgba: ArrayLike<number>, threshold = 0.3): boolean {
-  let sum = 0, n = 0;
-  for (let i = 0; i + 3 < rgba.length; i += 4) {
-    const a = rgba[i + 3];
-    if (a < 128) continue;
-    sum += (0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2]) / 255;
-    n++;
-  }
-  return n > 0 && sum / n < threshold;
-}
-
-/**
  * Füllt das Bild den runden Avatar ganz aus? Das ist so, wenn ein Kreis knapp innerhalb
  * des Bildrands fast überall deckend ist, etwa bei Symbolen mit eigenem farbigem Grund
  * (eckig oder rund). Freigestellte Logos wie ein einzelner Buchstabe fallen durch und
@@ -90,21 +74,14 @@ export function fillsCircle(rgba: ArrayLike<number>, size: number, need = 0.9): 
   return solid / steps >= need;
 }
 
-export interface LogoLook {
-  /** Überwiegend dunkel: im dunklen Modus heller Kreis. */
-  dark: boolean;
-  /** Füllt den Kreis ganz aus (siehe fillsCircle). */
-  fill: boolean;
-}
+const fills = new Map<string, boolean>();
 
-const looks = new Map<string, LogoLook>();
-
-/** Logo vermessen (einmal je Bild). Gelingt das nicht, gilt es als hell und freigestellt. */
-export function measureLogo(img: HTMLImageElement): LogoLook {
+/** Füllt das geladene Logo den Kreis aus? Einmal je Bild gemessen; gelingt das nicht, gilt es als freigestellt. */
+export function logoFills(img: HTMLImageElement): boolean {
   const key = img.currentSrc || img.src;
-  const known = looks.get(key);
-  if (known) return known;
-  const look: LogoLook = { dark: false, fill: false };
+  const known = fills.get(key);
+  if (known !== undefined) return known;
+  let fill = false;
   try {
     const size = 32;
     const c = document.createElement("canvas");
@@ -112,11 +89,9 @@ export function measureLogo(img: HTMLImageElement): LogoLook {
     const ctx = c.getContext("2d", { willReadFrequently: true });
     if (ctx) {
       ctx.drawImage(img, 0, 0, size, size);
-      const data = ctx.getImageData(0, 0, size, size).data;
-      look.fill = fillsCircle(data, size);
-      look.dark = !look.fill && isDarkLogo(data);
+      fill = fillsCircle(ctx.getImageData(0, 0, size, size).data, size);
     }
   } catch { /* fremdes Bild ohne Freigabe: nicht lesbar */ }
-  looks.set(key, look);
-  return look;
+  fills.set(key, fill);
+  return fill;
 }

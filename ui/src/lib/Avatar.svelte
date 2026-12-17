@@ -2,7 +2,7 @@
   import type { Avatar } from "./types";
   import { settings } from "./settings.svelte";
   import { favicon, faviconKnown } from "./api";
-  import { measureLogo } from "./avatar";
+  import { logoFills } from "./avatar";
 
   // `offline`: nie aus dem Internet laden (z. B. bei Junk-Mails, damit kein Abruf
   // beim Absender verrät, dass die Mail angesehen wurde).
@@ -11,8 +11,6 @@
   // Das Backend holt das Website-Symbol einmal und hebt es verschlüsselt auf;
   // ohne Symbol (oder bis es da ist) zeigen wir Initialen.
   let src = $state<string | null>(null);
-  // Überwiegend dunkles Logo: bekommt im dunklen Modus einen hellen Kreis (siehe app.css).
-  let dark = $state(false);
   // Bild mit eigenem Grund (etwa ein farbiges Quadrat): füllt den Kreis ganz aus.
   let fill = $state(false);
   // Erst sichtbar, wenn das Bild geladen ist: weich einblenden statt aufploppen.
@@ -33,9 +31,9 @@
 </script>
 
 {#if src}
-  <span class="avatar favicon" class:dark-logo={dark} class:fill class:shown style:width="{size}px" style:height="{size}px">
+  <span class="avatar favicon" class:fill class:shown style:width="{size}px" style:height="{size}px">
     <img {src} alt="" width={fill ? size : size * 0.62} height={fill ? size : size * 0.62} onerror={() => (src = null)}
-      onload={(e) => { ({ dark, fill } = measureLogo(e.currentTarget as HTMLImageElement)); shown = true; }} />
+      onload={(e) => { fill = logoFills(e.currentTarget as HTMLImageElement); shown = true; }} />
   </span>
 {:else}
   <span class="avatar" style:width="{size}px" style:height="{size}px" style:background={initials.color}
@@ -53,6 +51,7 @@
     font-weight: 600;
     user-select: none;
   }
+  /* Freigestellte Logos stehen in beiden Modi auf einem weißen Kreis. */
   .favicon {
     background: #fff;
     box-shadow: inset 0 0 0 1px var(--border);

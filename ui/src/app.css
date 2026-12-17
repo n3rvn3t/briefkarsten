@@ -742,14 +742,6 @@ input[type="checkbox"]:not(.switch) { accent-color: var(--accent-base); }
 .phish-tag { display: inline-flex; vertical-align: -2px; margin-right: 5px; color: #d13438; }
 [data-theme="dark"] .phish-tag { color: #ff8c8f; }
 
-/* Avatar-Logos im dunklen Modus: dunkler Kreis; überwiegend dunkle Logos (etwa schwarze
-   Symbole) bekommen einen hellen, damit sie nicht untergehen (siehe Avatar.svelte). */
-[data-theme="dark"] .avatar.favicon { background: var(--hover); }
-[data-theme="dark"] .avatar.favicon.dark-logo { background: #d6d7db; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .avatar.favicon { background: var(--hover); }
-  :root:not([data-theme="light"]) .avatar.favicon.dark-logo { background: #d6d7db; }
-}
 
 /* Wichtigkeit in der Mailliste: rotes Ausrufezeichen (hoch), blauer Pfeil (niedrig), wie in Outlook. */
 .meta .imp-high { font-weight: 800; font-size: var(--fs-md); color: #d13438; padding: 0 2px; }

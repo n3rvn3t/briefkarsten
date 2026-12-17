@@ -332,10 +332,9 @@ kleine Symbole (unter 32 Pixeln) ersetzt Briefkarsten durch Initialen. In der Ma
 und in Benachrichtigungen erscheint ein Logo nur, wenn dein Mailserver den Absender
 per DMARC bestätigt hat; sonst stehen dort die Initialen, damit eine gefälschte Mail
 nicht mit dem echten Firmenlogo daherkommt. Unter Einstellungen › Darstellung lässt sich „nur
-Initialen“ wählen, dann wird nichts geladen. Im dunklen Modus stehen die Logos auf
-einem dunklen Kreis; sehr dunkle Logos (etwa schwarze) bekommen automatisch einen
-hellen Kreis, damit sie zu sehen sind. Symbole mit eigenem farbigem Grund (etwa ein
-rotes Quadrat mit Buchstaben) füllen den runden Avatar ganz aus.
+Initialen“ wählen, dann wird nichts geladen. Symbole mit eigenem farbigem Grund (etwa ein
+rotes Quadrat mit Buchstaben) füllen den runden Avatar ganz aus. Logos ohne eigenen
+Grund stehen auf einem weißen Kreis, auch im dunklen Modus.
 
 **Minispiel:** Das versteckte Spiel heißt „Briefkarsten Simulator“. Starten
 lässt es sich auch über das Suchfeld: Strg+F oder Strg+K, dann „Starte Briefkarsten
