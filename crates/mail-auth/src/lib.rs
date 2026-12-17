@@ -5,10 +5,12 @@
 //!   Secret Service unter Linux, Schlüsselbund unter macOS).
 //! - `oauth`: Login im System-Browser (Authorization-Code + PKCE,
 //!   Loopback-Redirect), Token-Tausch und -Erneuerung für Google und Microsoft.
+//! - `safebrowsing`: Links online bei Google Safe Browsing prüfen (nur Hash-Präfixe).
 
 use serde::{Deserialize, Serialize};
 
 pub mod oauth;
+pub mod safebrowsing;
 pub mod secrets;
 pub mod vault;
 pub mod web;

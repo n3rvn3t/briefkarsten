@@ -110,6 +110,8 @@ export const checkLinkOnline = (url: string) =>
   call<import("./safebrowsing").OnlineVerdict>("check_link_online", { url });
 /** API-Schlüssel für Safe Browsing ausprobieren. */
 export const testSafeBrowsingKey = (key: string) => call<void>("test_safe_browsing_key", { key });
+export const safeBrowsingKeySet = () => call<boolean>("safe_browsing_key_set");
+export const clearSafeBrowsingKey = () => call<void>("clear_safe_browsing_key");
 export const markFolderSeen = (accountId: string, folder: string) =>
   call<void>("mark_folder_seen", { accountId, folder });
 export const emptyFolder = (accountId: string, folder: string) =>

@@ -33,7 +33,8 @@ briefkarsten/
 │   ├── mail-auth     Google- und Microsoft-OAuth2 (Auth-Code + PKCE, Loopback-Redirect),
 │   │                 Token-Refresh, Passwörter/Tokens im OS-Schlüsselbund (keyring),
 │   │                 kleine HTTPS-Abrufe (`web`: Favicons, Startseiten,
-│   │                 Ein-Klick-Abbestellen nach RFC 8058)
+│   │                 Ein-Klick-Abbestellen nach RFC 8058), Online-Linkprüfung
+│   │                 (`safebrowsing`: Google Safe Browsing v5 mit Hash-Präfixen)
 │   ├── mail-store    Lokaler Cache je Konto, verschlüsselt mit SQLCipher; Ordner,
 │   │                 Kopfdaten, Rohmails, Postausgang; dazu `local.db` für
 │   │                 Kontakte, Kalender und zwischengespeicherte Favicons
@@ -154,6 +155,27 @@ Browsers. `splitUrl` (`ui/src/lib/linkcheck.ts`) trennt Schema, Rechnername und 
 damit der Rechnername hervorgehoben wird; zu lange Adressen kürzt CSS hinten mit „…“. Mit
 eingeschalteter Linkprüfung färbt sich die Leiste nach der Einstufung von `checkLink`
 (unauffällig, unklar, gefährlich) und nennt die Gründe in einer zweiten Zeile.
+
+Online-Linkprüfung (seit 0.3.7, Einstellungen › Datenschutz, standardmäßig aus): Ist sie
+an, fragt die Linkleiste schon beim Überfahren über `verdict` (`ui/src/lib/safebrowsing.ts`)
+nach. Bis die Antwort da ist, zeigt sie ein Ladesymbol und „Wird geprüft …“, danach die
+Einstufung mit „Google: keine Meldung“ oder rot mit „Gemeldet“ und der Art der Bedrohung.
+Ergebnisse liegen 30 Minuten im Zwischenspeicher der Oberfläche; laufende Abfragen werden
+geteilt, damit der Klick nicht noch einmal wartet. Klickt man während der Prüfung, steht in
+der Leiste „Wird geprüft, öffnet gleich …“. `followLink` in `App.svelte` wartet auf das
+Ergebnis und zeigt bei einer Meldung die Rückfrage mit Googles Pflichtangaben
+(„möglicherweise“, Hinweis auf Fehlalarme, Link „Hinweis von Google“). Fehler (kein
+Schlüssel, keine Verbindung) werden nicht gespeichert; dann gilt die lokale Prüfung und die
+Leiste zeigt „nur lokal geprüft“.
+
+Die Abfrage selbst macht `mail_auth::safebrowsing` (Befehl `check_link_online`): Adresse
+nach Googles Regeln normalisieren, bis zu 30 Varianten aus Host-Endungen (Public Suffix
+List) und Pfad-Anfängen bilden, SHA-256 berechnen und nur die 4-Byte-Präfixe an
+`hashes.search` (v5) schicken. Die vollen Hashes der Antwort werden lokal verglichen;
+Einträge mit Attributen (CANARY, FRAME_ONLY) und unbekannte Bedrohungsarten zählen nicht.
+Je Präfix bleibt die Antwort so lange gespeichert, wie `cacheDuration` vorgibt (höchstens
+ein Tag). Der API-Schlüssel liegt unter `safebrowsing:api-key` im Schlüsselbund oder Tresor;
+`test_safe_browsing_key` speichert ihn erst nach einer erfolgreichen Probeabfrage.
 
 HTML-Mails im dunklen Modus (`ui/src/lib/darkmail.ts`): Kein CSS-Filter mehr über
 der ganzen Mail. Stattdessen liest die App die berechneten Farben jedes Elements im
@@ -493,7 +515,8 @@ Task-Manager oben.
   Zertifikate werden gegen den Zertifikatsspeicher des Systems geprüft.
 - **HTML-Mails**: bereinigt, in einem abgeschotteten Rahmen mit eigener
   Content-Security-Policy, externe Inhalte erst nach Freigabe; Links werden beim
-  Überfahren auf Täuschungen geprüft (`ui/src/lib/linkcheck.ts`, rein lokal) und in
+  Überfahren auf Täuschungen geprüft (`ui/src/lib/linkcheck.ts`, lokal; auf Wunsch zusätzlich
+  Google Safe Browsing mit Hash-Präfixen, `mail_auth::safebrowsing`) und in
   der Linkleiste unten im Lesebereich angezeigt. Eine
   Domain vor der eigentlichen („paypal.com.konto-check.info“) gilt nur als Tarnung, wenn
   sie zu einer bekannten Marke gehört; „news.de.shop.com“ ist eine gewöhnliche Subdomain.

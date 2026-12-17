@@ -84,6 +84,8 @@ const mockContacts = [
 
 let mockOrder: string[] = [];
 let mockBlocked: string[] = [];
+let mockSbKey = false;
+
 export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
   if (!mockOrder.length) mockOrder = [account.id, work.id];
   switch (cmd) {
@@ -346,7 +348,7 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "hardware_acceleration":
       return false;
     case "check_link_online": {
-      // Entwurf: auffällige Beispieladresse wird als Phishing gemeldet, der Rest ist unauffällig.
+      // Auffällige Beispieladresse wird als Phishing gemeldet, der Rest ist unauffällig.
       const url = String(args.url);
       const ms = Number((globalThis as { bkMockDelay?: number }).bkMockDelay ?? 900);
       const r = /secure-login\.xyz/.test(url) ? { state: "threat", threats: ["SOCIAL_ENGINEERING"] } : { state: "clean" };
@@ -355,7 +357,12 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "open_link":
       return undefined;
     case "test_safe_browsing_key":
-      return new Promise((ok) => setTimeout(ok, 600));
+      return new Promise((ok) => setTimeout(() => { mockSbKey = true; ok(undefined); }, 600));
+    case "safe_browsing_key_set":
+      return mockSbKey;
+    case "clear_safe_browsing_key":
+      mockSbKey = false;
+      return undefined;
     case "get_message": {
       const summary = messages.find((m) => m.id === args.id)!;
       return { summary, to: [{ name: "Tobi", email: "tobi@example.org" }], cc: [], reply_to: [], text_body: summary.preview, html: summary.from.name?.startsWith("DHL") ? mockLinkHtml : null, blocked_remote: false,

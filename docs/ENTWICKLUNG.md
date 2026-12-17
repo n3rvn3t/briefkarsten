@@ -125,6 +125,11 @@ tauri-driver): siehe [tools/speicher/README.md](../tools/speicher/README.md).
 Schnappschuss der Mail-Auswertung (`crates/mail-core/fixtures/parse_snapshot.txt`)
 nach gewollten Änderungen neu schreiben:
 `UPDATE_SNAPSHOT=1 cargo test -p mail-core --test parse_snapshot`.
+Die Online-Linkprüfung testet Normalisierung, Varianten (Beispiele aus Googles Doku) und das
+Auswerten der Antwort in `crates/mail-auth/src/safebrowsing.rs`, den Zwischenspeicher der
+Oberfläche in `ui/src/lib/safebrowsing.test.ts`; eine echte Abfrage an Google läuft in den
+Tests nicht.
+
 Die Phishing-Prüfung hat eigene Tests in `crates/mail-core/src/phishing.rs`,
 der Favicon-Cache in `src-tauri/src/favicons.rs`, das Absenderbild der
 Benachrichtigungen in `src-tauri/src/notify_avatar.rs`, die Wichtigkeit in
@@ -162,7 +167,9 @@ etwa für die Statusanzeige:
 `bkEmit("mail://error", { account_id: "demo", message: "Protokollfehler: no response", kind: "server", folder: "INBOX" })`
 oder `bkEmit("mail://online", { account_id: "demo" })`.
 Die Mock-Mail „Ihr Paket kommt heute“ zeigt den Phishing-Hinweis, beim Überfahren
-ihrer Links die Linkleiste in allen drei Stufen. Die GitHub-Mail bietet „Abbestellen“ an,
+ihrer Links die Linkleiste in allen drei Stufen. Ist unter Einstellungen › Datenschutz die
+Online-Prüfung an, antwortet der Mock nach 900 ms (änderbar mit `window.bkMockDelay`) und
+meldet die Adresse mit `secure-login.xyz` als Phishing. Die GitHub-Mail bietet „Abbestellen“ an,
 im Mock-Postausgang liegt eine geplante Mail.
 
 `tools/testmail/fill-maildir.py` füllt ein Maildir mit 40 Testnachrichten.

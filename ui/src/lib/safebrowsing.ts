@@ -2,7 +2,7 @@
 // Abfrage macht das Backend: Es bildet die Hashes der Adressvarianten und schickt nur
 // 4-Byte-Präfixe an Google, nie die Adresse selbst. Hier liegt nur der Zwischenspeicher,
 // damit Überfahren und Klick dieselbe Abfrage teilen und der Klick nicht noch einmal wartet.
-// ENTWURF für 0.3.7: Oberfläche steht, das Backend antwortet bisher nur im Browser-Mock.
+// Backend: crates/mail-auth/src/safebrowsing.rs. Im Browser-Modus antwortet der Mock.
 import { checkLinkOnline } from "./api";
 
 /** Bedrohungsarten laut Safe Browsing. */
