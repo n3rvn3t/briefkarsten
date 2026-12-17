@@ -40,6 +40,7 @@
   import { hardwareAcceleration, setHardwareAcceleration } from "./api";
   import { blockedSenders, setBlockedSenders } from "./api";
   import { formatBytes } from "./format";
+  import { openLink, testSafeBrowsingKey } from "./api";
   import { getMicrosoftApp, removeAccount, setDisplayName, reorderAccounts, setMicrosoftApp, setOfflineMonths, setNotifications, setBackground, testNotification } from "./api";
   import type { Account, Folder } from "./types";
 
@@ -213,6 +214,9 @@
   }
 
   // Eigene Microsoft-App (nur Client-ID und Mandant, kein Geheimnis).
+  // Entwurf: Schlüssel für Safe Browsing (wird später im Schlüsselbund abgelegt).
+  let sbKey = $state("");
+  let keyTest = $state<"busy" | "ok" | string | null>(null);
   let msApp = $state({ client_id: "", tenant: "" });
 
   // Datenordner (nur portabel änderbar). Der Umzug passiert beim Neustart.
@@ -329,8 +333,28 @@
       </section>
       <section>
         <label class="toggle"><span><strong>Links prüfen</strong>
-          <small>Beim Zeigen auf einen Link zeigt Briefkarsten das tatsächliche Ziel mit einer Bewertung (grün, gelb, rot) an und fragt bei auffälligen Links vor dem Öffnen nach. Die Prüfung erfolgt lokal, ohne Online-Abfrage. Ist die Option aus, wird nur das Ziel angezeigt.</small></span>
+          <small>Beim Zeigen auf einen Link zeigt Briefkarsten das tatsächliche Ziel mit einer Bewertung (grün, gelb, rot) an und fragt bei auffälligen Links vor dem Öffnen nach. Die Prüfung erfolgt lokal, ohne Online-Abfrage (außer du schaltest die Online-Prüfung darunter ein). Ist die Option aus, wird nur das Ziel angezeigt.</small></span>
           <input type="checkbox" class="switch" bind:checked={settings.linkCheck} onchange={save} /></label>
+        {#if settings.linkCheck}
+          <!-- ENTWURF 0.3.7: Online-Prüfung über Google Safe Browsing, standardmäßig aus. -->
+          <div class="sub">
+            <label class="toggle"><span><strong>Zusätzlich online prüfen (Google Safe Browsing)</strong>
+              <small>Beim Zeigen auf einen Link und vor dem Öffnen fragt Briefkarsten bei Google nach, ob die Adresse als Phishing oder Schadsoftware gemeldet ist.
+                Dabei geht nur der Anfang einer Prüfsumme der Adresse (Hash-Präfix) an Google, nie die Adresse selbst. Kein Schutz ist lückenlos: Google kann nicht garantieren, dass die Daten vollständig und fehlerfrei sind.</small></span>
+              <input type="checkbox" class="switch" bind:checked={settings.linkCheckOnline} onchange={save} /></label>
+            {#if settings.linkCheckOnline}
+              <form class="addform" onsubmit={(e) => { e.preventDefault(); keyTest = "busy"; testSafeBrowsingKey(sbKey.trim()).then(() => (keyTest = "ok")).catch((err) => (keyTest = String(err))); }}>
+                <input type="password" placeholder="API-Schlüssel (AIza…)" aria-label="API-Schlüssel für Google Safe Browsing" bind:value={sbKey} oninput={() => (keyTest = null)} />
+                <button type="submit" disabled={!sbKey.trim() || keyTest === "busy"}>{keyTest === "busy" ? "Wird geprüft …" : "Speichern und testen"}</button>
+              </form>
+              {#if keyTest === "ok"}<p class="hint good"><Check size={14} /> Schlüssel funktioniert und ist im Schlüsselbund gespeichert.</p>
+              {:else if keyTest && keyTest !== "busy"}<p class="hint bad">{keyTest}</p>{/if}
+              <p class="hint">Den Schlüssel gibt es kostenlos in der Google Cloud Console (Projekt anlegen, „Safe Browsing API“ aktivieren, Schlüssel erstellen).
+                Er liegt wie deine Passwörter im Schlüsselbund. Ohne Schlüssel oder ohne Verbindung gilt nur die lokale Prüfung.</p>
+              <button class="link" onclick={() => openLink("https://developers.google.com/safe-browsing/v4/get-started").catch(() => {})}>Anleitung für den Schlüssel öffnen</button>
+            {/if}
+          </div>
+        {/if}
       </section>
       <section>
         <label class="toggle"><span><strong>Desktop-Benachrichtigungen</strong>
@@ -787,6 +811,10 @@
     border: 1px solid var(--border); border-radius: var(--r-md);
   }
   textarea { resize: vertical; }
+  .sub { margin: 8px 0 0 16px; padding-left: 14px; border-left: 2px solid var(--border); }
+  .hint.good { display: flex; align-items: center; gap: 6px; color: #107c41; }
+  :global(:root[data-theme="dark"]) .hint.good { color: #4cc38a; }
+  .hint.bad { color: #c50f1f; }
   .hint { margin: 8px 0 0; font-size: var(--fs-sm); color: var(--muted); line-height: 1.45; }
   .hint.top { margin: 4px 0 8px; }
   .msapp { margin-top: 18px; font-size: var(--fs-md); }

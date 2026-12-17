@@ -345,6 +345,17 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return true;
     case "hardware_acceleration":
       return false;
+    case "check_link_online": {
+      // Entwurf: auffällige Beispieladresse wird als Phishing gemeldet, der Rest ist unauffällig.
+      const url = String(args.url);
+      const ms = Number((globalThis as { bkMockDelay?: number }).bkMockDelay ?? 900);
+      const r = /secure-login\.xyz/.test(url) ? { state: "threat", threats: ["SOCIAL_ENGINEERING"] } : { state: "clean" };
+      return new Promise((ok) => setTimeout(() => ok(r), ms));
+    }
+    case "open_link":
+      return undefined;
+    case "test_safe_browsing_key":
+      return new Promise((ok) => setTimeout(ok, 600));
     case "get_message": {
       const summary = messages.find((m) => m.id === args.id)!;
       return { summary, to: [{ name: "Tobi", email: "tobi@example.org" }], cc: [], reply_to: [], text_body: summary.preview, html: summary.from.name?.startsWith("DHL") ? mockLinkHtml : null, blocked_remote: false,

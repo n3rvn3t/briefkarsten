@@ -66,6 +66,7 @@
   import Eye from "@lucide/svelte/icons/eye";
   import EyeOff from "@lucide/svelte/icons/eye-off";
   import { checkLink } from "./lib/linkcheck";
+  import { ADVISORY, checkable, THREAT_TEXT, verdict } from "./lib/safebrowsing";
   import BrushCleaning from "@lucide/svelte/icons/brush-cleaning";
   import ContextMenu, { type MenuItem } from "./lib/ContextMenu.svelte";
   import FolderPicker from "./lib/FolderPicker.svelte";
@@ -361,20 +362,42 @@
       return;
     }
     const c = checkLink(href, text, { spam: openIsSpam, suspicious: openSuspicious });
+    // Online-Prüfung (Safe Browsing): auf das Ergebnis warten, meist schon vom Überfahren da.
+    // Meldet Google eine Bedrohung, warnt der Dialog mit Googles Pflichtangaben.
+    if (settings.linkCheck && settings.linkCheckOnline && checkable(href)) {
+      verdict(href).then((r) => {
+        if (r.state === "threat") {
+          prompt = {
+            title: "Vorsicht beim Öffnen dieses Links",
+            text: `${r.threats.map((t) => THREAT_TEXT[t]).join(". ")}. Google Safe Browsing hat diese Adresse als verdächtig gemeldet.\n\nZiel: ${c.url}\n\nIn seltenen Fällen ist eine Meldung falsch. Öffne den Link nur, wenn du dir sicher bist.`,
+            note: { text: ADVISORY.text, onclick: () => api.openLink(ADVISORY.href).catch(show) },
+            action: "Trotzdem öffnen",
+            danger: true,
+            onsubmit: async () => { await api.openLink(href); },
+          };
+        } else if (c.level === "danger") localWarn(href, c);
+        else api.openLink(href).catch(show);
+      });
+      return;
+    }
     if (settings.linkCheck && c.level === "danger") {
-      // Auffällige Links nur nach Rückfrage öffnen.
-      prompt = {
-        title: "Dieser Link sieht auffällig aus",
-        text: `${c.reasons.join(". ")}.\n\nZiel: ${c.url}\n\nNur öffnen, wenn du dem Absender vertraust und das Ziel erwartest.`,
-        action: "Trotzdem öffnen",
-        danger: true,
-        onsubmit: async () => {
-          await api.openLink(href);
-        },
-      };
+      localWarn(href, c);
       return;
     }
     api.openLink(href).catch(show);
+  }
+
+  function localWarn(href: string, c: ReturnType<typeof checkLink>) {
+    // Auffällige Links nur nach Rückfrage öffnen.
+    prompt = {
+      title: "Dieser Link sieht auffällig aus",
+      text: `${c.reasons.join(". ")}.\n\nZiel: ${c.url}\n\nNur öffnen, wenn du dem Absender vertraust und das Ziel erwartest.`,
+      action: "Trotzdem öffnen",
+      danger: true,
+      onsubmit: async () => {
+        await api.openLink(href);
+      },
+    };
   }
 
   function closeFull() {
@@ -1317,6 +1340,8 @@
   let prompt = $state<{
     title: string; text?: string; value?: string; action: string; danger?: boolean; onsubmit: (v: string) => Promise<void>;
     alt?: { label: string; onclick: () => Promise<void> };
+    /** Kleine Zeile mit Link unter dem Text (z. B. Quellenangabe). */
+    note?: { text: string; onclick: () => void };
   } | null>(null);
 
   function pickFolder(m: MessageSummary, copy: boolean) {
@@ -2779,7 +2804,7 @@
 
 {#if prompt}
   <PromptDialog title={prompt.title} text={prompt.text} value={prompt.value} action={prompt.action} danger={prompt.danger}
-    alt={prompt.alt} onsubmit={prompt.onsubmit} onclose={() => (prompt = null)} />
+    alt={prompt.alt} note={prompt.note} onsubmit={prompt.onsubmit} onclose={() => (prompt = null)} />
 {/if}
 
 

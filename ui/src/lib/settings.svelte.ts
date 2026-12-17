@@ -79,6 +79,8 @@ export interface Settings {
   background: boolean;
   /** Links in Mails lokal einschätzen und vor auffälligen warnen. */
   linkCheck: boolean;
+  /** Links zusätzlich online bei Google Safe Browsing prüfen (eigener API-Schlüssel nötig). */
+  linkCheckOnline: boolean;
   /** Konten, bei denen der Hinweis „Tags nur lokal“ schon kam. */
   localTagsNoticed: string[];
   /** Im dunklen Modus HTML-Mails trotzdem hell (weißer Hintergrund) zeigen. Aus: Mails werden abgedunkelt. */
@@ -169,6 +171,7 @@ export const DEFAULTS: Settings = {
   notifications: true,
   background: false,
   linkCheck: true,
+  linkCheckOnline: false,
   localTagsNoticed: [],
   mailWhite: false,
   mailLight: [],

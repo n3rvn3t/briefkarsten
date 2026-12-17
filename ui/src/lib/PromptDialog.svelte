@@ -1,8 +1,10 @@
 <script lang="ts">
   // Kleiner Dialog: Name eingeben (mit `value`) oder nur bestätigen (ohne).
   let {
-    title, text = "", label = "Name", value, action, danger = false, onsubmit, onclose, alt,
+    title, text = "", label = "Name", value, action, danger = false, onsubmit, onclose, alt, note,
   }: {
+    /** Kleine Zeile mit Link unter dem Text, etwa eine Quellenangabe. */
+    note?: { text: string; onclick: () => void };
     /** Zweite Aktion neben der Hauptaktion (z. B. „Öffnen“ neben „Speichern“). */
     alt?: { label: string; onclick: () => Promise<void> };
     title: string;
@@ -59,6 +61,7 @@
   <form class="dialog" onsubmit={submit} aria-labelledby="prompt-title">
     <h2 id="prompt-title">{title}</h2>
     {#if text}<p class="text">{text}</p>{/if}
+    {#if note}<button type="button" class="note" onclick={note.onclick}>{note.text}</button>{/if}
     {#if withInput}
       <label>{label}
         <!-- svelte-ignore a11y_autofocus -->
@@ -94,6 +97,8 @@
     border: 1px solid var(--border); border-radius: var(--r-sm);
   }
   input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .note { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--accent); font-size: var(--fs-sm); cursor: pointer; }
+  .note:hover { text-decoration: underline; }
   .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); }
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
   .actions button { padding: 6px 14px; border-radius: var(--r-sm); border: 1px solid var(--border); }
