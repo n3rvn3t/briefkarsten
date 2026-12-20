@@ -866,7 +866,16 @@ impl Engine {
             Some(t) => self.undo_info(account_id, folder, id, t).await,
             None => None,
         };
-        self.db(account_id)?.lock().unwrap().delete_message(account_id, folder, id).map_err(err)?;
+        {
+            // Zähler beider Ordner gleich anpassen; der nächste Abgleich holt die Werte vom Server.
+            let db = self.db(account_id)?;
+            let mut store = db.lock().unwrap();
+            if store.delete_message(account_id, folder, id).map_err(err)? {
+                if let Some(t) = &target {
+                    let _ = store.adjust_total(account_id, t, 1);
+                }
+            }
+        }
         let (f, i) = (folder.to_string(), id.to_string());
         let r = self
             .with_backend(account_id, |b| {
@@ -923,7 +932,13 @@ impl Engine {
         if folder == target {
             return Ok(());
         }
-        self.db(account_id)?.lock().unwrap().delete_message(account_id, folder, id).map_err(err)?;
+        {
+            let db = self.db(account_id)?;
+            let mut store = db.lock().unwrap();
+            if store.delete_message(account_id, folder, id).map_err(err)? {
+                let _ = store.adjust_total(account_id, target, 1);
+            }
+        }
         let (f, i, t) = (folder.to_string(), id.to_string(), target.to_string());
         let r = self
             .with_backend(account_id, |b| {
@@ -1161,10 +1176,15 @@ impl Engine {
             .await?;
         let db = self.db(account_id)?;
         let mut store = db.lock().unwrap();
-        let _ = store.adjust_total(account_id, &path, -(ids.len() as i64));
-        for i in ids {
-            let _ = store.delete_message(account_id, &path, &i);
+        // delete_message senkt den Zähler für Fassungen im Cache selbst; für die übrigen
+        // (gerade erst gespeichert, noch nicht abgeglichen) hier nachziehen.
+        let mut uncached = 0;
+        for i in &ids {
+            if !store.delete_message(account_id, &path, i).unwrap_or(true) {
+                uncached += 1;
+            }
         }
+        let _ = store.adjust_total(account_id, &path, -uncached);
         Ok(())
     }
 

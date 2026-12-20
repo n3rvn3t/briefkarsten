@@ -469,6 +469,12 @@
     error = null;
     try {
       finished = true;
+      // Speichert gerade der Autosave, erst abwarten: Sonst kennt das Senden die Fassung
+      // noch nicht (beim ersten Speichern) oder sie landet erst nach dem Aufräumen auf dem
+      // Server und bliebe in „Entwürfe“ liegen.
+      if (pendingSave) await pendingSave.catch(() => {});
+      // Absenderkonto nach dem Speichern gewechselt: Entwurf im alten Konto entfernen.
+      if (savedAccount && savedAccount !== accountId) discardDraft(savedAccount, draftId, null).catch(() => {});
       // Ohne festen Zeitpunkt wartet die Mail die eingestellten Sekunden („Senden rückgängig“).
       const sendAt = later ? Math.floor(later.getTime() / 1000)
         : settings.undoSend > 0 ? Math.floor(Date.now() / 1000) + settings.undoSend : null;

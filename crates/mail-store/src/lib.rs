@@ -804,13 +804,22 @@ impl Store {
         Ok(())
     }
 
-    /// Entfernt eine Nachricht samt Inhalt aus dem Cache.
-    pub fn delete_message(&mut self, account_id: &str, folder: &str, id: &str) -> Result<()> {
+    /// Entfernt eine Nachricht samt Inhalt aus dem Cache (gelöscht, verschoben oder verworfen).
+    /// Lag sie im Cache, sinkt die Gesamtzahl des Ordners gleich mit; sonst stünde der
+    /// Zähler „[n]“ bis zum nächsten Abgleich mit dem Server auf dem alten Wert.
+    /// Gibt zurück, ob die Nachricht im Cache lag.
+    pub fn delete_message(&mut self, account_id: &str, folder: &str, id: &str) -> Result<bool> {
         let tx = self.conn.transaction()?;
         tx.execute("DELETE FROM bodies WHERE account_id=?1 AND folder=?2 AND id=?3", params![account_id, folder, id])?;
-        tx.execute("DELETE FROM messages WHERE account_id=?1 AND folder=?2 AND id=?3", params![account_id, folder, id])?;
+        let removed = tx.execute("DELETE FROM messages WHERE account_id=?1 AND folder=?2 AND id=?3", params![account_id, folder, id])? > 0;
+        if removed {
+            tx.execute(
+                "UPDATE folders SET total = max(0, total - 1) WHERE account_id=?1 AND path=?2",
+                params![account_id, folder],
+            )?;
+        }
         tx.commit()?;
-        Ok(())
+        Ok(removed)
     }
 
     /// Datum der ältesten lokal gespeicherten Nachricht und alle lokalen IDs eines Ordners
@@ -1259,6 +1268,26 @@ mod tests {
         assert_eq!(s.search("a", "rechnung äpfel", 50).unwrap().len(), 1);
         assert!(s.search("a", "  ", 50).unwrap().is_empty());
         assert!(s.search("b", "äpfel", 50).unwrap().is_empty());
+    }
+
+    #[test]
+    fn deleting_lowers_the_total() {
+        let mut s = Store::in_memory().unwrap();
+        let mut f = inbox();
+        f.total = 3;
+        s.replace_folders("a", &[f]).unwrap();
+        s.apply_sync("a", "INBOX", &FolderSync {
+            state: Some(FolderSyncState { uid_validity: 1, last_uid: 2 }), reset: true,
+            new_messages: vec![msg("1", 1, false), msg("2", 2, true)],
+            flag_updates: vec![], present_ids: vec![], fill_ids: vec![],
+        }).unwrap();
+        let total = |s: &Store| s.folders("a").unwrap()[0].total;
+        let before = total(&s);
+        assert!(s.delete_message("a", "INBOX", "1").unwrap());
+        assert_eq!(total(&s), before - 1);
+        // Nicht (mehr) im Cache: Zähler bleibt.
+        assert!(!s.delete_message("a", "INBOX", "1").unwrap());
+        assert_eq!(total(&s), before - 1);
     }
 
     #[test]

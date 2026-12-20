@@ -107,7 +107,12 @@ Der Zähler neben einem Ordner zeigt Ungelesene oder, wie in Outlook, die Gesamt
 eckigen Klammern (`folderCounts` in den Einstellungen, je Konto und Ordner; Standard aus
 `defaultFolderCount`: „Entwürfe“ alle, sonst ungelesene). Die Gesamtzahl ist `Folder.total`
 vom Server; `save_draft` und `discard_draft` passen sie in `mail-store` gleich an
-(`adjust_total`), damit „[n]“ nicht bis zum nächsten Abgleich veraltet. Ein Klick auf eine
+(`adjust_total`), damit „[n]“ nicht bis zum nächsten Abgleich veraltet. Seit 0.3.7 senkt
+auch `delete_message` die Gesamtzahl, wenn die Mail im Cache lag, und Löschen und
+Verschieben erhöhen sie im Zielordner; der nächste Abgleich setzt wieder die Werte vom
+Server. Beim Senden wartet der Editor auf ein laufendes automatisches Speichern, bevor
+`send_message` den Entwurf aus „Entwürfe“ entfernt; sonst blieb die gerade gespeicherte
+Fassung dort liegen. Ein Klick auf eine
 Mail bei offenem Editor schließt den Editor (`compose = null`); dessen `onDestroy` speichert
 ungesicherte Änderungen als Entwurf, `onsaved` frischt danach Zähler und Entwürfe-Liste auf.
 Das Empfängerfeld (`RecipientInput.svelte`) öffnet seine Vorschlagsliste nicht beim
