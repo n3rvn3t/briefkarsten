@@ -294,12 +294,18 @@ fn match_hashes(hashes: &[[u8; 32]], known: &[([u8; 32], Vec<String>)]) -> Verdi
     }
 }
 
-async fn search(key: &str, prefixes: &[[u8; 4]]) -> Result<SearchResponse, String> {
+/// Adresse der Abfrage. `alt=json`: Ohne antwortet v5 im Binärformat Protobuf.
+fn search_url(key: &str, prefixes: &[[u8; 4]]) -> Result<url::Url, String> {
     let mut params: Vec<(&str, String)> = vec![("key", key.to_string())];
     for p in prefixes {
         params.push(("hashPrefixes", B64.encode(p)));
     }
-    let url = url::Url::parse_with_params(ENDPOINT, &params).map_err(|e| e.to_string())?;
+    params.push(("alt", "json".into()));
+    url::Url::parse_with_params(ENDPOINT, &params).map_err(|e| e.to_string())
+}
+
+async fn search(key: &str, prefixes: &[[u8; 4]]) -> Result<SearchResponse, String> {
+    let url = search_url(key, prefixes)?;
     let client = crate::oauth::http().map_err(|e| e.to_string())?;
     let resp = client
         .get(url)
@@ -309,7 +315,8 @@ async fn search(key: &str, prefixes: &[[u8; 4]]) -> Result<SearchResponse, Strin
         .map_err(|_| "Keine Verbindung zu Google Safe Browsing".to_string())?;
     let status = resp.status().as_u16();
     match status {
-        200 => resp.json::<SearchResponse>().await.map_err(|e| format!("Unerwartete Antwort von Google: {e}")),
+        // Fehlertexte ohne Adresse: Sie enthält den API-Schlüssel.
+        200 => resp.json::<SearchResponse>().await.map_err(|e| format!("Unerwartete Antwort von Google: {}", e.without_url())),
         400 => Err("Der API-Schlüssel ist ungültig".into()),
         403 => Err("Google lehnt den Schlüssel ab. Ist die „Safe Browsing API“ im Google-Cloud-Projekt aktiviert?".into()),
         429 => Err("Das Abfragekontingent für diesen Schlüssel ist erschöpft".into()),
@@ -451,6 +458,15 @@ mod tests {
         let (ttl, map) = parse_response(serde_json::from_value(serde_json::json!({ "cacheDuration": "999999s" })).unwrap());
         assert!(map.is_empty());
         assert_eq!(ttl, Duration::from_secs(24 * 3600));
+    }
+
+    #[test]
+    fn abfrage_verlangt_json() {
+        let u = search_url("SCHLUESSEL", &[[1, 2, 3, 4]]).unwrap();
+        let q: Vec<(String, String)> = u.query_pairs().into_owned().collect();
+        assert!(q.contains(&("alt".into(), "json".into())));
+        assert!(q.contains(&("hashPrefixes".into(), B64.encode([1u8, 2, 3, 4]))));
+        assert!(u.as_str().starts_with(ENDPOINT));
     }
 
     #[test]

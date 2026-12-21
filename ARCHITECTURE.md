@@ -176,7 +176,7 @@ Leiste zeigt „nur lokal geprüft“.
 Die Abfrage selbst macht `mail_auth::safebrowsing` (Befehl `check_link_online`): Adresse
 nach Googles Regeln normalisieren, bis zu 30 Varianten aus Host-Endungen (Public Suffix
 List) und Pfad-Anfängen bilden, SHA-256 berechnen und nur die 4-Byte-Präfixe an
-`hashes.search` (v5) schicken. Die vollen Hashes der Antwort werden lokal verglichen;
+`hashes.search` (v5) schicken, mit `alt=json` (ohne antwortet v5 im Binärformat Protobuf). Fehlermeldungen enthalten die Abfrageadresse nicht, weil darin der Schlüssel steht. Die vollen Hashes der Antwort werden lokal verglichen;
 Einträge mit Attributen (CANARY, FRAME_ONLY) und unbekannte Bedrohungsarten zählen nicht.
 Je Präfix bleibt die Antwort so lange gespeichert, wie `cacheDuration` vorgibt (höchstens
 ein Tag). Der API-Schlüssel liegt unter `safebrowsing:api-key` im Schlüsselbund oder Tresor;
