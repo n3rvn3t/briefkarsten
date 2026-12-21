@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BookUser from "@lucide/svelte/icons/book-user";
   import Plus from "@lucide/svelte/icons/plus";
   import Search from "@lucide/svelte/icons/search";
   import Trash2 from "@lucide/svelte/icons/trash-2";
@@ -128,7 +129,7 @@
         </form>
       {/key}
     {:else}
-      <div class="placeholder">Wähle einen Kontakt aus oder lege einen neuen an.</div>
+      <div class="placeholder"><BookUser size={40} strokeWidth={1.25} />Wähle einen Kontakt aus oder lege einen neuen an.</div>
       {#if error}<div class="error" role="alert">{error}</div>{/if}
     {/if}
   </section>
@@ -136,7 +137,7 @@
 
 <style>
   .contacts { flex: 1; display: flex; min-width: 0; min-height: 0; }
-  .clist { width: 340px; flex: none; overflow-y: auto; background: var(--pane); border-right: 1px solid var(--border); }
+  .clist { width: 340px; flex: none; overflow-y: auto; border-right: 1px solid var(--border); }
   .tools { display: flex; flex-direction: column; gap: 8px; padding: 12px 12px 4px; }
   .search { display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--r-lg); color: var(--muted); }
   .search input { border: 0; padding: 0; background: transparent; }
@@ -154,7 +155,7 @@
   .icon:hover { background: var(--pane); color: var(--accent); }
   .empty, .placeholder { padding: 24px; color: var(--muted); text-align: center; font-size: var(--fs-md); }
   .placeholder { margin-top: 30vh; font-size: var(--fs-base); }
-  .detail { flex: 1; overflow-y: auto; padding: 24px 32px; background: var(--pane); min-width: 0; }
+  .detail { flex: 1; overflow-y: auto; padding: 24px 32px; min-width: 0; }
   form { display: flex; flex-direction: column; gap: 12px; max-width: 520px; }
   .head { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
   h2 { margin: 0; font-size: var(--fs-xl); font-weight: 600; }
@@ -169,7 +170,7 @@
   .actions button:hover:not(:disabled) { background: var(--hover); }
   .actions .primary { background: var(--accent-base); border-color: var(--accent-base); color: #fff; }
   .actions .primary:hover:not(:disabled) { background: var(--accent-base); filter: brightness(1.1); }
-  .actions .danger { color: #c50f1f; }
+  .actions .danger { color: var(--danger); }
   .hint { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--muted); }
-  .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); }
+  .error { background: var(--error-bg); color: var(--error-text); padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); }
 </style>

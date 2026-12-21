@@ -146,10 +146,14 @@ Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
 
 Einheitliche Maße (seit 0.3.6) kommen aus CSS-Variablen in `ui/src/app.css`:
 Schriftgrößen `--fs-xs` bis `--fs-xl` (11, 12, 13, 14, 16 und 20 Pixel), Eckenradien
-`--r-xs` bis `--r-xl` (2, 4, 6, 8 und 12 Pixel) und `--r-pill`, Schatten `--shadow-pop` für
-Menüs und `--shadow-dialog` für Dialoge, Dauern `--dur-fast` (120 ms) und `--dur-slow`
+`--r-xs` bis `--r-xl` (2, 4, 6, 8 und 12 Pixel) und `--r-pill`, Schatten `--shadow-card` für
+Karten auf dem getönten Hintergrund, `--shadow-pop` für Menüs und `--shadow-dialog` für Dialoge, Dauern `--dur-fast` (120 ms) und `--dur-slow`
 (200 ms). Menüs und Aufklapplisten (`[role=menu]`, `[role=listbox]` ohne Klasse `static`)
-blenden mit der Animation `bk-pop` ein, Hover-Zustände gehen weich über. Meldet der
+blenden mit der Animation `bk-pop` ein, Hover-Zustände gehen weich über. Seit 0.3.7
+sind auch Rot, Blau und Gelb für Hinweise Variablen mit eigenen Werten für Hell und Dunkel
+(`--danger`, `--info`, `--warn`, `--error-bg`, `--error-text`), Kalender und Kontakte bilden im
+Stil „Modern“ dieselbe Karte wie die Mailansicht, und ein gemeinsamer `:focus-visible`-Rahmen
+zeigt bei Bedienung mit der Tastatur die aktuelle Stelle. Meldet der
 Command `gpu_active`, dass die Hardwarebeschleunigung aus ist, setzt `main.ts`
 `data-motion="off"` am Wurzelelement; dann sind alle Animationen und Übergänge aus, weil
 der Prozessor sonst jedes Zwischenbild zeichnen müsste.
@@ -425,7 +429,10 @@ Task-Manager oben.
     derselben Reihenfolge. Eine Aktion verlässt die Liste erst, wenn der Server sie ausgeführt
     oder abgelehnt hat; ohne Verbindung oder bei abgelehnter Anmeldung bleibt sie liegen.
     Lehnt der Server ein Verschieben oder Löschen ab, setzt `settle_local` die Mail samt Text
-    wieder ein, bei nachgeholten Aktionen holt `bring_back` sie vom Server (0.3.7). Eine Anzeige der wartenden Aktionen gibt es noch nicht.
+    wieder ein, bei nachgeholten Aktionen holt `bring_back` sie vom Server (0.3.7).
+    Seit 0.3.7 steht neben jeder Aktion die UIDVALIDITY, unter der ihre Nachrichten-ID galt.
+    Meldet der Server beim Nachholen eine andere (Ordner neu angelegt oder neu nummeriert),
+    wird die Aktion verworfen, weil sie sonst eine fremde Mail träfe. Eine Anzeige der wartenden Aktionen gibt es noch nicht.
 17. Fehlende Sonderordner (0.3.6): Neue Postfächer (etwa bei Mittwald) haben oft nur Posteingang
     und Junk; Gesendet, Entwürfe und Papierkorb legt sonst erst das Mailprogramm an.
     `ensure_special_folders` legt beim ersten vollen Abgleich je Programmstart fehlende Ordner

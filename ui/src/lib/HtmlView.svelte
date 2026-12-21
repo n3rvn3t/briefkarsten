@@ -236,9 +236,9 @@
 
 <style>
   .wrap { position: relative; margin-top: 16px; }
-  .mail-html { display: block; width: 100%; border: 0; background: #fff; color-scheme: light; border-radius: var(--r-md); }
+  .mail-html { display: block; width: 100%; border: 0; background: #fff; color-scheme: light; border-radius: var(--r-lg); box-shadow: 0 0 0 1px var(--border); }
   /* Bis das Abdunkeln greift, nicht weiß aufblitzen. */
-  .mail-html.dark { background: transparent; color-scheme: dark; }
+  .mail-html.dark { background: transparent; color-scheme: dark; box-shadow: none; }
   .mail-html.pending { visibility: hidden; }
   .linkbar {
     position: fixed; z-index: 20; box-sizing: border-box; overflow: hidden; pointer-events: none;

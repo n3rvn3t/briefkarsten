@@ -47,6 +47,7 @@ async fn sync_roundtrip() {
     assert!(first.reset);
     assert_eq!(first.new_messages.len() as u32, inbox.total, "offline_months 0 lädt alles");
     let state = first.state.unwrap();
+    assert_eq!(imap.uid_validity(&inbox.path).await.unwrap(), Some(state.uid_validity));
 
     // Zweiter Abgleich ohne Änderungen: nichts Neues, alle Flags bekannt.
     let second = imap.sync_folder(&inbox.path, Some(state)).await.expect("Folgeabgleich");

@@ -102,7 +102,7 @@
   }
   input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   .hint { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
-  .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); }
+  .error { background: var(--error-bg); color: var(--error-text); padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); }
   .actions { display: flex; justify-content: flex-end; margin-top: 6px; }
   .actions button { padding: 6px 14px; border-radius: var(--r-sm); border: 1px solid var(--accent-base); background: var(--accent-base); color: #fff; }
   button:disabled { opacity: 0.6; cursor: default; }

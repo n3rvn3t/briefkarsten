@@ -171,10 +171,10 @@
     border-radius: var(--r-pill); font-size: var(--fs-md); line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     background: var(--accent-soft); color: var(--text); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
   }
-  .chip.bad { background: #fde7e9; color: #a4262c; border-color: #f1aeb5; }
+  .chip.bad { background: var(--error-bg); color: var(--error-text); border-color: #f1aeb5; }
   .chip button { display: flex; padding: 2px; border-radius: 50%; color: var(--muted); }
   .chip button:hover { background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text); }
-  .chip.bad button { color: #a4262c; }
+  .chip.bad button { color: var(--danger); }
   .wrap { position: relative; flex: 1; min-width: 80px; }
   input { font: inherit; color: var(--text); background: transparent; padding: 3px 2px; border: 0; width: 100%; outline: none; }
   .list {

@@ -24,7 +24,7 @@
 }
 
 /* Einheitliche Maße für die ganze Oberfläche. Neue Stellen bitte nur mit diesen Werten:
-   sechs Schriftgrößen, fünf Eckenradien und zwei Schatten für schwebende Flächen. */
+   sechs Schriftgrößen, fünf Eckenradien und drei Schatten. */
 :root {
   --fs-xs: 11px;
   --fs-sm: 12px;
@@ -38,6 +38,8 @@
   --r-lg: 8px;
   --r-xl: 12px;
   --r-pill: 999px;
+  /* Karten auf dem getönten Hintergrund (Stil Modern) */
+  --shadow-card: 0 1px 3px rgb(0 0 0 / 0.07), 0 4px 16px rgb(0 0 0 / 0.04);
   /* Menüs, Aufklapplisten, Hinweise */
   --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.18);
   /* Dialoge und eigene Fenster */
@@ -78,7 +80,14 @@
   --text: #242424;
   --muted: #616161;
   /* Für Nebensächliches wie die Vorschau in der Liste. */
-  --faint: #8a8a8a;
+  --faint: #6b6b6b;
+  /* Rot für Löschen, Markierung und Fehler: als Schrift oder Symbol, dazu Blau für „niedrig“,
+     Gelb für Spam-Verdacht sowie Fläche und Schrift von Fehlerkästen. */
+  --danger: #c50f1f;
+  --info: #0f6cbd;
+  --warn: #8a6d00;
+  --error-bg: #fde7e9;
+  --error-text: #a4262c;
   --hover: #f0f0f0;
   --accent: var(--accent-base);
   --accent-soft: color-mix(in srgb, var(--accent-base) 12%, var(--pane));
@@ -102,7 +111,12 @@
   --border: #3a3a3a;
   --text: #f0f0f0;
   --muted: #a8a8a8;
-  --faint: #858585;
+  --faint: #9b9b9b;
+  --danger: #ff8c8f;
+  --info: #6cb4ff;
+  --warn: #f2c94c;
+  --error-bg: #46262a;
+  --error-text: #ffb8bb;
   --hover: #303030;
   --accent: color-mix(in srgb, var(--accent-base) 65%, #ffffff);
   --accent-soft: color-mix(in srgb, var(--accent-base) 30%, var(--pane));
@@ -117,8 +131,12 @@
     --border: #3a3a3a;
     --text: #f0f0f0;
     --muted: #a8a8a8;
-    --faint: #858585;
-  --faint: #858585;
+    --faint: #9b9b9b;
+    --danger: #ff8c8f;
+    --info: #6cb4ff;
+    --warn: #f2c94c;
+    --error-bg: #46262a;
+    --error-text: #ffb8bb;
     --hover: #303030;
     --accent: color-mix(in srgb, var(--accent-base) 65%, #ffffff);
     --accent-soft: color-mix(in srgb, var(--accent-base) 30%, var(--pane));
@@ -136,6 +154,10 @@
 
 * { box-sizing: border-box; }
 html, body, #app { margin: 0; height: 100%; }
+/* Einheitlicher Rahmen bei Bedienung mit der Tastatur. Eigene Regeln einzelner Stellen gehen vor (:where). */
+:where(button, a, summary, [role="button"], [role="tab"], [role="option"], input[type="checkbox"], input[type="radio"]):focus-visible {
+  outline: 2px solid var(--accent); outline-offset: -2px;
+}
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
 
 .shell { display: flex; flex-direction: column; height: 100%; }
@@ -196,7 +218,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .modules button[aria-selected="true"] { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 .acct {
   display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 14px; padding: 6px 6px; border-radius: var(--r-md);
-  font-weight: 600; color: var(--muted); font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: 0.03em; text-align: left;
+  font-weight: 600; color: var(--muted); font-size: var(--fs-sm); text-align: left;
 }
 .acct:hover { background: var(--hover); color: var(--text); }
 .acct .acct-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -262,7 +284,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 .bulk-actions button:hover:not(:disabled) { background: var(--hover); border-color: var(--accent); }
 .bulk-actions button:disabled { opacity: 0.45; cursor: default; }
-.bulk-actions button.danger { color: #c50f1f; }
+.bulk-actions button.danger { color: var(--danger); }
 .bulk .link { color: var(--accent); font-size: var(--fs-md); }
 .bulk .hint { margin: 0; font-size: var(--fs-sm); }
 .row.unread { border-left-color: var(--accent); }
@@ -275,12 +297,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .line { display: flex; justify-content: space-between; gap: 8px; }
 .from, .subject, .preview { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .meta { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.flag { color: #c50f1f; }
+.flag { color: var(--danger); }
 .preview { color: var(--faint); font-size: var(--fs-md); }
 .snoozechip { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; margin-top: 3px; padding: 1px 7px;
   border-radius: var(--r-pill); font-size: var(--fs-sm); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .empty, .placeholder { padding: 24px; color: var(--muted); text-align: center; }
-.error { padding: 10px 14px; background: #fde7e9; color: #a4262c; }
+.error { padding: 10px 14px; background: var(--error-bg); color: var(--error-text); }
 
 .reader { overflow-y: auto; padding: 20px 28px; background: var(--pane); }
 /* Schnellaktionen direkt über der geöffneten Mail. */
@@ -293,18 +315,21 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   font-size: var(--fs-md); color: var(--text);
 }
 .reader .quick button:hover { background: var(--hover); }
-.reader .quick button.danger:hover { color: #c50f1f; }
-.reader .quick button.on { color: #c50f1f; }
+.reader .quick button.danger:hover { color: var(--danger); }
+.reader .quick button.on { color: var(--danger); }
 .reader .quick .sep { width: 1px; height: 18px; margin: 0 4px; background: var(--border); }
 .reader { container-type: inline-size; }
 @container (max-width: 520px) { .reader .quick button span { display: none; } }
 .reader h1 { font-size: var(--fs-xl); font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 16px; }
 .sender { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
-.sender .from { font-weight: 600; }
+.sender .from { font-weight: 600; white-space: normal; }
+/* Lange Adressen brechen um, damit das Datum im schmalen Lesebereich sichtbar bleibt. */
+.sender > div { min-width: 0; overflow-wrap: anywhere; }
 .sender .addr { color: var(--muted); font-size: var(--fs-md); font-weight: 400; }
-.sender .when { margin-left: auto; color: var(--muted); font-size: var(--fs-md); }
+.sender .when { margin-left: auto; flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); font-size: var(--fs-md); }
 .body { font-family: inherit; white-space: pre-wrap; line-height: 1.6; margin-top: 16px; }
 .placeholder { margin-top: 30vh; }
+.placeholder svg { display: block; margin: 0 auto 12px; color: color-mix(in srgb, var(--accent) 45%, var(--faint)); }
 
 .ribbon button:disabled { opacity: 0.45; cursor: default; }
 .ribbon button:disabled:hover { background: none; }
@@ -321,7 +346,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .fatal h2 { font-size: var(--fs-lg); }
 .hint { color: var(--muted); font-size: var(--fs-md); }
 .folders .empty { padding: 12px 10px; color: var(--muted); }
-.reader.composing { padding: 0; overflow: hidden; }
+.reader.composing, [data-style="modern"] .reader.composing { padding: 0; overflow: hidden; }
 /* Geöffnete Mail: Kopf (Aktionen, Betreff, Absender, Anhänge, Hinweise) fest, nur der Text scrollt. */
 .reader.viewing, [data-style="modern"] .reader.viewing { padding: 0; overflow: hidden; }
 .reader.viewing .enter { display: flex; flex-direction: column; height: 100%; min-height: 0; }
@@ -383,7 +408,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .rowwrap:hover .actions, .rowwrap:has(:focus-visible) .actions { display: flex; }
 .rowwrap .actions button { display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: var(--r-sm); color: var(--muted); font-size: var(--fs-sm); }
 .rowwrap .actions button:hover { background: var(--hover); color: var(--text); }
-.rowwrap .actions button.on { color: #c50f1f; }
+.rowwrap .actions button.on { color: var(--danger); }
 .ribbon .customize { color: var(--muted); padding: 6px; }
 
 /* Schmale Fenster: zuerst Beschriftungen seltener Knöpfe, dann alle außer „Neue E-Mail“ ausblenden. */
@@ -519,8 +544,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 [data-style="modern"] .sidebar { border-right: 0; }
 [data-style="modern"] .modules { border-top: 0; }
 [data-style="modern"] .folder { border-radius: var(--r-lg); transition: background-color 0.12s; }
-[data-style="modern"] .folder.active { background: var(--pane); box-shadow: inset 3px 0 0 var(--accent), 0 1px 2px rgb(0 0 0 / 0.06); }
-[data-style="modern"] .folders .marker { background: var(--pane); box-shadow: inset 3px 0 0 var(--accent), 0 1px 2px rgb(0 0 0 / 0.06); }
+[data-style="modern"] .folder.active, [data-style="modern"] .folders .marker { background: var(--pane); box-shadow: 0 1px 2px rgb(0 0 0 / 0.06); }
+/* Kurzer, runder Balken in der Akzentfarbe: lässt dem Pfeil zum Aufklappen Platz. */
+[data-style="modern"] .folders:not(.marked) .folder.active::before, [data-style="modern"] .folders .marker::before {
+  content: ""; position: absolute; left: 0; top: 24%; bottom: 24%; width: 3px; border-radius: var(--r-pill); background: var(--accent);
+}
 [data-style="modern"] .folders.marked .folder.active { box-shadow: none; }
 [data-style="modern"] .folder .count {
   min-width: 20px; padding: 0 6px; border-radius: var(--r-pill); text-align: center; font-size: var(--fs-sm); line-height: 18px;
@@ -529,21 +557,23 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* Gesamtzahl in eckigen Klammern (wie in Outlook), ohne Pille. */
 [data-style="modern"] .folder .count.total { background: none; padding: 0; min-width: 0; }
 [data-style="modern"] .main,
-[data-style="modern"] .full {
+[data-style="modern"] .full,
+[data-style="modern"] .cal,
+[data-style="modern"] .contacts {
   margin: 0 8px 8px 0; border-radius: var(--radius); overflow: hidden; background: var(--pane);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.07), 0 4px 16px rgb(0 0 0 / 0.04);
+  box-shadow: var(--shadow-card);
 }
 [data-style="modern"] .list { padding: 4px 0; }
-[data-style="modern"] .group { padding: 12px 18px 4px; text-transform: uppercase; letter-spacing: 0.04em; font-size: var(--fs-xs); }
+[data-style="modern"] .group { padding: 12px 18px 4px; }
 [data-style="modern"] .row {
   margin: 1px 6px; width: calc(100% - 12px); border-bottom: 0; border-radius: var(--r-lg); padding: calc(var(--row-py) + 1px) 12px;
   transition: background-color 0.12s;
 }
 [data-style="modern"] .row.selected { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent); }
-[data-style="modern"] .rowwrap .actions { border-radius: var(--r-lg); box-shadow: var(--shadow-pop); }
+[data-style="modern"] .rowwrap .actions { border-radius: var(--r-lg); box-shadow: 0 2px 8px rgb(0 0 0 / 0.12); }
 [data-style="modern"] .reader { padding: 24px 32px; }
 [data-style="modern"] .reader h1 { font-size: var(--fs-xl); letter-spacing: -0.015em; }
-[data-style="modern"] .sender { border-bottom: 0; padding: 12px 14px; border-radius: var(--r-xl); background: var(--bg); }
+[data-style="modern"] .sender { border-bottom: 0; padding: 12px 14px; border-radius: var(--r-xl); background: color-mix(in srgb, var(--bg) 55%, var(--pane)); }
 [data-style="modern"] .att, [data-style="modern"] .saved, [data-style="modern"] .remote-bar { border-radius: var(--r-xl); }
 [data-style="modern"] .menu-list { border-radius: var(--r-xl); padding: 6px; }
 [data-style="modern"] .menu-list button { border-radius: var(--r-md); }
@@ -586,26 +616,25 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 /* Einladung im Lesebereich */
 .invite {
-  display: flex; align-items: center; gap: 12px; margin: 0 0 14px; padding: 10px 14px;
+  display: flex; align-items: center; gap: 12px; margin: 10px 0 0; padding: 10px 14px;
   border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--r-lg); color: var(--accent);
 }
 .invite .what { flex: 1; display: flex; flex-direction: column; gap: 2px; color: var(--text); min-width: 0; }
 .invite .what span { font-size: var(--fs-md); color: var(--muted); }
 .invite button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--r-md); color: var(--text); white-space: nowrap; }
 .invite button.take { background: var(--accent-base); border-color: var(--accent-base); color: #fff; }
-.invite.cancelled { border-left-color: #c50f1f; color: #c50f1f; }
+.invite.cancelled { border-left-color: var(--danger); color: var(--danger); }
 
 /* Dezenter Akzentschimmer: Liste, Lesebereich und Suchfeld bleiben grau/weiß,
    tragen aber oben einen leichten Verlauf in der Akzentfarbe. */
-.list,
 /* Verlauf in der Akzentfarbe: in Liste und Lesebereich bis ganz nach unten (rechts). */
-.list, [data-style="modern"] .list {
+.list, .contacts .clist, [data-style="modern"] .list {
   background: linear-gradient(180deg,
     color-mix(in srgb, var(--accent-base) 6%, var(--pane)),
     color-mix(in srgb, var(--accent-base) 2.5%, var(--pane)) 100%);
 }
-.reader,
-[data-style="modern"] .reader {
+.reader, .cal, .contacts .detail,
+[data-style="modern"] .reader, [data-style="modern"] .cal {
   background: linear-gradient(170deg,
     color-mix(in srgb, var(--accent-base) 5.5%, var(--pane)),
     color-mix(in srgb, var(--accent-base) 2%, var(--pane)) 100%);
@@ -724,34 +753,24 @@ input[type="checkbox"]:not(.switch) { accent-color: var(--accent-base); }
 /* ----- Phishing-Hinweis ----- */
 .phish-box { margin-top: 10px; border-radius: var(--r-lg); border: 1px solid color-mix(in srgb, #d13438 45%, transparent);
   background: color-mix(in srgb, #d13438 10%, var(--pane)); padding: 10px 12px; font-size: var(--fs-md); display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; }
-.phish-box .ic { color: #d13438; grid-row: span 4; padding-top: 1px; }
-.phish-box strong { color: #a4262c; font-size: var(--fs-base); }
+.phish-box .ic { color: var(--danger); grid-row: span 4; padding-top: 1px; }
+.phish-box strong { color: var(--danger); font-size: var(--fs-base); }
 .phish-box ul { margin: 2px 0 0; padding-left: 16px; line-height: 1.5; }
 .phish-box .phish-details { font-size: var(--fs-sm); color: var(--muted); word-break: break-word; display: flex; flex-direction: column; gap: 2px; }
 .phish-box .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .phish-box .acts button { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--pane); }
 .phish-box .acts button.danger { border-color: #d13438; color: #fff; background: #d13438; }
-[data-theme="dark"] .phish-box .ic, [data-theme="dark"] .phish-box strong { color: #ff8c8f; }
 /* Spam-Verdacht: gelb statt rot, weniger dringlich als Phishing. */
 .spam-box { border-color: color-mix(in srgb, #c19c00 50%, transparent); background: color-mix(in srgb, #c19c00 10%, var(--pane)); }
-.spam-box .ic, .spam-box strong { color: #8a6d00; }
+.spam-box .ic, .spam-box strong { color: var(--warn); }
 .spam-box .acts button.danger { border-color: #8a6d00; background: #8a6d00; }
-[data-theme="dark"] .spam-box .ic, [data-theme="dark"] .spam-box strong { color: #f2c94c; }
-.addr.phish { color: #d13438; text-decoration: underline wavy color-mix(in srgb, #d13438 60%, transparent); text-underline-offset: 3px; }
-[data-theme="dark"] .addr.phish { color: #ff8c8f; }
-.phish-tag { display: inline-flex; vertical-align: -2px; margin-right: 5px; color: #d13438; }
-[data-theme="dark"] .phish-tag { color: #ff8c8f; }
+.addr.phish { color: var(--danger); text-decoration: underline wavy color-mix(in srgb, #d13438 60%, transparent); text-underline-offset: 3px; }
+.phish-tag { display: inline-flex; vertical-align: -2px; margin-right: 5px; color: var(--danger); }
 
 
 /* Wichtigkeit in der Mailliste: rotes Ausrufezeichen (hoch), blauer Pfeil (niedrig), wie in Outlook. */
-.meta .imp-high { font-weight: 800; font-size: var(--fs-md); color: #d13438; padding: 0 2px; }
-.meta .imp-low { display: inline-flex; color: #0f6cbd; }
-[data-theme="dark"] .meta .imp-high { color: #ff8c8f; }
-[data-theme="dark"] .meta .imp-low { color: #6cb4ff; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .meta .imp-high { color: #ff8c8f; }
-  :root:not([data-theme="light"]) .meta .imp-low { color: #6cb4ff; }
-}
+.meta .imp-high { font-weight: 800; font-size: var(--fs-md); color: var(--danger); padding: 0 2px; }
+.meta .imp-low { display: inline-flex; color: var(--info); }
 
 /* Ziehen und Ablegen: gezogene Mail als kleines Kärtchen. */
 .drag-ghost {

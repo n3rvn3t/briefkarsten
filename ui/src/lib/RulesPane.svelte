@@ -207,7 +207,7 @@
     font: inherit; font-size: var(--fs-md); color: var(--text); background: var(--bg); padding: 5px 7px; border: 1px solid var(--border); border-radius: var(--r-sm); min-width: 0;
   }
   .rl-fields .rl-check { flex-direction: row; align-items: center; gap: 6px; font-size: var(--fs-md); color: var(--text); }
-  .rl-warn { margin: 0; font-size: var(--fs-sm); color: #a4262c; }
+  .rl-warn { margin: 0; font-size: var(--fs-sm); color: var(--danger); }
   .rl-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .rl-actions button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--r-sm); border: 1px solid var(--border); }
   .rl-actions .primary { border-color: var(--accent-base); background: var(--accent-base); color: #fff; }

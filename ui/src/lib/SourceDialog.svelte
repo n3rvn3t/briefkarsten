@@ -92,5 +92,5 @@
     white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; outline: none;
   }
   .hint { color: var(--muted); font-size: var(--fs-md); }
-  .error { color: var(--danger, #d13438); font-size: var(--fs-md); }
+  .error { color: var(--danger); font-size: var(--fs-md); }
 </style>

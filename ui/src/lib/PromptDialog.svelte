@@ -99,7 +99,7 @@
   input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   .note { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--accent); font-size: var(--fs-sm); cursor: pointer; }
   .note:hover { text-decoration: underline; }
-  .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); }
+  .error { background: var(--error-bg); color: var(--error-text); padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); }
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
   .actions button { padding: 6px 14px; border-radius: var(--r-sm); border: 1px solid var(--border); }
   .actions .primary { border-color: var(--accent-base); background: var(--accent-base); color: #fff; }

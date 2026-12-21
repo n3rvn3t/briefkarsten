@@ -1890,6 +1890,8 @@ mod tests {
         rejects: Arc<std::sync::atomic::AtomicBool>,
         /// Antwort auf den nächsten Ordnerabgleich.
         sync: Arc<StdMutex<FolderSync>>,
+        /// UIDVALIDITY, die der Server meldet.
+        validity: Arc<AtomicUsize>,
         /// Nachgeladene IDs (`fetch_summaries`).
         fetched: Arc<StdMutex<Vec<String>>>,
     }
@@ -1904,6 +1906,7 @@ mod tests {
                 seen: self.seen.clone(),
                 rejects: self.rejects.clone(),
                 sync: self.sync.clone(),
+                validity: self.validity.clone(),
                 fetched: self.fetched.clone(),
             }
         }
@@ -1934,6 +1937,9 @@ mod tests {
         async fn list_folders(&mut self) -> Result<Vec<Folder>> { unimplemented!() }
         async fn sync_folder(&mut self, _: &str, _: Option<FolderSyncState>) -> Result<FolderSync> {
             Ok(self.sync.lock().unwrap().clone())
+        }
+        async fn uid_validity(&mut self, _: &str) -> Result<Option<u32>> {
+            Ok(Some(self.validity.load(Ordering::SeqCst) as u32))
         }
         async fn fetch_summaries(&mut self, folder: &str, ids: &[String]) -> Result<Vec<MessageSummary>> {
             self.fetched.lock().unwrap().extend(ids.iter().cloned());
@@ -2081,6 +2087,36 @@ mod tests {
         assert!(engine.pending_actions("a1").unwrap().is_empty());
         assert_eq!(*fetched.lock().unwrap(), ["8"]);
         assert!(db.lock().unwrap().summary("a1", "INBOX", "8").unwrap().is_some());
+    }
+
+    #[test]
+    fn neu_nummerierter_ordner_verwirft_gemerkte_aktionen() {
+        let b = Stalling::default();
+        let (offline, seen, validity) = (b.offline.clone(), b.seen.clone(), b.validity.clone());
+        let engine = engine_with(b);
+        let db = engine.db("a1").unwrap();
+        {
+            let mut s = db.lock().unwrap();
+            s.replace_folders("a1", &[folder("INBOX", FolderRole::Inbox, 1)]).unwrap();
+            let state = Some(FolderSyncState { uid_validity: 5, last_uid: 7 });
+            s.apply_sync("a1", "INBOX", &FolderSync { new_messages: vec![summary("INBOX", "7")], state, ..Default::default() }).unwrap();
+        }
+        let remember = || {
+            offline.store(true, Ordering::SeqCst);
+            block(engine.set_seen("a1", "INBOX", "7", true)).unwrap();
+            offline.store(false, Ordering::SeqCst);
+        };
+        // Gleiche Nummerierung: wird nachgeholt.
+        validity.store(5, Ordering::SeqCst);
+        remember();
+        assert_eq!(block(engine.replay_pending("a1")).unwrap(), 1);
+        assert_eq!(seen.load(Ordering::SeqCst), 1);
+        // Neu nummeriert: 7 ist jetzt eine andere Mail, also nichts tun und vergessen.
+        remember();
+        validity.store(6, Ordering::SeqCst);
+        assert_eq!(block(engine.replay_pending("a1")).unwrap(), 0);
+        assert_eq!(seen.load(Ordering::SeqCst), 1);
+        assert!(engine.pending_actions("a1").unwrap().is_empty());
     }
 
     #[test]

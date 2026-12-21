@@ -389,6 +389,11 @@ pub trait MailBackend: Send {
         known: &std::collections::HashSet<String>,
         limit: usize,
     ) -> Result<Vec<MessageSummary>>;
+    /// Aktuelle UIDVALIDITY des Ordners. Ändert sie sich, stehen die alten IDs für andere
+    /// Nachrichten. `None`: Das Protokoll kennt so etwas nicht.
+    async fn uid_validity(&mut self, _folder: &str) -> Result<Option<u32>> {
+        Ok(None)
+    }
     /// Kopfdaten zu den Nachrichten `ids` (für `FolderSync::fill_ids`).
     async fn fetch_summaries(&mut self, _folder: &str, _ids: &[String]) -> Result<Vec<MessageSummary>> {
         Ok(Vec::new())

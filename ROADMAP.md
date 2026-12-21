@@ -36,9 +36,10 @@ Die ersten Vorabversionen 0.3.5-RC1 bis RC4 wurden zurückgezogen (unter Linux A
 - ⬜ Tray unter Linux und Taskleisten-Zähler unter KDE mit 0.3.6-RC1 testen
 - ⬜ Sync-Status mit echtem Ruhezustand, WLAN-Wechsel und falschem Passwort testen (0.3.6)
 - ⬜ Online-Linkprüfung (0.3.7) mit echtem API-Schlüssel und Googles Testseiten (testsafebrowsing.appspot.com) prüfen
+- ⬜ Antworten und Weiterleiten im Originalformat: Gestaltung und Bilder der Mail bleiben erhalten statt nur als Text zitiert zu werden (Schwerpunkt der Version nach 0.3.7)
 
 **Vorschläge aus einem Vergleich mit anderen Mailclients (15. Dezember 2026, noch keiner Version zugeordnet)**
-- 🟡 Flüssigere Oberfläche: einheitliche Schriftgrößen, Eckenradien und Schatten, kurze Einblendung der Menüs und weiche Übergänge sind da (0.3.6); offen sind eine Abstandsskala, Übergänge beim Auf- und Zuklappen und Platzhalter statt leerer Flächen beim Laden
+- 🟡 Flüssigere Oberfläche: einheitliche Schriftgrößen, Eckenradien und Schatten, kurze Einblendung der Menüs und weiche Übergänge sind da (0.3.6), dazu Kalender und Kontakte als Karte, besser lesbare Vorschautexte und Rottöne passend zu Hell und Dunkel (0.3.7); offen sind eine Abstandsskala, Übergänge beim Auf- und Zuklappen und Platzhalter statt leerer Flächen beim Laden
 - ✅ Hardwarebeschleunigung überall standardmäßig an, ohne sie keine Animationen (0.3.6)
 - ✅ Gmail im Kontodialog mit App-Passwort, Server vorausgefüllt, Knopf zur Google-Seite (0.3.6)
 - ✅ Senden rückgängig (0.3.6)

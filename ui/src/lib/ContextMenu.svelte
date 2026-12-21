@@ -161,7 +161,7 @@
   .ic { display: flex; width: 16px; color: var(--muted); }
   .lbl { flex: 1; }
   .hint { color: var(--muted); font-size: var(--fs-sm); }
-  .danger .lbl, .danger .ic { color: #c50f1f; }
+  .danger .lbl, .danger .ic { color: var(--danger); }
   .subwrap { position: relative; display: flex; flex-direction: column; }
   .subwrap > button.open { background: var(--hover); }
   .subwrap > button :global(svg:last-child) { color: var(--muted); }

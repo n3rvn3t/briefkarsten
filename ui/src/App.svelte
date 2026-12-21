@@ -119,7 +119,7 @@
   import { categoriesOf, hasCategory, type Category } from "./lib/categories";
   import Tag from "@lucide/svelte/icons/tag";
   import { noticeDuration } from "./lib/notice";
-  import { listDate } from "./lib/dates";
+  import { listDate, mailDate } from "./lib/dates";
   import type { Account, CalEvent, Folder, FolderRole, Message, MessageSummary, Status, Unsubscribe } from "./lib/types";
 
   let status = $state<Status | null>(null);
@@ -2242,7 +2242,7 @@
           <div class="addr">An: {open.to.map((a) => a.name ?? a.email).join(", ")}</div>
           {#if open.cc.length}<div class="addr">Cc: {open.cc.map((a) => a.name ?? a.email).join(", ")}</div>{/if}
         </div>
-        <div class="when">{new Date(open.summary.date).toLocaleString("de-DE")}</div>
+        <div class="when" title={new Date(open.summary.date).toLocaleString("de-DE", { dateStyle: "full", timeStyle: "medium" })}>{mailDate(open.summary.date)}</div>
       </div>
       {#if open.phishing?.length && !phishTrusted(open.summary.from.email)}
         {@const o = open}
@@ -2367,7 +2367,7 @@
     {:else if loadingMessage}
       <div class="placeholder">Nachricht wird geladen …</div>
     {:else}
-      <div class="placeholder">Wähle eine Nachricht aus, um sie zu lesen.</div>
+      <div class="placeholder"><MailOpen size={44} strokeWidth={1.25} />Wähle eine Nachricht aus, um sie zu lesen.</div>
     {/if}
   </article>
 {/snippet}

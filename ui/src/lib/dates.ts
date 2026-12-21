@@ -7,3 +7,10 @@ export function listDate(d: Date, now: Date = new Date()): string {
     return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
   return d.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" });
 }
+
+/** Datum über der geöffneten Mail: Wochentag, Datum und Uhrzeit ohne Sekunden. */
+export function mailDate(date: string | number | Date): string {
+  return new Date(date).toLocaleString("de-DE", {
+    weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+  });
+}

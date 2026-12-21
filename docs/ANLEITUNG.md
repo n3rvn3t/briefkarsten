@@ -136,7 +136,9 @@ Briefkarsten den Server nicht, merkt es sich die Aktion und holt sie beim nächs
 Abgleich mit Verbindung in derselben Reihenfolge nach, auch wenn du zwischendurch erst
 das Passwort erneuern musst. Lehnt der Server eine Aktion ab (etwa weil die Mail dort
 schon gelöscht ist), entfällt sie; lässt sich eine Mail nicht verschieben oder löschen,
-liegt sie danach wieder in ihrem alten Ordner.
+liegt sie danach wieder in ihrem alten Ordner. Hat der Server einen Ordner in der
+Zwischenzeit neu angelegt oder neu nummeriert, verfallen die gemerkten Aktionen für dessen
+Mails (ab 0.3.7), damit sie keine falsche Mail treffen; du siehst dann den Stand des Servers.
 
 **Absender blockieren:** Rechtsklick auf eine Mail › „Absender blockieren …“ oder der
 Knopf im Phishing- bzw. Spam-Hinweis. Wähle die Adresse oder die ganze Domain. Neue

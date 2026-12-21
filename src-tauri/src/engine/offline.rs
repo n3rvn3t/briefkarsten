@@ -18,6 +18,27 @@ pub enum Pending {
     Delete { folder: String, id: String, trash: Option<String> },
 }
 
+impl Pending {
+    /// Ordner, auf dessen Nachrichten-IDs sich die Aktion verlässt.
+    fn folder_of_id(&self) -> Option<&str> {
+        match self {
+            Pending::Seen { folder, .. } | Pending::Flagged { folder, .. } | Pending::Move { folder, .. } | Pending::Delete { folder, .. } => Some(folder),
+            Pending::FolderSeen { .. } => None,
+        }
+    }
+}
+
+/// Gemerkte Aktion mit der UIDVALIDITY, unter der ihre Nachrichten-ID galt. Hat der Server
+/// den Ordner inzwischen neu nummeriert, träfe die ID eine fremde Mail.
+/// Einträge aus älteren Versionen haben keine; sie laufen wie bisher ohne Prüfung.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Queued {
+    #[serde(flatten)]
+    action: Pending,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    uid_validity: Option<u32>,
+}
+
 /// Scheiterte der Befehl, weil keine Verbindung zustande kam (und nicht etwa am Server)?
 /// Bei OAuth-Konten scheitert ohne Netz schon das Erneuern des Zugriffstokens.
 pub fn is_offline(e: &str) -> bool {
@@ -35,12 +56,17 @@ impl Engine {
         format!("{KEY}:{account_id}")
     }
 
+    #[cfg(test)]
     pub fn pending_actions(&self, account_id: &str) -> R<Vec<Pending>> {
+        Ok(self.queued(account_id)?.into_iter().map(|q| q.action).collect())
+    }
+
+    fn queued(&self, account_id: &str) -> R<Vec<Queued>> {
         let raw = self.stores.local.lock().unwrap().get_value(&Self::pending_key(account_id)).map_err(err)?;
         Ok(raw.and_then(|r| serde_json::from_str(&r).ok()).unwrap_or_default())
     }
 
-    fn set_pending(&self, account_id: &str, list: &[Pending]) -> R<()> {
+    fn set_pending(&self, account_id: &str, list: &[Queued]) -> R<()> {
         let json = serde_json::to_string(list).map_err(err)?;
         self.stores.local.lock().unwrap().set_value(&Self::pending_key(account_id), &json).map_err(err)
     }
@@ -50,27 +76,38 @@ impl Engine {
     pub(super) fn defer(&self, account_id: &str, action: Pending, result: R<()>) -> R<()> {
         match result {
             Err(e) if is_offline(&e) => {
+                let uid_validity = match action.folder_of_id() {
+                    Some(f) => self.db(account_id)?.lock().unwrap().sync_state(account_id, f).map_err(err)?.map(|s| s.uid_validity),
+                    None => None,
+                };
                 let _guard = self.pending_lock.lock().unwrap();
-                let mut list = self.pending_actions(account_id)?;
-                list.push(action);
+                let mut list = self.queued(account_id)?;
+                list.push(Queued { action, uid_validity });
                 self.set_pending(account_id, &list)
             }
             r => r,
         }
     }
 
-    async fn run_pending(&self, account_id: &str, action: &Pending) -> R<()> {
-        let a = action.clone();
+    /// `false`: Der Server hat den Ordner neu nummeriert, die Aktion wurde nicht ausgeführt.
+    async fn run_pending(&self, account_id: &str, queued: &Queued) -> R<bool> {
+        let (a, validity) = (queued.action.clone(), queued.uid_validity);
         self.with_backend_on(account_id, Lane::Background, None, move |b| {
             let a = a.clone();
             Box::pin(async move {
+                if let (Some(old), Some(folder)) = (validity, a.folder_of_id()) {
+                    if b.uid_validity(folder).await?.is_some_and(|now| now != old) {
+                        return Ok(false);
+                    }
+                }
                 match &a {
                     Pending::Seen { folder, id, on } => b.set_seen(folder, id, *on).await,
                     Pending::Flagged { folder, id, on } => b.set_flagged(folder, id, *on).await,
                     Pending::FolderSeen { folder } => b.mark_folder_seen(folder).await,
                     Pending::Move { folder, id, target } => b.move_message(folder, id, target).await,
                     Pending::Delete { folder, id, trash } => b.delete(folder, id, trash.as_deref()).await,
-                }
+                }?;
+                Ok(true)
             })
         })
         .await
@@ -78,6 +115,8 @@ impl Engine {
 
     /// Gemerkte Aktionen der Reihe nach nachholen. Eine Aktion verschwindet erst aus der Liste,
     /// wenn der Server sie ausgeführt oder abgelehnt hat (etwa weil die Mail dort schon weg ist).
+    /// Verworfen wird sie auch, wenn der Ordner neu nummeriert wurde; der folgende Abgleich
+    /// lädt ihn dann ohnehin neu und zeigt den Stand des Servers.
     /// Bei allem anderen (kein Netz, Anmeldung abgelehnt, Schlüsselbund gesperrt) bleiben sie
     /// für den nächsten Versuch stehen. Gibt die Zahl nachgeholter Aktionen zurück.
     pub async fn replay_pending(&self, account_id: &str) -> R<usize> {
@@ -85,16 +124,17 @@ impl Engine {
         let lock = self.replay_locks.lock().unwrap().entry(account_id.to_string()).or_default().clone();
         let _guard = lock.lock().await;
         let mut done = 0;
-        while let Some(action) = self.pending_actions(account_id)?.into_iter().next() {
-            match self.run_pending(account_id, &action).await {
-                Ok(()) => done += 1,
-                Err(e) if is_rejected(&e) => self.bring_back(account_id, &action).await,
+        while let Some(queued) = self.queued(account_id)?.into_iter().next() {
+            match self.run_pending(account_id, &queued).await {
+                Ok(true) => done += 1,
+                Ok(false) => {}
+                Err(e) if is_rejected(&e) => self.bring_back(account_id, &queued.action).await,
                 Err(_) => break,
             }
             // Neue Aktionen kommen nur hinten dazu, vorn steht also noch die eben erledigte.
             let _guard = self.pending_lock.lock().unwrap();
-            let mut list = self.pending_actions(account_id)?;
-            if list.first() == Some(&action) {
+            let mut list = self.queued(account_id)?;
+            if list.first() == Some(&queued) {
                 list.remove(0);
                 self.set_pending(account_id, &list)?;
             }
@@ -150,5 +190,12 @@ mod tests {
         assert!(json.contains("\"op\":\"seen\""));
         let back: Vec<Pending> = serde_json::from_str(&json).unwrap();
         assert_eq!(back, list);
+
+        // Einträge aus älteren Versionen ohne UIDVALIDITY bleiben lesbar.
+        let old: Vec<Queued> = serde_json::from_str(&json).unwrap();
+        assert_eq!(old[1], Queued { action: list[1].clone(), uid_validity: None });
+        let new = vec![Queued { action: list[0].clone(), uid_validity: Some(9) }];
+        let back: Vec<Queued> = serde_json::from_str(&serde_json::to_string(&new).unwrap()).unwrap();
+        assert_eq!(back, new);
     }
 }

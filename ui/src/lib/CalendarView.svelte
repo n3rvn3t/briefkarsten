@@ -356,7 +356,7 @@
 </div>
 
 <style>
-  .cal { flex: 1; display: flex; min-width: 0; min-height: 0; background: var(--pane); }
+  .cal { flex: 1; display: flex; min-width: 0; min-height: 0; position: relative; }
   .month { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 12px 16px 16px; }
   header { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; flex-wrap: wrap; }
   h2 { margin: 0; font-size: var(--fs-xl); font-weight: 600; min-width: 190px; }
@@ -374,7 +374,7 @@
   .grid { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto repeat(6, minmax(0, 1fr)); border-top: 1px solid var(--border); border-left: 1px solid var(--border); min-height: 0; }
   .wd { padding: 6px 8px; font-size: var(--fs-sm); font-weight: 600; color: var(--muted); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
   .day { display: flex; flex-direction: column; gap: 2px; padding: 4px; min-height: 0; overflow: hidden; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-  .day.other { background: color-mix(in srgb, var(--bg) 60%, transparent); }
+  .day.other { background: color-mix(in srgb, var(--bg) 35%, transparent); }
   .day.other .num { color: var(--muted); }
   .num { align-self: flex-start; min-width: 24px; height: 24px; padding: 0 6px; border-radius: var(--r-xl); font-size: var(--fs-md); }
   .num:hover { background: var(--hover); }
@@ -428,8 +428,8 @@
     background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid var(--accent);
     color: var(--accent); font-size: var(--fs-sm); font-weight: 600; padding: 2px 6px; user-select: none;
   }
-  .nowline { position: absolute; left: 0; right: 0; height: 2px; background: #d13438; pointer-events: none; }
-  .nowline::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: #d13438; }
+  .nowline { position: absolute; left: 0; right: 0; height: 2px; background: var(--danger); pointer-events: none; }
+  .nowline::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--danger); }
   .detail { width: 340px; flex: none; overflow-y: auto; padding: 16px 20px; border-left: 1px solid var(--border); }
   form { display: flex; flex-direction: column; gap: 10px; }
   .head { display: flex; align-items: center; justify-content: space-between; }
@@ -447,8 +447,8 @@
   .actions { display: flex; gap: 8px; }
   .actions button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 1px solid var(--border); border-radius: var(--r-md); }
   .actions .primary { background: var(--accent-base); border-color: var(--accent-base); color: #fff; }
-  .actions .danger { color: #c50f1f; }
+  .actions .danger { color: var(--danger); }
   .hint { display: flex; align-items: center; gap: 4px; margin: 0; font-size: var(--fs-sm); color: var(--muted); }
-  .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); }
+  .error { background: var(--error-bg); color: var(--error-text); padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); }
   .error.float { position: absolute; right: 24px; bottom: 24px; }
 </style>

@@ -145,7 +145,7 @@
   .seg button + button { border-left: 1px solid var(--border); }
   .seg button.sel { background: var(--accent-base); color: #fff; }
   .empty { padding: 24px; text-align: center; color: var(--muted); font-size: var(--fs-md); }
-  .error { margin: 0 18px 8px; background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); }
+  .error { margin: 0 18px 8px; background: var(--error-bg); color: var(--error-text); padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); }
   footer { display: flex; align-items: center; gap: 8px; padding: 10px 18px; border-top: 1px solid var(--border); }
   .count { flex: 1; font-size: var(--fs-md); color: var(--muted); }
   footer button { padding: 6px 14px; border: 1px solid var(--border); border-radius: var(--r-md); }

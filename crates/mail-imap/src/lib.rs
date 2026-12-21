@@ -37,6 +37,8 @@ pub struct ImapBackend {
     credentials: Credentials,
     session: Option<ImapSession>,
     selected: Option<String>,
+    /// UIDVALIDITY des geöffneten Ordners.
+    validity: Option<u32>,
     /// Gmail: Pfad von „Alle Nachrichten“ (`\All`), einmal je Verbindung ermittelt.
     /// `Some(None)`: kein Gmail oder kein solcher Ordner.
     gmail_all: Option<Option<String>>,
@@ -48,7 +50,7 @@ const GMAIL_ARCHIVED: &str = "X-GM-RAW \"-in:inbox\"";
 
 impl ImapBackend {
     pub fn new(account: Account, credentials: Credentials) -> Self {
-        Self { account, credentials, session: None, selected: None, gmail_all: None }
+        Self { account, credentials, session: None, selected: None, validity: None, gmail_all: None }
     }
 
     fn server(&self) -> Result<&ServerConfig> {
@@ -135,6 +137,7 @@ impl ImapBackend {
     async fn select(&mut self, folder: &str) -> Result<async_imap::types::Mailbox> {
         let mailbox = self.session()?.select(folder).await.map_err(proto)?;
         self.selected = Some(folder.to_string());
+        self.validity = mailbox.uid_validity;
         Ok(mailbox)
     }
 
@@ -793,6 +796,11 @@ impl MailBackend for ImapBackend {
         }
         let _ = self.session()?.unsubscribe(path).await;
         self.session()?.delete(path).await.map_err(proto)
+    }
+
+    async fn uid_validity(&mut self, folder: &str) -> Result<Option<u32>> {
+        self.ensure_selected(folder).await?;
+        Ok(self.validity)
     }
 
     async fn fetch_summaries(&mut self, folder: &str, ids: &[String]) -> Result<Vec<MessageSummary>> {

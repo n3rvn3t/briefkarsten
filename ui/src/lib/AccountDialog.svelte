@@ -275,7 +275,7 @@
   .waiting button { display: inline-flex; align-items: center; gap: 4px; padding: 5px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--pane); }
   .hint { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
   .link { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); padding: 2px 0; align-self: flex-start; }
-  .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .error { background: var(--error-bg); color: var(--error-text); padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); white-space: pre-wrap; overflow-wrap: anywhere; }
   .row-buttons { display: flex; gap: 8px; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
   .actions button { padding: 6px 14px; border-radius: var(--r-sm); border: 1px solid var(--border); }

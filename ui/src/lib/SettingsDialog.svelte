@@ -820,7 +820,7 @@
   .sub { margin: 8px 0 0 16px; padding-left: 14px; border-left: 2px solid var(--border); }
   .hint.good { display: flex; align-items: center; gap: 6px; color: #107c41; }
   :global(:root[data-theme="dark"]) .hint.good { color: #4cc38a; }
-  .hint.bad { color: #c50f1f; }
+  .hint.bad { color: var(--danger); }
   .hint .inline { margin-left: 6px; color: var(--accent); font-size: inherit; }
   .hint .inline:hover { text-decoration: underline; }
   .hint { margin: 8px 0 0; font-size: var(--fs-sm); color: var(--muted); line-height: 1.45; }
@@ -868,7 +868,7 @@
   .cache-actions button:hover:not(:disabled) { background: var(--hover); }
   .cache-actions button:disabled { opacity: 0.6; }
   .link { margin-top: 10px; color: var(--accent); font-size: var(--fs-md); }
-  .link-danger { margin-top: 10px; color: #c50f1f; font-size: var(--fs-md); }
+  .link-danger { margin-top: 10px; color: var(--danger); font-size: var(--fs-md); }
   .path code { font-size: var(--fs-sm); word-break: break-all; padding: 3px 6px; border-radius: var(--r-sm); background: var(--hover); }
   .row-btns { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
   .row-btns button:not(.link) { padding: 5px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: var(--fs-md); }
@@ -878,7 +878,7 @@
   .confirm span { flex-basis: 100%; }
   .confirm button { padding: 5px 12px; border: 1px solid var(--border); border-radius: var(--r-md); }
   .confirm .danger { background: #c50f1f; border-color: #c50f1f; color: #fff; }
-  .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: var(--r-md); font-size: var(--fs-md); margin-top: 8px; }
+  .error { background: var(--error-bg); color: var(--error-text); padding: 8px 10px; border-radius: var(--r-md); font-size: var(--fs-md); margin-top: 8px; }
   .textscale { width: auto; min-width: 140px; }
   .version { margin: 0 0 8px; color: var(--muted); }
   .version strong { color: var(--text); font-weight: 600; }
