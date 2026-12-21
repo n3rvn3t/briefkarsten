@@ -21,6 +21,23 @@ pub struct SafeHtml {
 
 /// Bereinigt `html`. `images` sind eingebettete Bilder: Content-ID → (MIME, Bytes).
 pub fn sanitize(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_remote: bool) -> SafeHtml {
+    clean(html, images, allow_remote, false)
+}
+
+/// Wie [`sanitize`], aber für den Editor. Der gehört zur Oberfläche selbst und nicht in einen
+/// abgeschotteten Rahmen: `<style>` und Stilangaben, die Adressen laden oder Elemente aus dem
+/// Editor herausheben, könnten sonst die Oberfläche verändern.
+pub fn sanitize_for_editor(html: &str, images: HashMap<String, (String, Vec<u8>)>) -> String {
+    clean(html, images, false, true).html
+}
+
+/// Stilangabe, die im Editor nichts zu suchen hat. `\\` leitet in CSS verschlüsselte Zeichen ein.
+fn style_escapes(style: &str) -> bool {
+    let s = style.to_ascii_lowercase();
+    ["url", "image", "position", "\\", "/*"].iter().any(|bad| s.contains(bad))
+}
+
+fn clean(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_remote: bool, editor: bool) -> SafeHtml {
     // Nur der Anfang (der Kopf); an einer Zeichengrenze schneiden.
     let cut = (0..=html.len().min(64 * 1024)).rev().find(|&i| html.is_char_boundary(i)).unwrap_or(0);
     let raw_lower = html[..cut].to_ascii_lowercase();
@@ -31,7 +48,7 @@ pub fn sanitize(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_re
         v.starts_with("http:") || v.starts_with("https:") || v.starts_with("//")
     };
 
-    let tags: HashSet<&str> = [
+    let mut tags: HashSet<&str> = [
         "a", "abbr", "address", "b", "big", "blockquote", "br", "caption", "center", "cite", "code", "col",
         "colgroup", "dd", "del", "div", "dl", "dt", "em", "font", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "i",
         "img", "ins", "kbd", "li", "mark", "ol", "p", "pre", "q", "s", "small", "span", "strike", "strong",
@@ -53,9 +70,15 @@ pub fn sanitize(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_re
     tag_attrs.insert("table", ["cellpadding", "cellspacing"].into_iter().collect());
     tag_attrs.insert("ol", ["start", "type"].into_iter().collect());
 
+    let mut dropped: HashSet<&str> = ["script", "noscript", "title", "head", "iframe", "object", "embed", "svg", "math"].into_iter().collect();
+    if editor {
+        tags.remove("style");
+        dropped.insert("style");
+    }
+
     let html = ammonia::Builder::default()
         .tags(tags)
-        .clean_content_tags(["script", "noscript", "title", "head", "iframe", "object", "embed", "svg", "math"].into_iter().collect())
+        .clean_content_tags(dropped)
         .generic_attributes(generic)
         .tag_attributes(tag_attrs)
         .url_schemes(["http", "https", "mailto", "data", "cid"].into_iter().collect())
@@ -85,6 +108,7 @@ pub fn sanitize(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_re
                     let l = value.trim().to_ascii_lowercase();
                     (l.starts_with("http:") || l.starts_with("https:") || l.starts_with("mailto:")).then(|| value.into())
                 }
+                (_, "style") if editor && style_escapes(value) => None,
                 _ => Some(value.into()),
             }
         })
@@ -93,7 +117,7 @@ pub fn sanitize(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_re
     // Die Mail kündigt per <meta name="color-scheme"> eine eigene dunkle Darstellung an. Das
     // Meta-Element fällt beim Bereinigen weg; als Stilregel bleibt die Angabe erhalten, damit
     // der dunkle Modus die Mail nicht umfärbt, sondern ihre eigenen Farben nutzt.
-    let html = if declares_dark(&raw_lower) { format!("<style>:root{{color-scheme:light dark}}</style>{html}") } else { html };
+    let html = if !editor && declares_dark(&raw_lower) { format!("<style>:root{{color-scheme:light dark}}</style>{html}") } else { html };
     SafeHtml { html, blocked_remote: blocked.load(Ordering::Relaxed) }
 }
 
@@ -118,8 +142,11 @@ fn percent_decode(s: &str) -> String {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(v);
+            // Byteweise lesen: Hinter dem „%“ kann ein Umlaut stehen, dort darf der Text nicht
+            // geteilt werden.
+            let hex = |c: u8| char::from(c).to_digit(16);
+            if let (Some(hi), Some(lo)) = (hex(b[i + 1]), hex(b[i + 2])) {
+                out.push((hi * 16 + lo) as u8);
                 i += 3;
                 continue;
             }
@@ -196,6 +223,20 @@ mod tests {
     fn keeps_styles_for_layout() {
         let s = sanitize(r#"<style>p{color:red}</style><p style="color:blue">x</p>"#, HashMap::new(), false);
         assert!(s.html.contains("p{color:red}") && s.html.contains("color:blue"));
+    }
+
+    #[test]
+    fn umlaut_hinter_prozentzeichen_stuerzt_nicht_ab() {
+        assert_eq!(percent_decode("%aä%C3%A4%"), "%aää%");
+        assert_eq!(percent_decode("%+1%é"), "%+1%é");
+        sanitize("<img src=\"cid:%aä\">", HashMap::new(), false);
+    }
+
+    #[test]
+    fn editor_bekommt_keine_fremden_stilregeln() {
+        let html = "<html><head><meta name=\"color-scheme\" content=\"dark\"></head><style>body{display:none}</style>\
+            <p style=\"color:red\">a</p><p style=\"position:fixed\">b</p><p style=\"background:u\\72l(https://x.de/z.png)\">c</p>";
+        assert_eq!(sanitize_for_editor(html, HashMap::new()), "<p style=\"color:red\">a</p><p>b</p><p>c</p>");
     }
 
     #[test]

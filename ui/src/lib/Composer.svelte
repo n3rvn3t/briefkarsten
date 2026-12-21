@@ -54,7 +54,7 @@
   function snapshot(): ComposeInit {
     return {
       ...start, accountId, to, cc, bcc, subject, bodyHtml: editor.innerHTML,
-      draftId: savedOnce ? draftId : null, replaceId,
+      draftId: savedOnce ? draftId : null, replaceId, importance, unsaved: dirty,
       files: files.map(({ name, mime, data }) => ({ name, mime, data })),
     };
   }

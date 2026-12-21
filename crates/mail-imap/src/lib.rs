@@ -455,6 +455,15 @@ fn summary_from_fetch(account: &str, folder: &str, f: &Fetch) -> Option<MessageS
 }
 
 /// Schlüsselwörter aus den Flags; Systemflags („\\…“) fallen weg.
+/// Suche nach Mails im Offline-Zeitraum, die lokal vorhanden sein sollten. `SINCE` meint den
+/// Eingang beim Server, aufgeräumt wird lokal aber nach dem Datum im Kopf der Mail. Darum muss
+/// auch das passen (mit einem Tag Abstand für Zeitzonen), sonst würde eine alte, erst kürzlich
+/// importierte Mail bei jedem Start gelöscht und wieder geladen.
+fn offline_query(since: chrono::NaiveDate) -> String {
+    let sent = since.succ_opt().unwrap_or(since);
+    format!("SINCE {} SENTSINCE {}", since.format("%-d-%b-%Y"), sent.format("%-d-%b-%Y"))
+}
+
 fn keywords(flags: &[Flag<'_>]) -> Vec<String> {
     let mut out: Vec<String> = flags
         .iter()
@@ -576,11 +585,17 @@ impl MailBackend for ImapBackend {
                             out.present_ids.push(uid.to_string());
                             out.flag_updates.push(FlagUpdate { id: uid.to_string(), seen: fl.contains(&Flag::Seen), flagged: fl.contains(&Flag::Flagged), keywords: keywords(&fl) });
                         }
-                        // Alles offline: was ein unterbrochener erster Abgleich nicht mehr
-                        // geschafft hat, holt die Engine über `fill_ids` nach.
-                        if since.is_none() {
-                            out.fill_ids = out.present_ids.clone();
-                        }
+                        // Was lokal da sein sollte, etwa weil ein erster Abgleich unterbrochen
+                        // wurde: Fehlendes holt die Engine über `fill_ids` nach.
+                        out.fill_ids = match since {
+                            None => out.present_ids.clone(),
+                            // Lehnt der Server diese Suche ab, klappt der Abgleich trotzdem.
+                            Some(d) => match session.uid_search(offline_query(d)).await {
+                                Ok(uids) => uids.into_iter().filter(|u| *u <= k.last_uid).map(|u| u.to_string()).collect(),
+                                Err(async_imap::error::Error::No(_) | async_imap::error::Error::Bad(_)) => Vec::new(),
+                                Err(e) => return Err(proto(e)),
+                            },
+                        };
                     }
                 }
                 None => {
@@ -918,6 +933,12 @@ mod tests {
         use std::borrow::Cow;
         let fl = [Flag::Seen, Flag::Custom(Cow::Borrowed("projekt")), Flag::Custom(Cow::Borrowed("\\Unknown")), Flag::Custom(Cow::Borrowed("$label1")), Flag::Custom(Cow::Borrowed("projekt"))];
         assert_eq!(keywords(&fl), ["$label1", "projekt"]);
+    }
+
+    #[test]
+    fn offline_suche_prueft_eingang_und_maildatum() {
+        let d = chrono::NaiveDate::from_ymd_opt(2026, 1, 31).unwrap();
+        assert_eq!(offline_query(d), "SINCE 31-Jan-2026 SENTSINCE 1-Feb-2026");
     }
 
     #[test]

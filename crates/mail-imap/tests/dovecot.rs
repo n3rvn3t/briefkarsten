@@ -334,3 +334,31 @@ async fn fetch_older_pages_backwards() {
     assert!(imap.fetch_older(&folder, now, &known, 10).await.unwrap().is_empty());
     imap.delete_folder(&folder).await.unwrap();
 }
+
+/// Mit begrenztem Offline-Zeitraum nennt auch ein Folgeabgleich, was lokal da sein sollte.
+/// Eine frisch abgelegte Mail mit altem Datum gehört nicht dazu, weil sie lokal aufgeräumt wird.
+#[tokio::test]
+async fn folgeabgleich_nennt_mails_im_offline_zeitraum() {
+    let Some((mut account, creds, _)) = setup() else {
+        eprintln!("BRIEFKARSTEN_TEST_IMAP nicht gesetzt, Test übersprungen");
+        return;
+    };
+    let _serial = SERIAL.lock().await;
+    account.offline_months = 1;
+    let mut imap = ImapBackend::new(account, creds);
+    imap.connect().await.unwrap();
+    let folder = format!("Zeitraum{}", std::process::id());
+    imap.create_folder(&folder).await.unwrap();
+    let now = chrono::Utc::now();
+    for (subject, days) in [("Neu", 2), ("Alt", 400)] {
+        let date = (now - chrono::Duration::days(days)).to_rfc2822();
+        let raw = format!("From: t@example.org\r\nSubject: {subject}\r\nDate: {date}\r\n\r\nText\r\n");
+        imap.append(&folder, raw.as_bytes(), true).await.unwrap();
+    }
+    let first = imap.sync_folder(&folder, None).await.unwrap();
+    let new = first.new_messages.iter().find(|m| m.subject == "Neu").unwrap();
+    let next = imap.sync_folder(&folder, first.state).await.unwrap();
+    assert_eq!(next.present_ids.len(), 2);
+    assert_eq!(next.fill_ids, [new.id.clone()]);
+    imap.delete_folder(&folder).await.unwrap();
+}

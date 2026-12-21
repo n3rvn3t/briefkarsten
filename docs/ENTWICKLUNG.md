@@ -145,7 +145,11 @@ mit einem Backend, das ohne Netz nicht verbindet), Postausgang mit Sendezeitpunk
 `crates/mail-store/src/lib.rs` und die Desktop-Dateien für den Taskleisten-Zähler in
 `src-tauri/src/tray.rs`, die Fehlerarten für die Statusanzeige in
 `src-tauri/src/engine/status.rs` und „möglicherweise gesendet“ (`outbox_stop`) in
-`crates/mail-store/src/lib.rs`. In der Oberfläche
+`crates/mail-store/src/lib.rs`. Seit 0.3.7 prüft `engine.rs` mit nachgestelltem Server, dass
+eine Mail auf allen Sendewegen zugleich nur einmal rausgeht, dass abgelehntes Verschieben die
+Mail zurückbringt und der Abgleich Fehlendes nachholt; `cache.rs` prüft das Beiseitelegen
+unlesbarer Dateien und `lib.rs`, dass die Liste riskanter Anhänge zu `attachments.ts` passt.
+Den Offline-Zeitraum im Folgeabgleich prüft `crates/mail-imap/tests/dovecot.rs` am echten Server. In der Oberfläche
 prüft `settings.test.ts` unter anderem die Zähler je Ordner (Standard „Entwürfe“ = alle). Weiter
 prüfen `darkmail.test.ts` (dunkler Modus für Mails, mit jsdom), `avatar.test.ts`
 (gleiche Avatare wie das Rust-Crate), `quit.test.ts` (Beenden mit Rückfrage) und

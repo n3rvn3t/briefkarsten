@@ -167,8 +167,7 @@ impl Vault {
             .map_err(verr)?;
         let file = VaultFile { header, nonce: B64.encode(nonce), ciphertext: B64.encode(ct) };
         let tmp = self.path.with_extension("tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(&file).map_err(verr)?).map_err(verr)?;
-        std::fs::rename(&tmp, &self.path).map_err(verr)
+        crate::write_atomic(&tmp, &self.path, &serde_json::to_vec_pretty(&file).map_err(verr)?).map_err(verr)
     }
 }
 

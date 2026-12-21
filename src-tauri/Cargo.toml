@@ -27,6 +27,7 @@ mail-store.workspace = true
 mail-pst.workspace = true
 avatar.workspace = true
 tokio = { workspace = true, features = ["sync", "time"] }
+futures = "0.3"
 getrandom = "0.4"
 tauri-plugin-opener = "2"
 url = "2.5.9"

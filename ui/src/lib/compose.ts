@@ -37,7 +37,9 @@ export function initFromDraft(m: Message): ComposeInit {
     bcc: list(m.draft?.bcc ?? []),
     subject: m.summary.subject,
     bodyHtml: m.draft?.html ?? text,
-    inReplyTo: null,
+    // Die letzte Bezugnahme ist die Mail, auf die geantwortet wird; ohne sie ginge der
+    // Zusammenhang der Unterhaltung verloren.
+    inReplyTo: m.references.at(-1) ?? null,
     references: m.references,
     draftId: m.draft?.id ?? null,
     // Fremde Entwürfe (ohne unsere Kennung) werden beim Speichern ersetzt.

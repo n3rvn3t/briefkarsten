@@ -85,7 +85,7 @@ Beim ersten Start wählt man, wo die Zugangsdaten liegen:
   abgeleitet; die Kopfdaten sind als AAD an den Geheimtext gebunden. Bei jedem
   Start fragt Briefkarsten nach dem Passwort. Ohne Passwort keine Wiederherstellung.
 - **Schlüsselbund des Rechners**: wie die installierte Version. Auf einem anderen
-  Rechner fehlt der Schlüssel; der Cache wird dann verworfen und neu geladen,
+  Rechner fehlt der Schlüssel; der Cache wird dann beiseitegelegt und neu geladen,
   die Konten müssen neu angemeldet werden.
 
 ## Darstellung
@@ -332,7 +332,11 @@ Task-Manager oben.
 ## Datenfluss
 
 1. Senden legt die Mail sofort in den Postausgang (`Engine::queue`) und sendet sie
-   im Hintergrund (`deliver_queued`); ein Eintrag wird nie doppelt gesendet.
+   im Hintergrund (`deliver_queued`). Alle Wege zum Server (sofort, `send_due`, `flush_outbox`,
+   „Jetzt senden“) reservieren den Eintrag vorher mit `claim`, damit ihn nur einer sendet und
+   „Rückgängig“ nicht dazwischengerät. `submit` entfernt ihn direkt nach der Übergabe an den
+   Postausgangsserver; erst danach legt `file_sent` die Mail in „Gesendete Elemente“ ab
+   (0.3.7). Danach gleicht `sync_sent` nur diesen Ordner ab.
    Seit 0.3.6 trägt jeder Eintrag `send_at` (Spalte im Postausgang, 0 = sofort). Für
    „Senden rückgängig“ setzt `send_message` ihn einige Sekunden in die Zukunft und wartet
    selbst; `undo_send` hält den Eintrag fest (`held`), danach holt die Oberfläche ihn mit
@@ -344,7 +348,11 @@ Task-Manager oben.
    verhindert doppelte Abgleiche. IDLE wird alle fünf Minuten erneuert.
 2. Die Engine in `src-tauri` gleicht jedes Konto ab (IMAP IDLE für den
    Posteingang, sonst alle fünf Minuten und beim Öffnen eines Ordners). Je Konto
-   gibt es eine Verbindung für Benutzeraktionen und eine für den Hintergrund.
+   gibt es eine Verbindung für Benutzeraktionen und eine für den Hintergrund. `sync_all`
+   gleicht seit 0.3.7 alle Konten gleichzeitig ab. Ein Folgeabgleich nennt in `fill_ids`
+   alle Mails im Offline-Zeitraum (`SINCE` und `SENTSINCE`), `fill_gaps` holt davon, was
+   lokal fehlt, außer gerade Verschobenem oder Gelöschtem (`gone`). `apply_sync` meldet, ob
+   sich etwas geändert hat; nur dann lädt die Oberfläche ihre Liste neu.
 3. Neue Mails landen über `mail-store` im verschlüsselten Cache; die App sendet
    Events (`mail://changed`, `mail://new`, `mail://progress`, `mail://outbox`,
    `mail://sync` für Beginn und Ende eines Abgleichs, `mail://error`, `mail://online`) ans Frontend.
@@ -414,8 +422,10 @@ Task-Manager oben.
     fehlgeschlagen“ oder bei OAuth das Erneuern des Tokens), merkt `defer` die Aktion
     unter `pending_actions:<Konto>` in `local.db` und meldet Erfolg. `replay_pending`
     sendet sie vor jedem Abgleich (`sync_account`, `sync_inbox`, `sync_folder`) in
-    derselben Reihenfolge; ohne Verbindung bleibt der Rest liegen, vom Server abgelehnte
-    Aktionen entfallen. Eine Anzeige der wartenden Aktionen gibt es noch nicht.
+    derselben Reihenfolge. Eine Aktion verlässt die Liste erst, wenn der Server sie ausgeführt
+    oder abgelehnt hat; ohne Verbindung oder bei abgelehnter Anmeldung bleibt sie liegen.
+    Lehnt der Server ein Verschieben oder Löschen ab, setzt `settle_local` die Mail samt Text
+    wieder ein, bei nachgeholten Aktionen holt `bring_back` sie vom Server (0.3.7). Eine Anzeige der wartenden Aktionen gibt es noch nicht.
 17. Fehlende Sonderordner (0.3.6): Neue Postfächer (etwa bei Mittwald) haben oft nur Posteingang
     und Junk; Gesendet, Entwürfe und Papierkorb legt sonst erst das Mailprogramm an.
     `ensure_special_folders` legt beim ersten vollen Abgleich je Programmstart fehlende Ordner
@@ -425,7 +435,9 @@ Task-Manager oben.
     - Fristen: Ordnerliste, Abgleich eines Ordners, Nachladen von Kopfdaten und Vorladen von
       Texten im Hintergrund haben je 120 Sekunden (`SYNC_TIMEOUT`), Verbindungsaufbau samt
       TLS und Anmeldung 45 Sekunden (`CONNECT_TIMEOUT`). Danach wird die Verbindung verworfen
-      und „Zeitüberschreitung“ gemeldet, nie endlos „läuft“. Eine abgerissene Verbindung
+      und „Zeitüberschreitung“ gemeldet, nie endlos „läuft“. Gelesen, Markieren, Verschieben
+      und Löschen haben 45 Sekunden (`QUICK_TIMEOUT`), dann wandern sie in die
+      Offline-Warteschlange; Downloads haben keine Frist. Eine abgerissene Verbindung
       wird nach dem zweiten Fehlversuch getrennt, damit der nächste Befehl neu verbindet.
     - Fehlerarten: `mail-imap` meldet abgerissene Verbindungen (IO-Fehler, „connection
       lost“) als Verbindungsfehler statt als Protokollfehler, ebenso einen Abbruch während
@@ -516,13 +528,18 @@ Task-Manager oben.
   (AES-256-CBC mit HMAC-SHA512 je Seite), Kontakte und Kalender in `local.db`.
   Jeder 256-Bit-Schlüssel wird zufällig erzeugt und im Schlüsselbund oder Tresor
   abgelegt. Es gibt keine unverschlüsselten Mailkopien auf der Platte;
-  `secure_delete` überschreibt gelöschte Daten. Vor dem ersten Öffnen ruft
+  `secure_delete` überschreibt gelöschte Daten. Passt der Schlüssel nicht oder ist die Datei
+  beschädigt, legt `cache.rs` sie als `….db.defekt` daneben und beginnt neu; andere Fehler
+  (gesperrt, nicht lesbar) werden nur gemeldet. Die beiseitegelegte Datei verschwindet mit
+  dem Konto. Ein Teilindex über ungelesene Mails (`messages_unread`) beschleunigt die Zähler
+  der Ordnerliste. Vor dem ersten Öffnen ruft
   `mail-store` `OPENSSL_init_crypto` mit `OPENSSL_INIT_NO_ATEXIT` auf (seit 0.3.6):
   Sonst räumt sich OpenSSL beim Beenden per atexit auf, während andere Threads noch
   schreiben, und SQLCipher meldet „RAND_bytes() returned 0“ (wahrscheinliche Ursache,
   nicht nachgestellt).
 - **Konto-Konfiguration** (`accounts.json`) enthält nur Server, Ports und
-  Benutzernamen, keine Geheimnisse.
+  Benutzernamen, keine Geheimnisse. Sie und der Tresor werden mit `mail_auth::write_atomic`
+  geschrieben: erst sicher auf die Platte, dann umbenannt.
 - **Netzwerk**: nur TLS oder STARTTLS, Klartext-Verbindungen werden abgelehnt. TLS läuft über rustls mit dem Kryptoanbieter ring
   (IMAP, OAuth-Abrufe, SMTP über lettre). rustls markiert ring seit 0.23.48 als veraltet,
   weil er keine Post-Quanten-Schlüsselvereinbarung kann; die Verbindungen selbst sind
@@ -538,6 +555,8 @@ Task-Manager oben.
   sie zu einer bekannten Marke gehört; „news.de.shop.com“ ist eine gewöhnliche Subdomain.
   Domainnamen mit Spam-Wörtern (Casino, Bonus …) geben zwei Punkte, und wirkt die Mail
   selbst verdächtig (Phishing- oder Spam-Hinweis), gibt jeder Link einen Punkt mehr.
+  Entwürfe im Editor stehen nicht in diesem Rahmen und werden mit `sanitize_for_editor`
+  strenger bereinigt (keine `<style>`-Blöcke, keine Adressen oder Positionen in Stilangaben).
 - **Spam-Verdacht** (`mail_core::phishing::spam_reasons`, Punktwertung, Hinweis ab drei
   Punkten): Spam-Wörter in Betreff oder Anzeigename (zwei Punkte, ab zwei verschiedenen
   drei), Anzeigename ohne Bezug zur Adresse (ein Punkt), weder DKIM noch DMARC vom eigenen
@@ -560,8 +579,9 @@ Task-Manager oben.
 - **Anhänge speichern**: Ein Systemdialog (`tauri-plugin-dialog`) fragt nach dem
   Ziel; der zuletzt gewählte Ordner gilt für die laufende Sitzung als Vorgabe.
   „Im Ordner zeigen“ öffnet nur den Download-Ordner oder Dateien, die in dieser
-  Sitzung über den Dialog gespeichert wurden. Programme und Skripte werden nie
-  direkt geöffnet, nur gespeichert.
+  Sitzung über den Dialog gespeichert wurden. Programme, Skripte, Verknüpfungen,
+  Installationspakete und Office-Dateien mit Makros werden nie direkt geöffnet, nur
+  gespeichert (`RISKY` in `src-tauri/src/lib.rs`, gleiche Liste in `ui/src/lib/attachments.ts`).
 - **Updates** werden nur installiert, wenn die Signatur zu `src-tauri/updater.pub` passt.
 
 ## Google (Gmail) und Microsoft OAuth2

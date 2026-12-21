@@ -11,6 +11,7 @@
   import Avatar from "./lib/Avatar.svelte";
   import Composer from "./lib/Composer.svelte";
   import { initCompose, initFromDraft, type ComposeInit, type ComposeMode } from "./lib/compose";
+  import { isRisky } from "./lib/attachments";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
   import QuitDialog from "./lib/QuitDialog.svelte";
   import { detachedComposers, openComposerCount, quitQuestion, saveDetached, saveOpenComposers } from "./lib/quit";
@@ -297,13 +298,10 @@
     }
   }
 
-  // Dateiendungen, die Programme oder Skripte sein können (wie RISKY im Backend).
-  const RISKY_EXT = /\.(exe|msi|msp|desktop|bat|cmd|com|scr|pif|cpl|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|lnk|reg|jar|dll|sh|run|app|dmg|pkg|deb|rpm|appimage|iso|img|vhd|vhdx|docm|xlsm|pptm|one)$/i;
-
   // Klick auf einen Anhang: erst fragen, ob öffnen oder speichern.
   function askAtt(a: { part: number; name: string; size: number }) {
     if (!open) return;
-    const risky = RISKY_EXT.test(a.name);
+    const risky = isRisky(a.name);
     const from = open.summary.from.name ? `${open.summary.from.name} <${open.summary.from.email}>` : open.summary.from.email;
     prompt = {
       title: `Anhang „${a.name}“`,
@@ -632,7 +630,10 @@
   }
 
   async function loadFolders(accountId: string) {
-    folders[accountId] = await api.listFolders(accountId);
+    const seq = (folderSeq[accountId] = (folderSeq[accountId] ?? 0) + 1);
+    const list = await api.listFolders(accountId);
+    if (seq !== folderSeq[accountId]) return;
+    folders[accountId] = list;
     if (!current && !unified) {
       const inbox = folders[accountId].find((f) => f.role === "inbox");
       if (inbox) await selectFolder(accountId, inbox.path);
@@ -645,11 +646,15 @@
       return p ? [{ account: a.id, folder: p }] : [];
     });
 
+  // Antworten können sich überholen: Nur die zuletzt angefragte Liste darf angezeigt werden.
+  let listSeq = 0;
+  const folderSeq: Record<string, number> = {};
   async function loadMessages() {
     if (results) return;
+    const seq = ++listSeq;
     if (unified) {
       const lists = await Promise.all(inboxes().map((i) => api.listMessages(i.account, i.folder, 0, listLimit)));
-      if (unified && !results) {
+      if (unified && !results && seq === listSeq) {
         messages = lists.flat().sort((a, b) => b.date.localeCompare(a.date));
         localMore = lists.some((l) => l.length >= listLimit);
       }
@@ -662,6 +667,7 @@
       return;
     }
     const list = await api.listMessages(account, folder, 0, listLimit);
+    if (seq !== listSeq) return;
     if (current?.account === account && current.folder === folder) localMore = list.length >= listLimit;
     if (!results && current?.account === account && current.folder === folder) messages = list;
     if (isSnoozeFolder(account, folder)) {
@@ -2361,7 +2367,7 @@
     {:else if loadingMessage}
       <div class="placeholder">Nachricht wird geladen …</div>
     {:else}
-      <div class="placeholder">Wählen Sie ein Element aus, um es zu lesen.</div>
+      <div class="placeholder">Wähle eine Nachricht aus, um sie zu lesen.</div>
     {/if}
   </article>
 {/snippet}

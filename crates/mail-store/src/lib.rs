@@ -116,6 +116,10 @@ const LOCAL_TAGS: &str = "CREATE TABLE IF NOT EXISTS local_tags (
 const FAVICONS: &str = "CREATE TABLE IF NOT EXISTS favicons (
     domain TEXT PRIMARY KEY, fetched INTEGER NOT NULL, mime TEXT NOT NULL DEFAULT '', data BLOB);";
 
+/// Kleiner Index nur über ungelesene Mails: Die Ordnerliste zählt sie nach jeder Änderung für
+/// jeden Ordner. Ohne ihn liest SQLite dafür alle Mails des Kontos. Rein additiv.
+const UNREAD_INDEX: &str = "CREATE INDEX IF NOT EXISTS messages_unread ON messages(account_id, folder) WHERE seen = 0;";
+
 /// Zwischengespeichertes Favicon: Abrufzeit (Unix-Sekunden) und Bild (Typ, Bytes) oder keins.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CachedFavicon {
@@ -282,8 +286,13 @@ impl Store {
         // Rohschlüssel (x'…') statt Passphrase: keine Schlüsselableitung nötig.
         conn.execute_batch(&format!("PRAGMA key = \"x'{}'\";", hex(key)))?;
         // Erster echter Zugriff prüft den Schlüssel.
-        if conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0)).is_err() {
-            return Err(StoreError::WrongKey);
+        // Nur „keine Datenbank“ heißt falscher Schlüssel oder beschädigt. Ist die Datei gesperrt oder
+        // die Platte nicht lesbar, bleibt es beim Datenbankfehler, sonst gälte der Inhalt als wertlos.
+        if let Err(e) = conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0)) {
+            return Err(match e.sqlite_error_code() {
+                Some(rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt) => StoreError::WrongKey,
+                _ => e.into(),
+            });
         }
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
@@ -336,6 +345,7 @@ impl Store {
         }
         conn.execute_batch(LOCAL_TAGS)?;
         conn.execute_batch(FAVICONS)?;
+        conn.execute_batch(UNREAD_INDEX)?;
         if version < SCHEMA_VERSION {
             conn.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
         }
@@ -438,7 +448,9 @@ impl Store {
     }
 
     /// Übernimmt das Ergebnis eines Ordnerabgleichs in einer Transaktion.
-    pub fn apply_sync(&mut self, account_id: &str, folder: &str, sync: &FolderSync) -> Result<()> {
+    /// Gibt zurück, ob sich an den angezeigten Mails etwas geändert hat.
+    pub fn apply_sync(&mut self, account_id: &str, folder: &str, sync: &FolderSync) -> Result<bool> {
+        let mut changed = sync.reset || !sync.new_messages.is_empty();
         let tx = self.conn.transaction()?;
         {
             if sync.reset {
@@ -456,13 +468,18 @@ impl Store {
                     "DELETE FROM bodies WHERE account_id=?1 AND folder=?2 AND id NOT IN (SELECT id FROM present)",
                     params![account_id, folder],
                 )?;
-                tx.execute(
+                changed |= tx.execute(
                     "DELETE FROM messages WHERE account_id=?1 AND folder=?2 AND id NOT IN (SELECT id FROM present)",
                     params![account_id, folder],
+                )? > 0;
+                // Nur zählen, was sich wirklich geändert hat: Der Server meldet bei jedem Abgleich die
+                // Flags aller Mails, die Oberfläche soll ihre Liste deshalb aber nicht neu laden.
+                let mut upd = tx.prepare(
+                    "UPDATE messages SET seen=?4, flagged=?5, keywords=?6 WHERE account_id=?1 AND folder=?2 AND id=?3
+                     AND (seen<>?4 OR flagged<>?5 OR keywords<>?6)",
                 )?;
-                let mut upd = tx.prepare("UPDATE messages SET seen=?4, flagged=?5, keywords=?6 WHERE account_id=?1 AND folder=?2 AND id=?3")?;
                 for u in &sync.flag_updates {
-                    upd.execute(params![account_id, folder, u.id, u.seen, u.flagged, u.keywords.join(" ")])?;
+                    changed |= upd.execute(params![account_id, folder, u.id, u.seen, u.flagged, u.keywords.join(" ")])? > 0;
                 }
             }
             let mut ins = tx.prepare(
@@ -484,7 +501,7 @@ impl Store {
             }
         }
         tx.commit()?;
-        Ok(())
+        Ok(changed)
     }
 
     // ---------- Adressbuch ----------
@@ -984,6 +1001,11 @@ impl Store {
         Ok(())
     }
 
+    pub fn remove_value(&mut self, key: &str) -> Result<()> {
+        self.conn.execute("DELETE FROM kv WHERE key=?1", [key])?;
+        Ok(())
+    }
+
     // ---- Favicons ----
 
     pub fn favicon(&self, domain: &str) -> Result<Option<CachedFavicon>> {
@@ -1352,6 +1374,22 @@ mod tests {
         s.set_value("rules", "[1]").unwrap();
         s.set_value("rules", "[2]").unwrap();
         assert_eq!(s.get_value("rules").unwrap().as_deref(), Some("[2]"));
+    }
+
+    #[test]
+    fn abgleich_meldet_nur_echte_aenderungen() {
+        let mut s = Store::in_memory().unwrap();
+        s.upsert(&[msg("1", 100, false)]).unwrap();
+        let sync = |seen| FolderSync {
+            present_ids: vec!["1".into()],
+            flag_updates: vec![FlagUpdate { id: "1".into(), seen, flagged: false, keywords: vec![] }],
+            ..Default::default()
+        };
+        let m = msg("1", 100, false);
+        assert!(!s.apply_sync(&m.account_id, &m.folder, &sync(false)).unwrap());
+        assert!(s.apply_sync(&m.account_id, &m.folder, &sync(true)).unwrap());
+        assert!(!s.apply_sync(&m.account_id, &m.folder, &sync(true)).unwrap());
+        assert!(s.apply_sync(&m.account_id, &m.folder, &FolderSync::default()).unwrap(), "auf dem Server gelöscht");
     }
 
     #[test]

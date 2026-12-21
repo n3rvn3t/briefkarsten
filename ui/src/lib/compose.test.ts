@@ -163,5 +163,8 @@ describe("Wichtigkeit", () => {
     expect(buildDraft(init, "a@b.de", "", "", "x", ed).draft.importance).toBe("normal");
     const m = { summary: { account_id: "a1", folder: "Drafts", id: "1", subject: "x", importance: "low" }, to: [], cc: [], references: [], text_body: "t", draft: null } as unknown as Message;
     expect(initFromDraft(m).importance).toBe("low");
+    // Ein weiterbearbeiteter Entwurf bleibt eine Antwort auf dieselbe Mail.
+    expect(initFromDraft(m).inReplyTo).toBeNull();
+    expect(initFromDraft({ ...m, references: ["r1@x", "r2@x"] }).inReplyTo).toBe("r2@x");
   });
 });

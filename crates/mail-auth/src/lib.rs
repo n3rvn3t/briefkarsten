@@ -15,6 +15,17 @@ pub mod secrets;
 pub mod vault;
 pub mod web;
 
+/// Schreibt `data` nach `tmp`, wartet, bis es auf der Platte liegt, und benennt erst dann um.
+/// Ohne das Warten kann nach einem Stromausfall eine leere Datei unter dem Zielnamen stehen.
+pub fn write_atomic(tmp: &std::path::Path, path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write as _;
+    let mut f = std::fs::File::create(tmp)?;
+    f.write_all(data)?;
+    f.sync_all()?;
+    drop(f);
+    std::fs::rename(tmp, path)
+}
+
 pub mod google {
     pub const AUTHORIZE_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
     pub const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";

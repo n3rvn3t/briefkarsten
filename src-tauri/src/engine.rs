@@ -38,8 +38,9 @@ pub struct Engine {
     /// Je Konto zwei Verbindungen: eine für Bedienung (Mail öffnen, verschieben …) und eine
     /// für den Abgleich im Hintergrund. So muss ein Klick nie auf einen langen Download warten.
     connections: StdMutex<HashMap<(AccountId, Lane), Shared<Box<dyn MailBackend>>>>,
-    /// OAuth-Zugriffstokens, nur im Speicher.
-    tokens: Mutex<HashMap<AccountId, TokenSet>>,
+    /// OAuth-Zugriffstokens, nur im Speicher. Je Konto ein eigenes Schloss: Erneuert eines gerade
+    /// sein Token über ein langsames Netz, warten die anderen nicht mit.
+    tokens: StdMutex<HashMap<AccountId, Shared<Option<TokenSet>>>>,
     /// Postausgang-Einträge, die gerade im Editor bearbeitet werden: nicht automatisch senden.
     held: StdMutex<HashSet<(AccountId, i64)>>,
     /// Schützt die Offline-Warteschlange beim Lesen und Zurückschreiben.
@@ -58,12 +59,22 @@ pub struct Engine {
     signed_out: StdMutex<HashSet<AccountId>>,
     /// Konten, bei denen fehlende Sonderordner schon einmal angelegt wurden (je Programmstart).
     folders_ensured: StdMutex<HashSet<AccountId>>,
+    /// Gerade verschobene oder gelöschte Mails (Konto, Ordner, ID). Bis der Server sie auch
+    /// aus dem Ordner genommen hat, holt der Abgleich sie nicht als „fehlend“ zurück.
+    gone: StdMutex<HashSet<(AccountId, String, String)>>,
+    /// Je Konto ein Schloss, damit gemerkte Offline-Aktionen nur einmal nachgeholt werden.
+    replay_locks: StdMutex<HashMap<AccountId, Arc<Mutex<()>>>>,
+    sender: SenderFor,
 }
 
 /// Ab dieser Pause wird eine Verbindung vor dem nächsten Befehl geprüft.
 const STALE_AFTER: Duration = Duration::from_secs(60);
 /// Höchstdauer für das Ablegen in „Gesendete Elemente“ je Versuch.
 const APPEND_TIMEOUT: Duration = Duration::from_secs(45);
+/// Höchstdauer für kurze Befehle, auf die jemand wartet (Gelesen, Markieren, Verschieben,
+/// Löschen). Antwortet der Server nicht, wird die Aktion gemerkt und später nachgeholt.
+/// Downloads haben keine Frist, weil große Anhänge über langsame Netze dauern dürfen.
+const QUICK_TIMEOUT: Duration = Duration::from_secs(45);
 /// Höchstdauer für jeden Schritt eines Abgleichs (Ordnerliste, ein Ordner, ein Paket).
 /// Nichts, was als „läuft“ angezeigt wird, darf ewig warten.
 const SYNC_TIMEOUT: Duration = Duration::from_secs(120);
@@ -78,6 +89,12 @@ pub struct UndoMove {
     pub folder: String,
     pub target: String,
     pub message_id: String,
+}
+
+/// Eine lokal herausgenommene Mail samt Inhalt (siehe `Engine::take_local`).
+struct Taken {
+    summary: MessageSummary,
+    body: Option<Vec<u8>>,
 }
 
 /// Ergebnis von Verschieben, Archivieren, Junk und Löschen.
@@ -122,7 +139,23 @@ pub trait Notify: Send + Sync {
     fn online(&self, _account_id: &str) {}
 }
 
-/// Ausgang eines Versandversuchs.
+/// Reservierung eines Postausgang-Eintrags (siehe `Engine::claim`); endet mit dem Verwerfen.
+struct Claim<'a> {
+    engine: &'a Engine,
+    key: (AccountId, i64),
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        self.engine.sending.lock().unwrap().remove(&self.key);
+    }
+}
+
+/// Baut den Versand für einen Postausgangsserver (in Tests austauschbar).
+type SenderFor = fn(ServerConfig, Credentials) -> Box<dyn MailSender>;
+
+/// Ausgang eines Versandversuchs, der nicht geklappt hat.
+#[derive(Debug)]
 enum Delivery {
     /// Server nicht erreichbar: später erneut versuchen.
     Offline(String),
@@ -182,7 +215,7 @@ impl Engine {
             account_file,
             secrets,
             connections: StdMutex::new(HashMap::new()),
-            tokens: Mutex::new(HashMap::new()),
+            tokens: StdMutex::new(HashMap::new()),
             held: StdMutex::new(HashSet::new()),
             pending_lock: StdMutex::new(()),
             sending: StdMutex::new(HashSet::new()),
@@ -190,6 +223,9 @@ impl Engine {
             last_used: StdMutex::new(HashMap::new()),
             signed_out: StdMutex::new(HashSet::new()),
             folders_ensured: StdMutex::new(HashSet::new()),
+            gone: StdMutex::new(HashSet::new()),
+            replay_locks: StdMutex::new(HashMap::new()),
+            sender: |server, credentials| Box::new(SmtpSender { server, credentials }),
         })
     }
 
@@ -199,6 +235,10 @@ impl Engine {
 
     fn account(&self, id: &str) -> R<Account> {
         self.accounts().into_iter().find(|a| a.id == id).ok_or_else(|| format!("Konto {id} unbekannt"))
+    }
+
+    fn token(&self, account_id: &str) -> Shared<Option<TokenSet>> {
+        self.tokens.lock().unwrap().entry(account_id.to_string()).or_default().clone()
     }
 
     /// Zugangsdaten für die nächste Anmeldung. Bei OAuth wird das Zugriffstoken
@@ -212,8 +252,9 @@ impl Engine {
                 Ok(Credentials::Password { username: username.clone(), password })
             }
             AuthMethod::OAuth2 { provider, username } => {
-                let mut tokens = self.tokens.lock().await;
-                if let Some(t) = tokens.get(&account.id).filter(|t| !t.is_expired(oauth::now())) {
+                let slot = self.token(&account.id);
+                let mut token = slot.lock().await;
+                if let Some(t) = token.as_ref().filter(|t| !t.is_expired(oauth::now())) {
                     return Ok(Credentials::OAuth2 { username: username.clone(), access_token: t.access_token.clone() });
                 }
                 let refresh = secrets::load_refresh_token(self.secrets.as_ref(), &account.id)
@@ -225,7 +266,7 @@ impl Engine {
                     secrets::store_refresh_token(self.secrets.as_ref(), &account.id, new).map_err(err)?;
                 }
                 let creds = Credentials::OAuth2 { username: username.clone(), access_token: fresh.access_token.clone() };
-                tokens.insert(account.id.clone(), fresh);
+                *token = Some(fresh);
                 Ok(creds)
             }
         }
@@ -305,7 +346,7 @@ impl Engine {
         let creds = Credentials::OAuth2 { username: email.clone(), access_token: login.tokens.access_token.clone() };
         let folders = Self::verify(&account, creds).await?;
         secrets::store_refresh_token(self.secrets.as_ref(), &account.id, &refresh).map_err(err)?;
-        self.tokens.lock().await.insert(account.id.clone(), login.tokens);
+        *self.token(&account.id).lock().await = Some(login.tokens);
         self.clear_signed_out(Some(&account.id));
         self.save_new_account(account, folders)
     }
@@ -517,7 +558,9 @@ impl Engine {
             list.retain(|a| a.id != id);
             self.account_file.save(&list)?;
         }
-        self.tokens.lock().await.remove(id);
+        self.tokens.lock().unwrap().remove(id);
+        self.gone.lock().unwrap().retain(|(a, _, _)| a != id);
+        self.forget_pending(id)?;
         secrets::forget_account(self.secrets.as_ref(), id).map_err(err)?;
         self.stores.remove(id)
     }
@@ -607,7 +650,7 @@ impl Engine {
                 if matches!(e, MailError::Auth(_)) {
                     // OAuth: Das Token kann widerrufen sein, also einmal ein frisches holen.
                     if oauth && attempt == 0 {
-                        self.tokens.lock().await.remove(&account.id);
+                        self.forget_token(&account.id).await;
                         continue;
                     }
                     self.sign_out(&account.id);
@@ -665,7 +708,7 @@ impl Engine {
 
     /// Verwirft das zwischengespeicherte OAuth-Zugriffstoken; das nächste wird frisch geholt.
     pub async fn forget_token(&self, account_id: &str) {
-        self.tokens.lock().await.remove(account_id);
+        *self.token(account_id).lock().await = None;
     }
 
     pub fn is_signed_out(&self, account_id: &str) -> bool {
@@ -770,7 +813,7 @@ impl Engine {
         self.db(account_id)?.lock().unwrap().set_seen(account_id, folder, id, seen).map_err(err)?;
         let (f, i) = (folder.to_string(), id.to_string());
         let r = self
-            .with_backend(account_id, |b| {
+            .with_backend_on(account_id, Lane::User, Some(QUICK_TIMEOUT), |b| {
                 let (f, i) = (f.clone(), i.clone());
                 Box::pin(async move { b.set_seen(&f, &i, seen).await })
             })
@@ -782,7 +825,7 @@ impl Engine {
         self.db(account_id)?.lock().unwrap().set_flagged(account_id, folder, id, flagged).map_err(err)?;
         let (f, i) = (folder.to_string(), id.to_string());
         let r = self
-            .with_backend(account_id, |b| {
+            .with_backend_on(account_id, Lane::User, Some(QUICK_TIMEOUT), |b| {
                 let (f, i) = (f.clone(), i.clone());
                 Box::pin(async move { b.set_flagged(&f, &i, flagged).await })
             })
@@ -828,7 +871,7 @@ impl Engine {
         self.db(account_id)?.lock().unwrap().set_folder_seen(account_id, folder).map_err(err)?;
         let f = folder.to_string();
         let r = self
-            .with_backend(account_id, |b| {
+            .with_backend_on(account_id, Lane::User, Some(QUICK_TIMEOUT), |b| {
                 let f = f.clone();
                 Box::pin(async move { b.mark_folder_seen(&f).await })
             })
@@ -853,7 +896,7 @@ impl Engine {
     }
 
     /// Verschiebt in „Gelöschte Elemente“; dort oder ohne Papierkorb endgültig.
-    /// Lokal sofort weg; scheitert der Server, holt der nächste Abgleich sie zurück.
+    /// Lokal sofort weg; lehnt der Server ab, steht sie gleich wieder im Ordner.
     pub async fn delete(&self, account_id: &str, folder: &str, id: &str) -> R<Moved> {
         let trash = {
             let db = self.db(account_id)?;
@@ -866,24 +909,16 @@ impl Engine {
             Some(t) => self.undo_info(account_id, folder, id, t).await,
             None => None,
         };
-        {
-            // Zähler beider Ordner gleich anpassen; der nächste Abgleich holt die Werte vom Server.
-            let db = self.db(account_id)?;
-            let mut store = db.lock().unwrap();
-            if store.delete_message(account_id, folder, id).map_err(err)? {
-                if let Some(t) = &target {
-                    let _ = store.adjust_total(account_id, t, 1);
-                }
-            }
-        }
+        let taken = self.take_local(account_id, folder, id, target.as_deref())?;
         let (f, i) = (folder.to_string(), id.to_string());
         let r = self
-            .with_backend(account_id, |b| {
+            .with_backend_on(account_id, Lane::User, Some(QUICK_TIMEOUT), |b| {
                 let (f, i, t) = (f.clone(), i.clone(), trash.clone());
                 Box::pin(async move { b.delete(&f, &i, t.as_deref()).await })
             })
             .await;
-        self.defer(account_id, Pending::Delete { folder: folder.into(), id: id.into(), trash }, r)?;
+        let r = self.defer(account_id, Pending::Delete { folder: folder.into(), id: id.into(), trash }, r);
+        self.settle_local(account_id, folder, id, target.as_deref(), taken, r)?;
         Ok(Moved { target, undo })
     }
 
@@ -895,7 +930,7 @@ impl Engine {
             Some(m) => Some(m),
             None => {
                 let (f, i) = (folder.to_string(), id.to_string());
-                self.with_backend(account_id, |b| {
+                self.with_backend_on(account_id, Lane::User, Some(QUICK_TIMEOUT), |b| {
                     let (f, i) = (f.clone(), i.clone());
                     Box::pin(async move { b.message_id(&f, &i).await })
                 })
@@ -932,21 +967,55 @@ impl Engine {
         if folder == target {
             return Ok(());
         }
-        {
-            let db = self.db(account_id)?;
-            let mut store = db.lock().unwrap();
-            if store.delete_message(account_id, folder, id).map_err(err)? {
-                let _ = store.adjust_total(account_id, target, 1);
-            }
-        }
+        let taken = self.take_local(account_id, folder, id, Some(target))?;
         let (f, i, t) = (folder.to_string(), id.to_string(), target.to_string());
         let r = self
-            .with_backend(account_id, |b| {
+            .with_backend_on(account_id, Lane::User, Some(QUICK_TIMEOUT), |b| {
                 let (f, i, t) = (f.clone(), i.clone(), t.clone());
                 Box::pin(async move { b.move_message(&f, &i, &t).await })
             })
             .await;
-        self.defer(account_id, Pending::Move { folder: folder.into(), id: id.into(), target: target.into() }, r)
+        let r = self.defer(account_id, Pending::Move { folder: folder.into(), id: id.into(), target: target.into() }, r);
+        self.settle_local(account_id, folder, id, Some(target), taken, r)
+    }
+
+    /// Nimmt eine Mail lokal aus ihrem Ordner und passt die Zähler beider Ordner an. Gibt sie
+    /// samt Inhalt zurück, damit `settle_local` sie bei einer Ablehnung wieder einsetzen kann.
+    fn take_local(&self, account_id: &str, folder: &str, id: &str, target: Option<&str>) -> R<Option<Taken>> {
+        let db = self.db(account_id)?;
+        let mut store = db.lock().unwrap();
+        let taken = store.summary(account_id, folder, id).map_err(err)?.map(|summary| Taken {
+            summary,
+            body: store.body(account_id, folder, id).ok().flatten(),
+        });
+        self.gone.lock().unwrap().insert((account_id.into(), folder.into(), id.into()));
+        if store.delete_message(account_id, folder, id).map_err(err)? {
+            if let Some(t) = target {
+                let _ = store.adjust_total(account_id, t, 1);
+            }
+        }
+        Ok(taken)
+    }
+
+    /// Hat der Server das Verschieben oder Löschen abgelehnt, kommt die Mail lokal zurück. Der
+    /// Abgleich fragt nur nach neueren Mails und würde sie sonst nicht wieder anzeigen.
+    fn settle_local(&self, account_id: &str, folder: &str, id: &str, target: Option<&str>, taken: Option<Taken>, r: R<()>) -> R<()> {
+        if r.is_err() {
+            let db = self.db(account_id)?;
+            let mut store = db.lock().unwrap();
+            self.gone.lock().unwrap().remove(&(account_id.into(), folder.into(), id.into()));
+            if let Some(Taken { summary, body }) = taken {
+                store.upsert(std::slice::from_ref(&summary)).map_err(err)?;
+                if let Some(raw) = body {
+                    store.put_body(account_id, folder, id, &raw, &summary.preview, summary.has_attachments).map_err(err)?;
+                }
+                let _ = store.adjust_total(account_id, folder, 1);
+                if let Some(t) = target {
+                    let _ = store.adjust_total(account_id, t, -1);
+                }
+            }
+        }
+        r
     }
 
     pub async fn copy_message(&self, account_id: &str, folder: &str, id: &str, target: &str) -> R<()> {
@@ -1179,6 +1248,7 @@ impl Engine {
         // delete_message senkt den Zähler für Fassungen im Cache selbst; für die übrigen
         // (gerade erst gespeichert, noch nicht abgeglichen) hier nachziehen.
         let mut uncached = 0;
+        self.gone.lock().unwrap().extend(ids.iter().map(|i| (account_id.to_string(), path.clone(), i.clone())));
         for i in &ids {
             if !store.delete_message(account_id, &path, i).unwrap_or(true) {
                 uncached += 1;
@@ -1210,82 +1280,127 @@ impl Engine {
     /// verschwindet er aus dem Postausgang; ohne Verbindung wartet er auf den nächsten
     /// Abgleich; abgelehnte Mails bleiben mit Fehlermeldung liegen.
     pub async fn deliver_queued(&self, account_id: &str, id: i64, notify: &dyn Notify) {
-        let key = (account_id.to_string(), id);
-        // Zurückgeholt („Rückgängig“ oder im Editor) oder noch nicht an der Reihe: liegen lassen.
-        if self.held.lock().unwrap().contains(&key) || !self.is_due(account_id, id) {
-            return;
-        }
-        if !self.sending.lock().unwrap().insert(key.clone()) {
-            return;
-        }
-        let result = self.deliver_queued_inner(account_id, id, notify).await;
-        self.sending.lock().unwrap().remove(&key);
-        if let Err(e) = result {
-            notify.error(account_id, &e);
+        // Zurückgeholt („Rückgängig“ oder im Editor), schon in Arbeit oder noch nicht an der Reihe: liegen lassen.
+        let Some(claim) = self.claim(account_id, id, false).filter(|_| self.is_due(account_id, id)) else { return };
+        match self.submit(account_id, claim).await {
+            Ok(Some(raw)) => {
+                notify.outbox(account_id);
+                if let Some(w) = self.file_sent(account_id, raw).await {
+                    notify.error(account_id, &w);
+                }
+                return;
+            }
+            // Schon weg, oder ohne Verbindung: Der Eintrag geht beim nächsten Abgleich raus.
+            Ok(None) | Err(Delivery::Offline(_)) => {}
+            Err(Delivery::MaybeSent(e)) => notify.error(account_id, &e),
+            Err(Delivery::Failed(e)) => {
+                notify.error(account_id, &format!("Senden fehlgeschlagen, die Nachricht liegt im Postausgang: {e}"));
+            }
         }
         notify.outbox(account_id);
     }
 
-    async fn deliver_queued_inner(&self, account_id: &str, id: i64, notify: &dyn Notify) -> R<()> {
-        let Some((from, recipients, raw)) = self.db(account_id)?.lock().unwrap().outbox_message(id).map_err(err)? else { return Ok(()) };
-        match self.deliver(account_id, &from, &recipients, &raw).await {
-            Ok(warning) => {
-                self.db(account_id)?.lock().unwrap().outbox_remove(id).map_err(err)?;
-                if let Some(w) = warning {
-                    notify.error(account_id, &w);
+    /// Reserviert einen Postausgang-Eintrag zum Senden. Alle Wege (sofort, geplant, beim
+    /// Abgleich, „Jetzt senden“) gehen hier durch, damit eine Mail nie doppelt rausgeht.
+    /// `None`, wenn er schon gesendet wird oder zurückgehalten ist (außer mit `held_too`).
+    fn claim(&self, account_id: &str, id: i64, held_too: bool) -> Option<Claim<'_>> {
+        let key = (account_id.to_string(), id);
+        // Erst `held`, dann `sending`, beide zugleich gehalten (wie in `undo_send`): So kann
+        // „Rückgängig“ nicht zwischen Prüfung und Reservierung geraten.
+        let held = self.held.lock().unwrap();
+        if !held_too && held.contains(&key) {
+            return None;
+        }
+        // Erst hier ein `Claim` bauen: Schon das Verwerfen eines abgelehnten gäbe die fremde
+        // Reservierung frei.
+        let free = self.sending.lock().unwrap().insert(key.clone());
+        if free { Some(Claim { engine: self, key }) } else { None }
+    }
+
+    /// Übergibt einen reservierten Eintrag an den Postausgangsserver und nimmt ihn sofort danach
+    /// aus dem Postausgang. Das Ablegen in „Gesendete Elemente“ folgt erst dann (`file_sent`):
+    /// Wird die App dazwischen beendet, geht die Mail beim nächsten Start nicht noch einmal raus.
+    /// Gibt den Rohinhalt zurück; `None`, wenn es den Eintrag nicht mehr gibt. Fehler stehen
+    /// danach auch am Eintrag.
+    async fn submit(&self, account_id: &str, claim: Claim<'_>) -> std::result::Result<Option<Vec<u8>>, Delivery> {
+        let id = claim.key.1;
+        let db = self.db(account_id).map_err(Delivery::Failed)?;
+        let item = db.lock().unwrap().outbox_message(id).map_err(|e| Delivery::Failed(err(e)))?;
+        let Some((from, recipients, raw)) = item else { return Ok(None) };
+        let result = self.transmit(account_id, &from, &recipients, &raw).await;
+        let mut store = db.lock().unwrap();
+        match result {
+            Ok(()) => {
+                if store.outbox_remove(id).is_err() {
+                    // Gesendet, aber der Eintrag lässt sich nicht entfernen: Reservierung behalten,
+                    // damit er bis zum Programmende nicht erneut gesendet wird.
+                    let _ = store.outbox_stop(id, "Gesendet, der Eintrag ließ sich aber nicht entfernen.");
+                    std::mem::forget(claim);
+                    return Ok(Some(raw));
                 }
-                Ok(())
+                // Erst den Speicher freigeben: `undo_send` nimmt die Schlösser andersherum.
+                drop(store);
+                self.held.lock().unwrap().remove(&claim.key);
+                Ok(Some(raw))
             }
-            // Bleibt im Postausgang und geht beim nächsten Abgleich raus.
-            Err(Delivery::Offline(_)) => Ok(()),
             Err(Delivery::MaybeSent(e)) => {
-                self.db(account_id)?.lock().unwrap().outbox_stop(id, &maybe_sent_note(&e)).map_err(err)?;
-                Err(maybe_sent_note(&e))
+                let note = maybe_sent_note(&e);
+                if store.outbox_stop(id, &note).is_err() {
+                    std::mem::forget(claim);
+                }
+                Err(Delivery::MaybeSent(note))
             }
             Err(Delivery::Failed(e)) => {
-                self.db(account_id)?.lock().unwrap().outbox_failed(id, &e).map_err(err)?;
-                Err(format!("Senden fehlgeschlagen, die Nachricht liegt im Postausgang: {e}"))
+                let _ = store.outbox_failed(id, &e);
+                Err(Delivery::Failed(e))
             }
+            Err(e) => Err(e),
         }
     }
 
-    /// SMTP-Versand und Ablage in „Gesendete Elemente“.
-    async fn deliver(&self, account_id: &str, from: &str, recipients: &[String], raw: &[u8]) -> std::result::Result<Option<String>, Delivery> {
+    /// Nur der SMTP-Versand.
+    async fn transmit(&self, account_id: &str, from: &str, recipients: &[String], raw: &[u8]) -> std::result::Result<(), Delivery> {
         let account = self.account(account_id).map_err(Delivery::Failed)?;
-        let credentials = self.credentials(&account).await.map_err(Delivery::Failed)?;
-        let sender = SmtpSender { server: account.outgoing.clone(), credentials };
-        match sender.send(from, recipients, raw).await {
-            Ok(()) => {}
-            Err(MailError::Connection(e)) => return Err(Delivery::Offline(e)),
-            Err(e @ MailError::MaybeSent(_)) => return Err(Delivery::MaybeSent(err(e))),
-            Err(e) => return Err(Delivery::Failed(err(e))),
+        // Bei OAuth scheitert ohne Netz schon das Erneuern des Zugriffstokens: Das ist „offline“
+        // und kein abgelehnter Versuch.
+        let credentials = self
+            .credentials(&account)
+            .await
+            .map_err(|e| if offline::is_offline(&e) { Delivery::Offline(e) } else { Delivery::Failed(e) })?;
+        match (self.sender)(account.outgoing.clone(), credentials).send(from, recipients, raw).await {
+            Ok(()) => Ok(()),
+            Err(MailError::Connection(e)) => Err(Delivery::Offline(e)),
+            Err(e @ MailError::MaybeSent(_)) => Err(Delivery::MaybeSent(err(e))),
+            Err(e) => Err(Delivery::Failed(err(e))),
         }
+    }
 
+    /// Legt eine gesendete Mail in „Gesendete Elemente“ ab. Die Mail ist hier schon draußen,
+    /// deshalb gibt es bei Fehlern nur eine Warnung.
+    async fn file_sent(&self, account_id: &str, raw: Vec<u8>) -> Option<String> {
+        let account = self.account(account_id).ok()?;
         // Gmail legt gesendete Mails selbst ab; sonst per IMAP APPEND.
         let server_saves = matches!(&account.incoming, IncomingConfig::Imap(s) if s.host.eq_ignore_ascii_case("imap.gmail.com"));
         if server_saves || !matches!(account.incoming, IncomingConfig::Imap(_)) {
-            return Ok(None);
+            return None;
         }
-        let sent = self
-            .db(account_id)
-            .map_err(Delivery::Failed)?
-            .lock()
-            .unwrap()
-            .folders(account_id)
-            .map_err(|e| Delivery::Failed(err(e)))?
-            .into_iter()
-            .find(|f| f.role == FolderRole::Sent);
-        let Some(sent) = sent else {
-            return Ok(Some("Gesendet, aber auf dem Server gibt es keinen Ordner „Gesendete Elemente“.".into()));
+        let sent = match self.role_path(account_id, FolderRole::Sent) {
+            Ok(Some(p)) => p,
+            Ok(None) => return Some("Gesendet, aber auf dem Server gibt es keinen Ordner „Gesendete Elemente“.".into()),
+            Err(e) => return Some(format!("Gesendet, aber nicht in „Gesendete Elemente“ abgelegt: {e}")),
         };
-        let raw = raw.to_vec();
         let result = self
             .with_backend_on(account_id, Lane::User, Some(APPEND_TIMEOUT), |b| {
-                let (p, r) = (sent.path.clone(), raw.clone());
+                let (p, r) = (sent.clone(), raw.clone());
                 Box::pin(async move { b.append(&p, &r, true).await })
             })
             .await;
-        Ok(result.err().map(|e| format!("Gesendet, aber nicht in „Gesendete Elemente“ abgelegt: {e}")))
+        if result.is_ok() {
+            if let Ok(db) = self.db(account_id) {
+                let _ = db.lock().unwrap().adjust_total(account_id, &sent, 1);
+            }
+        }
+        result.err().map(|e| format!("Gesendet, aber nicht in „Gesendete Elemente“ abgelegt: {e}"))
     }
 
     /// Ist ein Eintrag fällig (kein Sendezeitpunkt oder schon erreicht)?
@@ -1339,22 +1454,12 @@ impl Engine {
 
     /// Einen einzelnen Eintrag sofort senden („Jetzt senden“ in der Leseansicht).
     pub async fn send_outbox_item(&self, account_id: &str, id: i64) -> R<Option<String>> {
-        let (from, recipients, raw) =
-            self.db(account_id)?.lock().unwrap().outbox_message(id).map_err(err)?.ok_or("Nachricht nicht mehr im Postausgang")?;
-        match self.deliver(account_id, &from, &recipients, &raw).await {
-            Ok(warning) => {
-                self.outbox_remove(account_id, id)?;
-                Ok(warning)
-            }
+        let claim = self.claim(account_id, id, true).ok_or("Die Nachricht wird gerade gesendet.")?;
+        match self.submit(account_id, claim).await {
+            Ok(Some(raw)) => Ok(self.file_sent(account_id, raw).await),
+            Ok(None) => Err("Nachricht nicht mehr im Postausgang".into()),
             Err(Delivery::Offline(e)) => Err(format!("Noch keine Verbindung zum Postausgangsserver ({e}). Die Nachricht wartet weiter.")),
-            Err(Delivery::MaybeSent(e)) => {
-                self.db(account_id)?.lock().unwrap().outbox_stop(id, &maybe_sent_note(&e)).map_err(err)?;
-                Err(maybe_sent_note(&e))
-            }
-            Err(Delivery::Failed(e)) => {
-                self.db(account_id)?.lock().unwrap().outbox_failed(id, &e).map_err(err)?;
-                Err(e)
-            }
+            Err(Delivery::MaybeSent(e) | Delivery::Failed(e)) => Err(e),
         }
     }
 
@@ -1380,26 +1485,18 @@ impl Engine {
         let now = chrono::Utc::now().timestamp();
         // Geplante Mails gehen erst zu ihrem Zeitpunkt raus, auch bei „Senden/Empfangen“.
         for item in items.into_iter().filter(|i| (manual || i.attempts < 3) && i.send_at <= now) {
-            let key = (account_id.to_string(), item.id);
-            if self.held.lock().unwrap().contains(&key) || self.sending.lock().unwrap().contains(&key) {
-                continue;
-            }
-            let Some((from, recipients, raw)) = self.db(account_id)?.lock().unwrap().outbox_message(item.id).map_err(err)? else { continue };
-            match self.deliver(account_id, &from, &recipients, &raw).await {
-                Ok(warning) => {
-                    self.db(account_id)?.lock().unwrap().outbox_remove(item.id).map_err(err)?;
+            let Some(claim) = self.claim(account_id, item.id, false) else { continue };
+            match self.submit(account_id, claim).await {
+                Ok(Some(raw)) => {
                     sent += 1;
-                    if let Some(w) = warning {
+                    if let Some(w) = self.file_sent(account_id, raw).await {
                         notify.error(account_id, &w);
                     }
                 }
+                Ok(None) => {}
                 Err(Delivery::Offline(_)) => break,
-                Err(Delivery::MaybeSent(e)) => {
-                    self.db(account_id)?.lock().unwrap().outbox_stop(item.id, &maybe_sent_note(&e)).map_err(err)?;
-                    notify.error(account_id, &format!("Postausgang, „{}“: {}", item.subject, maybe_sent_note(&e)));
-                }
+                Err(Delivery::MaybeSent(e)) => notify.error(account_id, &format!("Postausgang, „{}“: {e}", item.subject)),
                 Err(Delivery::Failed(e)) => {
-                    self.db(account_id)?.lock().unwrap().outbox_failed(item.id, &e).map_err(err)?;
                     notify.error(account_id, &format!("Postausgang: „{}“ ließ sich nicht senden: {e}", item.subject));
                 }
             }
@@ -1546,8 +1643,11 @@ impl Engine {
             })
             .await?;
         notify.online(account_id);
-        let mut changed = sync.reset || !sync.new_messages.is_empty() || !sync.flag_updates.is_empty();
-        self.db(account_id)?.lock().unwrap().apply_sync(account_id, &path, &sync).map_err(err)?;
+        if sync.reset {
+            // Neue UIDs: Die alten Merker gälten sonst für fremde Mails.
+            self.gone.lock().unwrap().retain(|(a, f, _)| a != account_id || *f != path);
+        }
+        let mut changed = self.db(account_id)?.lock().unwrap().apply_sync(account_id, &path, &sync).map_err(err)?;
         if !sync.fill_ids.is_empty() && self.fill_gaps(account_id, &path, &sync.fill_ids, notify, lane).await? {
             changed = true;
         }
@@ -1606,7 +1706,11 @@ impl Engine {
     async fn fill_gaps(&self, account_id: &str, path: &str, ids: &[String], notify: &dyn Notify, lane: Lane) -> R<bool> {
         const BATCH: usize = 300;
         let (_, local) = self.db(account_id)?.lock().unwrap().oldest_and_ids(account_id, path).map_err(err)?;
-        let mut missing: Vec<u32> = ids.iter().filter(|i| !local.contains(*i)).filter_map(|i| i.parse().ok()).collect();
+        let mut missing: Vec<u32> = {
+            let gone = self.gone.lock().unwrap();
+            let is_gone = |i: &String| !gone.is_empty() && gone.contains(&(account_id.to_string(), path.to_string(), i.clone()));
+            ids.iter().filter(|i| !local.contains(*i) && !is_gone(i)).filter_map(|i| i.parse().ok()).collect()
+        };
         if missing.is_empty() {
             return Ok(false);
         }
@@ -1699,11 +1803,23 @@ impl Engine {
         self.account(account_id).is_ok()
     }
 
+    /// Gleicht alle Konten gleichzeitig ab. Jedes hat eigene Verbindungen und einen eigenen
+    /// Speicher; ein nicht erreichbarer Server hält so die anderen Konten nicht auf.
     pub async fn sync_all(&self, notify: &dyn Notify) {
-        for a in self.accounts() {
+        let accounts = self.accounts();
+        futures::future::join_all(accounts.iter().map(|a| async move {
             if let Err(e) = self.sync_account(&a.id, notify).await {
                 notify.error(&a.id, &e);
             }
+        }))
+        .await;
+    }
+
+    /// Nach dem Senden nur „Gesendete Elemente“ nachziehen, nicht das ganze Konto.
+    pub async fn sync_sent(&self, account_id: &str, notify: &dyn Notify) -> R<()> {
+        match self.role_path(account_id, FolderRole::Sent)? {
+            Some(p) => self.sync_folder(account_id, &p, notify).await,
+            None => Ok(()),
         }
     }
 }
@@ -1770,6 +1886,12 @@ mod tests {
         /// Ohne Netz: Verbinden scheitert.
         offline: Arc<std::sync::atomic::AtomicBool>,
         seen: Arc<AtomicUsize>,
+        /// Der Server lehnt Verschieben und Löschen ab.
+        rejects: Arc<std::sync::atomic::AtomicBool>,
+        /// Antwort auf den nächsten Ordnerabgleich.
+        sync: Arc<StdMutex<FolderSync>>,
+        /// Nachgeladene IDs (`fetch_summaries`).
+        fetched: Arc<StdMutex<Vec<String>>>,
     }
 
     impl Stalling {
@@ -1780,6 +1902,9 @@ mod tests {
                 connects: self.connects.clone(),
                 offline: self.offline.clone(),
                 seen: self.seen.clone(),
+                rejects: self.rejects.clone(),
+                sync: self.sync.clone(),
+                fetched: self.fetched.clone(),
             }
         }
     }
@@ -1807,7 +1932,13 @@ mod tests {
             Ok(())
         }
         async fn list_folders(&mut self) -> Result<Vec<Folder>> { unimplemented!() }
-        async fn sync_folder(&mut self, _: &str, _: Option<FolderSyncState>) -> Result<FolderSync> { unimplemented!() }
+        async fn sync_folder(&mut self, _: &str, _: Option<FolderSyncState>) -> Result<FolderSync> {
+            Ok(self.sync.lock().unwrap().clone())
+        }
+        async fn fetch_summaries(&mut self, folder: &str, ids: &[String]) -> Result<Vec<MessageSummary>> {
+            self.fetched.lock().unwrap().extend(ids.iter().cloned());
+            Ok(ids.iter().map(|i| summary(folder, i)).collect())
+        }
         async fn fetch_raw(&mut self, _: &str, _: &str) -> Result<Vec<u8>> { unimplemented!() }
         async fn set_seen(&mut self, _: &str, _: &str, _: bool) -> Result<()> {
             self.seen.fetch_add(1, Ordering::SeqCst);
@@ -1816,7 +1947,12 @@ mod tests {
         async fn set_flagged(&mut self, _: &str, _: &str, _: bool) -> Result<()> { unimplemented!() }
         async fn search(&mut self, _: &str, _: &str, _: usize) -> Result<Vec<MessageSummary>> { unimplemented!() }
         async fn delete(&mut self, _: &str, _: &str, _: Option<&str>) -> Result<()> { unimplemented!() }
-        async fn move_message(&mut self, _: &str, _: &str, _: &str) -> Result<()> { unimplemented!() }
+        async fn move_message(&mut self, _: &str, _: &str, _: &str) -> Result<()> {
+            if self.rejects.load(Ordering::SeqCst) {
+                return Err(MailError::Protocol("no response: Zielordner voll".into()));
+            }
+            Ok(())
+        }
         async fn copy_message(&mut self, _: &str, _: &str, _: &str) -> Result<()> { unimplemented!() }
         async fn create_folder(&mut self, _: &str) -> Result<()> { unimplemented!() }
         async fn rename_folder(&mut self, _: &str, _: &str) -> Result<()> { unimplemented!() }
@@ -1834,6 +1970,154 @@ mod tests {
         async fn find_by_header(&mut self, _: &str, _: &str, _: &str) -> Result<Vec<String>> { unimplemented!() }
         async fn store_draft(&mut self, _: &str, _: &[u8], _: &[String]) -> Result<()> { unimplemented!() }
         async fn expunge(&mut self, _: &str, _: &[String]) -> Result<()> { unimplemented!() }
+    }
+
+    fn summary(folder: &str, id: &str) -> MessageSummary {
+        MessageSummary {
+            id: id.into(),
+            account_id: "a1".into(),
+            folder: folder.into(),
+            from: Address { name: None, email: "anna@example.org".into() },
+            subject: format!("Mail {id}"),
+            preview: "Vorschau".into(),
+            date: chrono::Utc::now(),
+            seen: true,
+            flagged: false,
+            has_attachments: false,
+            to: Vec::new(),
+            keywords: Vec::new(),
+            importance: Default::default(),
+            verified: Some(true),
+        }
+    }
+
+    fn folder(path: &str, role: FolderRole, total: u32) -> Folder {
+        Folder { account_id: "a1".into(), path: path.into(), name: path.into(), role, unread: 0, total, delimiter: Some("/".into()) }
+    }
+
+    /// Postausgangsserver, der zählt und sich für eine Mail etwas Zeit lässt.
+    static SENT: AtomicUsize = AtomicUsize::new(0);
+    struct SlowSender;
+    #[async_trait]
+    impl MailSender for SlowSender {
+        async fn send(&self, _: &str, _: &[String], _: &[u8]) -> Result<()> {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            SENT.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    struct Quiet;
+    impl Notify for Quiet {
+        fn changed(&self, _: Changed) {}
+        fn error(&self, _: &str, _: &str) {}
+    }
+
+    fn block<T>(f: impl std::future::Future<Output = T>) -> T {
+        tauri::async_runtime::block_on(f)
+    }
+
+    #[test]
+    fn eine_mail_geht_nur_einmal_raus() {
+        // Der erste APPEND hängt: Der Eintrag muss trotzdem schon weg sein.
+        let b = Stalling::default();
+        let mut engine = engine_with(b);
+        engine.sender = |_, _| Box::new(SlowSender);
+        secrets::store_password(engine.secrets.as_ref(), "a1", "x").unwrap();
+        engine.db("a1").unwrap().lock().unwrap().replace_folders("a1", &[folder("Sent", FolderRole::Sent, 0)]).unwrap();
+        let add = |send_at| engine.db("a1").unwrap().lock().unwrap().outbox_add("t@example.org", &["a@example.org".into()], "x", b"raw", send_at).unwrap();
+        let id = add(1);
+        block(async {
+            // Alle vier Wege zugleich, wie Zeitgeber, Abgleich und Klick es können.
+            let all = futures::future::join4(
+                engine.deliver_queued("a1", id, &Quiet),
+                engine.flush_outbox("a1", &Quiet, true),
+                engine.send_due(&Quiet),
+                engine.send_outbox_item("a1", id),
+            );
+            let _ = tokio::time::timeout(Duration::from_millis(600), all).await;
+        });
+        assert_eq!(SENT.load(Ordering::SeqCst), 1);
+        assert!(engine.outbox("a1").unwrap().is_empty(), "vor dem Ablegen in „Gesendet“ entfernt");
+        assert!(engine.sending.lock().unwrap().is_empty());
+
+        // „Rückgängig“ hält den Eintrag fest; während des Sendens geht es nicht mehr.
+        let id = add(0);
+        engine.undo_send("a1", id).unwrap();
+        block(engine.deliver_queued("a1", id, &Quiet));
+        assert_eq!(SENT.load(Ordering::SeqCst), 1);
+        engine.outbox_hold("a1", id, false);
+        let claim = engine.claim("a1", id, false).unwrap();
+        assert!(engine.undo_send("a1", id).is_err());
+        drop(claim);
+        engine.undo_send("a1", id).unwrap();
+    }
+
+    #[test]
+    fn abgelehntes_verschieben_bringt_die_mail_zurueck() {
+        let b = Stalling::default();
+        let (rejects, offline, fetched) = (b.rejects.clone(), b.offline.clone(), b.fetched.clone());
+        let engine = engine_with(b);
+        let db = engine.db("a1").unwrap();
+        {
+            let mut s = db.lock().unwrap();
+            s.replace_folders("a1", &[folder("INBOX", FolderRole::Inbox, 2), folder("Ablage", FolderRole::Other, 5)]).unwrap();
+            s.upsert(&[summary("INBOX", "7"), summary("INBOX", "8")]).unwrap();
+            s.put_body("a1", "INBOX", "7", b"Inhalt", "Vorschau", false).unwrap();
+        }
+        let totals = || db.lock().unwrap().folders("a1").unwrap().iter().map(|f| (f.path.clone(), f.total)).collect::<HashMap<_, _>>();
+        rejects.store(true, Ordering::SeqCst);
+        assert!(block(engine.move_message("a1", "INBOX", "7", "Ablage")).is_err());
+        assert!(db.lock().unwrap().summary("a1", "INBOX", "7").unwrap().is_some());
+        assert_eq!(db.lock().unwrap().body("a1", "INBOX", "7").unwrap().as_deref(), Some(&b"Inhalt"[..]));
+        assert_eq!((totals()["INBOX"], totals()["Ablage"]), (2, 5));
+
+        // Ohne Netz gemerkt und erst später abgelehnt: vom Server zurückholen.
+        offline.store(true, Ordering::SeqCst);
+        block(engine.move_message("a1", "INBOX", "8", "Ablage")).unwrap();
+        assert!(db.lock().unwrap().summary("a1", "INBOX", "8").unwrap().is_none());
+        offline.store(false, Ordering::SeqCst);
+        block(engine.replay_pending("a1")).unwrap();
+        assert!(engine.pending_actions("a1").unwrap().is_empty());
+        assert_eq!(*fetched.lock().unwrap(), ["8"]);
+        assert!(db.lock().unwrap().summary("a1", "INBOX", "8").unwrap().is_some());
+    }
+
+    #[test]
+    fn abgelehnte_anmeldung_behaelt_gemerkte_aktionen() {
+        let b = Stalling::default();
+        let offline = b.offline.clone();
+        let engine = engine_with(b);
+        offline.store(true, Ordering::SeqCst);
+        block(engine.set_seen("a1", "INBOX", "7", true)).unwrap();
+        offline.store(false, Ordering::SeqCst);
+        engine.sign_out("a1");
+        assert_eq!(block(engine.replay_pending("a1")).unwrap(), 0);
+        assert_eq!(engine.pending_actions("a1").unwrap().len(), 1);
+        engine.clear_signed_out(None);
+        assert_eq!(block(engine.replay_pending("a1")).unwrap(), 1);
+    }
+
+    #[test]
+    fn abgleich_holt_fehlende_aber_keine_verschobenen() {
+        let b = Stalling::default();
+        let (sync, fetched) = (b.sync.clone(), b.fetched.clone());
+        let engine = engine_with(b);
+        let db = engine.db("a1").unwrap();
+        db.lock().unwrap().replace_folders("a1", &[folder("INBOX", FolderRole::Inbox, 3)]).unwrap();
+        db.lock().unwrap().upsert(&[summary("INBOX", "1"), summary("INBOX", "2")]).unwrap();
+        block(engine.move_message("a1", "INBOX", "2", "Ablage")).unwrap();
+        // Der Server nennt noch alle drei: 2 ist gerade verschoben, 3 fehlt wirklich.
+        let ids: Vec<String> = ["1", "2", "3"].map(String::from).to_vec();
+        *sync.lock().unwrap() = FolderSync {
+            state: Some(FolderSyncState { uid_validity: 1, last_uid: 3 }),
+            present_ids: ids.clone(),
+            fill_ids: ids,
+            ..Default::default()
+        };
+        block(engine.sync_folder("a1", "INBOX", &Quiet)).unwrap();
+        assert_eq!(*fetched.lock().unwrap(), ["3"]);
+        assert!(db.lock().unwrap().summary("a1", "INBOX", "2").unwrap().is_none());
     }
 
     fn engine_with(backend: Stalling) -> Engine {

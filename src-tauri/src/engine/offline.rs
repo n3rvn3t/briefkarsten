@@ -2,7 +2,7 @@
 //! Ist der Server nicht erreichbar, merkt sich Briefkarsten die Aktion verschlüsselt im
 //! Speicher des Kontos und holt sie vor dem nächsten Abgleich in derselben Reihenfolge nach.
 
-use super::{err, Engine, Lane, R};
+use super::{err, status, Engine, Lane, R};
 use serde::{Deserialize, Serialize};
 
 const KEY: &str = "pending_actions";
@@ -22,6 +22,12 @@ pub enum Pending {
 /// Bei OAuth-Konten scheitert ohne Netz schon das Erneuern des Zugriffstokens.
 pub fn is_offline(e: &str) -> bool {
     e.starts_with("Verbindung fehlgeschlagen") || e.starts_with("OAuth2 fehlgeschlagen: Token-Anfrage")
+}
+
+/// Hat der Server geantwortet und die Aktion abgelehnt (oder kann das Protokoll sie nicht)?
+/// Nur dann ist ein weiterer Versuch zwecklos.
+fn is_rejected(e: &str) -> bool {
+    status::kind(e) == status::Kind::Server || e.starts_with("Noch nicht implementiert")
 }
 
 impl Engine {
@@ -70,39 +76,52 @@ impl Engine {
         .await
     }
 
-    /// Gemerkte Aktionen nachholen. Bricht ab, sobald wieder keine Verbindung besteht;
-    /// Aktionen, die der Server ablehnt (etwa weil die Mail dort schon weg ist), entfallen.
-    /// Gibt die Zahl nachgeholter Aktionen zurück.
+    /// Gemerkte Aktionen der Reihe nach nachholen. Eine Aktion verschwindet erst aus der Liste,
+    /// wenn der Server sie ausgeführt oder abgelehnt hat (etwa weil die Mail dort schon weg ist).
+    /// Bei allem anderen (kein Netz, Anmeldung abgelehnt, Schlüsselbund gesperrt) bleiben sie
+    /// für den nächsten Versuch stehen. Gibt die Zahl nachgeholter Aktionen zurück.
     pub async fn replay_pending(&self, account_id: &str) -> R<usize> {
-        // Liste sofort leeren, damit ein gleichzeitiger Abgleich nichts doppelt sendet.
-        let list = {
-            let _guard = self.pending_lock.lock().unwrap();
-            let list = self.pending_actions(account_id)?;
-            if list.is_empty() {
-                return Ok(0);
-            }
-            self.set_pending(account_id, &[])?;
-            list
-        };
+        // Ein gleichzeitiger Abgleich wartet hier, statt schon den alten Stand vom Server zu holen.
+        let lock = self.replay_locks.lock().unwrap().entry(account_id.to_string()).or_default().clone();
+        let _guard = lock.lock().await;
         let mut done = 0;
-        let mut rest = Vec::new();
-        for (i, action) in list.iter().enumerate() {
-            match self.run_pending(account_id, action).await {
-                Err(e) if is_offline(&e) => {
-                    rest = list[i..].to_vec();
-                    break;
-                }
+        while let Some(action) = self.pending_actions(account_id)?.into_iter().next() {
+            match self.run_pending(account_id, &action).await {
                 Ok(()) => done += 1,
-                Err(_) => {}
+                Err(e) if is_rejected(&e) => self.bring_back(account_id, &action).await,
+                Err(_) => break,
             }
-        }
-        if !rest.is_empty() {
-            // Übrige vor die inzwischen neu gemerkten stellen, Reihenfolge bleibt erhalten.
+            // Neue Aktionen kommen nur hinten dazu, vorn steht also noch die eben erledigte.
             let _guard = self.pending_lock.lock().unwrap();
-            rest.extend(self.pending_actions(account_id)?);
-            self.set_pending(account_id, &rest)?;
+            let mut list = self.pending_actions(account_id)?;
+            if list.first() == Some(&action) {
+                list.remove(0);
+                self.set_pending(account_id, &list)?;
+            }
         }
         Ok(done)
+    }
+
+    /// Der Server hat ein gemerktes Verschieben oder Löschen abgelehnt: Liegt die Mail dort noch
+    /// im alten Ordner, wird sie auch lokal wieder angezeigt.
+    async fn bring_back(&self, account_id: &str, action: &Pending) {
+        let (Pending::Move { folder, id, .. } | Pending::Delete { folder, id, .. }) = action else { return };
+        self.gone.lock().unwrap().remove(&(account_id.to_string(), folder.clone(), id.clone()));
+        let found = self
+            .with_backend_on(account_id, Lane::Background, None, |b| {
+                let (f, ids) = (folder.clone(), vec![id.clone()]);
+                Box::pin(async move { b.fetch_summaries(&f, &ids).await })
+            })
+            .await;
+        if let (Ok(found), Ok(db)) = (found, self.db(account_id)) {
+            let _ = db.lock().unwrap().upsert(&found);
+        }
+    }
+
+    /// Vergisst alle gemerkten Aktionen eines Kontos (beim Entfernen).
+    pub(super) fn forget_pending(&self, account_id: &str) -> R<()> {
+        let _guard = self.pending_lock.lock().unwrap();
+        self.stores.local.lock().unwrap().remove_value(&Self::pending_key(account_id)).map_err(err)
     }
 }
 
@@ -116,6 +135,9 @@ mod tests {
         assert!(is_offline("OAuth2 fehlgeschlagen: Token-Anfrage: error sending request"));
         assert!(!is_offline("Protokollfehler: Nachricht nicht mehr auf dem Server"));
         assert!(!is_offline("Anmeldung fehlgeschlagen: falsches Passwort"));
+        assert!(is_rejected("Protokollfehler: Nachricht nicht mehr auf dem Server"));
+        assert!(!is_rejected("Anmeldung fehlgeschlagen: falsches Passwort"));
+        assert!(!is_rejected("Kein Passwort im Schlüsselbund gespeichert"));
     }
 
     #[test]

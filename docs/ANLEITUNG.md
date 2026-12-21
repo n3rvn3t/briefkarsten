@@ -133,8 +133,10 @@ senden“ schickt sie sofort, „Senden abbrechen“ entfernt sie.
 **Ohne Verbindung arbeiten:** Gelesen/Ungelesen, Markieren, „Alle als gelesen
 markieren“, Verschieben und Löschen wirken sofort, auch ohne Internet. Erreicht
 Briefkarsten den Server nicht, merkt es sich die Aktion und holt sie beim nächsten
-Abgleich mit Verbindung in derselben Reihenfolge nach. Lehnt der Server eine Aktion
-ab (etwa weil die Mail dort schon gelöscht ist), entfällt sie.
+Abgleich mit Verbindung in derselben Reihenfolge nach, auch wenn du zwischendurch erst
+das Passwort erneuern musst. Lehnt der Server eine Aktion ab (etwa weil die Mail dort
+schon gelöscht ist), entfällt sie; lässt sich eine Mail nicht verschieben oder löschen,
+liegt sie danach wieder in ihrem alten Ordner.
 
 **Absender blockieren:** Rechtsklick auf eine Mail › „Absender blockieren …“ oder der
 Knopf im Phishing- bzw. Spam-Hinweis. Wähle die Adresse oder die ganze Domain. Neue
@@ -224,7 +226,9 @@ fragt die Leiste „Ohne Anhang senden?“; „Ohne Anhang senden“ schickt die
 **Anhänge speichern:** Beim Speichern eines Anhangs (im Lesebereich wie im
 Editor) fragt ein Dialog, wohin. Er schlägt den Dateinamen vor und startet im
 zuletzt gewählten Ordner, beim ersten Mal in Downloads. „Abbrechen“ speichert
-nichts. Danach zeigt „Im Ordner zeigen“ die Datei im Dateimanager.
+nichts. Danach zeigt „Im Ordner zeigen“ die Datei im Dateimanager. Programme, Skripte,
+Verknüpfungen, Installationspakete und Office-Dateien mit Makros (etwa .docm) lassen sich
+nur speichern, nicht direkt öffnen.
 Ob die Signatur auch beim Antworten eingefügt wird, stellst du je Konto unter
 Einstellungen › Konten ein. Der Editor speichert alle 20 Sekunden einen Entwurf; „Verwerfen“
 (mit Mülleimer-Symbol) entfernt ihn wieder aus dem Entwürfe-Ordner, auch wenn gerade
@@ -303,6 +307,8 @@ in der Datei an das System zurück (der Hinweis sagt, wie viel ungefähr). „Ca
 leeren …“ löscht nach einer Rückfrage alle lokal gespeicherten Mails des Kontos;
 auf dem Server bleibt alles, und der Abgleich lädt die Mails gleich neu.
 Postausgang, Regeln und lokale Tags bleiben erhalten.
+Lässt sich eine Speicherdatei beim Start nicht entschlüsseln, legt Briefkarsten sie mit der
+Endung `.defekt` im Ordner `cache` daneben und beginnt mit einer neuen.
 
 **Mailliste und Offline-Zeitraum:** Alle Mails im eingestellten Zeitraum (oder
 alle, bei „Alles“) lädt Briefkarsten selbst; die Liste hängt beim Scrollen die

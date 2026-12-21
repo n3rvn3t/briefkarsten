@@ -317,7 +317,7 @@ struct OutboxEntry {
 }
 
 /// Wartende Mails aller Konten.
-#[tauri::command]
+#[tauri::command(async)]
 fn list_outbox(state: State<'_, AppState>) -> Result<Vec<OutboxEntry>, String> {
     let engine = state.engine()?;
     let mut out = Vec::new();
@@ -409,7 +409,7 @@ fn hold_outbox(state: State<'_, AppState>, account_id: String, id: i64, hold: bo
 
 /// Eine wartende Mail wie eine normale Nachricht anzeigen. Mit `draft` lässt sie sich
 /// im Editor weiterbearbeiten (der Eintrag wird erst beim erneuten Senden ersetzt).
-#[tauri::command]
+#[tauri::command(async)]
 fn get_outbox_message(state: State<'_, AppState>, account_id: String, id: i64) -> Result<MessageView, String> {
     let engine = state.engine()?;
     let raw = engine.outbox_raw(&account_id, id)?;
@@ -434,7 +434,7 @@ fn get_outbox_message(state: State<'_, AppState>, account_id: String, id: i64) -
     let m = mail_core::parse::to_message(summary, &raw);
     let images = || mail_core::parse::inline_images(&raw).into_iter().map(|(cid, mime, data)| (cid, (mime, data))).collect();
     let info = mail_core::parse::draft_info(&raw);
-    let draft = DraftView { id: info.id, bcc: info.bcc, html: m.html_body.as_deref().map(|h| mail_core::html::sanitize(h, images(), false).html) };
+    let draft = DraftView { id: info.id, bcc: info.bcc, html: m.html_body.as_deref().map(|h| mail_core::html::sanitize_for_editor(h, images())) };
     let safe = m.html_body.as_deref().map(|h| mail_core::html::sanitize(h, images(), false));
     Ok(MessageView {
         summary: m.summary.into(),
@@ -537,7 +537,7 @@ async fn snooze_labels(state: State<'_, AppState>, account_id: String, folder: S
     state.engine()?.snooze_labels(&account_id, &folder).await
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_snoozed(state: State<'_, AppState>, account_id: String) -> Result<Vec<engine::snooze::Snoozed>, String> {
     state.engine()?.snoozed(&account_id)
 }
@@ -770,7 +770,7 @@ fn set_display_name(state: State<'_, AppState>, account_id: String, name: String
     state.engine()?.set_display_name(&account_id, &name)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn cache_info(state: State<'_, AppState>, account_id: String) -> Result<engine::CacheInfo, String> {
     state.engine()?.cache_info(&account_id)
 }
@@ -802,7 +802,7 @@ async fn compact_cache(state: State<'_, AppState>, account_id: String) -> Result
     engine.cache_info(&account_id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_offline_months(app: AppHandle, state: State<'_, AppState>, account_id: String, months: u32) -> Result<(), String> {
     let engine = state.engine()?;
     engine.set_offline_months(&account_id, months)?;
@@ -818,7 +818,7 @@ async fn load_older(state: State<'_, AppState>, account_id: String, folder: Stri
     Ok(state.engine()?.load_older(&account_id, &folder, 100).await?.into_iter().map(Into::into).collect())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_events(state: State<'_, AppState>, from: i64, to: i64) -> Result<Vec<mail_core::CalEvent>, String> {
     state.engine()?.events(from, to)
 }
@@ -833,7 +833,7 @@ fn delete_event(state: State<'_, AppState>, id: i64) -> Result<(), String> {
     state.engine()?.delete_event(id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_contacts(state: State<'_, AppState>) -> Result<Vec<mail_core::Contact>, String> {
     state.engine()?.contacts()
 }
@@ -848,12 +848,12 @@ fn delete_contact(state: State<'_, AppState>, id: i64) -> Result<(), String> {
     state.engine()?.delete_contact(id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn sent_addresses(state: State<'_, AppState>, account_id: String, limit: Option<usize>) -> Result<Vec<mail_core::FrequentAddress>, String> {
     state.engine()?.sent_addresses(&account_id, limit.unwrap_or(500).clamp(1, 2000))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn frequent_addresses(state: State<'_, AppState>, limit: Option<usize>) -> Result<Vec<mail_core::FrequentAddress>, String> {
     state.engine()?.frequent_addresses(limit.unwrap_or(50).clamp(1, 500))
 }
@@ -1006,12 +1006,12 @@ async fn delete_folder(state: State<'_, AppState>, account_id: String, path: Str
     state.engine()?.delete_folder(&account_id, &path).await
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_folders(state: State<'_, AppState>, account_id: String) -> Result<Vec<Folder>, String> {
     state.engine()?.folders(&account_id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_messages(
     state: State<'_, AppState>,
     account_id: String,
@@ -1062,7 +1062,7 @@ async fn get_message(
         let info = mail_core::parse::draft_info(&raw);
         let html = m.html_body.as_deref().map(|h| {
             let images = mail_core::parse::inline_images(&raw).into_iter().map(|(cid, mime, data)| (cid, (mime, data))).collect();
-            mail_core::html::sanitize(h, images, false).html
+            mail_core::html::sanitize_for_editor(h, images)
         });
         DraftView { id: info.id, bcc: info.bcc, html }
     });
@@ -1135,13 +1135,26 @@ async fn unsubscribe(app: AppHandle, state: State<'_, AppState>, account_id: Str
     }
 }
 
-/// Dateiendungen, die Briefkarsten nie direkt öffnet, nur speichert.
+/// Dateiendungen, die Briefkarsten nie direkt öffnet, nur speichert: Programme, Skripte,
+/// Installationspakete, Datenträgerabbilder, Verknüpfungen und Office-Dateien mit Makros.
+/// Muss zu `RISKY` in `ui/src/lib/attachments.ts` passen (ein Test vergleicht beide).
 const RISKY: &[&str] = &[
-    "exe", "com", "bat", "cmd", "msi", "msp", "scr", "pif", "cpl", "js", "jse", "vbs", "vbe", "wsf", "wsh", "ps1",
-    "psm1", "hta", "lnk", "reg", "jar", "appimage", "sh", "run", "desktop", "dll", "iso", "img", "vhd", "vhdx",
+    // Programme und Skripte
+    "exe", "com", "bat", "cmd", "scr", "pif", "cpl", "js", "jse", "vbs", "vbe", "wsf", "wsh", "wsc", "ps1", "psm1",
+    "hta", "jar", "jnlp", "dll", "ocx", "sh", "run", "appimage", "desktop", "app", "command", "py", "pyw",
+    // Pakete und Abbilder
+    "msi", "msp", "mst", "msix", "msixbundle", "appx", "appxbundle", "appinstaller", "application", "deb", "rpm",
+    "flatpakref", "dmg", "pkg", "iso", "img", "vhd", "vhdx",
+    // Verknüpfungen und Systemdateien, die Befehle auslösen
+    "lnk", "url", "website", "webloc", "reg", "inf", "scf", "chm", "msc", "settingcontent-ms", "library-ms",
+    "search-ms", "diagcab", "theme", "themepack",
+    // Office mit Makros oder aktiven Inhalten
+    "docm", "dotm", "xlsm", "xltm", "xlam", "xlsb", "xll", "pptm", "potm", "ppam", "ppsm", "sldm", "one", "iqy", "slk",
 ];
 
 fn risky(name: &str) -> bool {
+    // Windows ignoriert Punkte und Leerzeichen am Ende: „x.exe.“ startet wie „x.exe“.
+    let name = name.trim_end_matches(|c: char| c == '.' || c.is_whitespace());
     name.rsplit_once('.').is_some_and(|(_, ext)| RISKY.contains(&ext.to_ascii_lowercase().as_str()))
 }
 
@@ -1238,6 +1251,7 @@ async fn save_attachment(app: AppHandle, state: State<'_, AppState>, account_id:
 async fn open_attachment(app: AppHandle, state: State<'_, AppState>, account_id: String, folder: String, id: String, part: u32) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     let (name, _, data) = state.engine()?.attachment(&account_id, &folder, &id, part).await?;
+    let name = safe_name(&name);
     if risky(&name) {
         return Err(format!("„{name}“ könnte ein Programm sein und wird aus Sicherheitsgründen nicht direkt geöffnet. Bitte speichern und vorher prüfen."));
     }
@@ -1257,7 +1271,7 @@ async fn save_file(app: AppHandle, name: String, data: String) -> Result<Option<
 }
 
 /// Anhang aus dem Editor mit dem zuständigen Programm öffnen. Ausführbare Dateien nie.
-#[tauri::command]
+#[tauri::command(async)]
 fn open_file(app: AppHandle, name: String, data: String) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     let name = safe_name(&name);
@@ -1389,8 +1403,7 @@ async fn send_message(
             tokio::time::sleep(std::time::Duration::from_secs(wait as u64)).await;
         }
         engine.deliver_queued(&account_id, id, &notify).await;
-        // „Gesendete Elemente“ nachziehen.
-        if let Err(e) = engine.sync_account(&account_id, &notify).await {
+        if let Err(e) = engine.sync_sent(&account_id, &notify).await {
             notify.error(&account_id, &e);
         }
     });
@@ -1882,6 +1895,20 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn riskante_anhaenge() {
+        for n in ["x.exe", "X.EXE", "x.exe.", "x.exe . ", "a.pdf.lnk", "Rechnung.docm", "b.url"] {
+            assert!(super::risky(n), "{n}");
+        }
+        for n in ["x.pdf", "bild.jpg", "exe", "Tabelle.xlsx"] {
+            assert!(!super::risky(n), "{n}");
+        }
+        // Die Oberfläche fragt mit derselben Liste, ob sie „Öffnen“ anbietet.
+        let ts = include_str!("../../ui/src/lib/attachments.ts");
+        let list = ts.split("RISKY = \"").nth(1).and_then(|s| s.split('"').next()).unwrap();
+        assert_eq!(list.split(' ').collect::<std::collections::BTreeSet<_>>(), super::RISKY.iter().copied().collect());
+    }
+
     #[test]
     fn safe_names() {
         assert_eq!(super::safe_name("../../etc/passwd"), "passwd");

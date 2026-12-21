@@ -20,11 +20,10 @@ impl AccountFile {
         }
     }
 
-    /// Schreibt atomar (temporäre Datei + Umbenennen).
+    /// Schreibt atomar (temporäre Datei, auf die Platte zwingen, umbenennen).
     pub fn save(&self, accounts: &[Account]) -> Result<(), String> {
         let tmp = self.path.with_extension("json.tmp");
         let data = serde_json::to_vec_pretty(accounts).map_err(|e| e.to_string())?;
-        std::fs::write(&tmp, data).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &self.path).map_err(|e| e.to_string())
+        mail_auth::write_atomic(&tmp, &self.path, &data).map_err(|e| e.to_string())
     }
 }
