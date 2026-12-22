@@ -6,6 +6,7 @@ import { isUpdateMode, type UpdateMode } from "./update.svelte";
 import { cleanCategories, DEFAULT_CATEGORIES, type Category } from "./categories";
 import type { MenuConf, MenuId } from "./menus";
 import { cleanColumns, defaultColumns, type ColumnState, type ListMode } from "./columns";
+import { fromOldDesign, mergeOldSettings } from "./oldsettings";
 import { onColor, textColor } from "./accent";
 
 export type Theme = "system" | "light" | "dark";
@@ -249,7 +250,9 @@ export const UNDO_SEND = [0, 5, 10, 20, 30];
 
 function load(): Settings {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    let raw = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    // Erster Start nach 0.3.6: Selbst Eingestelltes behalten, sonst gilt der neue Standard.
+    if (fromOldDesign(raw)) raw = mergeOldSettings(DEFAULTS, DEFAULTS, JSON.stringify(migrateAnimations(raw)), null);
     const trustedImages = Array.isArray(raw.trustedImages) ? raw.trustedImages.filter((x: unknown) => typeof x === "string") : [];
     const phishTrusted = Array.isArray(raw.phishTrusted) ? raw.phishTrusted.filter((x: unknown) => typeof x === "string") : [];
     const mailLight = Array.isArray(raw.mailLight) ? raw.mailLight.filter((x: unknown) => typeof x === "string") : [];

@@ -56,12 +56,12 @@ jobs:
 
       - name: Paket prüfen
         run: |
-          pacman -U --noconfirm packaging/arch/briefkarsten-neu-*.pkg.tar.zst
-          ! ldd /usr/bin/briefkarsten-neu | grep "not found"
+          pacman -U --noconfirm packaging/arch/briefkarsten-*.pkg.tar.zst
+          ! ldd /usr/bin/briefkarsten | grep "not found"
 
       - uses: actions/upload-artifact@v5
         with:
-          name: briefkarsten-neu-arch
+          name: briefkarsten-arch
           path: packaging/arch/*.pkg.tar.zst
 
       - name: Secrets aufräumen
@@ -149,10 +149,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           args=()
-          # Ohne Update-Adresse (Briefkarsten Neu) braucht es keine Update-Dateien.
-          if [ "$(jq '.plugins.updater.endpoints | length' src-tauri/tauri.conf.json)" = "0" ]; then
-            echo "Update-Signatur: entfällt, dieser Build aktualisiert sich nicht selbst"
-          elif [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
             echo "Update-Signatur: ja"
             # Die CLI prüft beim Signieren den öffentlichen Schlüssel aus der Konfiguration.
             jq -n --rawfile k src-tauri/updater.pub \
@@ -191,17 +188,17 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $dir = "Briefkarsten-Neu-portable"
+          $dir = "Briefkarsten-portable"
           New-Item -ItemType Directory $dir | Out-Null
-          Copy-Item target/release/briefkarsten-neu.exe "$dir/Briefkarsten Neu.exe"
-          Compress-Archive -Path "$dir/*" -DestinationPath Briefkarsten-Neu-portable-windows-x64.zip
+          Copy-Item target/release/briefkarsten.exe "$dir/Briefkarsten.exe"
+          Compress-Archive -Path "$dir/*" -DestinationPath Briefkarsten-portable-windows-x64.zip
 
       - uses: actions/upload-artifact@v5
         if: runner.os == 'Windows'
         with:
-          name: briefkarsten-neu-windows
+          name: briefkarsten-windows
           path: |
-            Briefkarsten-Neu-portable-windows-x64.zip
+            Briefkarsten-portable-windows-x64.zip
             target/release/bundle/msi/*.msi
             target/release/bundle/nsis/*.exe
             target/release/bundle/nsis/*.exe.sig
@@ -209,7 +206,7 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: runner.os == 'Linux' && env.FULL_BUILD == 'true'
         with:
-          name: briefkarsten-neu-linux
+          name: briefkarsten-linux
           path: |
             target/release/bundle/deb/*.deb
             target/release/bundle/appimage/*.AppImage

@@ -120,7 +120,7 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       // ?uebernahme zeigt das Ergebnis, ?uebernahme=tresor fragt vorher nach dem Master-Passwort.
       const wanted = new URLSearchParams(location.search).get("uebernahme");
       if (wanted === null && !args.again) return null;
-      const report = { path: "D:\\Briefkarsten\\data", locked: false, accounts: [account], signed_out: [], contacts: 12, events: 3, outbox: 0, ids: { alt: account.id }, settings: "{}" };
+      const report = { path: "D:\\Briefkarsten\\data", locked: false, test: true, accounts: [account], signed_out: [], contacts: 12, events: 3, outbox: 0, ids: { alt: account.id }, settings: "{}" };
       if (wanted !== "tresor" || args.password) return report;
       return { ...report, locked: true, accounts: [] };
     }

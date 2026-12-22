@@ -16,7 +16,7 @@ pub fn register(identifier: &str, data_dir: &std::path::Path) -> Result<(), Stri
     let (key, _) = RegKey::predef(HKEY_CURRENT_USER)
         .create_subkey(format!(r"Software\Classes\AppUserModelId\{identifier}"))
         .map_err(|e| e.to_string())?;
-    key.set_value("DisplayName", &"Briefkarsten Neu").map_err(|e| e.to_string())?;
+    key.set_value("DisplayName", &"Briefkarsten").map_err(|e| e.to_string())?;
     key.set_value("IconUri", &icon.display().to_string()).map_err(|e| e.to_string())?;
     Ok(())
 }

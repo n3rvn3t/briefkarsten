@@ -1,4 +1,4 @@
-//! Übernahme aus dem bisherigen Briefkarsten: Konten samt Zugangsdaten und Zwischenspeicher,
+//! Übernahme aus einem anderen Briefkarsten (der Testausgabe oder einer anderen Kopie): Konten samt Zugangsdaten und Zwischenspeicher,
 //! Kontakte, Termine, Regeln und blockierte Absender. Der alte Datenordner wird nur gelesen.
 //! Wo er liegt und wie seine Oberflächen-Einstellungen aussehen, klärt `crate::takeover`.
 
@@ -24,13 +24,15 @@ pub struct Report {
     pub path: String,
     /// Der alte Tresor braucht erst sein Master-Passwort; übernommen ist noch nichts.
     pub locked: bool,
+    /// Quelle ist die Testausgabe „Briefkarsten Neu“.
+    pub test: bool,
     /// Neu angelegte Konten.
     pub accounts: Vec<Account>,
     /// Adressen neuer Konten, deren Zugangsdaten fehlten: Sie brauchen eine neue Anmeldung.
     pub signed_out: Vec<String>,
     pub contacts: usize,
     pub events: usize,
-    /// Mails, die im Postausgang des bisherigen Briefkarsten geblieben sind.
+    /// Mails, die dort im Postausgang geblieben sind.
     pub outbox: usize,
     /// Konten-ID dort → Konten-ID hier, auch für schon vorhandene Konten.
     pub ids: HashMap<String, String>,
@@ -112,7 +114,7 @@ impl Engine {
         Ok(id)
     }
 
-    /// Datei des Kontos kopieren. Der Postausgang bleibt beim bisherigen Briefkarsten, sonst
+    /// Datei des Kontos kopieren. Der Postausgang bleibt dort, sonst
     /// gingen wartende und geplante Mails zweimal hinaus. Gibt deren Zahl zurück.
     fn take_cache(&self, source: &Source, id: &str) -> R<usize> {
         let path = source.dir.join("cache").join(cache::account_file(id));

@@ -46,6 +46,7 @@
     FORMAT_BARS,
   } from "./settings.svelte";
   import type { ListMode } from "./columns";
+  import { checkForUpdate, update as updater, UPDATE_MODES } from "./update.svelte";
   import { autoRoot, decodeUtf7, rootCandidates } from "./folders";
   import { chooseDataDir, dataLocation, setDataDir, type DataLocation } from "./api";
   import { cacheInfo, clearCache, compactCache, type CacheInfo } from "./api";
@@ -78,7 +79,7 @@
     onadd: () => void;
     /** Outlook-Datendatei (PST) importieren. */
     onpst: () => void;
-    /** Konten und Einstellungen aus dem bisherigen Briefkarsten holen. */
+    /** Konten und Einstellungen aus einem anderen Briefkarsten holen. */
     ontakeover: () => void;
     /** Konto bearbeiten (öffnet den Kontodialog). */
     onedit: (a: Account) => void;
@@ -371,9 +372,20 @@
             onchange={() => { save(); setBackground(settings.background).catch(() => {}); }} /></label>
       </section>
       <section>
-        <h4>Version</h4>
-        <p class="version">Installiert ist <strong>{__APP_VERSION__}</strong>.</p>
-        <p class="hint">Das ist eine eigenständige Testausgabe des neuen Designs. Sie sucht nicht selbst nach Updates und läuft neben dem bisherigen Briefkarsten. Dessen Konten und Einstellungen übernimmt sie beim ersten Start, danach hat jedes Programm seine eigenen.</p>
+        <h4>Updates</h4>
+        <p class="version">Installierte Version: <strong>{__APP_VERSION__}</strong></p>
+        <div class="seg" role="group" aria-label="Updates">
+          {#each UPDATE_MODES as m (m.id)}
+            <button aria-pressed={settings.updates === m.id} onclick={() => { settings.updates = m.id; save(); }}>{m.label}</button>
+          {/each}
+        </div>
+        <p class="hint">{settings.updates === "off" ? "Briefkarsten sucht nicht nach neuen Versionen."
+          : settings.updates === "notify" ? "Briefkarsten prüft beim Start und alle 12 Stunden auf GitHub und zeigt einen Hinweis, wenn es eine neue Version gibt."
+          : "Neue Versionen werden im Hintergrund geladen und auf ihre Signatur geprüft. Danach fragt Briefkarsten, ob es zum Installieren neu starten soll."}
+          Automatisch aktualisieren lassen sich das Windows-Setup und das AppImage. Bei der portablen Version, dem .deb- und dem Arch-Paket erscheint nur ein Hinweis.</p>
+        <button class="link" disabled={updater.checking} onclick={() => checkForUpdate(true)}>
+          {updater.checking ? "Suche läuft …" : "Jetzt nach Updates suchen"}</button>
+        {#if updater.lastResult}<p class="hint">{updater.lastResult}</p>{/if}
       </section>
     {:else if tab === "appearance"}
       <section class="grid">
@@ -737,7 +749,7 @@
       <div class="adds">
       <button class="add" onclick={onadd}><Plus size={16} /> Konto hinzufügen …</button>
       <button class="add" onclick={onpst} disabled={!accounts.length}><Archive size={16} /> Outlook-Datendatei (PST) importieren …</button>
-      <button class="add" onclick={ontakeover}><History size={16} /> Aus dem bisherigen Briefkarsten übernehmen …</button>
+      <button class="add" onclick={ontakeover}><History size={16} /> Aus einem anderen Briefkarsten übernehmen …</button>
       </div>
       <details class="msapp">
         <summary>Eigene Microsoft-App (Outlook.com, Hotmail, Live)</summary>

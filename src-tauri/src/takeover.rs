@@ -1,16 +1,18 @@
-//! Findet den bisherigen Briefkarsten auf diesem Rechner und übernimmt seine Daten beim ersten
-//! Start (siehe `engine/takeover.rs`). Dort wird nichts geändert: Dateien und Schlüsselbund werden
-//! nur gelesen, was SQLite oder LevelDB beschreiben müssten, wird vorher kopiert.
+//! Findet die Testausgabe „Briefkarsten Neu“ (0.4.0-neu1 bis neu5) auf diesem Rechner und übernimmt
+//! ihre Daten beim ersten Start (siehe `engine/takeover.rs`), auf Wunsch auch die einer anderen Kopie
+//! aus einem gewählten Ordner. Dort wird nichts geändert: Dateien und Schlüsselbund werden nur
+//! gelesen, was SQLite oder LevelDB beschreiben müssten, wird vorher kopiert.
 
 use crate::engine::takeover::{Report, Source};
 use crate::{blocking, paths, AppState, Events};
-use mail_auth::secrets::OldKeyring;
+use mail_auth::secrets::{self, ForeignKeyring, SecretStore};
 use mail_auth::vault::Vault;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, State};
 
-/// Kennung des bisherigen Briefkarsten.
-const OLD_IDENTIFIER: &str = "org.briefkarsten.app";
+/// Kennung und Programmdatei der Testausgabe.
+const TEST_IDENTIFIER: &str = "org.briefkarsten.neu";
+const TEST_EXE: &str = "Briefkarsten Neu.exe";
 /// Schlüssel der Einstellungen im `localStorage` (in beiden Programmen gleich).
 const SETTINGS_KEY: &str = "briefkarsten.settings";
 /// Merker im eigenen Datenordner: Die automatische Übernahme ist erledigt.
@@ -23,16 +25,24 @@ fn has_accounts(dir: &Path) -> bool {
 
 /// Aus einem gewählten Ordner den Datenordner machen: er selbst oder der Programmordner darüber.
 fn data_in(dir: &Path) -> Option<PathBuf> {
-    [dir.to_path_buf(), paths::old_portable(dir)].into_iter().find(|d| has_accounts(d))
+    [dir.to_path_buf(), paths::other_portable(dir, true), paths::other_portable(dir, false)].into_iter().find(|d| has_accounts(d))
 }
 
-/// Der bisherige Briefkarsten trägt unter Windows bei jedem Start sein Symbol für
-/// Benachrichtigungen ein. Es liegt in seinem Datenordner und verrät so auch den einer
-/// portablen Kopie.
+/// Gehört der Datenordner der Testausgabe? Installiert steckt ihre Kennung im Pfad, portabel liegt
+/// ihre EXE daneben. Ein umgezogener Datenordner steht in ihrem Eintrag für Benachrichtigungen.
+fn is_test(data: &Path) -> bool {
+    data.components().any(|c| c.as_os_str() == TEST_IDENTIFIER)
+        || data.file_name().is_some_and(|n| n == "data-neu")
+        || data.parent().is_some_and(|p| p.join(TEST_EXE).is_file() && !p.join("Briefkarsten.exe").is_file())
+        || registered().is_some_and(|r| same_dir(&r, data))
+}
+
+/// Die Testausgabe trägt unter Windows bei jedem Start ihr Symbol für Benachrichtigungen ein. Es
+/// liegt in ihrem Datenordner und verrät so auch den einer portablen Kopie.
 #[cfg(windows)]
 fn registered() -> Option<PathBuf> {
     let key = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
-        .open_subkey(format!(r"Software\Classes\AppUserModelId\{OLD_IDENTIFIER}"))
+        .open_subkey(format!(r"Software\Classes\AppUserModelId\{TEST_IDENTIFIER}"))
         .ok()?;
     let icon: String = key.get_value("IconUri").ok()?;
     Some(Path::new(&icon).parent()?.to_path_buf())
@@ -53,7 +63,7 @@ fn profile_dirs() -> Vec<PathBuf> {
     }
 }
 
-/// Ordner im selben Ordner wie diese EXE und direkt daneben, falls die alte Kopie dort liegt.
+/// Ordner im selben Ordner wie diese EXE und direkt daneben, falls die Testausgabe dort liegt.
 fn neighbours(exe_dir: &Path) -> Vec<PathBuf> {
     let children = |d: &Path| -> Vec<PathBuf> {
         std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect()
@@ -61,14 +71,14 @@ fn neighbours(exe_dir: &Path) -> Vec<PathBuf> {
     let mut all = vec![exe_dir.to_path_buf()];
     all.extend(children(exe_dir));
     all.extend(exe_dir.parent().map(children).unwrap_or_default());
-    // Nur Ordner, in denen wirklich das alte Programm liegt.
-    all.retain(|d| d.join("Briefkarsten.exe").is_file());
-    all.iter().map(|d| paths::old_portable(d)).collect()
+    // Nur Ordner, in denen wirklich die Testausgabe liegt.
+    all.retain(|d| d.join(TEST_EXE).is_file());
+    all.iter().map(|d| paths::other_portable(d, true)).collect()
 }
 
 fn find(own: &Path) -> Option<PathBuf> {
     let mut all: Vec<PathBuf> = registered().into_iter().collect();
-    all.extend(profile_dirs().iter().map(|d| d.join(OLD_IDENTIFIER)));
+    all.extend(profile_dirs().iter().map(|d| d.join(TEST_IDENTIFIER)));
     all.extend(paths::exe_dir().map(|d| neighbours(&d)).unwrap_or_default());
     all.into_iter().find(|d| !same_dir(d, own) && has_accounts(d))
 }
@@ -77,12 +87,14 @@ fn same_dir(a: &Path, b: &Path) -> bool {
     matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
 
-/// Einstellungen der Oberfläche aus dem WebView-Profil des bisherigen Briefkarsten.
+/// Einstellungen der Oberfläche aus dem WebView-Profil eines anderen Briefkarsten.
 fn read_settings(dir: &Path, tmp: &Path) -> Option<String> {
     let mut roots = vec![dir.join("webview")];
-    if paths::old_profile(dir) == "default" {
+    if paths::other_profile(dir) == "default" {
         roots.push(dir.to_path_buf());
-        roots.extend(profile_dirs().iter().map(|d| d.join(OLD_IDENTIFIER)));
+        // Windows legt das WebView-Profil einer installierten Version unter %LOCALAPPDATA% ab.
+        let id = if is_test(dir) { TEST_IDENTIFIER } else { paths::IDENTIFIER };
+        roots.extend(profile_dirs().iter().map(|d| d.join(id)));
     }
     let raw = roots.iter().find_map(|r| platform_settings(r, tmp))?;
     // Nur weitergeben, was die Oberfläche auch lesen kann.
@@ -167,8 +179,8 @@ fn chromium_text(raw: &[u8]) -> Option<String> {
     }
 }
 
-/// Übernimmt Konten und Einstellungen aus dem bisherigen Briefkarsten. Ohne `again` nur, solange
-/// das noch nicht erledigt ist; `None`, wenn es nichts zu tun gibt. Braucht der alte Tresor sein
+/// Übernimmt Konten und Einstellungen aus einem anderen Briefkarsten. Ohne `again` nur aus der
+/// Testausgabe und nur, solange das noch nicht erledigt ist; `None`, wenn es nichts zu tun gibt. Braucht der Tresor dort sein
 /// Master-Passwort, kommt ein Bericht mit `locked` zurück. `dir`: von Hand gewählter Ordner.
 #[tauri::command]
 pub async fn take_over(app: AppHandle, state: State<'_, AppState>, again: bool, dir: Option<String>, password: Option<String>) -> Result<Option<Report>, String> {
@@ -182,14 +194,15 @@ pub async fn take_over(app: AppHandle, state: State<'_, AppState>, again: bool, 
         None => find(&own),
     };
     let Some(old) = old else { return Ok(None) };
+    let test = is_test(&old);
     let vault = paths::vault_file(&old);
-    let secrets: Box<dyn mail_auth::secrets::SecretStore> = if Vault::exists(&vault) {
+    let secrets: Box<dyn SecretStore> = if Vault::exists(&vault) {
         let Some(password) = password else {
-            return Ok(Some(Report { path: old.display().to_string(), locked: true, ..Default::default() }));
+            return Ok(Some(Report { path: old.display().to_string(), locked: true, test, ..Default::default() }));
         };
         Box::new(blocking(move || Vault::unlock(&vault, &password)).await?)
     } else {
-        Box::new(OldKeyring)
+        Box::new(if test { ForeignKeyring::TEST } else { ForeignKeyring::SAME })
     };
     let tmp = paths::temp_dir(&app)?;
     let worker = engine.clone();
@@ -199,8 +212,9 @@ pub async fn take_over(app: AppHandle, state: State<'_, AppState>, again: bool, 
         if !oauth.exists() && old.join("oauth.json").is_file() {
             std::fs::copy(old.join("oauth.json"), &oauth).map_err(|e| e.to_string())?;
         }
-        let source = Source { profile: paths::old_profile(&old), dir: old, secrets };
+        let source = Source { profile: paths::other_profile(&old), dir: old, secrets };
         let mut report = worker.take_over(&source)?;
+        report.test = test;
         report.settings = read_settings(&source.dir, &tmp);
         Ok::<_, String>(report)
     })
@@ -215,6 +229,33 @@ pub async fn take_over(app: AppHandle, state: State<'_, AppState>, again: bool, 
         });
     }
     Ok(Some(report))
+}
+
+/// Portable Kopie: Wurde die Testausgabe im selben Ordner durch dieses Programm ersetzt, liegen
+/// Schlüssel und Zugangsdaten zu `dir` noch unter ihrem Namen im Schlüsselbund. Ohne sie wäre der
+/// Zwischenspeicher nicht lesbar und jedes Konto abgemeldet.
+pub fn adopt_keyring(dir: &Path, own: &dyn SecretStore, test: &dyn SecretStore) -> Result<(), String> {
+    let profile = paths::other_profile(dir);
+    let err = |e: mail_auth::AuthError| e.to_string();
+    let local = format!("{profile}:local");
+    if profile == "default" || secrets::existing_cache_key(own, &local).map_err(err)?.is_some() {
+        return Ok(());
+    }
+    let Some(local_key) = secrets::existing_cache_key(test, &local).map_err(err)? else { return Ok(()) };
+    for a in crate::accounts::AccountFile::new(dir).load()? {
+        let name = crate::cache::account_key_name(&profile, &a.id);
+        if let Some(key) = secrets::existing_cache_key(test, &name).map_err(err)? {
+            secrets::store_cache_key(own, &name, &key).map_err(err)?;
+        }
+        if let Some(p) = secrets::load_password(test, &a.id).map_err(err)? {
+            secrets::store_password(own, &a.id, &p).map_err(err)?;
+        }
+        if let Some(t) = secrets::load_refresh_token(test, &a.id).map_err(err)? {
+            secrets::store_refresh_token(own, &a.id, &t).map_err(err)?;
+        }
+    }
+    // Zuletzt: Bricht es vorher ab, versucht es der nächste Start noch einmal.
+    secrets::store_cache_key(own, &local, &local_key).map_err(err)
 }
 
 /// Die Oberfläche hat den Bericht verarbeitet: beim nächsten Start nicht noch einmal.
@@ -264,18 +305,52 @@ mod tests {
     }
 
     #[test]
-    fn findet_das_alte_programm_nebenan() {
+    fn findet_die_testausgabe_nebenan() {
         let root = tmp("nebenan");
-        let (own, old) = (root.join("Neu"), root.join("Alt"));
+        let (own, test) = (root.join("Briefkarsten"), root.join("Neu"));
         std::fs::create_dir_all(&own).unwrap();
-        std::fs::create_dir_all(old.join("mails")).unwrap();
-        assert!(neighbours(&own).is_empty());
-        std::fs::write(old.join("Briefkarsten.exe"), "").unwrap();
-        std::fs::write(old.join("data.location"), "mails").unwrap();
-        assert_eq!(neighbours(&own), vec![old.join("mails")]);
-        assert_eq!(data_in(&old), None, "ohne Konten nichts zu übernehmen");
-        std::fs::write(old.join("mails/accounts.json"), "[]").unwrap();
-        assert_eq!(data_in(&old), None);
+        std::fs::create_dir_all(test.join("mails")).unwrap();
+        std::fs::write(own.join("Briefkarsten.exe"), "").unwrap();
+        assert!(neighbours(&own).is_empty(), "nur die Testausgabe zählt");
+        std::fs::write(test.join(TEST_EXE), "").unwrap();
+        std::fs::write(test.join("data.location"), "mails").unwrap();
+        assert_eq!(neighbours(&own), vec![test.join("mails")]);
+        assert_eq!(data_in(&test), None, "ohne Konten nichts zu übernehmen");
+        std::fs::write(test.join("mails/accounts.json"), "[]").unwrap();
+        assert_eq!(data_in(&test), None);
+        assert!(is_test(&test.join("data")) && !is_test(&own.join("data")));
+        assert!(is_test(Path::new("/home/x/.local/share/org.briefkarsten.neu")));
+        assert!(!is_test(Path::new("/home/x/.local/share/org.briefkarsten.app")));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Portable Testausgabe überschrieben: Ihre Schlüssel gelten weiter, eigene bleiben unberührt.
+    #[test]
+    fn schluessel_der_testausgabe_im_selben_ordner() {
+        use mail_auth::secrets::MemoryStore;
+        let dir = tmp("schluessel");
+        let (own, test) = (MemoryStore::default(), MemoryStore::default());
+        let account = r#"[{"id":"a1","display_name":"x","email":"x@x.de","incoming":{"protocol":"imap","host":"h","port":993,"security":"tls"},"outgoing":{"host":"h","port":465,"security":"tls"},"auth":{"kind":"password","username":"x"}}]"#;
+        std::fs::write(dir.join("accounts.json"), account).unwrap();
+        secrets::store_password(&test, "a1", "geheim").unwrap();
+        // Installierte Version: hat ihren eigenen Schlüsselbund-Eintrag, nichts zu tun.
+        secrets::store_cache_key(&test, "default:local", &[1; 32]).unwrap();
+        adopt_keyring(&dir, &own, &test).unwrap();
+        assert_eq!(secrets::load_password(&own, "a1").unwrap(), None);
+        std::fs::write(dir.join("profile.id"), "ab").unwrap();
+        adopt_keyring(&dir, &own, &test).unwrap();
+        assert_eq!(secrets::load_password(&own, "a1").unwrap(), None, "ohne Schlüssel dort ist es keine Testausgabe");
+        secrets::store_cache_key(&test, "portable-ab:local", &[2; 32]).unwrap();
+        let name = crate::cache::account_key_name("portable-ab", "a1");
+        secrets::store_cache_key(&test, &name, &[3; 32]).unwrap();
+        adopt_keyring(&dir, &own, &test).unwrap();
+        assert_eq!(secrets::load_password(&own, "a1").unwrap().as_deref(), Some("geheim"));
+        assert_eq!(secrets::existing_cache_key(&own, &name).unwrap(), Some([3; 32]));
+        assert_eq!(secrets::existing_cache_key(&own, "portable-ab:local").unwrap(), Some([2; 32]));
+        // Ein zweites Mal ändert nichts mehr.
+        secrets::store_password(&own, "a1", "neu").unwrap();
+        adopt_keyring(&dir, &own, &test).unwrap();
+        assert_eq!(secrets::load_password(&own, "a1").unwrap().as_deref(), Some("neu"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

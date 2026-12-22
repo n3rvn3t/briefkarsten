@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { mergeOldSettings, takeOverText } from "./lib/takeover";
+  import { takeOverSource, takeOverText } from "./lib/takeover";
+  import { adoptTestSettings, mergeOldSettings } from "./lib/oldsettings";
   import SearchBox from "./lib/SearchBox.svelte";
   import { isSearchKey } from "./lib/shortcuts";
   import { BLOCK, averageItemHeight, blockOffset, chunk, visibleWindow } from "./lib/vlist";
@@ -36,7 +37,7 @@
   import { onSync, onError as onSyncError, onOnline, noticeFor, type AcctSync, type LoadProgress, type SyncError } from "./lib/syncstatus";
   import Splitter from "./lib/Splitter.svelte";
   import { arrange, autoRoot, collapseTree, decodeUtf7, moveFolder, orderFolders, ROLE_NAMES, siblingAt, siblings, withOutbox, type FolderView, type TreeRow } from "./lib/folders";
-  import { replaceSettings,
+  import { DEFAULTS, replaceSettings,
     accountTint, ACCENTS, ACTIONS, applyAppearance, folderColor, folderCountMode, folderHidden, initHiddenFolders, moveFolderSettings, save,
     setActiveAccount, setFolderColor, setFolderCountMode, setFolderHidden, settings, type Accent, type ActionId, type ReadingPane,
     setFolderOrder, setOutboxHidden,
@@ -2419,7 +2420,7 @@
   /** Kopieren großer Zwischenspeicher dauert; so lange steht unten ein Hinweis. */
   let takingOver = $state(false);
 
-  /** Konten und Einstellungen aus dem bisherigen Briefkarsten. Beim Start (`again` falsch) still,
+  /** Konten und Einstellungen aus der Testausgabe „Briefkarsten Neu“ oder einem gewählten Ordner. Beim Start (`again` falsch) still,
    *  wenn es nichts zu tun gibt; aus den Einstellungen heraus mit Ordnerauswahl, falls nichts zu finden ist. */
   async function takeOver(again = false, dir: string | null = null, password: string | null = null): Promise<void> {
     if (takingOver) return;
@@ -2437,21 +2438,21 @@
     }
     if (r.locked) {
       prompt = {
-        title: "Konten aus dem bisherigen Briefkarsten übernehmen",
-        text: "Seine Zugangsdaten liegen in einem Tresor. Mit dem Master-Passwort von dort holt Briefkarsten Konten und Einstellungen herüber. Später geht das unter Einstellungen › Konten.",
-        label: "Master-Passwort des bisherigen Briefkarsten", value: "", secret: true, action: "Übernehmen",
+        title: `Konten aus ${takeOverSource(r)} übernehmen`,
+        text: "Die Zugangsdaten liegen dort in einem Tresor. Mit dessen Master-Passwort holt Briefkarsten Konten und Einstellungen herüber. Später geht das unter Einstellungen › Konten.",
+        label: "Master-Passwort des Tresors", value: "", secret: true, action: "Übernehmen",
         onsubmit: (p) => takeOver(true, r.path, p),
       };
       if (!again) await api.takeOverDone();
       return;
     }
-    if (r.settings) replaceSettings(mergeOldSettings(settings, r.settings, r.ids));
+    if (r.settings) replaceSettings(r.test && (!again || password !== null) ? adoptTestSettings(settings, r.settings, r.ids) : mergeOldSettings(DEFAULTS, settings, r.settings, r.ids));
     pushSettings();
     await api.takeOverDone();
     await reloadAll();
     const text = takeOverText(r);
     if (text) show(text);
-    else if (again) show("Es ist schon alles aus dem bisherigen Briefkarsten übernommen.");
+    else if (again) show("Es ist schon alles übernommen.");
   }
 
   async function init() {
@@ -2907,7 +2908,7 @@
 {/snippet}
 
 <div class="shell">
-  <TitleBar title="Briefkarsten Neu" />
+  <TitleBar title="Briefkarsten" />
   <UpdateBar busy={!!compose} />
 
   {#if status?.pending}
@@ -3310,7 +3311,7 @@
 {/if}
 
 {#if takingOver}
-  <div class="toast" role="status"><span>Konten und Einstellungen aus dem bisherigen Briefkarsten werden übernommen …</span></div>
+  <div class="toast" role="status"><span>Konten und Einstellungen werden übernommen …</span></div>
 {/if}
 
 {#if toast}

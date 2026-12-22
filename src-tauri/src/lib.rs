@@ -96,7 +96,7 @@ async fn notification_avatar(app: &AppHandle, from: &Address, verified: bool) ->
 /// Für die Einstellungen: eine Probe-Benachrichtigung, auch im Vordergrund.
 #[tauri::command]
 fn test_notification(app: AppHandle) -> Result<(), String> {
-    mailnotify::show(&app, "Briefkarsten Neu", "So sehen Benachrichtigungen bei neuer Mail aus.", None, None)
+    mailnotify::show(&app, "Briefkarsten", "So sehen Benachrichtigungen bei neuer Mail aus.", None, None)
 }
 
 impl Notify for Events {
@@ -285,11 +285,11 @@ async fn choose_data_dir(app: AppHandle) -> Option<String> {
     app.dialog().file().set_title("Datenordner wählen").blocking_pick_folder().map(|p| p.to_string())
 }
 
-/// Ordnerauswahl für die Übernahme aus dem bisherigen Briefkarsten.
+/// Ordnerauswahl für die Übernahme aus einem anderen Briefkarsten.
 #[tauri::command]
 async fn choose_old_dir(app: AppHandle) -> Option<String> {
     use tauri_plugin_dialog::DialogExt;
-    app.dialog().file().set_title("Ordner des bisherigen Briefkarsten wählen").blocking_pick_folder().map(|p| p.to_string())
+    app.dialog().file().set_title("Ordner des anderen Briefkarsten wählen").blocking_pick_folder().map(|p| p.to_string())
 }
 
 #[derive(Serialize)]
@@ -348,7 +348,7 @@ fn new_window(app: &AppHandle, label: &str, url: tauri::WebviewUrl, title: &str,
 
 /// Das Hauptfenster neu aufbauen, nachdem es beim Schließen in den Infobereich entfernt wurde.
 pub(crate) fn open_main(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
-    new_window(app, "main", tauri::WebviewUrl::default(), "Briefkarsten Neu", (1280.0, 800.0), (900.0, 560.0))
+    new_window(app, "main", tauri::WebviewUrl::default(), "Briefkarsten", (1280.0, 800.0), (900.0, 560.0))
 }
 
 /// Den Mail-Editor in einem eigenen Fenster öffnen. Der Inhalt bleibt bis zur Übergabe im Speicher.
@@ -1537,6 +1537,9 @@ fn initial(app: &AppHandle) -> (Result<Arc<Engine>, String>, Option<Pending>) {
     if Vault::exists(&paths::vault_file(&dir)) {
         (Err("Tresor gesperrt".into()), Some(Pending::Unlock))
     } else if paths::mode_file(&dir).exists() {
+        if let Err(e) = takeover::adopt_keyring(&dir, &OsKeyring, &mail_auth::secrets::ForeignKeyring::TEST) {
+            return (Err(e), None);
+        }
         (open_engine(app, Arc::new(OsKeyring)), None)
     } else {
         (Err("Speicher nicht eingerichtet".into()), Some(Pending::Choose))

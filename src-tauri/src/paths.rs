@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use tauri::{AppHandle, Manager};
 
-pub const IDENTIFIER: &str = "org.briefkarsten.neu";
+pub const IDENTIFIER: &str = "org.briefkarsten.app";
 
 /// Datenordner neben der EXE.
 const DATA: &str = "data";
@@ -18,18 +18,6 @@ const DATA: &str = "data";
 const LOCATION: &str = "data.location";
 /// Beim nächsten Start auszuführender Umzug des Datenordners.
 const MOVE: &str = "data.move";
-/// EXE des bisherigen Briefkarsten in der portablen Version.
-const OLD_EXE: &str = "Briefkarsten.exe";
-
-/// Liegt der bisherige Briefkarsten im selben Ordner, gehören `data` und die Zeiger daneben ihm.
-/// Diese Ausgabe nimmt dann eigene Namen (`data-neu`, `data-neu.location` …).
-fn own(exe_dir: &Path, name: &str) -> PathBuf {
-    if exe_dir.join(OLD_EXE).is_file() {
-        exe_dir.join(name.replacen(DATA, "data-neu", 1))
-    } else {
-        exe_dir.join(name)
-    }
-}
 
 /// Fehler eines Umzugs beim Start, für die Einstellungen.
 static MOVE_ERROR: OnceLock<String> = OnceLock::new();
@@ -59,8 +47,8 @@ fn profile_has_data() -> bool {
 }
 
 fn decide(exe_dir: &Path, always: bool, profile_has_data: bool) -> Option<PathBuf> {
-    let data = own(exe_dir, DATA);
-    if exe_dir.join("portable.txt").exists() || own(exe_dir, LOCATION).exists() || data.is_dir() {
+    let data = exe_dir.join(DATA);
+    if exe_dir.join("portable.txt").exists() || exe_dir.join(LOCATION).exists() || data.is_dir() {
         return Some(data);
     }
     if !always || profile_has_data || exe_dir.join("uninstall.exe").exists() {
@@ -78,7 +66,7 @@ fn resolve(exe_dir: &Path, raw: &str) -> PathBuf {
 }
 
 fn location(exe_dir: &Path) -> Option<PathBuf> {
-    let raw = std::fs::read_to_string(own(exe_dir, LOCATION)).ok()?;
+    let raw = std::fs::read_to_string(exe_dir.join(LOCATION)).ok()?;
     let p = resolve(exe_dir, &raw);
     std::fs::create_dir_all(&p).ok()?;
     Some(p)
@@ -116,10 +104,10 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 /// Führt einen vorgemerkten Umzug aus, bevor irgendetwas geöffnet ist. Der alte
 /// Ordner bleibt stehen; löschen kann man ihn danach selbst.
 fn apply_move(exe_dir: &Path, default: &Path) -> Result<(), String> {
-    let Ok(raw) = std::fs::read_to_string(own(exe_dir, MOVE)) else {
+    let Ok(raw) = std::fs::read_to_string(exe_dir.join(MOVE)) else {
         return Ok(());
     };
-    let _ = std::fs::remove_file(own(exe_dir, MOVE));
+    let _ = std::fs::remove_file(exe_dir.join(MOVE));
     let from = location(exe_dir).unwrap_or_else(|| default.to_path_buf());
     let to = if raw.trim().is_empty() { default.to_path_buf() } else { resolve(exe_dir, &raw) };
     if to == from {
@@ -145,11 +133,11 @@ fn apply_move(exe_dir: &Path, default: &Path) -> Result<(), String> {
         }
     }
     if to == default {
-        let _ = std::fs::remove_file(own(exe_dir, LOCATION));
+        let _ = std::fs::remove_file(exe_dir.join(LOCATION));
         return Ok(());
     }
     let stored = to.strip_prefix(exe_dir).map(Path::to_path_buf).unwrap_or(to.clone());
-    std::fs::write(own(exe_dir, LOCATION), stored.to_string_lossy().as_bytes()).map_err(|e| e.to_string())
+    std::fs::write(exe_dir.join(LOCATION), stored.to_string_lossy().as_bytes()).map_err(|e| e.to_string())
 }
 
 /// Für die Einstellungen: aktueller Ordner, ob er vom Standard abweicht, und
@@ -162,7 +150,7 @@ pub struct Location {
 }
 
 pub fn current_location(app: &AppHandle) -> Result<Location, String> {
-    let custom = exe_dir().is_some_and(|d| own(&d, LOCATION).exists());
+    let custom = exe_dir().is_some_and(|d| d.join(LOCATION).exists());
     Ok(Location {
         path: data_dir(app)?,
         custom: portable_dir().is_some() && custom,
@@ -181,7 +169,7 @@ pub fn schedule_move(app: &AppHandle, to: Option<&Path>) -> Result<(), String> {
         check_target(&data_dir(app)?, to)?;
     }
     let raw = to.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-    std::fs::write(own(&exe_dir, MOVE), raw).map_err(|e| format!("{}: {e}", exe_dir.display()))
+    std::fs::write(exe_dir.join(MOVE), raw).map_err(|e| format!("{}: {e}", exe_dir.display()))
 }
 
 pub fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -216,16 +204,19 @@ pub fn profile_id(dir: &Path) -> Result<String, String> {
     Ok(format!("portable-{id}"))
 }
 
-/// Datenordner einer portablen Kopie des bisherigen Briefkarsten im Ordner `exe_dir`.
-pub fn old_portable(exe_dir: &Path) -> PathBuf {
-    match std::fs::read_to_string(exe_dir.join(LOCATION)) {
+/// Datenordner einer anderen portablen Kopie im Ordner `exe_dir`. Die Testausgabe „Briefkarsten
+/// Neu“ nahm `data-neu`, wenn im selben Ordner schon ein Briefkarsten lag.
+pub fn other_portable(exe_dir: &Path, test: bool) -> PathBuf {
+    let own_names = test && (exe_dir.join("data-neu").is_dir() || exe_dir.join("data-neu.location").exists());
+    let name = if own_names { "data-neu" } else { DATA };
+    match std::fs::read_to_string(exe_dir.join(format!("{name}.location"))) {
         Ok(raw) => resolve(exe_dir, &raw),
-        Err(_) => exe_dir.join(DATA),
+        Err(_) => exe_dir.join(name),
     }
 }
 
 /// Profil eines fremden Datenordners (siehe `profile_id`), ohne ihn zu verändern.
-pub fn old_profile(dir: &Path) -> String {
+pub fn other_profile(dir: &Path) -> String {
     match std::fs::read_to_string(dir.join("profile.id")) {
         Ok(id) if !id.trim().is_empty() => format!("portable-{}", id.trim()),
         _ => "default".into(),
@@ -297,15 +288,13 @@ mod tests {
     }
 
     #[test]
-    fn eigener_ordner_neben_dem_alten_programm() {
+    fn datenordner_der_testausgabe() {
         let d = tmp("beide");
-        std::fs::create_dir(d.join("data")).unwrap();
+        assert_eq!(super::other_portable(&d, true), d.join("data"));
+        std::fs::create_dir(d.join("data-neu")).unwrap();
         std::fs::write(d.join("data.location"), "woanders").unwrap();
-        std::fs::write(d.join("Briefkarsten.exe"), b"").unwrap();
-        assert_eq!(decide(&d, true, false), Some(d.join("data-neu")));
-        assert!(d.join("data-neu").is_dir());
-        assert_eq!(super::location(&d), None, "der Zeiger gehört dem alten Programm");
-        assert_eq!(super::old_portable(&d), d.join("woanders"));
+        assert_eq!(super::other_portable(&d, true), d.join("data-neu"));
+        assert_eq!(super::other_portable(&d, false), d.join("woanders"));
     }
 
     #[test]

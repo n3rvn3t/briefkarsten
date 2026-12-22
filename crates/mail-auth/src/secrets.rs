@@ -4,11 +4,9 @@ use crate::AuthError;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-/// Eigener Eintrag im Schlüsselbund, getrennt vom bisherigen Briefkarsten: Beide Programme
-/// laufen nebeneinander und dürfen sich weder Zugangsdaten noch Cache-Schlüssel teilen.
-const SERVICE: &str = "Briefkarsten Neu";
-/// Eintrag des bisherigen Briefkarsten. Er wird bei der Übernahme nur gelesen.
-const OLD_SERVICE: &str = "Briefkarsten";
+const SERVICE: &str = "Briefkarsten";
+/// Eintrag der Testausgabe „Briefkarsten Neu“ (0.4.0-neu1 bis neu5). Er wird nur gelesen.
+const TEST_SERVICE: &str = "Briefkarsten Neu";
 pub const CACHE_KEY_LEN: usize = 32;
 
 /// Abstraktion, damit Tests ohne echten Schlüsselbund laufen.
@@ -34,15 +32,22 @@ impl SecretStore for OsKeyring {
     }
 }
 
-/// Schlüsselbund des bisherigen Briefkarsten, nur zum Lesen.
-pub struct OldKeyring;
+/// Schlüsselbund eines anderen Briefkarsten, nur zum Lesen.
+pub struct ForeignKeyring(&'static str);
 
-impl SecretStore for OldKeyring {
+impl ForeignKeyring {
+    /// Eine andere Kopie dieses Programms.
+    pub const SAME: Self = Self(SERVICE);
+    /// Die Testausgabe „Briefkarsten Neu“.
+    pub const TEST: Self = Self(TEST_SERVICE);
+}
+
+impl SecretStore for ForeignKeyring {
     fn get(&self, name: &str) -> Result<Option<String>, AuthError> {
-        get_chunked(&RawKeyring(OLD_SERVICE), name)
+        get_chunked(&RawKeyring(self.0), name)
     }
     fn set(&self, _: &str, _: &str) -> Result<(), AuthError> {
-        Err(AuthError::Keyring("Einträge des bisherigen Briefkarsten werden nicht verändert".into()))
+        Err(AuthError::Keyring("Einträge eines anderen Briefkarsten werden nicht verändert".into()))
     }
     fn delete(&self, name: &str) -> Result<(), AuthError> {
         self.set(name, "")

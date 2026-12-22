@@ -1,9 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Briefkarsten Neu",
-  "mainBinaryName": "briefkarsten-neu",
-  "version": "0.4.0-neu5",
-  "identifier": "org.briefkarsten.neu",
+  "productName": "Briefkarsten",
+  "version": "0.4.0-RC1",
+  "identifier": "org.briefkarsten.app",
   "build": {
     "beforeDevCommand": "npm --prefix ui run dev",
     "devUrl": "http://localhost:5173",
@@ -25,7 +24,7 @@
   "plugins": {
     "updater": {
       "pubkey": "",
-      "endpoints": [],
+      "endpoints": ["https://github.com/n3rvn3t/briefkarsten/releases/latest/download/latest.json"],
       "windows": { "installMode": "passive" }
     }
   }

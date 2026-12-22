@@ -202,11 +202,13 @@ export const setMicrosoftApp = (app: MicrosoftApp) => call<void>("set_microsoft_
 export const setNotifications = (enabled: boolean, logos: boolean) => call<void>("set_notifications", { enabled, logos });
 export type DataLocation = { path: string; custom: boolean; movable: boolean; error: string | null };
 export const dataLocation = () => call<DataLocation>("data_location");
-/** Ergebnis der Übernahme aus dem bisherigen Briefkarsten (siehe takeover.ts). */
+/** Ergebnis der Übernahme aus einem anderen Briefkarsten (siehe takeover.ts). */
 export interface TakeOverReport {
   path: string;
   /** Erst das Master-Passwort des alten Tresors angeben. */
   locked: boolean;
+  /** Quelle ist die Testausgabe „Briefkarsten Neu“. */
+  test: boolean;
   accounts: Account[];
   signed_out: string[];
   contacts: number;
@@ -215,7 +217,7 @@ export interface TakeOverReport {
   ids: Record<string, string>;
   settings: string | null;
 }
-/** Bisherigen Briefkarsten suchen und übernehmen; `null`, wenn es nichts zu tun gibt. */
+/** Testausgabe suchen oder `dir` nehmen und übernehmen; `null`, wenn es nichts zu tun gibt. */
 export const takeOver = (again: boolean, dir: string | null, password: string | null) =>
   call<TakeOverReport | null>("take_over", { again, dir, password });
 export const takeOverDone = () => call<void>("take_over_done");
