@@ -1,0 +1,15 @@
+[package]
+name = "spell"
+description = "Rechtschreibprüfung mit den Wörterbüchern des Systems"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Globalization", "Win32_System_Com"] }
+
+[target.'cfg(not(windows))'.dependencies]
+# Liest Hunspell-Wörterbücher, wie sie jede Distribution als Paket anbietet.
+spellbook = "0.4"
+encoding_rs = "0.8"

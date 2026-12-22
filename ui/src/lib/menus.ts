@@ -1,5 +1,4 @@
 // Anpassbare Menüs: welche Einträge sichtbar sind, in welcher Reihenfolge und ob mit Text.
-// Die Menüleiste oben hat ihre eigenen, älteren Einstellungen (ribbon/ribbonText).
 
 export type MenuId = "reader" | "hover" | "bulk" | "context";
 
@@ -24,7 +23,7 @@ export interface MenuConf {
 
 export const MENUS: readonly MenuDef[] = [
   {
-    id: "reader", title: "Symbolleiste im Lesebereich", hint: "Die Schaltflächen über der Mail im Lesebereich.",
+    id: "reader", title: "Symbolleiste im Lesebereich", hint: "Die Schaltflächen über der Mail. Was hier fehlt, steht unter „Mehr“ (…).",
     items: [
       { id: "reply", label: "Antworten", group: 1 }, { id: "replyAll", label: "Allen antworten", group: 1 },
       { id: "forward", label: "Weiterleiten", group: 1 }, { id: "archive", label: "Archivieren", group: 2 },
@@ -33,9 +32,8 @@ export const MENUS: readonly MenuDef[] = [
       { id: "snooze", label: "Wiedervorlage", group: 3 }, { id: "print", label: "Drucken", group: 3 },
       { id: "mailTheme", label: "Mail hell/dunkel (nur im dunklen Modus)", group: 4 },
     ],
-    defaultItems: ["reply", "replyAll", "forward", "archive", "delete", "flag", "unread", "print", "mailTheme"],
+    defaultItems: ["reply", "forward", "archive", "snooze", "flag", "category", "delete"],
     defaultText: ["reply", "replyAll", "forward"],
-    added: ["mailTheme"],
   },
   {
     id: "hover", title: "Schnellaktionen in der Mailliste", hint: "Die Schaltflächen, die beim Zeigen auf eine Mail in der Liste erscheinen.",
@@ -44,21 +42,21 @@ export const MENUS: readonly MenuDef[] = [
       { id: "category", label: "Tag", group: 1 }, { id: "snooze", label: "Wiedervorlage", group: 1 },
       { id: "archive", label: "Archivieren", group: 1 }, { id: "delete", label: "Löschen", group: 1 },
     ],
-    defaultItems: ["unread", "flag", "category", "archive", "delete"],
+    defaultItems: ["archive", "snooze", "delete"],
     defaultText: [],
-    added: ["category"],
   },
   {
-    id: "bulk", title: "Mehrfachauswahl", hint: "Die Schaltflächen, die bei mehreren ausgewählten Mails erscheinen.",
+    id: "bulk", title: "Mehrfachauswahl", hint: "Die Knöpfe im Lesebereich, wenn mehrere Mails ausgewählt sind. Ohne Lesebereich stehen sie über der Liste. Was hier fehlt, steht unter „Mehr“ (…).",
     items: [
       { id: "read", label: "Gelesen", group: 1 }, { id: "unread", label: "Ungelesen", group: 1 },
       { id: "flag", label: "Markieren", group: 1 }, { id: "unflag", label: "Markierung entfernen", group: 1 },
       { id: "archive", label: "Archivieren", group: 1 }, { id: "move", label: "Verschieben", group: 1 },
-      { id: "copy", label: "Kopieren", group: 1 }, { id: "junk", label: "Junk", group: 1 },
+      { id: "copy", label: "Kopieren", group: 1 }, { id: "category", label: "Tag", group: 1 }, { id: "junk", label: "Junk", group: 1 },
       { id: "delete", label: "Löschen", group: 1 },
     ],
-    defaultItems: ["read", "unread", "flag", "unflag", "archive", "move", "copy", "junk", "delete"],
-    defaultText: ["read", "unread", "flag", "unflag", "archive", "move", "copy", "junk", "delete"],
+    defaultItems: ["archive", "move", "category", "read", "delete"],
+    defaultText: null,
+    added: ["category"],
   },
   {
     id: "context", title: "Kontextmenü einer Mail", hint: "Das Menü beim Rechtsklick auf eine Mail. Einträge lassen sich ein- und ausblenden und sortieren.",

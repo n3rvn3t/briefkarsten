@@ -95,6 +95,9 @@ Pull Requests und Pushes auf `main` prüfen nur unter Linux (Oberfläche, Tests,
 Sicherheitsprüfung). Windows- und Arch-Pakete baut die CI nur bei einem Release
 oder per „Run workflow“, um Actions-Minuten zu sparen.
 
+Die Symbole in `src-tauri/icons` sind fertig gezeichnet. `tauri icon` nicht darauf anwenden, sonst
+gehen die kleinen Größen verloren.
+
 ## CI-Secrets für die Anmeldung
 
 Damit der CI-Build Google-Login enthält, den Inhalt von `oauth/google.json` als
@@ -108,7 +111,7 @@ Repository-Secret `GOOGLE_OAUTH_JSON` hinterlegen (für Microsoft entsprechend
 ## Tests
 
 ```sh
-cargo test --workspace
+cargo test --workspace   # prüft die Rechtschreibung mit, falls hunspell-Wörterbücher installiert sind
 # zusätzlich gegen einen echten IMAP-Server (z. B. lokales Dovecot):
 BRIEFKARSTEN_TEST_IMAP=localhost:993:tls:benutzer:passwort cargo test -p mail-imap --test dovecot
 BRIEFKARSTEN_TEST_SMTP=localhost:587:starttls:benutzer:passwort:empfaenger@example.org cargo test -p mail-smtp --test server
@@ -125,6 +128,11 @@ tauri-driver): siehe [tools/speicher/README.md](../tools/speicher/README.md).
 Schnappschuss der Mail-Auswertung (`crates/mail-core/fixtures/parse_snapshot.txt`)
 nach gewollten Änderungen neu schreiben:
 `UPDATE_SNAPSHOT=1 cargo test -p mail-core --test parse_snapshot`.
+Die Online-Linkprüfung testet Normalisierung, Varianten (Beispiele aus Googles Doku) und das
+Auswerten der Antwort in `crates/mail-auth/src/safebrowsing.rs`, den Zwischenspeicher der
+Oberfläche in `ui/src/lib/safebrowsing.test.ts`; eine echte Abfrage an Google läuft in den
+Tests nicht.
+
 Die Phishing-Prüfung hat eigene Tests in `crates/mail-core/src/phishing.rs`,
 der Favicon-Cache in `src-tauri/src/favicons.rs`, das Absenderbild der
 Benachrichtigungen in `src-tauri/src/notify_avatar.rs`, die Wichtigkeit in
@@ -140,20 +148,37 @@ mit einem Backend, das ohne Netz nicht verbindet), Postausgang mit Sendezeitpunk
 `crates/mail-store/src/lib.rs` und die Desktop-Dateien für den Taskleisten-Zähler in
 `src-tauri/src/tray.rs`, die Fehlerarten für die Statusanzeige in
 `src-tauri/src/engine/status.rs` und „möglicherweise gesendet“ (`outbox_stop`) in
-`crates/mail-store/src/lib.rs`. In der Oberfläche
+`crates/mail-store/src/lib.rs`. Seit 0.4 prüft `engine.rs` mit nachgestelltem Server, dass
+eine Mail auf allen Sendewegen zugleich nur einmal rausgeht, dass abgelehntes Verschieben die
+Mail zurückbringt, der Abgleich Fehlendes nachholt und gemerkte Aktionen nach einer neuen
+UIDVALIDITY verfallen; `cache.rs` prüft das Beiseitelegen
+unlesbarer Dateien und `lib.rs`, dass die Liste riskanter Anhänge zu `attachments.ts` passt.
+Den Offline-Zeitraum im Folgeabgleich prüft `crates/mail-imap/tests/dovecot.rs` am echten Server,
+ebenso, dass von einem Entwurf nie mehr als eine Fassung liegen bleibt (`drafts_without_header_search`);
+`engine.rs` prüft dasselbe mit einem Server, dessen Suche nichts findet. In der Oberfläche
 prüft `settings.test.ts` unter anderem die Zähler je Ordner (Standard „Entwürfe“ = alle). Weiter
 prüfen `darkmail.test.ts` (dunkler Modus für Mails, mit jsdom), `avatar.test.ts`
 (gleiche Avatare wie das Rust-Crate), `quit.test.ts` (Beenden mit Rückfrage) und
-`dialogbox.test.ts` (Einstellungsfenster verschieben), `snooze.test.ts` (Zeiten für
+`dialogbox.test.ts` (Einstellungsfenster verschieben und an Rändern und Ecken vergrößern), `snooze.test.ts` (Zeiten für
 Später senden und „Ohne Antwort erinnern“) und `linkcheck.test.ts` (auch `splitUrl` für die
 Linkleiste); `darkmail.test.ts` prüft zudem moderne Farbangaben (oklch, lab …) und das
 Erkennen schon dunkler Mails, helle Inseln darin und den durchsichtigen Seitenhintergrund. `syncstatus.test.ts` prüft die Statusanzeige: offline grau
 statt rot, Ordnerfehler ohne roten Ring, Fehler bis zur nächsten Antwort des Servers und
-jede Meldung nur einmal.
+jede Meldung nur einmal. `folders.test.ts` prüft auch die eigene Reihenfolge der Ordner,
+`tooltip.test.ts` Lage und Wegfall der Kurzhinweise, `accounts.test.ts` die Kontenauswahl. Das
+Aufteilen langer Werte im Schlüsselbund prüft `crates/mail-auth/src/secrets.rs` mit einem Speicher,
+der wie Windows höchstens 2560 Byte annimmt. Die Übernahme aus der Testausgabe „Briefkarsten Neu“ prüfen
+`src-tauri/src/engine/takeover.rs` (nichts doppelt, alter Ordner Byte für Byte gleich),
+`src-tauri/src/takeover.rs` (LevelDB, Suche nach der Testausgabe, Schlüsselbund einer ersetzten portablen Kopie), `crates/mail-store/src/lib.rs`
+(Kopie einer geöffneten Datenbank) und `takeover.test.ts` (Einstellungen zusammenführen);
+`reorder.test.ts` prüft das Sortieren per Ziehen, `portal.test.ts` die Lage der schwebenden Leiste.
 
 Die Mock-Daten im Browser-Modus enthalten eine Mail mit hoher und eine mit niedriger
-Wichtigkeit; „Beenden“ im Hauptmenü zeigt dort die Rückfrage, weil der Mock-Postausgang
+Wichtigkeit; „Beenden“ im Menü neben „Neue Mail“ zeigt dort die Rückfrage, weil der Mock-Postausgang
 zwei Mails hat.
+
+Die Adresse `http://localhost:5173/?uebernahme` zeigt die Meldung nach der Übernahme aus der Testausgabe
+„Briefkarsten Neu“, `?uebernahme=tresor` die Frage nach dessen Master-Passwort.
 
 Im Browser-Modus (`npm --prefix ui run dev`) lassen sich Ereignisse nachstellen,
 etwa für die Statusanzeige:
@@ -162,7 +187,9 @@ etwa für die Statusanzeige:
 `bkEmit("mail://error", { account_id: "demo", message: "Protokollfehler: no response", kind: "server", folder: "INBOX" })`
 oder `bkEmit("mail://online", { account_id: "demo" })`.
 Die Mock-Mail „Ihr Paket kommt heute“ zeigt den Phishing-Hinweis, beim Überfahren
-ihrer Links die Linkleiste in allen drei Stufen. Die GitHub-Mail bietet „Abbestellen“ an,
+ihrer Links die Linkleiste in allen drei Stufen. Ist unter Einstellungen › Datenschutz die
+Online-Prüfung an, antwortet der Mock nach 900 ms (änderbar mit `window.bkMockDelay`) und
+meldet die Adresse mit `secure-login.xyz` als Phishing. Die GitHub-Mail bietet „Abbestellen“ an,
 im Mock-Postausgang liegt eine geplante Mail.
 
 `tools/testmail/fill-maildir.py` füllt ein Maildir mit 40 Testnachrichten.

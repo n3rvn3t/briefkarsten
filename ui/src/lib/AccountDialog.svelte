@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Select from "./Select.svelte";
   import { addAccount, addOauthAccount, cancelOauth, oauthProviders, on, openLink, suggestServers, updateAccount } from "./api";
   import type { Account, NewAccount, Security } from "./types";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -20,6 +21,7 @@
     };
   }
 
+  const SECURITY = [{ value: "tls" as const, label: "SSL/TLS" }, { value: "start_tls" as const, label: "STARTTLS" }];
   // svelte-ignore state_referenced_locally
   let form = $state<NewAccount>(edit ? fromAccount(edit) : {
     display_name: "", email: "", username: "", password: "",
@@ -157,7 +159,7 @@
         <div class="gmail">
           <p><strong>Gmail mit App-Passwort</strong></p>
           <p class="hint">Die Server von Gmail sind schon eingetragen. Du brauchst nur deine Adresse und ein App-Passwort.
-            Das erstellst du bei Google unter „App-Passwörter“; es setzt die Bestätigung in zwei Schritten voraus und geht bei manchen Firmenkonten nicht.</p>
+            Das erstellst du bei Google unter „App-Passwörter“. Dafür muss die Bestätigung in zwei Schritten aktiv sein, und bei manchen Firmenkonten geht es nicht.</p>
           <div class="row-buttons">
             <button type="button" onclick={() => openLink(APP_PASSWORDS)}>App-Passwort bei Google erstellen</button>
             <button type="button" onclick={() => (gmailForm = false)}>Zurück</button>
@@ -173,8 +175,8 @@
 
     <label>Name <input bind:value={form.display_name} placeholder="Wird beim Empfänger angezeigt" /></label>
     {#if oauthEdit}
-      <p class="hint">{form.email} ist über {edit?.auth.kind === "o_auth2" ? providerName[edit.auth.provider] : ""} angemeldet. Hier lässt sich nur der Name ändern;
-        für eine neue Anmeldung das Konto entfernen und neu hinzufügen.</p>
+      <p class="hint">{form.email} ist über {edit?.auth.kind === "o_auth2" ? providerName[edit.auth.provider] : ""} angemeldet. Hier lässt sich nur der Name ändern.
+        Für eine neue Anmeldung entfernst du das Konto und fügst es neu hinzu.</p>
     {:else}
     <label>E-Mail-Adresse
       <input type="email" required bind:value={form.email} onblur={fillServers} autocomplete="email" placeholder="name@beispiel.de" />
@@ -189,7 +191,7 @@
       <p class="hint">Gmail: Am einfachsten oben „Mit Google anmelden“. Mit Passwort geht es nur mit einem
         <strong>App-Passwort</strong>: <button type="button" class="link inline" onclick={useGmail}>Gmail mit App-Passwort einrichten</button></p>
     {:else if isMicrosoft}
-      <p class="hint">Outlook.com und Microsoft 365 erlauben keine Passwort-Anmeldung mehr. Bitte oben „Mit Microsoft anmelden“.</p>
+      <p class="hint">Outlook.com und Microsoft 365 erlauben keine Passwort-Anmeldung mehr. Nutze dafür oben „Mit Microsoft anmelden“.</p>
     {/if}
     <p class="hint">{vault
       ? "Das Passwort wird nur im mit deinem Master-Passwort verschlüsselten Tresor gespeichert."
@@ -206,10 +208,7 @@
         <div class="row3">
           <input bind:value={form.imap_host} placeholder="imap.beispiel.de" aria-label="IMAP-Server" required />
           <input type="number" bind:value={form.imap_port} min="1" max="65535" aria-label="IMAP-Port" />
-          <select bind:value={form.imap_security} onchange={() => setPort("imap", form.imap_security)} aria-label="IMAP-Verschlüsselung">
-            <option value="tls">SSL/TLS</option>
-            <option value="start_tls">STARTTLS</option>
-          </select>
+          <Select bind:value={form.imap_security} options={SECURITY} onchange={() => setPort("imap", form.imap_security)} label="IMAP-Verschlüsselung" />
         </div>
       </fieldset>
       <fieldset>
@@ -217,10 +216,7 @@
         <div class="row3">
           <input bind:value={form.smtp_host} placeholder="smtp.beispiel.de" aria-label="SMTP-Server" />
           <input type="number" bind:value={form.smtp_port} min="1" max="65535" aria-label="SMTP-Port" />
-          <select bind:value={form.smtp_security} onchange={() => setPort("smtp", form.smtp_security)} aria-label="SMTP-Verschlüsselung">
-            <option value="tls">SSL/TLS</option>
-            <option value="start_tls">STARTTLS</option>
-          </select>
+          <Select bind:value={form.smtp_security} options={SECURITY} onchange={() => setPort("smtp", form.smtp_security)} label="SMTP-Verschlüsselung" />
         </div>
       </fieldset>
       <label>Benutzername <input bind:value={form.username} autocomplete="username" /></label>
@@ -248,14 +244,14 @@
   }
   h2 { margin: 0 0 6px; font-size: var(--fs-lg); font-weight: 600; }
   label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-md); color: var(--muted); }
-  input, select {
+  input {
     font: inherit; color: var(--text); background: var(--bg); padding: 6px 8px;
     border: 1px solid var(--border); border-radius: var(--r-sm); min-width: 0;
   }
-  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   fieldset { border: 1px solid var(--border); border-radius: var(--r-md); padding: 8px 10px 10px; margin: 0; }
   legend { font-size: var(--fs-sm); color: var(--muted); padding: 0 4px; }
-  .row3 { display: grid; grid-template-columns: 1fr 80px 110px; gap: 6px; }
+  .row3 { display: grid; grid-template-columns: 1fr 80px 124px; gap: 6px; }
   .providers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .provider {
     display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 10px;
@@ -275,10 +271,10 @@
   .waiting button { display: inline-flex; align-items: center; gap: 4px; padding: 5px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--pane); }
   .hint { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
   .link { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); padding: 2px 0; align-self: flex-start; }
-  .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .error { background: var(--error-bg); color: var(--error-text); padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); white-space: pre-wrap; overflow-wrap: anywhere; }
   .row-buttons { display: flex; gap: 8px; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
   .actions button { padding: 6px 14px; border-radius: var(--r-sm); border: 1px solid var(--border); }
-  .actions .primary { background: var(--accent-base); color: #fff; border-color: var(--accent-base); }
+  .actions .primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
   button:disabled { opacity: 0.6; cursor: default; }
 </style>

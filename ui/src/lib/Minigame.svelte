@@ -25,17 +25,35 @@
       muted: resolve("--muted", "#616161"),
     });
     canvas.focus();
-    return () => game?.destroy();
+    // Fensterwechsel: anhalten, statt unbemerkt Herzen zu verlieren.
+    const away = () => game?.pause();
+    const hidden = () => { if (document.hidden) away(); };
+    window.addEventListener("blur", away);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("blur", away);
+      document.removeEventListener("visibilitychange", hidden);
+      game?.destroy();
+    };
   });
 
   const godTap = tapCounter();
+  const chipKeys = { t: "tour", m: "cap", k: "sound", e: "awards" } as const;
+  // Tasten gelten im ganzen Fenster, damit sie auch nach einem Klick neben das Spielfeld gehen.
+  // Die Oberfläche dahinter bekommt sie nicht zu sehen, sonst löste „E“ oder „S“ dort etwas aus.
   function keydown(e: KeyboardEvent) {
     e.stopPropagation();
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // Auf dem Schließen-Knopf bedienen Leertaste und Eingabe den Knopf.
+    if (e.target instanceof HTMLButtonElement && e.key === " ") return;
+    const chip = chipKeys[e.key.toLowerCase() as keyof typeof chipKeys];
     if (e.key === "Escape") { e.preventDefault(); onclose(); return; }
     if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
       e.preventDefault();
       if (!e.repeat) game?.press();
-    } else if (e.key === "p" || e.key === "P") game?.togglePause();
+    } else if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") { e.preventDefault(); game?.dive(); }
+    else if (chip) { if (!e.repeat) game?.act(chip); }
+    else if (e.key === "p" || e.key === "P") game?.togglePause();
     else if ((e.key === "g" || e.key === "G") && !e.repeat) { if (godTap(performance.now())) game?.toggleGod(); }
     else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); game?.switchHero(e.key === "ArrowLeft" ? -1 : 1); }
   }
@@ -44,7 +62,9 @@
   }
 </script>
 
-<div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && onclose()}>
+<svelte:window onkeydowncapture={keydown} onkeyupcapture={keyup} />
+<!-- Ein Klick daneben hält eine laufende Runde nur an; sonst schließt er das Spiel. -->
+<div class="backdrop" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) { if (game?.busy()) game.pause(); else onclose(); } }}>
   <div class="game" role="dialog" aria-modal="true" aria-label="Briefkarsten Simulator">
     <header>
       <strong>Briefkarsten Simulator</strong>
@@ -53,7 +73,6 @@
     </header>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <canvas bind:this={canvas} width="760" height="280" tabindex="0"
-      onkeydown={keydown} onkeyup={keyup}
       onpointerdown={(e) => {
         e.preventDefault(); canvas.focus();
         const r = canvas.getBoundingClientRect();

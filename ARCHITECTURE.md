@@ -33,12 +33,15 @@ briefkarsten/
 │   ├── mail-auth     Google- und Microsoft-OAuth2 (Auth-Code + PKCE, Loopback-Redirect),
 │   │                 Token-Refresh, Passwörter/Tokens im OS-Schlüsselbund (keyring),
 │   │                 kleine HTTPS-Abrufe (`web`: Favicons, Startseiten,
-│   │                 Ein-Klick-Abbestellen nach RFC 8058)
+│   │                 Ein-Klick-Abbestellen nach RFC 8058), Online-Linkprüfung
+│   │                 (`safebrowsing`: Google Safe Browsing v5 mit Hash-Präfixen)
 │   ├── mail-store    Lokaler Cache je Konto, verschlüsselt mit SQLCipher; Ordner,
 │   │                 Kopfdaten, Rohmails, Postausgang; dazu `local.db` für
 │   │                 Kontakte, Kalender und zwischengespeicherte Favicons
 │   ├── mail-pst      Outlook-Datendateien lesen (Microsofts outlook-pst) und
 │   │                 jede Mail als RFC 822 bauen; RTF-Körper → HTML (MS-OXRTFEX)
+│   ├── spell         Rechtschreibprüfung mit den Wörterbüchern des Systems
+│   │                 (Windows: ISpellChecker, Linux: hunspell über `spellbook`)
 │   └── avatar        Absender-Avatare: Hauptdomain fürs Logo (Public Suffix
 │                     List, Crate `psl`), Fallback Initialen mit stabiler Farbe
 ├── src-tauri/        Tauri-App: Commands, Events ans Frontend, `engine` (Abgleich,
@@ -46,7 +49,7 @@ briefkarsten/
 │                     Offline-Warteschlange, PST-Import), Favicon-Cache
 │                     (`favicons`), Tray, Fensterlage (`winstate`),
 │                     Auto-Update, Datenordner (`paths`), Systemschriften
-├── ui/               Svelte-Frontend (Drei-Spalten-Layout, Menüleiste, Kalender,
+├── ui/               Svelte-Frontend (Ordner, Mailliste, Lesebereich, Kalender,
 │                     Kontakte, Einstellungen, Minispiel)
 ├── packaging/arch/   PKGBUILD für Arch Linux / CachyOS
 └── docs/             Anleitung, Entwicklung, Bildschirmfotos
@@ -54,6 +57,42 @@ briefkarsten/
 
 Abhängigkeiten zeigen nur nach innen: Protokoll-Crates kennen `mail-core`,
 `src-tauri` setzt alles zusammen. Jedes Crate ist einzeln testbar.
+
+## Wechsel auf 0.4
+
+0.4 hat dieselbe Kennung (`org.briefkarsten.app`), denselben Programmnamen und denselben Dienstnamen
+im Schlüsselbund wie 0.3.6. Das Setup installiert deshalb über die alte Version, Datenordner und
+Zwischenspeicher gelten weiter. Einstellungen von 0.3.6 erkennt `fromOldDesign`
+(`ui/src/lib/oldsettings.ts`) daran, dass die Tabellenspalten fehlen: Dann übernimmt
+`mergeOldSettings`, was jemand selbst geändert hat, sonst gilt der neue Standard.
+
+**Übernahme aus der Testausgabe:** 0.4.0-neu1 bis neu5 liefen als „Briefkarsten Neu“ mit eigener
+Kennung (`org.briefkarsten.neu`) daneben. Die Oberfläche ruft beim Start `take_over`
+(`src-tauri/src/takeover.rs`). `find` sucht deren Datenordner: unter Windows über das Symbol, das sie
+unter `AppUserModelId\org.briefkarsten.neu` einträgt (das liegt in ihrem Datenordner, auch bei einer
+portablen Kopie), dann im Benutzerprofil und in Ordnern neben der EXE. Unter Einstellungen › Konten
+lässt sich auch der Ordner einer anderen Kopie wählen. `Engine::take_over` (`engine/takeover.rs`)
+übernimmt, was fehlt:
+
+- Konten, die es hier noch nicht gibt (gleiche Adresse oder gleiche Anmeldung am gleichen Server
+  gilt als vorhanden), mit ihrer bisherigen ID, Passwort oder Refresh-Token und der ganzen
+  verschlüsselten Kontodatei samt Schlüssel. Regeln, Wiedervorlagen und lokale Tags stecken darin.
+  Den Postausgang leert sie in der Kopie, damit wartende Mails nicht zweimal hinausgehen.
+- Bei vorhandenen Konten nur die Regeln, und nur, wenn es noch keine gibt.
+- Kontakte, Termine, blockierte Absender, den Safe-Browsing-Schlüssel und die eigene Microsoft-App.
+- Einstellungen der Oberfläche aus dem `localStorage` der anderen WebView (WebKitGTK: SQLite, WebView2:
+  LevelDB). Beim ersten Start gelten die der Testausgabe (`adoptTestSettings`), weil sie die
+  neueren sind; bei einer Übernahme von Hand ändert `mergeOldSettings` nur, was hier noch auf dem
+  Standard steht. Beide ordnen die Konten-IDs zu.
+
+Am anderen Bestand ändert sich nichts: `mail_store::snapshot` liest die Datenbank mit `mode=ro` (bei
+leerem Journal zusätzlich `immutable=1`) und kopiert sie über die Backup-Schnittstelle von SQLite,
+auch während das andere Programm läuft; die LevelDB wird vor dem Öffnen kopiert, `ForeignKeyring` kann
+nicht schreiben. Hat der andere Datenordner einen Tresor, fragt die Oberfläche einmal nach dessen
+Master-Passwort. Danach legt `take_over_done` die Datei `takeover.done` an; ein Abbruch vorher
+wiederholt die Übernahme beim nächsten Start, ohne etwas zu verdoppeln. Wurde eine portable
+Testausgabe im selben Ordner ersetzt, holt `adopt_keyring` vor dem Öffnen ihre Schlüssel und
+Zugangsdaten unter den eigenen Dienstnamen.
 
 ## Portable Windows-Version
 
@@ -84,21 +123,85 @@ Beim ersten Start wählt man, wo die Zugangsdaten liegen:
   abgeleitet; die Kopfdaten sind als AAD an den Geheimtext gebunden. Bei jedem
   Start fragt Briefkarsten nach dem Passwort. Ohne Passwort keine Wiederherstellung.
 - **Schlüsselbund des Rechners**: wie die installierte Version. Auf einem anderen
-  Rechner fehlt der Schlüssel; der Cache wird dann verworfen und neu geladen,
+  Rechner fehlt der Schlüssel; der Cache wird dann beiseitegelegt und neu geladen,
   die Konten müssen neu angemeldet werden.
 
 ## Darstellung
 
-Hell, Dunkel oder automatisch nach System, Stil „Modern“ (getönter Hintergrund,
-abgerundete Karten) oder „Klassisch“, dazu Akzentfarben aus einer Palette oder
-frei gewählt (Farbwähler), auf Wunsch je Konto. Umgesetzt über CSS-Variablen,
-die Einstellungen liegen im localStorage der WebView.
+Hell, Dunkel oder automatisch nach System, Stil „Modern“ (Tafeln mit Abstand und runden Ecken)
+oder „Klassisch“ (Flächen bis zum Rand mit Linien), dazu Akzentfarben aus einer Palette oder
+frei gewählt, auf Wunsch je Konto. Alle Farben leiten sich in `ui/src/app.css` per `color-mix`
+aus `--accent-base` ab. `applyAppearance` setzt dazu `--accent-on` (Schrift auf dem Akzent) und
+`--accent-text` (Akzent als Schrift auf hellem Grund); `ui/src/lib/accent.ts` rechnet beide so
+aus, dass der Kontrast auch bei hellen Farben wie Gelb reicht. „Wie System“ löst die App selbst
+auf, `data-theme` ist immer `light` oder `dark`. Die Einstellungen liegen im localStorage der
+WebView.
 
-Die Ordnerleiste lässt sich zur schmalen Symbolleiste einklappen (Pfeil bei „Alle
-Posteingänge“, sichtbar beim Überfahren der Ordnerleiste, oder Ziehen unter etwa
-110 Pixel): oben ein fester Ausklapp-Pfeil, darunter „Alle Posteingänge“,
-Ordner-Symbole in Kontofarbe, Ungelesen-Zahl als Abzeichen, Trennstriche zwischen
-Konten, Hinweis-Pfeile beim Scrollen. Schnellaktionen in der Mailliste erscheinen
+**Aufbau** (`App.svelte`): `.sidebar`, `.stage` und auf Wunsch die Tagesspalte
+(`DayColumn.svelte`). In `.stage` liegt die Mailansicht `.main` mit Liste und Lesebereich.
+Kalender, Kontakte und Einstellungen (`SettingsView.svelte`) legen sich als `.over` darüber, die
+Mailansicht bleibt darunter eingehängt, damit Entwurf und Scrollstand erhalten bleiben. `pane` ist
+der wirksame Lesebereich: Bei „Rechts“ und weniger als 720 Pixel Platz gilt er als aus, dann
+öffnet sich die Mail über der Liste (`fullView`), ohne die Einstellung zu ändern.
+
+**Fensterleiste:** `TitleBar.svelte` zeichnet eine 34 Pixel hohe Leiste mit
+`data-tauri-drag-region` und Knöpfen zum Minimieren, Maximieren und Schließen, auch im losgelösten
+Editor. Sie liegt über den Dialogen, damit sich das Fenster immer bedienen lässt. Bei „System“
+(`settings.titlebar`) fällt sie weg. Die Wahl steht zusätzlich in `fensterleiste.txt` im
+Datenordner (`src-tauri/src/titlebar.rs`), weil `decorations` schon beim Anlegen des Fensters
+feststehen muss; `set_own_titlebar` ändert offene Fenster sofort.
+
+**Kurzhinweise und Auswahllisten:** `tooltip.ts` hört auf der ganzen Seite mit. Steht die Maus auf
+einem Element mit `title`, legt es das Attribut beiseite (sonst zeichnete das Betriebssystem den
+Hinweis) und zeigt den Text im eigenen Kärtchen `.tip`; beim Verlassen kommt das Attribut zurück.
+Hinweise, die nur den vollständig sichtbaren Text wiederholen, entfallen. `Select.svelte` ersetzt
+`<select>`: Der Fokus bleibt auf dem Knopf, die Liste hängt über `portal.ts` am Ende der Seite.
+`accountOptions` (`accounts.ts`) nennt den Anbieter, wenn zwei Konten dieselbe Adresse haben.
+
+**Eingaben:** Kästchen, Auswahlpunkte, Schieberegler und Zahlenfelder gestaltet `app.css` für die
+ganze App. `DatePicker`, `TimePicker` und `ColorPicker` ersetzen die Fenster des Systems. Datum und
+Farbe nutzen `Float.svelte`: Die Auswahl hängt am Ende der Seite, `placeNear` legt sie an den Knopf.
+`inFloating` sorgt dafür, dass ein Klick darin das Fenster darunter offen lässt.
+`SchedulePicker.svelte` (Vorschläge und eigene Zeit) dient dem Editor und dem Postausgang.
+
+**Formatierungsleiste:** `settings.formatBar` legt fest, ob sie im Editor unter dem Text, darüber oder
+schwebend erscheint. Schwebend steht sie als `.fmtfloat` am Ende der Seite, `placeAbove` (`portal.ts`)
+legt sie über die Markierung. Einfügen (Bild, Emoji, Anhang) bleibt dann in einer kleinen Leiste unten.
+
+**Platzhalter:** Solange eine leere Liste oder eine Mail lädt, erscheinen graue Balken (`.skel`),
+bei Listen nach 120, bei Mails nach 150 Millisekunden. Sie pulsieren nur, wenn Bewegungen erlaubt
+sind. `selectMessage` verwirft Antworten zu einer Mail, die inzwischen nicht mehr gewählt ist.
+
+**Mehrfachauswahl:** `bulkActions` in `App.svelte` ist die eine Liste aller Aktionen. Der
+Lesebereich zeigt daraus große Knöpfe; ohne Lesebereich oder bei offenem Editor steht sie als Leiste
+über der Liste. Was in `settings` nicht gewählt ist, liegt unter „Mehr“.
+
+**App-Symbol:** Quelle ist `src-tauri/icons/icon-source.svg`, für kleine Größen
+`icon-source-small.svg`. Die Dateien nicht mit `tauri icon` neu erzeugen, die kleinen Größen in
+`icon.ico` und den PNGs sind eigens gezeichnet.
+
+**Mailliste:** `settings.density` setzt nur die Abstände der Mailliste, `settings.groupByDay`
+schaltet die Zwischenüberschriften bei Sortierung nach Datum. `showsTable` (`ui/src/lib/columns.ts`) entscheidet nach `settings.listMode` und der
+gemessenen Breite (ab 680 Pixel) zwischen Karten und Tabelle. Beide nutzen dieselbe virtuelle
+Liste; beim Wechsel werden die gemessenen Blockhöhen verworfen. `settings.columns` hält je Spalte
+Kennung, Sichtbarkeit und Breite in ihrer Reihenfolge; `cleanColumns` ergänzt fehlende und
+entfernt unbekannte. `gridTemplate` macht daraus die Rasterspalten für Kopf und Zeilen: Betreff
+und Textauszug teilen sich den übrigen Platz, die anderen sind fest. `TableHead.svelte` sortiert,
+verschiebt und ändert Breiten, `ColumnList.svelte` (Ansicht-Menü und Einstellungen) schaltet und
+sortiert die Spalten.
+
+Die Ordnerleiste klappt zur Symbolleiste ein (Knopf, Ziehen unter 130 Pixel oder von selbst unter
+1020 Pixel Fensterbreite). Sie zeigt dann je Konto einen Buchstaben und Ordner nur für das gewählte
+Konto. `initHiddenFolders` legt Junk, Papierkorb und Wiedervorlage beim ersten Laden unter
+„Mehr“. Aufgeklappt stehen sie dort blasser unter der Zeile „Mehr“, die ihren Platz behält. Der
+Postausgang ist kein Ordner auf dem Server; `withOutbox` (`folders.ts`) setzt ihn hinter „Gesendete
+Elemente“, und `settings.outboxShown` merkt sich, ob er dauerhaft eingeblendet ist. Sonst steht er
+unter „Mehr“; ist „Mehr“ zugeklappt und wartet eine Mail oder ist er geöffnet, erscheint er an
+seinem Platz bei den anderen Ordnern. Die Reihenfolge je Konto hält `settings.folderOrder` als Liste von
+Pfaden. `orderFolders` sortiert damit jede Ebene für sich: Ein Unterordner bleibt unter seinem
+Ordner, neue Ordner kommen hinter ihren gewohnten Vorgänger. Gezogen wird unter Geschwistern
+(`siblingAt`, `moveFolder`); ein Ablegen im Bereich unter „Mehr“ blendet den Ordner aus, darüber
+wieder ein. Schnellaktionen in der Mailliste erscheinen
 nur beim Überfahren oder bei Tastaturfokus. Den Gelesen-Status setzt `SeenOnLeave`
 (`ui/src/lib/seen.ts`) erst beim Wechsel zu einer anderen Mail, einem anderen Ordner, der
 Suche oder einem anderen Filter; ein Umschalten von Hand verwirft die Vormerkung.
@@ -106,14 +209,26 @@ Der Zähler neben einem Ordner zeigt Ungelesene oder, wie in Outlook, die Gesamt
 eckigen Klammern (`folderCounts` in den Einstellungen, je Konto und Ordner; Standard aus
 `defaultFolderCount`: „Entwürfe“ alle, sonst ungelesene). Die Gesamtzahl ist `Folder.total`
 vom Server; `save_draft` und `discard_draft` passen sie in `mail-store` gleich an
-(`adjust_total`), damit „[n]“ nicht bis zum nächsten Abgleich veraltet. Ein Klick auf eine
+(`adjust_total`), damit „[n]“ nicht bis zum nächsten Abgleich veraltet. Seit 0.4 senkt
+auch `delete_message` die Gesamtzahl, wenn die Mail im Cache lag, und Löschen und
+Verschieben erhöhen sie im Zielordner; der nächste Abgleich setzt wieder die Werte vom
+Server. Beim Senden wartet der Editor auf ein laufendes automatisches Speichern, bevor
+`send_message` den Entwurf aus „Entwürfe“ entfernt; sonst blieb die gerade gespeicherte
+Fassung dort liegen. Alle Fassungen eines Entwurfs sammelt `draft_versions` in `engine.rs`:
+`find_draft` sucht die Kopfzeile `X-Briefkarsten-Draft` und liest zusätzlich die Kopfzeilen der
+100 neuesten Entwürfe selbst (erkannt an dieser Kopfzeile oder an der Message-ID, die mit der
+Entwurfs-ID beginnt), dazu kommt die UID, die `store_draft` für die letzte Fassung gemeldet hat
+(`Engine::drafts`, nur bei gleicher UIDVALIDITY). Allein auf die Suche ist kein Verlass:
+Outlook.com findet eigene Kopfzeilen nicht, dort blieb jede gespeicherte Fassung liegen. Findet
+sich beim Verwerfen gar nichts, meldet die App das. Einen Editor ohne eigenen Text (nur Signatur)
+speichert sie nicht; wird ein gespeicherter Entwurf wieder geleert, löscht sie ihn. Ein Klick auf eine
 Mail bei offenem Editor schließt den Editor (`compose = null`); dessen `onDestroy` speichert
 ungesicherte Änderungen als Entwurf, `onsaved` frischt danach Zähler und Entwürfe-Liste auf.
 Das Empfängerfeld (`RecipientInput.svelte`) öffnet seine Vorschlagsliste nicht beim
 Fokussieren, sondern erst beim Tippen, Klicken oder mit Pfeil nach unten. Das Minispiel passt die Pixelgröße
 seines Canvas per ResizeObserver an angezeigte Breite und devicePixelRatio an,
 damit es vergrößert scharf bleibt. Ein Godmode zum Testen (zehnmal G, `tapCounter` in
-`minigame.ts`) setzt `State.god`: kein Schaden, kein Gully-Sturz, kein Rekord. Beim Erwischen der Kristall-Echse wird `State.shout` gesetzt, das `drawShout` als dunkles Band mit großer roter Serifenschrift über die ganze Breite zeichnet (`SHOUT_SECS`). Das Spiel hat 20 Stufen (`MAX_LEVEL`);
+`minigame.ts`) setzt `State.god`: kein Schaden, kein Gully-Sturz. `State.cheated` merkt sich das für die ganze Runde, sie zählt dann weder für Rekorde noch für Erfolge. Beim Erwischen der Kristall-Echse wird `State.shout` gesetzt, das `drawShout` als dunkles Band mit großer roter Serifenschrift über die ganze Breite zeichnet (`SHOUT_SECS`). Das Spiel hat 20 Stufen (`MAX_LEVEL`), danach folgt das Postamt (`arrive`, Bonus je Herz, Pause über `State.rest`) und eine Endlosrunde: `levelFor` zählt weiter, `spawnTable` enthält dann alle Gegner und Katastrophen, `topSpeed`, `spacing` und `maxThreats` machen jede Stufe schwerer;
 ab Stufe 11 schaltet `UNLOCK` je Stufe eine Katastrophe frei, `FEATURED` schickt sie nach der
 Einblendung sofort und auf ihrer Stufe häufiger. `spawnTable` gewichtet Gegner nach ihrer
 ersten Stufe (`enemyShare`: dort mal 1,5, danach je Stufe mal 0,8, mindestens 0,3) und
@@ -122,9 +237,15 @@ unterwegs befindlichen Gefahren auf `MAX_THREATS`. Briefkästen, Pakete, Paketk�
 Geschenke und Weihnachtsmann kommen nicht zufällig, sondern nach einem Plan je Stufe
 (`levelItems`, `State.plan`), damit der Rekord vergleichbar bleibt; `nextDrops` liefert die
 Entfernung zum nächsten Paketkasten oder Weihnachtsmann für die Anzeige. Der Test
-`minigame.bot.test.ts` spielt mit einem vorausschauenden Testspieler über alle Stufen und
-stellt sicher, dass jede Runde ohne Schaden schaffbar ist. Statt einer Statusleiste unten zeigt ein Ring neben
-der Suche den Abgleich (grün aktuell, gelb drehend beim Abgleich, grau offline, rot bei Fehler),
+`minigame.bot.test.ts` spielt mit einem vorausschauenden Testspieler über alle 20 Stufen und
+die Stufen 21 bis 25 der Endlosrunde und prüft an festen Zufallswerten, dass sie ohne Schaden
+schaffbar sind. Die Tagestour (`newTour`) leitet den Zufall aus dem Datum ab. Welche Dinge wann
+kommen, bestimmt ein zweiter Spielstand ohne Spieler (`State.ghost`), der in festen Schritten
+mitläuft; so ändern Spielweise und Bildrate nichts an der Strecke. `minigame.meta.ts` enthält
+Bestenliste, Tagesrekord, Erfolge und Mützen (alles nur im localStorage), `minigame.sound.ts` erzeugt
+die Klänge per Web Audio ohne Tondateien. Die Tasten fängt `Minigame.svelte` im ganzen Fenster ab,
+solange das Spiel offen ist; bei Fensterwechsel hält es an. Unten in der Ordnerleiste zeigt ein Ring
+mit kurzem Text den Abgleich (grün aktuell, gelb drehend beim Abgleich, grau offline, rot bei Fehler),
 ein Klick zeigt den Stand je Konto. Die Logik steht in `ui/src/lib/syncstatus.ts`: Der Stand
 eines Kontos richtet sich nach dem letzten Ergebnis (`mail://online` löscht Fehler und
 „offline“), Ordnerfehler stehen nur im Statusfenster, und `noticeFor` sorgt dafür, dass jede
@@ -135,15 +256,23 @@ Stattdessen folgt dem Zeiger `.drag-ghost` (Position aus `dragover` im Fenster, 
 Es beginnt in Zeilengröße und schrumpft per Übergang auf ein Kärtchen mit Absenderbild,
 Absender und Anzahl. Ohne Hardwarebeschleunigung oder mit reduzierter Bewegung springt es sofort.
 
-Schrift ist die mitgelieferte Variable Font Inter (OFL), wahlweise die
+Schrift ist die mitgelieferte Variable Font Figtree (OFL), wahlweise Inter (OFL) oder die
 Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
 
 Einheitliche Maße (seit 0.3.6) kommen aus CSS-Variablen in `ui/src/app.css`:
-Schriftgrößen `--fs-xs` bis `--fs-xl` (11, 12, 13, 14, 16 und 20 Pixel), Eckenradien
-`--r-xs` bis `--r-xl` (2, 4, 6, 8 und 12 Pixel) und `--r-pill`, Schatten `--shadow-pop` für
-Menüs und `--shadow-dialog` für Dialoge, Dauern `--dur-fast` (120 ms) und `--dur-slow`
+Schriftgrößen `--fs-xs` bis `--fs-xl` (12, 13, 14, 15, 17 und 24 Pixel), Eckenradien
+`--r-xs` bis `--r-xl` (3, 8, 10, 12 und 16 Pixel) und `--r-pill`, dazu `--radius` und `--gap` für die Tafeln (20 und 12 Pixel,
+im Stil „Klassisch“ 0), Schatten `--shadow-pop` für Menüs und `--shadow-dialog` für Dialoge, Dauern `--dur-fast` (120 ms) und `--dur-slow`
 (200 ms). Menüs und Aufklapplisten (`[role=menu]`, `[role=listbox]` ohne Klasse `static`)
-blenden mit der Animation `bk-pop` ein, Hover-Zustände gehen weich über. Meldet der
+blenden mit der Animation `bk-pop` ein, Hover-Zustände gehen weich über. Seit 0.4
+sind auch Rot, Blau und Gelb für Hinweise Variablen mit eigenen Werten für Hell und Dunkel
+(`--danger`, `--info`, `--warn`, `--error-bg`, `--error-text`), Kalender und Kontakte nutzen
+dieselben Tafeln wie die Mailansicht, und ein gemeinsamer `:focus-visible`-Rahmen
+zeigt bei Bedienung mit der Tastatur die aktuelle Stelle. Ebenfalls seit 0.4 sehen gewählte
+Knöpfe in Knopfgruppen (Lesebereich, Schnellfilter, Kategorien, Kalender-Ansicht, Wichtigkeit,
+Menü-Editor, Kontaktauswahl) überall gleich aus (Klasse `.seg`: helle Fläche mit Akzentschrift).
+In „Alle Posteingänge“ trägt der Avatar auf Karten einen Punkt in der Kontofarbe. Logos haben ganzzahlige Größen, damit sie bei Windows-Skalierung mittig und
+scharf bleiben. Meldet der
 Command `gpu_active`, dass die Hardwarebeschleunigung aus ist, setzt `main.ts`
 `data-motion="off"` am Wurzelelement; dann sind alle Animationen und Übergänge aus, weil
 der Prozessor sonst jedes Zwischenbild zeichnen müsste.
@@ -154,6 +283,27 @@ Browsers. `splitUrl` (`ui/src/lib/linkcheck.ts`) trennt Schema, Rechnername und 
 damit der Rechnername hervorgehoben wird; zu lange Adressen kürzt CSS hinten mit „…“. Mit
 eingeschalteter Linkprüfung färbt sich die Leiste nach der Einstufung von `checkLink`
 (unauffällig, unklar, gefährlich) und nennt die Gründe in einer zweiten Zeile.
+
+Online-Linkprüfung (seit 0.4, Einstellungen › Datenschutz, standardmäßig aus): Ist sie
+an, fragt die Linkleiste schon beim Überfahren über `verdict` (`ui/src/lib/safebrowsing.ts`)
+nach. Bis die Antwort da ist, zeigt sie ein Ladesymbol und „Wird geprüft …“, danach die
+Einstufung mit „Google: keine Meldung“ oder rot mit „Gemeldet“ und der Art der Bedrohung.
+Ergebnisse liegen 30 Minuten im Zwischenspeicher der Oberfläche; laufende Abfragen werden
+geteilt, damit der Klick nicht noch einmal wartet. Klickt man während der Prüfung, steht in
+der Leiste „Wird geprüft, öffnet gleich …“. `followLink` in `App.svelte` wartet auf das
+Ergebnis und zeigt bei einer Meldung die Rückfrage mit Googles Pflichtangaben
+(„möglicherweise“, Hinweis auf Fehlalarme, Link „Hinweis von Google“). Fehler (kein
+Schlüssel, keine Verbindung) werden nicht gespeichert; dann gilt die lokale Prüfung und die
+Leiste zeigt „nur lokal geprüft“.
+
+Die Abfrage selbst macht `mail_auth::safebrowsing` (Befehl `check_link_online`): Adresse
+nach Googles Regeln normalisieren, bis zu 30 Varianten aus Host-Endungen (Public Suffix
+List) und Pfad-Anfängen bilden, SHA-256 berechnen und nur die 4-Byte-Präfixe an
+`hashes.search` (v5) schicken, mit `alt=json` (ohne antwortet v5 im Binärformat Protobuf). Fehlermeldungen enthalten die Abfrageadresse nicht, weil darin der Schlüssel steht. Die vollen Hashes der Antwort werden lokal verglichen;
+Einträge mit Attributen (CANARY, FRAME_ONLY) und unbekannte Bedrohungsarten zählen nicht.
+Je Präfix bleibt die Antwort so lange gespeichert, wie `cacheDuration` vorgibt (höchstens
+ein Tag). Der API-Schlüssel liegt unter `safebrowsing:api-key` im Schlüsselbund oder Tresor;
+`test_safe_browsing_key` speichert ihn erst nach einer erfolgreichen Probeabfrage.
 
 HTML-Mails im dunklen Modus (`ui/src/lib/darkmail.ts`): Kein CSS-Filter mehr über
 der ganzen Mail. Stattdessen liest die App die berechneten Farben jedes Elements im
@@ -202,10 +352,6 @@ zugeschnitten. Freigestellte Logos stehen bei 62 % der Avatargröße auf einem w
 Kreis, im hellen wie im dunklen Modus (ab 0.3.6; vorher im dunklen Modus ein dunkler
 Kreis). Gemessen wird einmal je Bild (`logoFills`).
 
-Das Einstellungsfenster schließt nur über X oder Esc, lässt sich an der Kopfzeile
-verschieben (die Kopfzeile bleibt im Bild) und an der Ecke unten rechts in der Größe
-ändern; Lage und Größe gelten bis zum Neustart (`ui/src/lib/dialogbox.ts`).
-
 ## Arbeitsspeicher
 
 Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
@@ -215,7 +361,9 @@ Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
   plus 600 Pixel Puffer stehen im DOM, die übrigen ersetzen Platzhalter mit
   gemessener oder geschätzter Höhe. Egal wie viele Mails geladen sind, stehen etwa
   25 bis 30 Zeilen im DOM. Schnellaktionen und das Auswahlkästchen werden nur für
-  die Zeile unter der Maus oder mit Fokus gerendert. Die Pfeiltasten scrollen zu
+  die Zeile unter der Maus oder mit Fokus gerendert. Eingeklappte Gruppen (`closedGroups`, je
+  Ordner und Sortierung, bis zum Beenden der App) tragen nur ihre Überschrift bei; Pfeiltasten
+  und Bereichsauswahl überspringen sie (`reachable`). Die Pfeiltasten scrollen zu
   Zeilen außerhalb des gerenderten Bereichs (`revealRow`). Beim Scrollen hängt die
   Liste nur die nächsten 200 Mails an, statt alle neu zu laden.
 - **Windows (WebView2)**, ebenfalls `memory.rs`: Ohne Hardwarebeschleunigung (bis 0.3.5 unter Windows Standard, seit 0.3.6 nur nach Abschalten)
@@ -260,7 +408,10 @@ Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
   StatusNotifierWatcher, bleibt es beim Tauri-Symbol. `ksni` läuft mit der Variante `async-io`, nicht mit
   der Standard-Variante `tokio`: Diese schaltet zbus für alle Nutzer (auch Schlüsselbund und
   Benachrichtigungen) auf eine eigene Tokio-Laufzeit um, und blockierende D-Bus-Aufrufe
-  brechen dann auf Tokio-Workern ab. Ein Test in `tray.rs` prüft das.
+  brechen dann auf Tokio-Workern ab. Ein Test in `tray.rs` prüft das. Bei neuer Mail zeichnet
+  `with_dot` einen türkisen Punkt mit dunklem Rand auf das Symbol. Am Taskleisten-Symbol steht unter
+  Windows die Zahl ungelesener Mails (`notify_avatar::counter`, ab 100 „99+“), unter Linux geht sie
+  über das LauncherEntry-Signal an KDE Plasma, Dash to Dock und Plank.
 - **Rust-Teil** (Linux mit glibc): höchstens zwei malloc-Arenen (`mallopt`) und alle
   30 Sekunden `malloc_trim`, damit Abgleiche mit tausenden Flag-Zeilen keinen
   Speicher dauerhaft belegen.
@@ -278,20 +429,31 @@ Task-Manager oben.
 
 ## Menüs
 
-- **Hauptmenü** (☰ links oben): Konto hinzufügen, PST-Import, Einstellungen,
-  Darstellung, Beenden (schließt auch das Tray-Symbol, mit Rückfrage bei offenen
-  Editoren oder Mails im Postausgang). Tags und Regeln liegen in
-  den Einstellungen.
-- **Anpassbar** unter Einstellungen › Menüs: obere Menüleiste, Symbolleiste im
+- **Kein Hauptmenü und keine Menüleiste:** „Neue Mail“ und daneben ein Menü mit
+  „Ordnerleiste einklappen“, „Konto hinzufügen“, „PST-Datei importieren …“, „Einstellungen“,
+  „Darstellung“ und „Beenden“ stehen oben in der Ordnerleiste, der Wechsel zu Kalender und
+  Kontakten unten, Aktionen für eine Mail im Lesebereich. „Mehr“ (…) dort
+  zeigt über `mailItems` alle Befehle des Kontextmenüs, die nicht als Knopf in der Leiste stehen.
+  PST-Import liegt auch in Einstellungen › Konten. „Beenden“ fragt nach, wenn Editoren offen sind oder
+  Mails im Postausgang liegen.
+- **Ansicht, Filter und Spalten** öffnen sich als kleine Fenster am Knopf (`ui/src/lib/Popover.svelte`).
+- **Anpassbar** unter Einstellungen › Ansicht (`ui/src/lib/menus.ts`): Symbolleiste im
   Lesebereich, Schnellaktionen der Mailliste, Mehrfachauswahl und Kontextmenü.
-  Einträge ein- und ausblenden, sortieren, mit oder ohne Text.
-- **Mail hell/dunkel** (Sonne/Mond in der Symbolleiste, nur im dunklen Modus):
+  Einträge ein- und ausblenden, mit oder ohne Text. Sortiert wird durch Ziehen oder mit den
+  Pfeiltasten; `reorder.ts` teilt sich `MenuEditor.svelte` mit der Spaltenliste.
+- **Mail hell/dunkel** (unter „Mehr“ oder als Knopf, nur im dunklen Modus):
   `HtmlView` bekommt `light` und lässt die Abdunkelung weg. Gemerkt werden die
   Mails in `settings.mailLight` (localStorage) über die Message-ID, sonst Konto,
   Ordner und Nummer, höchstens 1000 Einträge (`ui/src/lib/mailtheme.ts`).
+- **Volltextsuche:** `mail-store` führt je Konto einen FTS5-Index (nur Wörter, ohne Textkopie) in
+  der verschlüsselten Datenbank. Neue Mailtexte kommen beim Speichern hinein, ältere holt
+  `index_texts` nach dem Start im Hintergrund nach, ein Trigger entfernt gelöschte. Beim Tippen
+  filtert die Oberfläche zuerst selbst und übernimmt nach 200 Millisekunden die Treffer von
+  `search_messages` (`withLoaded` in `search.ts`). Gefunden wird nur in Mails, deren Inhalt lokal
+  liegt.
 - **Suche und Befehle in einem Feld** (`ui/src/lib/SearchBox.svelte`, ab 0.3.6;
-  vorher eigene Befehlspalette). Strg+F und Strg+K setzen den Fokus ins Suchfeld oben
-  rechts. Tippen filtert die Mailliste sofort; die Liste darunter (`searchEntries` in
+  vorher eigene Befehlspalette). Strg+F und Strg+K setzen den Fokus ins Suchfeld über
+  der Mailliste. Tippen filtert die Mailliste sofort; die Liste darunter (`searchEntries` in
   `ui/src/lib/palette.ts`) zeigt zuerst „In ‚Ordner‘ suchen“ (Eingabe) und „In allen
   Ordnern suchen“ (Umschalt+Eingabe), darunter passende Befehle, Ordner und
   Verschiebeziele. Enthält die Eingabe Suchoperatoren (`from:`, `-wort`,
@@ -304,8 +466,26 @@ Task-Manager oben.
 
 ## Datenfluss
 
+**Antworten im Originalformat:** `quote_source` liest die Rohmail, `mail_core::html::quote` schreibt
+ihre Stilregeln in die Elemente (`css-inline`, ohne Netzzugriff), bereinigt sie und bettet
+mitgeschickte Bilder ein. `compose.ts` setzt das Ergebnis in `.quote-original`. Sind externe Bilder
+nicht erlaubt, trägt ihre Adresse im Editor den Vorsatz `blockiert:` und wird nicht geladen;
+`buildDraft` entfernt ihn beim Senden. Mails ohne HTML-Teil werden als Text zitiert.
+
+**Rechtschreibprüfung:** `ui/src/lib/spell.ts` sammelt die Wörter des eigenen Texts (ohne Zitat,
+Signatur, Links), fragt unbekannte über `spell_check` beim Crate `spell` ab und unterstreicht sie mit
+der CSS Custom Highlight API, der Text der Mail bleibt dabei unverändert. Ein Wort gilt als richtig,
+wenn es im deutschen oder im englischen Wörterbuch steht. Eigene Wörter liegen in
+`settings.dictionary`. Kann die WebView keine Markierungen zeichnen, prüft sie selbst.
+
+**Geplante Mails:** `schedule_outbox` ändert `send_at` einer wartenden Mail im Postausgang.
+
 1. Senden legt die Mail sofort in den Postausgang (`Engine::queue`) und sendet sie
-   im Hintergrund (`deliver_queued`); ein Eintrag wird nie doppelt gesendet.
+   im Hintergrund (`deliver_queued`). Alle Wege zum Server (sofort, `send_due`, `flush_outbox`,
+   „Jetzt senden“) reservieren den Eintrag vorher mit `claim`, damit ihn nur einer sendet und
+   „Rückgängig“ nicht dazwischengerät. `submit` entfernt ihn direkt nach der Übergabe an den
+   Postausgangsserver; erst danach legt `file_sent` die Mail in „Gesendete Elemente“ ab
+   (0.4). Danach gleicht `sync_sent` nur diesen Ordner ab.
    Seit 0.3.6 trägt jeder Eintrag `send_at` (Spalte im Postausgang, 0 = sofort). Für
    „Senden rückgängig“ setzt `send_message` ihn einige Sekunden in die Zukunft und wartet
    selbst; `undo_send` hält den Eintrag fest (`held`), danach holt die Oberfläche ihn mit
@@ -317,7 +497,11 @@ Task-Manager oben.
    verhindert doppelte Abgleiche. IDLE wird alle fünf Minuten erneuert.
 2. Die Engine in `src-tauri` gleicht jedes Konto ab (IMAP IDLE für den
    Posteingang, sonst alle fünf Minuten und beim Öffnen eines Ordners). Je Konto
-   gibt es eine Verbindung für Benutzeraktionen und eine für den Hintergrund.
+   gibt es eine Verbindung für Benutzeraktionen und eine für den Hintergrund. `sync_all`
+   gleicht seit 0.4 alle Konten gleichzeitig ab. Ein Folgeabgleich nennt in `fill_ids`
+   alle Mails im Offline-Zeitraum (`SINCE` und `SENTSINCE`), `fill_gaps` holt davon, was
+   lokal fehlt, außer gerade Verschobenem oder Gelöschtem (`gone`). `apply_sync` meldet, ob
+   sich etwas geändert hat; nur dann lädt die Oberfläche ihre Liste neu.
 3. Neue Mails landen über `mail-store` im verschlüsselten Cache; die App sendet
    Events (`mail://changed`, `mail://new`, `mail://progress`, `mail://outbox`,
    `mail://sync` für Beginn und Ende eines Abgleichs, `mail://error`, `mail://online`) ans Frontend.
@@ -342,9 +526,14 @@ Task-Manager oben.
    die Mailliste bekommt je Mail `suspicious` (nur Namensprüfung).
 7. HTML-Mails werden bereinigt und in einem abgeschotteten Rahmen ohne Skripte
    angezeigt, externe Bilder erst nach Freigabe.
+   Absender: `Account.aliases` hält weitere Adressen. `Account::sender` lässt nur eingetragene zu;
+   `replySender` (`accounts.ts`) wählt beim Antworten die Adresse, an die die Mail ging.
 8. Adressvorschläge im Editor: `frequent_addresses` zählt Absender und
    Gesendet-Empfänger aller Konten, `sent_addresses` liefert den
-   Empfänger-Verlauf des gewählten Absenderkontos (nur dessen Gesendet-Ordner).
+   Empfänger-Verlauf des gewählten Absenderkontos, zuletzt angeschriebene zuerst: aus
+   dessen Gesendet-Ordner und aus der Tabelle `sent_to`, in die `submit` nach jedem
+   erfolgreichen Versand die echten Empfänger schreibt. Interne Exchange-Kennungen
+   (`IMCEAEX-…`, von Outlook.com in die Kopie geschrieben) filtert `is_exchange_internal`.
    `withSentHistory` in `compose.ts` legt beides zusammen; Adressen aus dem
    Verlauf stehen in `suggestAddresses` vorn und erscheinen auch ohne Eingabe.
 9. Anhang-Erinnerung: `ownText` in `compose.ts` nimmt nur den selbst
@@ -371,7 +560,7 @@ Task-Manager oben.
     mit `bk://drafts-saved` (höchstens 5 Sekunden Wartezeit). Danach fragt die App, wenn
     Editoren offen waren oder der Postausgang (`list_outbox`) nicht leer ist; mit Mails im
     Postausgang beendet sie sich nach 20 Sekunden von selbst. Wege dorthin: „Beenden“ im
-    Hauptmenü, Schließen des Hauptfensters (`onCloseRequested`; läuft die App im
+    Menü neben „Neue Mail“, Schließen des Hauptfensters (`onCloseRequested`; läuft die App im
     Hintergrund weiter, werden nur die Entwürfe gesichert) und „Beenden“ im Tray
     (`request_quit`): Läuft die Oberfläche, bekommt sie `app://quit-request`; ohne
     Oberfläche wird sie nur geöffnet, wenn es etwas zu fragen gibt (`take_quit_request`),
@@ -381,14 +570,22 @@ Task-Manager oben.
     Regeln: Treffer werden als gelesen markiert, in den Junk-Ordner verschoben und lösen
     keine Benachrichtigung aus. `block_sender` verschiebt auch vorhandene Mails aus allen
     Posteingängen.
+    Papierkorb und Junk leeren sich nach `Account.trash_days` und `junk_days` (0 = nie): `auto_empty`
+    läuft am Ende eines Abgleichs. Die Tabelle `lying` in `mail-store` merkt sich, seit wann eine Mail
+    im Ordner liegt; gezählt wird ab dem Einschalten oder dem ersten Sehen. Nur IMAP.
 15. Offline-Warteschlange (`engine/offline.rs`): Gelesen, Markieren, „Ordner als gelesen“,
     Verschieben und Löschen wirken zuerst im lokalen Cache. Scheitert danach der
     Server-Befehl, weil keine Verbindung zustande kommt (Fehler „Verbindung
     fehlgeschlagen“ oder bei OAuth das Erneuern des Tokens), merkt `defer` die Aktion
     unter `pending_actions:<Konto>` in `local.db` und meldet Erfolg. `replay_pending`
     sendet sie vor jedem Abgleich (`sync_account`, `sync_inbox`, `sync_folder`) in
-    derselben Reihenfolge; ohne Verbindung bleibt der Rest liegen, vom Server abgelehnte
-    Aktionen entfallen. Eine Anzeige der wartenden Aktionen gibt es noch nicht.
+    derselben Reihenfolge. Eine Aktion verlässt die Liste erst, wenn der Server sie ausgeführt
+    oder abgelehnt hat; ohne Verbindung oder bei abgelehnter Anmeldung bleibt sie liegen.
+    Lehnt der Server ein Verschieben oder Löschen ab, setzt `settle_local` die Mail samt Text
+    wieder ein, bei nachgeholten Aktionen holt `bring_back` sie vom Server (0.4).
+    Seit 0.4 steht neben jeder Aktion die UIDVALIDITY, unter der ihre Nachrichten-ID galt.
+    Meldet der Server beim Nachholen eine andere (Ordner neu angelegt oder neu nummeriert),
+    wird die Aktion verworfen, weil sie sonst eine fremde Mail träfe. Eine Anzeige der wartenden Aktionen gibt es noch nicht.
 17. Fehlende Sonderordner (0.3.6): Neue Postfächer (etwa bei Mittwald) haben oft nur Posteingang
     und Junk; Gesendet, Entwürfe und Papierkorb legt sonst erst das Mailprogramm an.
     `ensure_special_folders` legt beim ersten vollen Abgleich je Programmstart fehlende Ordner
@@ -398,7 +595,9 @@ Task-Manager oben.
     - Fristen: Ordnerliste, Abgleich eines Ordners, Nachladen von Kopfdaten und Vorladen von
       Texten im Hintergrund haben je 120 Sekunden (`SYNC_TIMEOUT`), Verbindungsaufbau samt
       TLS und Anmeldung 45 Sekunden (`CONNECT_TIMEOUT`). Danach wird die Verbindung verworfen
-      und „Zeitüberschreitung“ gemeldet, nie endlos „läuft“. Eine abgerissene Verbindung
+      und „Zeitüberschreitung“ gemeldet, nie endlos „läuft“. Gelesen, Markieren, Verschieben
+      und Löschen haben 45 Sekunden (`QUICK_TIMEOUT`), dann wandern sie in die
+      Offline-Warteschlange; Downloads haben keine Frist. Eine abgerissene Verbindung
       wird nach dem zweiten Fehlversuch getrennt, damit der nächste Befehl neu verbindet.
     - Fehlerarten: `mail-imap` meldet abgerissene Verbindungen (IO-Fehler, „connection
       lost“) als Verbindungsfehler statt als Protokollfehler, ebenso einen Abbruch während
@@ -473,6 +672,10 @@ Task-Manager oben.
   als Symbol an den Benachrichtigungsdienst, unter Windows baut die App den Toast selbst
   (tauri-winrt-notification, rund zugeschnitten), weil das Plugin dort kein Bild
   weitergibt. „Nur Initialen“ gilt auch hier.
+- Diese Meldung trägt die Knöpfe „Gelesen“, „Archivieren“ und „Löschen“
+  (`src-tauri/src/mailnotify.rs`); die Engine führt sie aus, auch ohne Fenster. Ein Klick auf die
+  Meldung öffnet Briefkarsten. Linux meldet Klicks über D-Bus, solange die Meldung besteht. Windows
+  meldet sie nur, solange sie auf dem Bildschirm steht; im Info-Center bräuchte es eine COM-Klasse.
 - BIMI-Logos sind geplant.
 - Unter Einstellungen › Darstellung lässt sich „nur Initialen“ wählen (Datenschutz:
   der Abruf verrät, dass man Mails einer Domain hat). Kein Dritt-Dienst wie die
@@ -483,19 +686,27 @@ Task-Manager oben.
 - **Zugangsdaten** (Passwörter, OAuth-Refresh-Tokens) liegen im Schlüsselbund
   des Betriebssystems (Windows-Anmeldeinformationsverwaltung, unter Linux Secret
   Service wie GNOME Keyring/KWallet) oder im Tresor mit Master-Passwort (siehe
-  oben). Nie in Konfigurationsdateien.
+  oben). Nie in Konfigurationsdateien. Windows nimmt je Eintrag höchstens 2560 Byte an, manche
+  Tokens von Microsoft sind länger. `secrets.rs` verteilt lange Werte deshalb auf mehrere Einträge
+  (`set_chunked`, höchstens 1000 UTF-16-Zeichen je Teil); Einträge aus
+  0.4.0-neu2 bleiben lesbar.
 - **Lokaler Cache** (Mailliste, Mailinhalte, Ordner, Postausgang, Regeln) liegt je
   Konto in einer mit **SQLCipher** komplett verschlüsselten SQLite-Datei
   (AES-256-CBC mit HMAC-SHA512 je Seite), Kontakte und Kalender in `local.db`.
   Jeder 256-Bit-Schlüssel wird zufällig erzeugt und im Schlüsselbund oder Tresor
   abgelegt. Es gibt keine unverschlüsselten Mailkopien auf der Platte;
-  `secure_delete` überschreibt gelöschte Daten. Vor dem ersten Öffnen ruft
+  `secure_delete` überschreibt gelöschte Daten. Passt der Schlüssel nicht oder ist die Datei
+  beschädigt, legt `cache.rs` sie als `….db.defekt` daneben und beginnt neu; andere Fehler
+  (gesperrt, nicht lesbar) werden nur gemeldet. Die beiseitegelegte Datei verschwindet mit
+  dem Konto. Ein Teilindex über ungelesene Mails (`messages_unread`) beschleunigt die Zähler
+  der Ordnerliste. Vor dem ersten Öffnen ruft
   `mail-store` `OPENSSL_init_crypto` mit `OPENSSL_INIT_NO_ATEXIT` auf (seit 0.3.6):
   Sonst räumt sich OpenSSL beim Beenden per atexit auf, während andere Threads noch
   schreiben, und SQLCipher meldet „RAND_bytes() returned 0“ (wahrscheinliche Ursache,
   nicht nachgestellt).
 - **Konto-Konfiguration** (`accounts.json`) enthält nur Server, Ports und
-  Benutzernamen, keine Geheimnisse.
+  Benutzernamen, keine Geheimnisse. Sie und der Tresor werden mit `mail_auth::write_atomic`
+  geschrieben: erst sicher auf die Platte, dann umbenannt.
 - **Netzwerk**: nur TLS oder STARTTLS, Klartext-Verbindungen werden abgelehnt. TLS läuft über rustls mit dem Kryptoanbieter ring
   (IMAP, OAuth-Abrufe, SMTP über lettre). rustls markiert ring seit 0.23.48 als veraltet,
   weil er keine Post-Quanten-Schlüsselvereinbarung kann; die Verbindungen selbst sind
@@ -504,12 +715,15 @@ Task-Manager oben.
   Zertifikate werden gegen den Zertifikatsspeicher des Systems geprüft.
 - **HTML-Mails**: bereinigt, in einem abgeschotteten Rahmen mit eigener
   Content-Security-Policy, externe Inhalte erst nach Freigabe; Links werden beim
-  Überfahren auf Täuschungen geprüft (`ui/src/lib/linkcheck.ts`, rein lokal) und in
+  Überfahren auf Täuschungen geprüft (`ui/src/lib/linkcheck.ts`, lokal; auf Wunsch zusätzlich
+  Google Safe Browsing mit Hash-Präfixen, `mail_auth::safebrowsing`) und in
   der Linkleiste unten im Lesebereich angezeigt. Eine
   Domain vor der eigentlichen („paypal.com.konto-check.info“) gilt nur als Tarnung, wenn
   sie zu einer bekannten Marke gehört; „news.de.shop.com“ ist eine gewöhnliche Subdomain.
   Domainnamen mit Spam-Wörtern (Casino, Bonus …) geben zwei Punkte, und wirkt die Mail
   selbst verdächtig (Phishing- oder Spam-Hinweis), gibt jeder Link einen Punkt mehr.
+  Entwürfe im Editor stehen nicht in diesem Rahmen und werden mit `sanitize_for_editor`
+  strenger bereinigt (keine `<style>`-Blöcke, keine Adressen oder Positionen in Stilangaben).
 - **Spam-Verdacht** (`mail_core::phishing::spam_reasons`, Punktwertung, Hinweis ab drei
   Punkten): Spam-Wörter in Betreff oder Anzeigename (zwei Punkte, ab zwei verschiedenen
   drei), Anzeigename ohne Bezug zur Adresse (ein Punkt), weder DKIM noch DMARC vom eigenen
@@ -532,8 +746,9 @@ Task-Manager oben.
 - **Anhänge speichern**: Ein Systemdialog (`tauri-plugin-dialog`) fragt nach dem
   Ziel; der zuletzt gewählte Ordner gilt für die laufende Sitzung als Vorgabe.
   „Im Ordner zeigen“ öffnet nur den Download-Ordner oder Dateien, die in dieser
-  Sitzung über den Dialog gespeichert wurden. Programme und Skripte werden nie
-  direkt geöffnet, nur gespeichert.
+  Sitzung über den Dialog gespeichert wurden. Programme, Skripte, Verknüpfungen,
+  Installationspakete und Office-Dateien mit Makros werden nie direkt geöffnet, nur
+  gespeichert (`RISKY` in `src-tauri/src/lib.rs`, gleiche Liste in `ui/src/lib/attachments.ts`).
 - **Updates** werden nur installiert, wenn die Signatur zu `src-tauri/updater.pub` passt.
 
 ## Google (Gmail) und Microsoft OAuth2

@@ -135,3 +135,70 @@ export function collapseEnd(rows: { depth: number }[], i: number): number {
   while (j + 1 < rows.length && rows[j + 1].depth > rows[i].depth) j++;
   return j;
 }
+
+// ----- Eigene Reihenfolge -----
+// Verschoben wird immer unter Geschwistern: Ein Unterordner bleibt unter seinem Ordner, und
+// ein Ordner nimmt seine Unterordner mit. `views` ist überall in Baumreihenfolge (`arrange`).
+
+/** Ordner mit allem, was darunter hängt. */
+interface Block {
+  path: string;
+  views: FolderView[];
+}
+
+/** Zerlegt eine Ebene in ihre Ordner samt Unterordnern. */
+function blocks(views: FolderView[]): Block[] {
+  const out: Block[] = [];
+  for (const v of views) {
+    if (!out.length || v.depth <= out[out.length - 1].views[0].depth) out.push({ path: v.folder.path, views: [v] });
+    else out[out.length - 1].views.push(v);
+  }
+  return out;
+}
+
+/** Sortiert nach der gemerkten Reihenfolge. Ordner, die darin fehlen (neu angelegt), stehen
+ *  hinter ihrem Vorgänger aus der Standardreihenfolge. */
+export function orderFolders(views: FolderView[], order: string[] | undefined): FolderView[] {
+  if (!order?.length || !views.length) return views;
+  const at = new Map(order.map((p, i) => [p, i]));
+  const natural = blocks(views);
+  const sorted = natural.filter((b) => at.has(b.path)).sort((a, b) => at.get(a.path)! - at.get(b.path)!);
+  natural.forEach((b, i) => {
+    if (!at.has(b.path)) sorted.splice(i ? sorted.indexOf(natural[i - 1]) + 1 : 0, 0, b);
+  });
+  return sorted.flatMap((b) => [b.views[0], ...orderFolders(b.views.slice(1), order)]);
+}
+
+/** Pfade aller Ordner derselben Ebene unter demselben Elternordner, in der angezeigten Reihenfolge. */
+export function siblings(views: FolderView[], path: string): string[] {
+  const level = blocks(views);
+  if (level.some((b) => b.path === path)) return level.map((b) => b.path);
+  const home = level.find((b) => b.views.some((v) => v.folder.path === path));
+  return home ? siblings(home.views.slice(1), path) : [];
+}
+
+/** Das Geschwister von `path`, in dessen Teilbaum `over` liegt (oder das `over` selbst ist). */
+export function siblingAt(views: FolderView[], path: string, over: string): string | null {
+  const level = blocks(views);
+  const home = level.find((b) => b.views.some((v) => v.folder.path === over));
+  if (level.some((b) => b.path === path)) return home?.path ?? null;
+  const own = level.find((b) => b.views.some((v) => v.folder.path === path));
+  return own && own === home ? siblingAt(own.views.slice(1), path, over) : null;
+}
+
+/** Neue gemerkte Reihenfolge, nachdem `path` vor oder hinter `target` abgelegt wurde. */
+export function moveFolder(views: FolderView[], path: string, target: string, after: boolean): string[] {
+  const all = views.map((v) => v.folder.path);
+  const level = siblings(views, path).filter((p) => p !== path);
+  const i = level.indexOf(target);
+  if (path === target || i < 0) return all;
+  level.splice(after ? i + 1 : i, 0, path);
+  return orderFolders(views, level).map((v) => v.folder.path);
+}
+
+/** Setzt den Postausgang hinter „Gesendete Elemente“ (samt deren Unterordnern), sonst ans Ende. */
+export function withOutbox(views: FolderView[], outbox: FolderView): FolderView[] {
+  const sent = views.findIndex((v) => v.depth === 0 && v.folder.role === "sent");
+  const at = sent < 0 ? views.length : collapseEnd(views, sent) + 1;
+  return [...views.slice(0, at), outbox, ...views.slice(at)];
+}

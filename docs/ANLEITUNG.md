@@ -2,6 +2,77 @@
 
 Ausführliche Beschreibung der Funktionen. Kurzüberblick: [README](../README.md).
 
+## Von 0.3.6 auf 0.4
+
+Version 0.4 hat ein neues Design und ersetzt 0.3.6: Installiere sie über die alte Version, oder lege
+bei der portablen Ausgabe die neue `Briefkarsten.exe` an die Stelle der alten. Konten, Mails,
+Regeln, Kontakte und Termine bleiben. Von den Einstellungen gilt weiter, was du selbst geändert
+hast; sonst gilt der Standard des neuen Designs.
+
+**Testausgabe „Briefkarsten Neu“:** Hattest du sie benutzt, holt Briefkarsten beim ersten Start von
+dort, was noch fehlt: Konten mit Anmeldung und Mails, Regeln, Kontakte, Termine, blockierte Absender
+und deine Einstellungen. Eine kurze Meldung sagt, was dazugekommen ist. In der Testausgabe ändert
+sich nichts, danach kannst du sie deinstallieren. Mails, die dort im Postausgang warten, bleiben dort
+und werden auch von dort gesendet.
+
+- Liegen die Zugangsdaten dort in einem Tresor, fragt die App einmal nach dessen Master-Passwort.
+- Eine portable Testausgabe findet die App, sobald sie auf diesem Rechner einmal gestartet wurde und
+  ihr Ordner noch an derselben Stelle liegt.
+- Unter Einstellungen › Konten holt „Aus einem anderen Briefkarsten übernehmen …“ später
+  Dazugekommenes nach. Findet die App nichts, wählst du dort den Ordner selbst, etwa den einer
+  anderen portablen Kopie.
+
+## Ansicht
+
+**Ansicht-Menü:** Der Knopf rechts neben dem Suchfeld öffnet „Mailliste“ (Automatisch, Karten,
+Tabelle), „Lesebereich“ (Rechts, Unten, Aus), „Schmale Ordnerleiste“, „Tagesspalte“ und „Dunkel“.
+Dieselben Schalter stehen unter Einstellungen › Darstellung.
+Dazu kommt „Dichte der Mailliste“ (Kompakt, Normal, Luftig), die du auch unter Einstellungen ›
+Ansicht findest. Sie ändert nur die Mailliste; „Kompakt“ blendet bei Karten die Vorschauzeile aus.
+
+**Gruppen nach Tagen:** Bei Sortierung nach Datum trennen Zwischenüberschriften wie „Heute“ und
+„Gestern“ die Mails. Unter Einstellungen › Ansicht oder im Menü „Filtern und sortieren“ schaltest du
+„Nach Tagen gruppieren“ aus. Ein Klick auf eine Überschrift klappt die Gruppe ein oder aus; ein
+Rechtsklick bietet das für alle Gruppen auf einmal an. Ein Punkt neben einer eingeklappten Gruppe
+zeigt, dass darin ungelesene Mails liegen. Das gilt je Ordner und Sortierung, bis du die App beendest,
+und auch für die Gruppen bei anderen Sortierungen, etwa nach Absender.
+
+**Ungelesene Mails:** Absender und Betreff stehen in kräftiger Schrift, die Uhrzeit in der
+Akzentfarbe, dazu kommt ein Punkt. Gelesene Mails sind normal gesetzt.
+
+**Fensterleiste:** Briefkarsten zeichnet oben eine eigene schmale Leiste in seiner Farbe. Du ziehst
+das Fenster daran, ein Doppelklick maximiert es, rechts stehen Minimieren, Maximieren und
+Schließen. Unter Einstellungen › Darstellung › Fensterleiste stellst du auf die Leiste deines
+Betriebssystems um; das wirkt sofort.
+
+**Karten und Tabelle:** „Automatisch“ zeigt Karten und wechselt zur Tabelle, sobald die Liste
+mindestens 680 Pixel breit ist, zum Beispiel bei ausgeschaltetem Lesebereich.
+
+**Spalten der Tabelle:** Ungelesen, Von, Betreff, Textauszug, Tags, Markierung, Wichtigkeit,
+Anhang, Konto, Ordner und Datum haben je eine eigene Spalte. „Konto“ erscheint nur in „Alle
+Posteingänge“ und in Suchergebnissen, „Ordner“ nur in Suchergebnissen.
+
+- Ein- und ausschalten: Rechtsklick auf einen Spaltenkopf, das Ansicht-Menü oder
+  Einstellungen › Ansicht. Eine Spalte bleibt immer an.
+- Verschieben: den Spaltenkopf an die neue Stelle ziehen (Esc bricht ab), in der Liste der
+  Spalten am Griff ziehen oder mit der Tastatur: Alt und Pfeil links oder rechts auf dem
+  Spaltenkopf.
+- Breite ändern: an der Kante zwischen zwei Spaltenköpfen ziehen.
+- Sortieren: Klick auf den Spaltenkopf, ein zweiter Klick dreht die Richtung um. Textauszug,
+  Tags, Wichtigkeit, Konto und Ordner lassen sich nicht sortieren.
+- „Standard wiederherstellen“ setzt Auswahl, Reihenfolge und Breiten zurück.
+
+![Tabelle mit Spaltenauswahl](table.png)
+
+**Tagesspalte:** Der Knopf ganz rechts oben blendet eine Spalte mit dem Absender der offenen
+Mail („Schreiben“, „Speichern“ als Kontakt), einem Monatskalender und den Terminen von heute und
+morgen ein. Ein Klick auf einen Tag zeigt dessen Termine. In Fenstern unter 900 Pixel Breite ist
+sie ausgeblendet.
+
+**Kleine Fenster:** Unter 1020 Pixel Breite klappt die Ordnerleiste von selbst ein. Reicht der
+Platz für Liste und Lesebereich nicht, öffnet sich eine Mail über der Liste; der Pfeil links oben
+oder Esc führt zurück.
+
 ## Mails und Ordner verwalten
 
 Rechtsklick auf eine Mail öffnet ein Menü mit Antworten, Weiterleiten,
@@ -14,48 +85,61 @@ Rechtsklick auf einen Ordner: Unterordner anlegen, umbenennen, verschieben,
 löschen. Externe Bilder lassen sich je Absender oder Domain immer erlauben
 (Einstellungen › Datenschutz).
 
-Die obere Menüleiste enthält Neue E-Mail, Antworten, Allen antworten,
-Weiterleiten, Löschen, Archivieren, Markieren, Gelesen/Ungelesen, Tag,
-Wiedervorlage, Drucken/PDF und Senden/Empfangen. Unter Einstellungen › Menüs
-(oder über das Zahnrad daneben) lassen sich alle Menüs anpassen: die obere
-Menüleiste, die Symbolleiste im Lesebereich, die Schnellaktionen in der
-Mailliste (unter anderem Tag) und die Schaltflächen der Mehrfachauswahl. Jedes
-Menü lässt sich dort aufklappen. Je Eintrag: ein- oder ausblenden, umsortieren,
-nur Symbol oder Symbol und Text. Beim Kontextmenü lassen sich Einträge ein- und
-ausblenden und umsortieren. Das Hauptmenü (☰) führt zu Konten, PST-Import,
-Einstellungen und Darstellung (Tags und Regeln liegen in den Einstellungen); „Beenden“ schließt Briefkarsten ganz, auch im Infobereich (Tray).
+„Neue Mail“ steht oben links, daneben ein Menü mit „Ordnerleiste einklappen“, „Konto hinzufügen“,
+„PST-Datei importieren …“, „Einstellungen“, „Darstellung“ und „Beenden“. Über der offenen Mail stehen „Antworten“ (der Pfeil daneben
+bietet auch „Allen antworten“ und „Weiterleiten“), „Weiterleiten“ und als Symbole Archivieren,
+Wiedervorlage, Markieren, Tag und Löschen. „Mehr“ (…) enthält alles, was dort nicht als Knopf
+steht, etwa Verschieben, Kopieren, Drucken, Quellcode und Junk. Unter Einstellungen › Ansicht
+lassen sich die Symbolleiste im Lesebereich, die Schnellaktionen in der Mailliste, die Leiste der
+Mehrfachauswahl und das Kontextmenü anpassen: Einträge ein- oder ausblenden, am Griff an die
+gewünschte Stelle ziehen (oder mit den Pfeiltasten verschieben) und, wo es passt, nur als Symbol oder
+mit Text zeigen.
+
+Unten in der Ordnerleiste wechselst du zwischen E-Mail, Kalender und Kontakten.
+„Beenden“ im Menü neben „Neue Mail“ schließt die App ganz, auch im
+Infobereich (Tray).
+
+**Mehrere Mails:** Strg+Klick, Umschalt+Klick, Strg+A oder das Kästchen auf dem Absenderbild
+wählen Mails aus. Der Lesebereich zeigt dann, wie viele es sind, und große Knöpfe zum Archivieren,
+Verschieben, Vergeben eines Tags, Als-gelesen-Markieren und Löschen; alles Weitere steht unter
+„Mehr“. Ist der Lesebereich aus oder schreibst du gerade eine Mail, stehen die Aktionen über der
+Liste. „Auswahl aufheben“ oder Esc beendet die Auswahl. Welche Knöpfe erscheinen, legst du unter
+Einstellungen › Ansicht › Mehrfachauswahl fest.
 
 **Beenden:** Sind beim Beenden noch Mails zum Schreiben offen, speichert Briefkarsten
 sie vorher als Entwurf. Liegen Mails im Postausgang oder waren Editoren offen, fragt
 Briefkarsten „Trotzdem beenden“ oder „Nicht beenden“. Mit Mails im Postausgang zählt
 „Trotzdem beenden“ 20 Sekunden herunter und beendet dann von selbst; die Mails bleiben
-im Postausgang und gehen beim nächsten Start raus. Das gilt für „Beenden“ im Hauptmenü,
+im Postausgang und gehen beim nächsten Start raus. Das gilt für „Beenden“ im Menü neben „Neue Mail“,
 für „Beenden“ im Infobereich und für das Schließen des Fensters (läuft Briefkarsten im
 Hintergrund weiter, werden beim Schließen nur die Entwürfe gesichert).
 
-**Einstellungsfenster:** Es schließt nur über das X oder Esc, nicht mehr bei einem
-Klick daneben. An der Kopfzeile lässt es sich verschieben, an der Ecke unten rechts
-größer oder kleiner ziehen. Lage und Größe bleiben bis zum nächsten Start.
+**Einstellungen:** Sie öffnen sich im Fenster an der Stelle von Liste und Lesebereich. Ein offener
+Editor bleibt dahinter erhalten. Das X, Esc oder ein Klick auf einen Ordner führt zurück.
 
 Fast alles geht auch über
-das Suchfeld oben rechts, das zugleich Befehle kennt (Strg+F oder Strg+K, siehe
+das Suchfeld über der Mailliste, das zugleich Befehle kennt (Strg+F oder Strg+K, siehe
 „Suche“). Strg+F, Strg+K, Strg+P, Strg+U und Esc wirken auch, wenn du vorher in den
 Mailtext geklickt hast.
 
 ![Rechtsklick-Menü](context-menu.png)
 
-**Ordnerleiste:** Konten lassen sich in der Ordnerleiste per Ziehen umsortieren:
-Kontozeile (mit Griff ⋮⋮ beim Überfahren) an die neue Stelle ziehen, eine Linie
-zeigt, wo sie landet. Fährst du mit der Maus irgendwo über die Ordnerleiste,
-erscheint bei „Alle Posteingänge“ der Pfeil « und schiebt die Zahl der
-Ungelesenen nach links; ein Klick klappt die Leiste ein (bei nur einem Konto
-sitzt der Pfeil in der Kontozeile). Die Leiste klappt auch ein, wenn du sie schmaler als
-etwa 110 Pixel ziehst. Eingeklappt zeigt sie die Ordner-Symbole in der Farbe des
-Kontos mit der Zahl der Ungelesenen, Trennstriche zwischen den Konten und unten
-E-Mail, Kalender und Kontakte; Unterordner sind dann ausgeblendet. Passen nicht
-alle Symbole hin, zeigen kleine Pfeile oben und unten, dass es weitergeht. Ganz
-oben steht immer der Pfeil », der die Leiste wieder ausklappt, darunter „Alle
-Posteingänge“; Breiterziehen klappt ebenfalls aus.
+**Ordnerleiste:** Konten lassen sich per Ziehen umsortieren: Kontozeile an die neue Stelle
+ziehen, eine Linie zeigt, wo sie landet. Ein Klick auf die Kontozeile klappt ihre Ordner zu.
+Auch die Ordner eines Kontos ordnest du durch Ziehen an, den Postausgang eingeschlossen. Unterordner
+wandern mit ihrem Ordner mit und lassen sich untereinander umsortieren. Ohne Maus geht es per
+Rechtsklick › „Anordnen“, dort stellst du auch den Standard wieder her. Um einen Ordner in einen
+anderen zu verschieben, nimm „Verschieben …“ im selben Menü.
+
+Junk, Papierkorb, „Wiedervorlage“ und der Postausgang stehen anfangs unter „Mehr“. Aufgeklappt
+erscheinen ausgeblendete Ordner darunter in schwächerer Schrift. Per Rechtsklick blendest du einen
+Ordner aus oder ein, ebenso durch Ziehen auf „Mehr“ oder von dort nach oben. Wartet im
+ausgeblendeten Postausgang eine Mail, zeigt er sich bei zugeklapptem „Mehr“ von selbst.
+
+„Ordnerleiste einklappen“ im Menü neben „Neue Mail“ klappt die Leiste zu Symbolen ein und wieder aus, ebenso das Ziehen am Rand (schmaler als
+etwa 130 Pixel). Eingeklappt steht für jedes Konto sein Buchstabe in der Kontofarbe; ein Klick
+öffnet dessen Posteingang. Ordner zeigt die schmale Leiste nur für das gerade gewählte Konto, ohne
+Unterordner. Passen nicht alle Symbole hin, zeigen kleine Pfeile, dass es weitergeht.
 
 **Zähler je Ordner:** Neben jedem Ordner steht die Zahl der ungelesenen Mails. Beim
 Ordner „Entwürfe“ steht wie in Outlook die Gesamtzahl in eckigen Klammern, zum
@@ -70,7 +154,7 @@ wenn du mit der Maus darüber fährst, auch bei der gerade geöffneten Mail.
 Postfächern mancher Anbieter gibt es anfangs nur Posteingang und Junk), legt Briefkarsten sie
 beim ersten Abgleich an, wie Outlook und Thunderbird es auch tun.
 
-**Statusanzeige:** Oben rechts neben der Suche zeigt ein Ring den Abgleich: grün
+**Statusanzeige:** Unten in der Ordnerleiste zeigt ein Ring mit kurzem Text den Abgleich: grün
 heißt alles aktuell, ein gelber Teilring dreht sich, solange abgeglichen oder
 nachgeladen wird, grau heißt offline, rot mit „!“ meldet einen Fehler. Ein Klick zeigt
 je Konto den Stand, beim ersten Laden mit Ordner und Fortschritt, bei Fehlern die Art
@@ -89,18 +173,17 @@ Lehnt der Server das Passwort ab, versucht Briefkarsten es nicht immer wieder, w
 Anbieter das Konto sonst sperren. Nach einem neuen Passwort in den Kontoeinstellungen,
 einer neuen Anmeldung oder einem Klick auf „Jetzt erneut versuchen“ geht es weiter.
 
-**Sortieren und Filtern:** Oben rechts über der Liste sitzt das Sortiermenü
-(Anordnen nach Datum, Von, An, Betreff …, auf- oder absteigend, Unterhaltungen).
-Links daneben filtern Alle, Ungelesen und Markiert die Liste sofort; ein
-Rechtsklick darauf schaltet zwischen Text und Symbolen um. Das Etikett-Symbol
-filtert nach einem oder mehreren Tags.
+**Sortieren und Filtern:** Das Symbol rechts im Suchfeld öffnet „Filtern und sortieren“: Alle,
+Ungelesen oder Markiert, einzelne Tags, die Sortierung (Datum, Von, An, Betreff …, auf- oder
+absteigend) und „Unterhaltungen zusammenfassen“. Aktive Filter stehen neben dem Ordnernamen und
+lassen sich dort mit einem Klick entfernen. Ein Klick auf „… ungelesen“ zeigt nur Ungelesene.
 
 Eine geöffnete Mail gilt erst als gelesen, wenn du eine andere Mail oder einen anderen
 Ordner wählst. So bleibt sie auch beim Filter „Ungelesen“ in der Liste, solange du sie
 liest. Schaltest du Gelesen/Ungelesen selbst um, gilt deine Wahl.
 
-**Unterhaltungen:** „Als Unterhaltungen anzeigen“ im Sortiermenü fasst Mails mit gleichem Betreff (ohne „AW:“, „WG:“ usw.) im selben
-Ordner zu einer Zeile zusammen. Der Zähler vor dem Betreff klappt die übrigen
+**Unterhaltungen:** „Unterhaltungen zusammenfassen“ (Symbol im Suchfeld) fasst Mails mit gleichem Betreff (ohne „AW:“, „WG:“ usw.) im selben
+Ordner zu einer Zeile zusammen. Der Zähler beim Betreff klappt die übrigen
 Mails darunter auf. Gilt bei Sortierung nach Datum.
 
 **Postausgang:** Beim Senden schließt der Editor sofort, die Mail wandert in den
@@ -112,7 +195,7 @@ trotzdem angekommen sein. Dann sendet Briefkarsten sie nicht automatisch noch ei
 sondern lässt sie mit dem Hinweis „Möglicherweise gesendet“ im Postausgang liegen. Prüfe
 in „Gesendete Elemente“ oder beim Empfänger, ob sie da ist, und sende sie sonst mit
 „Jetzt senden“ von Hand. Jedes Konto hat dafür einen Ordner
-„Postausgang“ unter „Gesendet“, mit der Zahl wartender Mails. Er verhält sich
+„Postausgang“ mit der Zahl wartender Mails (siehe „Ordnerleiste“). Er verhält sich
 wie ein normaler Ordner: Die Liste zeigt Empfänger, Betreff und Zeit, eine
 geöffnete Mail lässt sich mit „Jetzt senden“ sofort verschicken, mit
 „Bearbeiten“ im Editor ändern (sie wird dabei nicht nebenher gesendet) oder mit
@@ -126,22 +209,28 @@ stellst du unter Einstellungen › Allgemein › Senden rückgängig ein.
 
 **Später senden:** Der kleine Pfeil rechts neben „Senden“ im Editor bietet „Heute
 Abend“ (bis 17 Uhr), „Morgen früh“, „Montag früh“ und eine eigene Zeit. Die Mail wartet
-im Postausgang, dort steht „Geplant für …“ mit dem Zeitpunkt. Sie geht pünktlich raus,
+im Postausgang, dort steht bei jeder geplanten Mail „Geplant: …“ mit dem Zeitpunkt. Ein Klick darauf
+oder „Zeitpunkt ändern“ in der geöffneten Mail legt eine neue Zeit fest. Sie geht pünktlich raus,
 auch wenn Briefkarsten zwischendurch beendet war (dann beim nächsten Start). „Jetzt
 senden“ schickt sie sofort, „Senden abbrechen“ entfernt sie.
 
 **Ohne Verbindung arbeiten:** Gelesen/Ungelesen, Markieren, „Alle als gelesen
 markieren“, Verschieben und Löschen wirken sofort, auch ohne Internet. Erreicht
 Briefkarsten den Server nicht, merkt es sich die Aktion und holt sie beim nächsten
-Abgleich mit Verbindung in derselben Reihenfolge nach. Lehnt der Server eine Aktion
-ab (etwa weil die Mail dort schon gelöscht ist), entfällt sie.
+Abgleich mit Verbindung in derselben Reihenfolge nach, auch wenn du zwischendurch erst
+das Passwort erneuern musst. Lehnt der Server eine Aktion ab (etwa weil die Mail dort
+schon gelöscht ist), entfällt sie; lässt sich eine Mail nicht verschieben oder löschen,
+liegt sie danach wieder in ihrem alten Ordner. Hat der Server einen Ordner in der
+Zwischenzeit neu angelegt oder neu nummeriert, verfallen die gemerkten Aktionen für dessen
+Mails (ab 0.4), damit sie keine falsche Mail treffen; du siehst dann den Stand des Servers.
 
 **Absender blockieren:** Rechtsklick auf eine Mail › „Absender blockieren …“ oder der
 Knopf im Phishing- bzw. Spam-Hinweis. Wähle die Adresse oder die ganze Domain. Neue
 Mails davon landen in allen Konten gelesen im Junk-Ordner, ohne Benachrichtigung;
 vorhandene Mails aus den Posteingängen wandern ebenfalls dorthin. Die Liste steht
 unter Einstellungen › Datenschutz › Blockierte Absender, dort lässt sich ein Eintrag
-wieder entfernen oder eine Adresse von Hand hinzufügen.
+wieder entfernen oder eine Adresse von Hand hinzufügen. Listen mit mehr als fünf Einträgen zeigen
+zuerst nur die neuesten; „Alle … anzeigen“ klappt sie auf, dann lassen sie sich durchsuchen.
 
 **Newsletter abbestellen:** Bietet eine Mail das Abbestellen an (Kopfzeile
 „List-Unsubscribe“), steht über dem Text „Diese Mail kommt über einen Verteiler.“ mit
@@ -177,17 +266,52 @@ Einstellungen › Darstellung › Textgröße ein.
 **Links prüfen:** Fährst du mit der Maus über einen Link in der Mail, zeigt eine Leiste
 unten links im Lesebereich, wohin er führt, wie die Statusleiste eines Browsers. Der
 Rechnername ist hervorgehoben, lange Adressen sind hinten mit „…“ gekürzt. Ist die
-Linkprüfung an (Einstellungen › Allgemein), färbt sich die Leiste bei unklaren Links
+Linkprüfung an (Einstellungen › Datenschutz), färbt sich die Leiste bei unklaren Links
 gelb und bei gefährlichen rot und nennt die Gründe. Gefährliche Links öffnen sich erst
 nach einer Rückfrage.
 
-**Schreiben:** Im Editor gibt es Schriftart (alle installierten Systemschriften) und -größe, Maximieren (die Liste
-wird ausgeblendet) und ein eigenes Fenster für die Mail. Angehängte Dateien
+**Links online prüfen (ab 0.4):** Unter Einstellungen › Datenschutz lässt sich unter
+„Links prüfen“ zusätzlich „Zusätzlich online prüfen (Google Safe Browsing)“ einschalten.
+Dafür brauchst du einen eigenen, kostenlosen API-Schlüssel: In der Google Cloud Console
+ein Projekt anlegen, die „Safe Browsing API“ aktivieren und unter „Anmeldedaten“ einen
+API-Schlüssel erstellen. Den Schlüssel trägst du ein und klickst „Speichern und testen“;
+Briefkarsten speichert ihn nur, wenn eine Probeabfrage klappt. Danach zeigt die Linkleiste
+beim Überfahren erst ein Ladesymbol mit „Wird geprüft …“ und dann das Ergebnis. Meldet
+Google eine Adresse, wird die Leiste rot und ein Klick fragt nach („Trotzdem öffnen“).
+An Google geht nur der Anfang einer Prüfsumme der Adresse, nie die Adresse selbst. Kein
+Schutz ist lückenlos: Google kann nicht garantieren, dass die Daten vollständig und
+fehlerfrei sind. Ohne Schlüssel oder ohne Verbindung gilt nur die lokale Prüfung.
+
+**Formatierungsleiste:** Sie steht unter dem Text, darüber oder schwebt am markierten Text. Den Platz
+wählst du im Editor mit dem letzten Knopf der Leiste oder unter Einstellungen › Allgemein. Schwebend
+erscheint sie erst, wenn du Text markierst; Bild, Emoji und Anhang bleiben dann unten erreichbar.
+
+**Papierkorb und Junk automatisch leeren:** Unter Einstellungen › Konten legst du je Konto fest, nach
+wie vielen Tagen (7, 14, 30 oder 90) Mails aus Papierkorb und Junk endgültig verschwinden, auch auf dem
+Server. Anfangs ist das aus. Gezählt wird ab dem Einschalten oder ab dem Tag, an dem Briefkarsten die
+Mail zuerst in dem Ordner sieht, nicht ab ihrem Datum.
+
+**Schreiben:** Die Formatierungsleiste im Editor enthält Schriftart (alle installierten Systemschriften),
+-größe und Formatierung, Bilder, Emojis und Anhänge. Unter „Mehr“ (…) oben stehen Wichtigkeit,
+„Als Entwurf speichern“, Maximieren (die Liste wird ausgeblendet) und ein eigenes Fenster für die Mail. Angehängte Dateien
 lassen sich vor dem Senden mit einem Klick öffnen oder speichern.
+
+**Antworten im Originalformat:** Beim Antworten und Weiterleiten steht die Originalmail mit ihrer
+Gestaltung und ihren Bildern unter deinem Text, im dunklen Modus auf weißem Grund. Sind externe
+Bilder dieses Absenders nicht erlaubt, lädt der Editor sie nicht und weist darauf hin; mitgeschickt
+werden sie trotzdem. Reine Textmails werden als Text zitiert.
+
+**Rechtschreibprüfung:** Unbekannte Wörter unterstreicht der Editor rot, Deutsch und Englisch
+zugleich. Ein Rechtsklick auf das Wort zeigt Vorschläge und nimmt es auf Wunsch in dein Wörterbuch
+auf. Zitate und die Signatur bleiben ausgenommen. Geprüft wird nur auf deinem Rechner mit den
+Wörterbüchern des Systems: unter Windows die der installierten Sprachen, unter Linux die von hunspell
+(Pakete `hunspell-de-de` und `hunspell-en-us`, unter Arch `hunspell-de` und `hunspell-en_us`). Fehlt
+eine Sprache, wird sie nicht geprüft. Ausschalten und eigene Wörter entfernen kannst du unter
+Einstellungen › Allgemein.
 
 **Schriftfarbe, Bilder und Emojis:** Das „A“ mit Farbbalken färbt den markierten
 Text in der zuletzt gewählten Farbe; der kleine Pfeil daneben öffnet 16
-Standardfarben und „Eigene Farbe …“ mit dem Farbwähler des Systems. Das
+Standardfarben und „Eigene Farbe …“ mit einem Farbfeld und der Eingabe als Hex-Wert. Das
 Bild-Symbol fügt ein Bild direkt in den Text ein (höchstens 5 MB je Bild, breite
 Fotos werden auf 640 Pixel verkleinert angezeigt); ein kopiertes Bild oder
 Bildschirmfoto lässt sich auch mit Strg+V einfügen. Beim Senden werden die
@@ -196,8 +320,9 @@ und Thunderbird erscheinen. Das Smiley öffnet die Emoji-Auswahl mit Gruppen und
 den zuletzt benutzten Emojis.
 
 **Empfänger-Verlauf:** In den Feldern An, Cc und Bcc stehen die Adressen oben,
-an die das gewählte Absenderkonto schon geschrieben hat (aus seinem
-Gesendet-Ordner, mit Uhr-Symbol). Klickst du in ein leeres Feld oder drückst
+an die das gewählte Absenderkonto schon geschrieben hat (mit Uhr-Symbol), auch deine
+eigene, wenn du dir selbst schreibst. Eine Adresse steht dort, sobald eine Mail an sie gesendet ist,
+die zuletzt angeschriebene ganz oben. Klickst du in ein leeres Feld oder drückst
 Pfeil nach unten, zeigt die Liste diesen Verlauf. Beim Öffnen einer neuen Mail steht
 der Cursor im Feld An, die Liste bleibt aber zu, bis du klickst oder tippst.
 Wechselst du oben das Konto, wechselt auch der Verlauf.
@@ -212,21 +337,30 @@ fragt die Leiste „Ohne Anhang senden?“; „Ohne Anhang senden“ schickt die
 **Anhänge speichern:** Beim Speichern eines Anhangs (im Lesebereich wie im
 Editor) fragt ein Dialog, wohin. Er schlägt den Dateinamen vor und startet im
 zuletzt gewählten Ordner, beim ersten Mal in Downloads. „Abbrechen“ speichert
-nichts. Danach zeigt „Im Ordner zeigen“ die Datei im Dateimanager.
+nichts. Danach zeigt „Im Ordner zeigen“ die Datei im Dateimanager. Programme, Skripte,
+Verknüpfungen, Installationspakete und Office-Dateien mit Makros (etwa .docm) lassen sich
+nur speichern, nicht direkt öffnen.
 Ob die Signatur auch beim Antworten eingefügt wird, stellst du je Konto unter
 Einstellungen › Konten ein. Der Editor speichert alle 20 Sekunden einen Entwurf; „Verwerfen“
-(mit Mülleimer-Symbol) entfernt ihn wieder aus dem Entwürfe-Ordner, auch wenn gerade
+entfernt ihn wieder aus dem Entwürfe-Ordner, auch wenn gerade
 gespeichert wird. Das gilt auch für einen Entwurf, den du aus „Entwürfe“ zum Weiterschreiben
-geöffnet hast.
+geöffnet hast. Es bleibt immer nur die letzte Fassung liegen. Löschst du allen Text wieder,
+verschwindet auch der gespeicherte Entwurf. Findet die App beim Verwerfen auf dem Server keine
+Fassung, sagt sie es dir.
+
+**Absender wählen:** Hast du mehrere Konten, wählst du es unter „Von“. Haben zwei Konten dieselbe
+Adresse, steht der Anbieter dahinter. Weitere Absenderadressen eines Kontos (etwa info@ und
+rechnung@) trägst du unter Einstellungen › Konten ein, auf Wunsch mit eigenem Namen; sie stehen dann
+ebenfalls unter „Von“. Antworten gehen von der Adresse raus, an die die Mail kam. Dein Mailserver muss
+das Senden mit der Adresse erlauben.
 
 **Andere Mail lesen, während du schreibst:** Klickst du bei offenem Editor im Lesebereich
 auf eine Mail in der Liste, öffnet sie sich wie gewohnt. Der Editor schließt sich dabei und
 legt das Geschriebene automatisch in „Entwürfe“ ab; von dort schreibst du später weiter.
 Ein leerer Editor hinterlässt keinen Entwurf.
 
-**Wichtigkeit:** In der Leiste des Editors setzt das rote Ausrufezeichen die
-Wichtigkeit auf hoch, der blaue Pfeil auf niedrig; ein zweiter Klick nimmt sie
-zurück. Empfänger mit Outlook, Thunderbird und den meisten anderen Programmen
+**Wichtigkeit:** Unter „Mehr“ (…) im Editor setzt du die Wichtigkeit auf hoch oder niedrig. Sie
+steht dann neben dem Betreff, ein Klick darauf nimmt sie zurück. Empfänger mit Outlook, Thunderbird und den meisten anderen Programmen
 sehen das. In der Mailliste steht bei wichtigen Mails ein rotes Ausrufezeichen,
 bei unwichtigen ein blauer Pfeil. Mails, die vor Version 0.3.5 schon geladen waren,
 zeigen keine Wichtigkeit.
@@ -242,7 +376,7 @@ von Thunderbird ($label1 bis $label5). Name und Farbe (aus der Palette oder frei
 Einstellungen › Tags ein, Regeln können Tags automatisch setzen.
 Server, die keine eigenen Schlüsselwörter speichern, melden das beim Setzen.
 
-**Drucken und PDF:** Strg+P, das Druckersymbol über der Mail oder Rechtsklick ›
+**Drucken und PDF:** Strg+P, „Mehr“ (…) über der Mail oder Rechtsklick ›
 „Drucken / als PDF …“. Gedruckt wird die Mail mit Kopf (Betreff, Von, An, Cc,
 Datum, Anhänge). Als PDF speichern geht über den Druckdialog des Systems
 (Windows: „Microsoft Print to PDF“, Linux: „In Datei drucken“). Externe Bilder
@@ -263,11 +397,11 @@ abgesetzten Kasten und ohne hellen Streifen unter kurzen Mails. Damit nichts wei
 wenn sie fertig umgefärbt ist, spätestens nach einer Viertelsekunde.
 
 **Mail hell anzeigen:** Im dunklen Modus werden HTML-Mails abgedunkelt. Ist
-eine Mail so schlecht lesbar, zeigt die Sonne rechts in der Leiste über der Mail
-diese eine Mail weiß wie im Original; der Mond dunkelt sie wieder ab. Briefkarsten
+eine Mail so schlecht lesbar, zeigt „Mail hell anzeigen“ unter „Mehr“ (…) über der Mail
+diese eine Mail weiß wie im Original; „Mail dunkel anzeigen“ dunkelt sie wieder ab. Briefkarsten
 merkt sich die Wahl je Mail. Im hellen Modus und bei „Mails immer mit weißem
-Hintergrund“ (Einstellungen › Darstellung) gibt es den Knopf nicht. Unter
-Einstellungen › Menüs lässt er sich ausblenden.
+Hintergrund“ (Einstellungen › Darstellung) gibt es den Eintrag nicht. Unter
+Einstellungen › Ansicht lässt er sich als Knopf in die Leiste über der Mail holen.
 
 **Gmail mit App-Passwort:** Beim Hinzufügen eines Kontos gibt es die Karte „Gmail mit
 App-Passwort“. Die Server von Gmail sind dann schon eingetragen, du gibst nur deine
@@ -291,6 +425,8 @@ in der Datei an das System zurück (der Hinweis sagt, wie viel ungefähr). „Ca
 leeren …“ löscht nach einer Rückfrage alle lokal gespeicherten Mails des Kontos;
 auf dem Server bleibt alles, und der Abgleich lädt die Mails gleich neu.
 Postausgang, Regeln und lokale Tags bleiben erhalten.
+Lässt sich eine Speicherdatei beim Start nicht entschlüsseln, legt Briefkarsten sie mit der
+Endung `.defekt` im Ordner `cache` daneben und beginnt mit einer neuen.
 
 **Mailliste und Offline-Zeitraum:** Alle Mails im eingestellten Zeitraum (oder
 alle, bei „Alles“) lädt Briefkarsten selbst; die Liste hängt beim Scrollen die
@@ -357,7 +493,31 @@ verschwindet nach gut zwei Sekunden und lässt Boden und Figur frei. Das Spiel b
 schneller als früher. Das Spiel wird auch im großen Fenster in voller
 Bildschirmauflösung gezeichnet und bleibt scharf.
 
-Das Spiel hat 20 Stufen zu je 30 Sekunden. Ab Stufe 11 kommt mit jeder Stufe eine
+In der Luft bringt dich Pfeil nach unten (oder S) schnell wieder auf den Boden. Wechselst du
+das Fenster oder klickst neben das Spiel, hält die Runde an. Schließt du es mitten in der
+Runde, zählt dein Stand trotzdem für Rekord und Bestenliste.
+
+Jede Figur hat eine Stärke: Bei Briefkarsten hält die Postrüstung 8 statt 5 Sekunden,
+Briefkerstin bekommt den Bonus schon nach 7 statt 10 Treffern in Folge, und beim Briefbot
+wirken Giftbriefe nicht.
+
+Auf dem Start- und Endbildschirm gibt es vier Schalter, per Klick oder Taste:
+
+- **T, Tagestour:** Eine Strecke, die an einem Tag bei allen mit derselben Version gleich ist, mit eigenem Tagesrekord.
+  Die Tagestour zählt nicht für den normalen Rekord.
+- **M, Mütze:** Wechselt zwischen den Mützen, die du freigeschaltet hast.
+- **K, Klang:** Kurze Retro-Klänge, ab Werk aus.
+- **E, Erfolge:** Neun Erfolge, zum Beispiel für die Kristall-Echse oder Stufe 10 ohne
+  Treffer. Jeder schaltet eine Mütze frei.
+
+Nach der Runde siehst du Briefe, Pakete und Geschenke, die längste Serie, umgehauene Gegner
+und woran es lag, daneben deine fünf besten freien Runden. Ist im System „weniger Bewegung“
+eingestellt, entfallen Kippen, Wackeln, Drehen, Wetterleuchten und das Blinken nach Treffern.
+
+Das Spiel hat 20 Stufen zu je 30 Sekunden. Danach erreichst du das Postamt und bekommst
+10 Punkte je übrigem Herz. Dann beginnt die Endlosrunde: Ab Stufe 21 kommen alle Gegner und
+Katastrophen zugleich vor, eine davon steht je Stufe im Mittelpunkt, das Wetter wechselt, und
+jede Stufe ist schneller und dichter als die vorige. Ab Stufe 11 kommt mit jeder Stufe eine
 Katastrophe dazu. Sie erscheint gleich nach der Einblendung und auf ihrer Stufe
 besonders oft:
 
@@ -380,7 +540,7 @@ besonders oft:
 - Stufe 20, Schwarzes Loch: Solange es im Bild ist, ist die Schwerkraft viel schwächer.
   Nicht hineinspringen.
 
-Ab Stufe 15 brennen die Häuser nicht mehr. Jede Katastrophe bleibt nur zwei Stufen
+Ab Stufe 15 brennen die Häuser nicht mehr. Bis Stufe 20 bleibt jede Katastrophe nur zwei Stufen
 über ihre eigene hinaus im Spiel, und es sind höchstens drei Gefahren gleichzeitig
 unterwegs. Alle Gegner kommen auf ihrer ersten Stufe am häufigsten und danach
 seltener. Nach einem Treffer bist du 3 Sekunden unverwundbar.
@@ -394,12 +554,12 @@ Weihnachtsmann sind.
 Zum Testen gibt es einen Godmode: Zehnmal hintereinander G drücken (höchstens
 anderthalb Sekunden Pause dazwischen). Oben in der Mitte steht dann dezent
 „Godmode“. Du bekommst keinen Schaden, Diebe klauen nichts, und in den Gully fällst
-du nicht. Der Rekord wird in dieser Zeit nicht gespeichert. Nochmal zehnmal G schaltet
-ihn wieder aus.
+du nicht. Nochmal zehnmal G schaltet ihn wieder aus. Eine Runde, in der er an war, zählt
+weder für Rekorde noch für Erfolge.
 
 ## Outlook-Datendateien (.pst) importieren
 
-Hauptmenü › „PST-Datei importieren …“ (oder Rechtsklick auf ein IMAP-Konto).
+Einstellungen › Konten › „Outlook-Datendatei (PST) importieren …“ (oder Rechtsklick auf ein IMAP-Konto).
 Nach der Dateiauswahl zeigt Briefkarsten die Ordner der Datei mit der Zahl
 ihrer Mails. Der Import lädt alle Mails in einen neuen Ordner
 „PST-Import <Dateiname>“ des gewählten Kontos hoch, die Ordnerstruktur bleibt
@@ -411,8 +571,8 @@ gelesen wird mit Microsofts Bibliothek
 
 ## Suche
 
-Tippen im Suchfeld filtert die angezeigte Liste sofort. Beim Hineinklicken wird
-das Feld breiter und bleibt es, solange etwas darin steht. **Eingabe** sucht
+Tippen im Suchfeld filtert die angezeigte Liste sofort, auch nach Wörtern im ganzen Text der Mails.
+Das geht ohne Verbindung, findet aber nur Mails, deren Inhalt schon auf dem Rechner liegt. **Eingabe** sucht
 im aktuellen Ordner auf dem Server (Volltext, bei Gmail mit der Gmail-Suche),
 **Umschalt+Eingabe** sucht in allen zwischengespeicherten Ordnern aller Konten.
 Treffer zeigen ihren Ordner; **Esc** oder „Suche beenden“ führt zurück.
@@ -451,14 +611,14 @@ Fenster in den Vordergrund kommt, und alle zwei Minuten.
 ## Portable Windows-Version
 
 Der GitHub-Actions-Build (`.github/workflows/build.yml`) erzeugt
-`Briefkarsten-portable-windows-x64.zip`: entpacken, `Briefkarsten.exe` starten.
+`Briefkarsten-portable-windows-x64.zip`: in einen eigenen Ordner entpacken, `Briefkarsten.exe` starten.
 Die EXE ist immer portabel: Alle Daten liegen in `data\` daneben, eine
 `portable.txt` ist nicht nötig. Unter Einstellungen › Datenschutz lässt sich ein
 anderer Datenordner wählen; Briefkarsten kopiert die Daten beim Neustart dorthin. Beim ersten Start wählt man zwischen Master-Passwort
 (funktioniert auf jedem Rechner) und dem Windows-Schlüsselbund. Voraussetzung ist
 die WebView2-Laufzeit, die bei Windows 10 und 11 dabei ist.
 
-## Benachrichtigungen unter Windows
+## Benachrichtigungen
 
 Windows zeigt Benachrichtigungen nur für Apps mit registrierter AppUserModelID.
 Briefkarsten trägt sie beim Start unter
@@ -467,7 +627,17 @@ keine Administratorrechte). Unter Einstellungen › Allgemein lässt sich eine
 Probe-Benachrichtigung senden.
 
 Kommt genau eine neue Mail, zeigt die Benachrichtigung (unter Windows und Linux) das
-Absenderbild: das Logo der Domain oder die Initialen, je nach Einstellung „Avatare“.
+Absenderbild: das Logo der Domain oder die Initialen, je nach Einstellung „Avatare“. Darunter stehen
+die Knöpfe „Gelesen“, „Archivieren“ und „Löschen“, ein Klick auf die Meldung selbst öffnet
+Briefkarsten. Meldungen über mehrere neue Mails haben keine Knöpfe.
+
+- Windows: Knöpfe und Klick wirken, solange die Meldung auf dem Bildschirm steht. Im Info-Center
+  bewirken sie nichts mehr.
+- Linux: Ob Knöpfe erscheinen, entscheidet die Arbeitsumgebung.
+- Ist Briefkarsten beendet, bewirken die Knöpfe nichts.
+
+Am Taskleisten-Symbol steht unter Windows die Zahl ungelesener Mails (ab 100 „99+“), unter Linux in KDE
+Plasma, Dash to Dock und Plank.
 
 ## Arbeitsspeicher
 
@@ -476,7 +646,7 @@ Zeilen, die gerade zu sehen sind, auch bei tausenden Mails im Ordner.
 
 **Im Hintergrund weiterlaufen** (Einstellungen › Allgemein): Schließt du das
 Fenster, entfernt Briefkarsten die Oberfläche ganz aus dem Speicher. Abruf,
-Benachrichtigungen und der rote Punkt am Symbol im Infobereich laufen weiter.
+Benachrichtigungen und der türkise Punkt am Symbol im Infobereich laufen weiter.
 Ein Linksklick auf das Symbol öffnet Briefkarsten, ein Rechtsklick zeigt das Menü
 mit „Briefkarsten öffnen“ und „Beenden“, auch unter Linux (KDE Plasma, GNOME mit
 AppIndicator-Erweiterung, Xfce, Cinnamon). Das Öffnen baut das Fenster in etwa einer Sekunde wieder auf; dabei

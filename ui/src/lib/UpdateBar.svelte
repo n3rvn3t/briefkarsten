@@ -64,13 +64,12 @@
 
 <style>
   .update {
-    display: flex; align-items: flex-start; gap: 10px; padding: 8px 14px;
-    background: var(--accent-soft); border-bottom: 1px solid var(--border); font-size: var(--fs-md);
+    display: flex; align-items: flex-start; gap: 10px; margin: 12px 12px 0; padding: 10px 14px; border-radius: var(--r-xl);
+    background: var(--pane); font-size: var(--fs-md);
   }
   .update > :global(svg) { margin-top: 3px; flex: none; color: var(--accent); }
   .text { flex: 1; min-width: 0; padding-top: 3px; }
   .notes { margin: 6px 0 0; white-space: pre-wrap; font: inherit; max-height: 160px; overflow: auto; }
   button { padding: 3px 10px; border-radius: var(--r-md); white-space: nowrap; }
-  button.primary { background: var(--accent-base); color: var(--on-accent); }
-  :global([data-style="modern"]) .update { border-radius: var(--r-xl); margin: 0 8px 8px; border-bottom: 0; }
+  button.primary { background: var(--primary); color: var(--on-primary); }
 </style>

@@ -1,10 +1,13 @@
 // Hilfsfunktionen für den Editor: Adressen lesen, Antworten und Weiterleitungen vorbereiten.
+import { ownAddresses, replySender } from "./accounts";
 import type { Account, Address, Draft, Importance, Message, OutgoingAttachment } from "./types";
 
 export type ComposeMode = "new" | "reply" | "reply_all" | "forward";
 
 export interface ComposeInit {
   accountId: string;
+  /** Weitere Absenderadresse des Kontos; fehlt = die Kontoadresse. */
+  from?: string | null;
   to: string;
   cc: string;
   subject: string;
@@ -20,6 +23,8 @@ export interface ComposeInit {
   files?: OutgoingAttachment[];
   /** Eintrag im Postausgang, der durch diese Fassung ersetzt wird. */
   outbox?: { accountId: string; id: number } | null;
+  /** Bisher geplanter Sendezeitpunkt (Millisekunden), wenn eine geplante Mail bearbeitet wird. */
+  plannedFor?: number | null;
   /** Inhalt ist noch nirgends gespeichert (etwa nach „Rückgängig“): beim Schließen als Entwurf sichern. */
   unsaved?: boolean;
   /** Wichtigkeit (hoch/niedrig); fehlt = normal. */
@@ -32,12 +37,15 @@ export function initFromDraft(m: Message): ComposeInit {
   const text = escapeHtml(m.text_body ?? "").replace(/\n/g, "<br>");
   return {
     accountId: m.summary.account_id,
+    from: m.summary.from?.email,
     to: list(m.to),
     cc: list(m.cc),
     bcc: list(m.draft?.bcc ?? []),
     subject: m.summary.subject,
     bodyHtml: m.draft?.html ?? text,
-    inReplyTo: null,
+    // Die letzte Bezugnahme ist die Mail, auf die geantwortet wird; ohne sie ginge der
+    // Zusammenhang der Unterhaltung verloren.
+    inReplyTo: m.references.at(-1) ?? null,
     references: m.references,
     draftId: m.draft?.id ?? null,
     // Fremde Entwürfe (ohne unsere Kennung) werden beim Speichern ersetzt.
@@ -88,7 +96,16 @@ function quoteHeader(m: Message): string {
   return rows.map(([k, v]) => `<b>${k}:</b> ${escapeHtml(v)}`).join("<br>");
 }
 
-function quoted(m: Message): string {
+/** Kennung vor externen Bildern, die der Editor nicht laden darf (`BLOCKED_IMAGE` im Backend). */
+const ORIGINAL_BLOCKED = 'src="blockiert:';
+/** Beim Speichern und Senden steht wieder die echte Adresse da. Als Text ersetzen: Ein Bildelement
+ *  mit dieser Adresse würde sofort geladen. */
+export const restoreImages = (html: string) => html.replaceAll(ORIGINAL_BLOCKED, 'src="');
+export const hasBlockedImages = (html: string) => html.includes(ORIGINAL_BLOCKED);
+
+/** `original`: die bereinigte Originalmail mit Gestaltung und Bildern; ohne sie wird der Text zitiert. */
+function quoted(m: Message, original: string | null): string {
+  if (original) return `<p><br></p><p><br></p><hr><div class="quote-head">${quoteHeader(m)}</div><div class="quote-original">${original}</div>`;
   const body = escapeHtml(m.text_body ?? "").replace(/\n/g, "<br>");
   return `<p><br></p><p><br></p><hr><div class="quote-head">${quoteHeader(m)}</div><blockquote>${body}</blockquote>`;
 }
@@ -127,21 +144,22 @@ export function swapSignature(editor: HTMLElement, signature: string) {
 }
 
 export function initCompose(mode: ComposeMode, accounts: Account[], accountId: string, m: Message | null,
-  signature: string | null = null): ComposeInit {
-  const c = composeBase(mode, accounts, accountId, m);
+  signature: string | null = null, original: string | null = null): ComposeInit {
+  const c = composeBase(mode, accounts, accountId, m, original);
   return signature ? { ...c, bodyHtml: withSignature(c.bodyHtml, signature) } : c;
 }
 
-function composeBase(mode: ComposeMode, accounts: Account[], accountId: string, m: Message | null): ComposeInit {
-  const base: ComposeInit = { accountId, to: "", cc: "", subject: "", bodyHtml: "<p><br></p>", inReplyTo: null, references: [] };
+function composeBase(mode: ComposeMode, accounts: Account[], accountId: string, m: Message | null, original: string | null): ComposeInit {
+  const from = mode === "new" || !m ? null : replySender(accounts.find((a) => a.id === accountId), [...m.to, ...m.cc]);
+  const base: ComposeInit = { accountId, from, to: "", cc: "", subject: "", bodyHtml: "<p><br></p>", inReplyTo: null, references: [] };
   if (mode === "new" || !m) return base;
 
-  const own = new Set(accounts.map((a) => a.email.toLowerCase()));
+  const own = new Set(accounts.flatMap(ownAddresses));
   const notOwn = (a: Address) => !own.has(a.email.toLowerCase());
   const unique = (l: Address[]) => l.filter((a, i) => l.findIndex((b) => b.email.toLowerCase() === a.email.toLowerCase()) === i);
 
   if (mode === "forward") {
-    return { ...base, subject: prefixed("WG", m.summary.subject), bodyHtml: quoted(m) };
+    return { ...base, subject: prefixed("WG", m.summary.subject), bodyHtml: quoted(m, original) };
   }
   const replyTo = m.reply_to.length ? m.reply_to : [m.summary.from];
   let to = replyTo;
@@ -155,7 +173,7 @@ function composeBase(mode: ComposeMode, accounts: Account[], accountId: string, 
     to: to.map(formatAddress).join("; "),
     cc: cc.map(formatAddress).join("; "),
     subject: prefixed("AW", m.summary.subject),
-    bodyHtml: quoted(m),
+    bodyHtml: quoted(m, original),
     inReplyTo: m.message_id,
     references: m.references,
   };
@@ -167,6 +185,8 @@ export function htmlToText(root: Node): string {
     if (node.nodeType === Node.TEXT_NODE) return (node.textContent ?? "").replace(/\u00a0/g, " ");
     if (!(node instanceof HTMLElement)) return "";
     const inner = () => Array.from(node.childNodes).map(conv).join("");
+    const quote = () => "\n" + inner().trim().split("\n").map((l) => (l.trim() ? `> ${l.trimEnd()}` : ">")).join("\n").replace(/(?:>\n){2,}/g, ">\n") + "\n";
+    if (node.classList.contains("quote-original")) return quote();
     switch (node.tagName) {
       case "BR":
         return "\n";
@@ -175,7 +195,9 @@ export function htmlToText(root: Node): string {
       case "LI":
         return `\n• ${inner().trim()}\n`;
       case "BLOCKQUOTE":
-        return "\n" + inner().trim().split("\n").map((l) => (l ? `> ${l}` : ">")).join("\n") + "\n";
+        return quote();
+      case "TR":
+        return `\n${Array.from(node.children).map((c) => conv(c).trim()).filter(Boolean).join("  ")}\n`;
       case "A": {
         const text = inner();
         const href = node.getAttribute("href");
@@ -189,12 +211,12 @@ export function htmlToText(root: Node): string {
 }
 
 export function buildDraft(init: ComposeInit, to: string, cc: string, bcc: string, subject: string, editor: HTMLElement,
-  attachments: OutgoingAttachment[] = [], importance: Importance = "normal"): { draft: Draft; bad: string[] } {
+  attachments: OutgoingAttachment[] = [], importance: Importance = "normal", from: string | null = null): { draft: Draft; bad: string[] } {
   const t = parseAddresses(to), c = parseAddresses(cc), b = parseAddresses(bcc);
-  const html = `<!doctype html><html><body style="font-family: Segoe UI, Arial, sans-serif; font-size: 11pt">${editor.innerHTML}</body></html>`;
+  const html = `<!doctype html><html><body style="font-family: Segoe UI, Arial, sans-serif; font-size: 11pt">${restoreImages(editor.innerHTML)}</body></html>`;
   return {
     draft: {
-      to: t.ok, cc: c.ok, bcc: b.ok, subject, text: htmlToText(editor), html,
+      from, to: t.ok, cc: c.ok, bcc: b.ok, subject, text: htmlToText(editor), html,
       in_reply_to: init.inReplyTo, references: init.references, attachments, importance,
     },
     bad: [...t.bad, ...c.bad, ...b.bad],
@@ -206,14 +228,14 @@ export function splitAddresses(input: string): string[] {
   return (input.match(/("[^"]*"|[^,;])+/g) ?? []).map((p) => p.trim()).filter(Boolean);
 }
 
-/** `sent`: so viele Mails gingen vom gewählten Absenderkonto an diese Adresse. */
-export interface Suggestion { name: string | null; email: string; count: number; sent?: number }
+/** `sent`: so viele Mails gingen vom gewählten Absenderkonto an diese Adresse, `last`: wann zuletzt. */
+export interface Suggestion { name: string | null; email: string; count: number; sent?: number; last?: number }
 
 /**
  * Vorschläge fürs Empfängerfeld: Treffer im Namen oder in der Adresse, Wortanfänge
  * zuerst, dann Adressen, an die das Absenderkonto schon geschrieben hat, dann nach
- * Häufigkeit. Ohne Eingabe kommt der Empfänger-Verlauf des Kontos. Schon
- * eingetragene Adressen fallen weg.
+ * Häufigkeit. Ohne Eingabe kommt der Empfänger-Verlauf des Kontos, zuletzt
+ * angeschriebene zuerst. Schon eingetragene Adressen fallen weg.
  */
 export function suggestAddresses(query: string, pool: Suggestion[], exclude: string[] = [], limit = 8): Suggestion[] {
   const q = query.trim().toLowerCase();
@@ -235,7 +257,7 @@ export function suggestAddresses(query: string, pool: Suggestion[], exclude: str
     scored.push({ s, score });
   }
   return scored
-    .sort((a, b) => b.score - a.score || (b.s.sent ?? 0) - (a.s.sent ?? 0) || b.s.count - a.s.count)
+    .sort((a, b) => b.score - a.score || (q ? 0 : (b.s.last ?? 0) - (a.s.last ?? 0)) || (b.s.sent ?? 0) - (a.s.sent ?? 0) || b.s.count - a.s.count)
     .slice(0, limit)
     .map((x) => x.s);
 }
@@ -244,14 +266,14 @@ export function suggestAddresses(query: string, pool: Suggestion[], exclude: str
  * Legt den Empfänger-Verlauf eines Kontos über die allgemeinen Vorschläge: gleiche
  * Adressen bekommen ihren `sent`-Zähler, neue kommen dazu.
  */
-export function withSentHistory(pool: Suggestion[], sent: { name: string | null; email: string; count: number }[]): Suggestion[] {
+export function withSentHistory(pool: Suggestion[], sent: { name: string | null; email: string; count: number; last?: number }[]): Suggestion[] {
   const byMail = new Map(sent.map((s) => [s.email.toLowerCase(), s]));
   const out = pool.map((p) => {
     const h = byMail.get(p.email.toLowerCase());
-    return h ? { ...p, name: p.name ?? h.name, sent: h.count } : { ...p, sent: undefined };
+    return h ? { ...p, name: p.name ?? h.name, sent: h.count, last: h.last } : { ...p, sent: undefined, last: undefined };
   });
   const known = new Set(pool.map((p) => p.email.toLowerCase()));
-  for (const h of sent) if (!known.has(h.email.toLowerCase())) out.push({ name: h.name, email: h.email, count: h.count, sent: h.count });
+  for (const h of sent) if (!known.has(h.email.toLowerCase())) out.push({ name: h.name, email: h.email, count: h.count, sent: h.count, last: h.last });
   return out;
 }
 

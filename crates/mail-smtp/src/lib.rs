@@ -121,7 +121,10 @@ fn build(from: &Address, draft: &Draft, draft_id: Option<&str>) -> Result<BuiltM
     }
     b = b.user_agent(format!("Briefkarsten {}", env!("CARGO_PKG_VERSION")));
     let domain = from.email.rsplit_once('@').map(|(_, d)| d).unwrap_or("localhost");
-    b = b.message_id(Some(format!("<{}.{}@{}>", chrono_like_now(), random_hex(), domain)));
+    // Bei Entwürfen steht die Entwurfs-ID vorn: Daran erkennt die App ihre Fassungen auch auf
+    // Servern, die eigene Kopfzeilen nicht behalten oder nicht durchsuchen (Outlook.com).
+    let prefix = draft_id.map(|id| format!("{id}.")).unwrap_or_default();
+    b = b.message_id(Some(format!("<{prefix}{}.{}@{}>", chrono_like_now(), random_hex(), domain)));
 
     let text = SinglePart::builder().header(ContentType::TEXT_PLAIN).body(draft.text.clone());
     let body = match &draft.html {
@@ -359,6 +362,7 @@ mod tests {
     #[test]
     fn builds_reply_with_bcc_only_in_envelope() {
         let draft = Draft {
+            from: None,
             to: vec![addr(Some("Anna Müller"), "anna@firma.de")],
             cc: vec![addr(None, "chef@firma.de")],
             bcc: vec![addr(None, "geheim@example.org")],

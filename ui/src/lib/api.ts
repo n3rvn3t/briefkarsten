@@ -1,4 +1,4 @@
-import type { UpdateInfo, Account, CalEvent, Draft, Folder, Message, MessageSummary, NewAccount, OutgoingAttachment, Status, UnsubscribeResult } from "./types";
+import type { UpdateInfo, Account, Address, CalEvent, Draft, Folder, Message, MessageSummary, NewAccount, OutgoingAttachment, Status, UnsubscribeResult } from "./types";
 
 // Im Tauri-Fenster gehen Aufrufe ans Rust-Backend. Im normalen Browser
 // (`npm run dev` ohne Tauri) liefert ein kleiner Mock Daten für UI-Arbeit.
@@ -72,6 +72,8 @@ export const hardwareAcceleration = () => call<boolean | null>("hardware_acceler
 /** Läuft dieser Start mit Hardwarebeschleunigung? Ohne sie gibt es keine Animationen. */
 export const gpuActive = () => call<boolean>("gpu_active");
 export const setHardwareAcceleration = (enabled: boolean) => call<void>("set_hardware_acceleration", { enabled });
+/** Eigene Fensterleiste (true) oder die des Betriebssystems; gilt sofort für alle Fenster. */
+export const setOwnTitlebar = (own: boolean) => call<void>("set_own_titlebar", { own });
 /** Ungelesene Mails in den Posteingängen: Hinweis an Taskleisten- und Tray-Symbol. */
 export const setUnread = (count: number) => call<void>("set_unread", { count });
 export const syncNow = () => call<void>("sync_now");
@@ -91,11 +93,26 @@ export const quitApp = () => call<void>("quit_app");
 export const takeQuitRequest = () => call<boolean>("take_quit_request");
 /** Anzeigename des Kontos, den Empfänger sehen (leer: die Mailadresse). */
 export const setDisplayName = (accountId: string, name: string) => call<Account>("set_display_name", { accountId, name });
+/** Weitere Absenderadressen eines Kontos. */
+export const setAliases = (accountId: string, aliases: Address[]) => call<Account>("set_aliases", { accountId, aliases });
+/** Papierkorb und Junk nach so vielen Tagen automatisch leeren (0 = nie). */
+export const setAutoEmpty = (accountId: string, trashDays: number, junkDays: number) => call<Account>("set_auto_empty", { accountId, trashDays, junkDays });
 export const setOfflineMonths = (accountId: string, months: number) =>
   call<void>("set_offline_months", { accountId, months });
 /** Mit Konto und Ordner: Volltextsuche auf dem Server. Ohne: lokal in allen Ordnern aller Konten. */
 export const searchMessages = (query: string, accountId?: string, folder?: string) =>
   call<MessageSummary[]>("search_messages", { query, accountId, folder });
+/** Lokale Suche in einem Ordner, auch im ganzen Text der gespeicherten Mails. */
+export const searchFolder = (query: string, accountId: string, folder: string) =>
+  call<MessageSummary[]>("search_messages", { query, accountId, folder, local: true });
+/** Originalmail als HTML für das Zitat; null ohne HTML-Teil. */
+export const quoteSource = (accountId: string, folder: string, id: string, allowRemote: boolean) =>
+  call<string | null>("quote_source", { accountId, folder, id, allowRemote });
+/** Sprachen mit Wörterbuch auf diesem Gerät („de“, „en“). */
+export const spellLanguages = () => call<string[]>("spell_languages");
+/** Unbekannte Wörter aus der Liste. */
+export const spellCheck = (words: string[]) => call<string[]>("spell_check", { words });
+export const spellSuggest = (word: string) => call<string[]>("spell_suggest", { word });
 export const getMessage = (accountId: string, folder: string, id: string, allowRemote = false) =>
   call<Message>("get_message", { accountId, folder, id, allowRemote });
 /** Anhang speichern; ein Dialog fragt, wohin. null: abgebrochen. */
@@ -105,6 +122,13 @@ export const openAttachment = (accountId: string, folder: string, id: string, pa
   call<void>("open_attachment", { accountId, folder, id, part });
 export const revealFile = (path: string) => call<void>("reveal_file", { path });
 export const openLink = (url: string) => call<void>("open_link", { url });
+/** Online-Prüfung über Google Safe Browsing (siehe safebrowsing.ts). */
+export const checkLinkOnline = (url: string) =>
+  call<import("./safebrowsing").OnlineVerdict>("check_link_online", { url });
+/** API-Schlüssel für Safe Browsing ausprobieren. */
+export const testSafeBrowsingKey = (key: string) => call<void>("test_safe_browsing_key", { key });
+export const safeBrowsingKeySet = () => call<boolean>("safe_browsing_key_set");
+export const clearSafeBrowsingKey = () => call<void>("clear_safe_browsing_key");
 export const markFolderSeen = (accountId: string, folder: string) =>
   call<void>("mark_folder_seen", { accountId, folder });
 export const emptyFolder = (accountId: string, folder: string) =>
@@ -161,7 +185,7 @@ export const listEvents = (from: number, to: number) => call<CalEvent[]>("list_e
 export const saveEvent = (event: CalEvent) => call<number>("save_event", { event });
 export const deleteEvent = (id: number) => call<void>("delete_event", { id });
 export interface Contact { id: number; name: string; email: string; phone: string; note: string }
-export interface FrequentAddress { name: string | null; email: string; count: number }
+export interface FrequentAddress { name: string | null; email: string; count: number; last?: number }
 export const listContacts = () => call<Contact[]>("list_contacts");
 export const saveContact = (contact: Contact) => call<number>("save_contact", { contact });
 export const deleteContact = (id: number) => call<void>("delete_contact", { id });
@@ -178,6 +202,26 @@ export const setMicrosoftApp = (app: MicrosoftApp) => call<void>("set_microsoft_
 export const setNotifications = (enabled: boolean, logos: boolean) => call<void>("set_notifications", { enabled, logos });
 export type DataLocation = { path: string; custom: boolean; movable: boolean; error: string | null };
 export const dataLocation = () => call<DataLocation>("data_location");
+/** Ergebnis der Übernahme aus einem anderen Briefkarsten (siehe takeover.ts). */
+export interface TakeOverReport {
+  path: string;
+  /** Erst das Master-Passwort des alten Tresors angeben. */
+  locked: boolean;
+  /** Quelle ist die Testausgabe „Briefkarsten Neu“. */
+  test: boolean;
+  accounts: Account[];
+  signed_out: string[];
+  contacts: number;
+  events: number;
+  outbox: number;
+  ids: Record<string, string>;
+  settings: string | null;
+}
+/** Testausgabe suchen oder `dir` nehmen und übernehmen; `null`, wenn es nichts zu tun gibt. */
+export const takeOver = (again: boolean, dir: string | null, password: string | null) =>
+  call<TakeOverReport | null>("take_over", { again, dir, password });
+export const takeOverDone = () => call<void>("take_over_done");
+export const chooseOldDir = () => call<string | null>("choose_old_dir");
 export const chooseDataDir = () => call<string | null>("choose_data_dir");
 /** Merkt den Umzug vor und startet die App neu (`null`: zurück zum Standard). */
 export const setDataDir = (path: string | null) => call<void>("set_data_dir", { path });
@@ -207,6 +251,8 @@ export const snoozeLabels = (accountId: string, folder: string) => call<[string,
 export const OUTBOX = "\u0001outbox";
 export const getOutboxMessage = (accountId: string, id: number) => call<Message>("get_outbox_message", { accountId, id });
 export const sendOutboxItem = (accountId: string, id: number) => call<string | null>("send_outbox_item", { accountId, id });
+/** Sendezeitpunkt (Unix-Sekunden) einer wartenden Mail ändern. */
+export const scheduleOutbox = (accountId: string, id: number, sendAt: number) => call<void>("schedule_outbox", { accountId, id, sendAt });
 export const holdOutbox = (accountId: string, id: number, hold: boolean) => call<void>("hold_outbox", { accountId, id, hold });
 /** Echte Anhänge einer Mail (Entwurf, Postausgang) zum Weiterbearbeiten im Editor. */
 /** Quelltext einer Mail (Kopfzeilen und Rohdaten). */

@@ -26,7 +26,9 @@ mail-auth.workspace = true
 mail-store.workspace = true
 mail-pst.workspace = true
 avatar.workspace = true
+spell.workspace = true
 tokio = { workspace = true, features = ["sync", "time"] }
+futures = "0.3"
 getrandom = "0.4"
 tauri-plugin-opener = "2"
 url = "2.5.9"
@@ -57,6 +59,9 @@ tauri-winrt-notification = "0.8"
 # Speicherziel der WebView2 (ICoreWebView2_19), gleiche Versionen wie in wry.
 webview2-com = "0.39"
 windows-core = "0.62"
+# Einstellungen des bisherigen Briefkarsten aus dem WebView2-Profil lesen (Übernahme).
+rusty-leveldb = "4"
 
 [dev-dependencies]
+rusty-leveldb = "4"
 async-trait.workspace = true

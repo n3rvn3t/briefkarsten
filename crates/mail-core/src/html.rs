@@ -21,6 +21,58 @@ pub struct SafeHtml {
 
 /// Bereinigt `html`. `images` sind eingebettete Bilder: Content-ID → (MIME, Bytes).
 pub fn sanitize(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_remote: bool) -> SafeHtml {
+    clean(html, images, allow_remote, false)
+}
+
+/// Wie [`sanitize`], aber für den Editor. Der gehört zur Oberfläche selbst und nicht in einen
+/// abgeschotteten Rahmen: `<style>` und Stilangaben, die Adressen laden oder Elemente aus dem
+/// Editor herausheben, könnten sonst die Oberfläche verändern.
+pub fn sanitize_for_editor(html: &str, images: HashMap<String, (String, Vec<u8>)>) -> String {
+    clean(html, images, false, true).html
+}
+
+/// Kennung vor der Adresse externer Bilder, die im Editor nicht geladen werden dürfen. Die
+/// Oberfläche nimmt sie beim Speichern und Senden wieder weg (`ORIGINAL_BLOCKED` in compose.ts).
+pub const BLOCKED_IMAGE: &str = "blockiert:";
+
+/// Die Originalmail für das Zitat im Editor. Stilregeln aus `<style>` wandern in die Elemente
+/// (so machen es auch andere Mailprogramme), danach gilt dieselbe Bereinigung wie für Entwürfe.
+pub fn quote(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_remote: bool) -> String {
+    // Riesige Mails nicht umrechnen, das würde den Editor aufhalten.
+    let inlined = if html.len() < 2 * 1024 * 1024 {
+        css_inline::CssInliner::options().link_tags(css_inline::TagHandling::Remove).build().inline(html).ok()
+    } else {
+        None
+    };
+    let html = inlined.unwrap_or_else(|| html.to_string());
+    // Schrift und Hintergrund stehen oft am <body>, der beim Bereinigen wegfällt.
+    let html = match html.find("<body") {
+        Some(i) => format!("{}<div{}", &html[..i], &html[i + 5..]).replace("</body>", "</div>"),
+        None => html,
+    };
+    clean(&html, images, allow_remote, true).html
+}
+
+/// Entfernt Stilangaben, die im Editor nichts zu suchen haben: solche, die Adressen laden oder
+/// Elemente aus dem Editor herausheben. `\\` leitet in CSS verschlüsselte Zeichen ein.
+fn editor_style(style: &str) -> Option<String> {
+    let kept: Vec<&str> = style
+        .split(';')
+        .filter(|d| {
+            let d = d.to_ascii_lowercase();
+            !d.trim().is_empty() && !["url", "image", "position", "transform", "animation", "\\", "/*"].iter().any(|bad| d.contains(bad))
+        })
+        .collect();
+    (!kept.is_empty()).then(|| kept.join(";"))
+}
+
+/// Klassen der App gehören nicht in zitierte Mails; nur die Kennungen des Zitats selbst bleiben.
+fn editor_class(class: &str) -> Option<String> {
+    let kept: Vec<&str> = class.split_whitespace().filter(|c| matches!(*c, "quote-head" | "quote-original")).collect();
+    (!kept.is_empty()).then(|| kept.join(" "))
+}
+
+fn clean(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_remote: bool, editor: bool) -> SafeHtml {
     // Nur der Anfang (der Kopf); an einer Zeichengrenze schneiden.
     let cut = (0..=html.len().min(64 * 1024)).rev().find(|&i| html.is_char_boundary(i)).unwrap_or(0);
     let raw_lower = html[..cut].to_ascii_lowercase();
@@ -31,7 +83,7 @@ pub fn sanitize(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_re
         v.starts_with("http:") || v.starts_with("https:") || v.starts_with("//")
     };
 
-    let tags: HashSet<&str> = [
+    let mut tags: HashSet<&str> = [
         "a", "abbr", "address", "b", "big", "blockquote", "br", "caption", "center", "cite", "code", "col",
         "colgroup", "dd", "del", "div", "dl", "dt", "em", "font", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "i",
         "img", "ins", "kbd", "li", "mark", "ol", "p", "pre", "q", "s", "small", "span", "strike", "strong",
@@ -53,9 +105,15 @@ pub fn sanitize(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_re
     tag_attrs.insert("table", ["cellpadding", "cellspacing"].into_iter().collect());
     tag_attrs.insert("ol", ["start", "type"].into_iter().collect());
 
+    let mut dropped: HashSet<&str> = ["script", "noscript", "title", "head", "iframe", "object", "embed", "svg", "math"].into_iter().collect();
+    if editor {
+        tags.remove("style");
+        dropped.insert("style");
+    }
+
     let html = ammonia::Builder::default()
         .tags(tags)
-        .clean_content_tags(["script", "noscript", "title", "head", "iframe", "object", "embed", "svg", "math"].into_iter().collect())
+        .clean_content_tags(dropped)
         .generic_attributes(generic)
         .tag_attributes(tag_attrs)
         .url_schemes(["http", "https", "mailto", "data", "cid"].into_iter().collect())
@@ -76,7 +134,11 @@ pub fn sanitize(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_re
                     }
                     if is_remote(v) {
                         flag.store(true, Ordering::Relaxed);
-                        return allow_remote.then(|| value.into());
+                        return match (allow_remote, editor) {
+                            (true, _) => Some(value.into()),
+                            (false, true) => Some(format!("{BLOCKED_IMAGE}{v}").into()),
+                            (false, false) => None,
+                        };
                     }
                     None
                 }
@@ -85,6 +147,8 @@ pub fn sanitize(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_re
                     let l = value.trim().to_ascii_lowercase();
                     (l.starts_with("http:") || l.starts_with("https:") || l.starts_with("mailto:")).then(|| value.into())
                 }
+                (_, "style") if editor => editor_style(value).map(Into::into),
+                (_, "class") if editor => editor_class(value).map(Into::into),
                 _ => Some(value.into()),
             }
         })
@@ -93,7 +157,7 @@ pub fn sanitize(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_re
     // Die Mail kündigt per <meta name="color-scheme"> eine eigene dunkle Darstellung an. Das
     // Meta-Element fällt beim Bereinigen weg; als Stilregel bleibt die Angabe erhalten, damit
     // der dunkle Modus die Mail nicht umfärbt, sondern ihre eigenen Farben nutzt.
-    let html = if declares_dark(&raw_lower) { format!("<style>:root{{color-scheme:light dark}}</style>{html}") } else { html };
+    let html = if !editor && declares_dark(&raw_lower) { format!("<style>:root{{color-scheme:light dark}}</style>{html}") } else { html };
     SafeHtml { html, blocked_remote: blocked.load(Ordering::Relaxed) }
 }
 
@@ -118,8 +182,11 @@ fn percent_decode(s: &str) -> String {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(v);
+            // Byteweise lesen: Hinter dem „%“ kann ein Umlaut stehen, dort darf der Text nicht
+            // geteilt werden.
+            let hex = |c: u8| char::from(c).to_digit(16);
+            if let (Some(hi), Some(lo)) = (hex(b[i + 1]), hex(b[i + 2])) {
+                out.push((hi * 16 + lo) as u8);
                 i += 3;
                 continue;
             }
@@ -196,6 +263,37 @@ mod tests {
     fn keeps_styles_for_layout() {
         let s = sanitize(r#"<style>p{color:red}</style><p style="color:blue">x</p>"#, HashMap::new(), false);
         assert!(s.html.contains("p{color:red}") && s.html.contains("color:blue"));
+    }
+
+    #[test]
+    fn umlaut_hinter_prozentzeichen_stuerzt_nicht_ab() {
+        assert_eq!(percent_decode("%aä%C3%A4%"), "%aää%");
+        assert_eq!(percent_decode("%+1%é"), "%+1%é");
+        sanitize("<img src=\"cid:%aä\">", HashMap::new(), false);
+    }
+
+    #[test]
+    fn editor_bekommt_keine_fremden_stilregeln() {
+        let html = "<html><head><meta name=\"color-scheme\" content=\"dark\"></head><style>body{display:none}</style>\
+            <p style=\"color:red\">a</p><p style=\"position:fixed\">b</p><p style=\"background:u\\72l(https://x.de/z.png)\">c</p>";
+        assert_eq!(sanitize_for_editor(html, HashMap::new()), "<p style=\"color:red\">a</p><p>b</p><p>c</p>");
+    }
+
+    #[test]
+    fn zitat_behaelt_gestaltung_und_bilder() {
+        let html = "<html><head><style>.kopf{color:red;position:fixed} td{padding:4px}</style></head>\
+            <body style=\"font-family:Georgia\"><table><tr><td class=\"kopf btn\">Hallo</td></tr></table>\
+            <img src=\"cid:logo\"><img src=\"https://x.de/a.png\"><script>x()</script></body></html>";
+        let images: HashMap<_, _> = [("logo".to_string(), ("image/png".to_string(), vec![1, 2, 3]))].into();
+        let q = quote(html, images.clone(), false);
+        assert!(q.starts_with("<div style=\"font-family:"), "{q}");
+        assert!(q.contains("color:red") || q.contains("color: red"), "{q}");
+        assert!(q.contains("padding"), "{q}");
+        assert!(!q.contains("position") && !q.contains("btn") && !q.contains("script") && !q.contains("<style"), "{q}");
+        assert!(q.contains("src=\"data:image/png;base64,AQID\""), "{q}");
+        // Externe Bilder laden im Editor nur mit Freigabe, ihre Adresse geht aber nicht verloren.
+        assert!(q.contains("src=\"blockiert:https://x.de/a.png\""), "{q}");
+        assert!(quote(html, images, true).contains("src=\"https://x.de/a.png\""));
     }
 
     #[test]

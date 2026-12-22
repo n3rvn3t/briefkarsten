@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { accountOptions } from "./accounts";
+  import Select from "./Select.svelte";
   import { settings } from "./settings.svelte";
   // Regeln je Konto: Bedingungen (Absender, Empfänger, Betreff, Anhang) und Aktionen.
   // Sie laufen beim Abgleich im Rust-Teil auf neue Mails im Posteingang.
@@ -33,6 +35,13 @@
     opened = [];
     getRules(id).then((r) => { if (account === id) rules = r; }).catch((e) => (error = String(e)));
   });
+
+  const tagOptions = (current: string) => [
+    { value: "", label: "Keine" },
+    ...settings.categories.map((c) => ({ value: c.keyword, label: c.name })),
+    // Ein gelöschter Tag bleibt sichtbar, solange die Regel ihn noch nennt.
+    ...(current && !settings.categories.some((c) => c.keyword === current) ? [{ value: current, label: current }] : []),
+  ];
 
   const targets = $derived((folders[account] ?? []).filter((f) => f.role !== "inbox").map((f) => {
     const parts = f.delimiter ? decodeUtf7(f.path).split(f.delimiter) : [decodeUtf7(f.path)];
@@ -117,12 +126,10 @@
 {:else}
   <section>
     <p class="hint top">Regeln sortieren neue Mails im Posteingang automatisch, auch wenn das Fenster geschlossen ist.
-      Sie werden von oben nach unten geprüft; die erste passende Regel mit Zielordner verschiebt die Mail.</p>
+      Sie werden von oben nach unten geprüft, und die erste passende Regel mit Zielordner verschiebt die Mail.</p>
     {#if imap.length > 1}
       <label class="rl-acc">Konto
-        <select bind:value={account}>
-          {#each imap as a (a.id)}<option value={a.id}>{a.display_name ? `${a.display_name} (${a.email})` : a.email}</option>{/each}
-        </select></label>
+        <Select bind:value={account} options={accountOptions(imap)} /></label>
     {/if}
   </section>
 
@@ -155,16 +162,9 @@
         <span class="rl-label">Dann</span>
         <div class="rl-fields">
           <label>Verschieben nach
-            <select bind:value={r.move_to} onchange={changed}>
-              <option value="">Nicht verschieben</option>
-              {#each targets as t (t.path)}<option value={t.path}>{t.label}</option>{/each}
-            </select></label>
+            <Select bind:value={r.move_to} onchange={changed} options={[{ value: "", label: "Nicht verschieben" }, ...targets.map((t) => ({ value: t.path, label: t.label }))]} /></label>
           <label>Tag
-            <select bind:value={r.category} onchange={changed}>
-              <option value="">Keine</option>
-              {#each settings.categories as c (c.keyword)}<option value={c.keyword}>{c.name}</option>{/each}
-              {#if r.category && !settings.categories.some((c) => c.keyword === r.category)}<option value={r.category}>{r.category}</option>{/if}
-            </select></label>
+            <Select bind:value={r.category} onchange={changed} options={tagOptions(r.category)} /></label>
           <label class="rl-check"><input type="checkbox" bind:checked={r.mark_read} onchange={changed} /> als gelesen markieren</label>
           <label class="rl-check"><input type="checkbox" bind:checked={r.flag} onchange={changed} /> markieren</label>
           <label class="rl-check"><input type="checkbox" bind:checked={r.stop} onchange={changed} /> danach keine weiteren Regeln</label>
@@ -188,7 +188,7 @@
 
 <style>
   .rl-acc { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-md); color: var(--muted); max-width: 360px; }
-  .rl-card { border: 1px solid var(--border); border-radius: var(--r-lg); padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .rl-card { margin-top: 10px; border: 1px solid var(--border); border-radius: var(--r-lg); padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
   .rl-card.off { opacity: 0.65; }
   .rl-card.closed { padding: 6px 12px; }
   .rl-sum { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; padding: 4px 6px; border-radius: var(--r-sm); text-align: left; overflow: hidden; }
@@ -203,14 +203,14 @@
   .rl-label { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); padding-top: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
   .rl-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
   .rl-fields label { display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); color: var(--muted); min-width: 0; }
-  .rl-fields input:not([type="checkbox"]), .rl-fields select, .rl-acc select {
+  .rl-fields input:not([type="checkbox"]) {
     font: inherit; font-size: var(--fs-md); color: var(--text); background: var(--bg); padding: 5px 7px; border: 1px solid var(--border); border-radius: var(--r-sm); min-width: 0;
   }
   .rl-fields .rl-check { flex-direction: row; align-items: center; gap: 6px; font-size: var(--fs-md); color: var(--text); }
-  .rl-warn { margin: 0; font-size: var(--fs-sm); color: #a4262c; }
+  .rl-warn { margin: 0; font-size: var(--fs-sm); color: var(--danger); }
   .rl-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .rl-actions button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--r-sm); border: 1px solid var(--border); }
-  .rl-actions .primary { border-color: var(--accent-base); background: var(--accent-base); color: #fff; }
+  .rl-actions .primary { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
   .rl-actions button:disabled { opacity: 0.55; cursor: default; }
   .rl-spacer { flex: 1; }
   .rl-note { margin: 0; font-size: var(--fs-md); color: var(--muted); }

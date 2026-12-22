@@ -101,13 +101,18 @@ impl Query {
 
     /// Prüft eine Kopfzeile aus dem lokalen Speicher.
     pub fn matches(&self, m: &MessageSummary) -> bool {
+        self.matches_with(m, |_| false)
+    }
+
+    /// Wie [`Query::matches`]; `in_text` sagt, ob ein freies Wort im Mailtext vorkommt.
+    pub fn matches_with(&self, m: &MessageSummary, in_text: impl Fn(&str) -> bool) -> bool {
         let from = format!("{} {}", m.from.name.as_deref().unwrap_or(""), m.from.email).to_lowercase();
         let to = m.to.iter().map(|a| format!("{} {}", a.name.as_deref().unwrap_or(""), a.email)).collect::<Vec<_>>().join(" ").to_lowercase();
         let subject = m.subject.to_lowercase();
         let all = format!("{subject} {from} {to} {}", m.preview.to_lowercase());
         let date = m.date.date_naive();
-        self.words.iter().all(|w| all.contains(w.as_str()))
-            && !self.not_words.iter().any(|w| all.contains(w.as_str()))
+        self.words.iter().all(|w| all.contains(w.as_str()) || in_text(w))
+            && !self.not_words.iter().any(|w| all.contains(w.as_str()) || in_text(w))
             && self.from.iter().all(|w| from.contains(w.as_str()))
             && self.to.iter().all(|w| to.contains(w.as_str()))
             && self.subject.iter().all(|w| subject.contains(w.as_str()))

@@ -1,21 +1,28 @@
 <script lang="ts">
-  // Statusanzeige oben rechts neben der Suche: grüner Ring = alles aktuell,
+  // Statuszeile unten in der Ordnerleiste (schmal nur der Ring): grüner Ring = alles aktuell,
   // gelber Teilring (dreht sich) = Abgleich läuft, grauer Ring = offline (lokaler Stand),
   // roter Ring mit „!“ = Fehler. Ein Klick zeigt den Stand je Konto, auch Fehler einzelner Ordner.
   import type { Account } from "./types";
   import { kindLabel, syncOverall, type AcctSync, type LoadProgress } from "./syncstatus";
 
-  let { accounts, info, loading, folderName, onretry }: {
+  let { accounts, info, loading, folderName, onretry, compact = false }: {
     accounts: Account[];
     info: Record<string, AcctSync>;
     loading: LoadProgress[];
     folderName: (account: string, folder: string) => string;
     onretry: () => void;
+    /** Nur der Ring, für die schmale Ordnerleiste. */
+    compact?: boolean;
   } = $props();
 
   let open = $state(false);
   let btn = $state<HTMLButtonElement>();
-  let pos = $state({ top: 0, right: 0 });
+  let pos = $state({ bottom: 0, left: 0 });
+  /** Letzter Abgleich, von allen Konten der älteste: So neu ist der Stand mindestens. */
+  const last = $derived.by(() => {
+    const t = accounts.map((a) => info[a.id]?.at ?? 0);
+    return t.length && Math.min(...t) > 0 ? Math.min(...t) : null;
+  });
 
   const overall = $derived(syncOverall(accounts.map((a) => a.id), info, loading));
   const label = $derived(
@@ -28,7 +35,7 @@
   function toggle() {
     if (!open && btn) {
       const r = btn.getBoundingClientRect();
-      pos = { top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) };
+      pos = { bottom: window.innerHeight - r.top + 6, left: r.left };
     }
     open = !open;
   }
@@ -40,12 +47,13 @@
 <svelte:window onclick={(e) => open && !(e.target as Element).closest(".syncstatus, .syncpop") && (open = false)}
   onkeydown={(e) => open && e.key === "Escape" && (open = false)} />
 
-<button class="syncstatus" bind:this={btn} onclick={toggle} title={label} aria-label="Status: {label}" aria-expanded={open}>
+<button class="syncstatus" class:compact bind:this={btn} onclick={toggle} title={label} aria-label="Status: {label}" aria-expanded={open}>
   <span class="ring st-{overall}"></span>
+  {#if !compact}<span class="el">{label}{overall === "ok" && last ? `, ${time(last)}` : ""}</span>{/if}
 </button>
 
 {#if open}
-  <div class="syncpop st-{overall}" role="dialog" aria-label="Status der Konten" style:top="{pos.top}px" style:right="{pos.right}px">
+  <div class="syncpop st-{overall}" role="dialog" aria-label="Status der Konten" style:bottom="{pos.bottom}px" style:left="{pos.left}px">
     <h5><i></i>{label}</h5>
     {#each accounts as a (a.id)}
       {@const s = info[a.id]}
@@ -75,12 +83,13 @@
     {:else}
       <div class="muted">Noch kein Konto eingerichtet.</div>
     {/each}
-    {#if overall === "error" || overall === "offline"}<button class="retry" onclick={() => { open = false; onretry(); }}>Jetzt erneut versuchen</button>{/if}
+    {#if overall !== "sync"}<button class="retry" onclick={() => { open = false; onretry(); }}>{overall === "ok" ? "Jetzt abgleichen" : "Jetzt erneut versuchen"}</button>{/if}
   </div>
 {/if}
 
 <style>
-  .syncstatus { --c: #3fae49; margin-left: 6px; width: 30px; height: 30px; padding: 0; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
+  .syncstatus { --c: #3fae49; flex: none; display: flex; align-items: center; gap: 12px; width: 100%; height: 32px; margin-top: 8px; padding: 0 13px; border-radius: var(--r-md); color: var(--muted); font-size: var(--fs-sm); }
+  .syncstatus.compact { width: 42px; padding: 0; justify-content: center; }
   .syncstatus:hover { background: var(--hover); }
   .ring { display: block; flex: none; box-sizing: border-box; width: 16px; height: 16px; min-width: 16px; max-width: 16px; border-radius: 50%; border: 2.5px solid var(--c); position: relative; }
   .ring.st-ok { --c: #3fae49; }
@@ -90,7 +99,7 @@
   .ring.st-error::after { content: "!"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 800 9px system-ui, sans-serif; color: var(--c); }
   @media (prefers-reduced-motion: no-preference) { .ring.st-sync { animation: bk-spin 1s linear infinite; } }
   .syncpop { --c: #3fae49; position: fixed; z-index: 60; width: 300px; max-height: 70vh; overflow: auto; padding: 12px 14px; background: var(--pane); color: var(--text);
-    border: 1px solid var(--border); border-radius: var(--r-xl); box-shadow: 0 10px 30px rgb(0 0 0 / 0.2); font-size: var(--fs-md); }
+    border-radius: var(--r-xl); box-shadow: var(--shadow-pop); font-size: var(--fs-md); }
   .syncpop.st-sync { --c: #e3a21a; }
   .syncpop.st-error { --c: #d13438; }
   .syncpop.st-offline { --c: #8a8886; }
@@ -99,13 +108,11 @@
   .sp-acct { margin-top: 8px; }
   .sp-acct b { font-weight: 600; margin-right: 4px; word-break: break-all; }
   .muted { color: var(--muted); font-size: var(--fs-sm); }
-  .ok { color: #107c10; }
-  .bad { color: #c42b1c; }
+  .ok { color: var(--good); }
+  .bad { color: var(--danger); }
   .off { color: var(--muted); }
   .fold { margin-top: 2px; }
-  :global([data-theme="dark"]) .ok { color: #6ccb5f; }
-  :global([data-theme="dark"]) .bad { color: #ff99a4; }
   .bar { height: 4px; border-radius: var(--r-xs); background: var(--border); margin-top: 4px; overflow: hidden; }
   .bar span { display: block; height: 100%; background: var(--accent); }
-  .retry { margin-top: 10px; padding: 5px 10px; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--bg); color: var(--accent); }
+  .retry { margin-top: 12px; height: 32px; padding: 0 12px; border-radius: 9px; background: var(--soft); color: var(--accent); font-weight: 600; }
 </style>

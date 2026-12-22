@@ -129,7 +129,7 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="field" onclick={() => { open = true; input?.focus(); }}>
+<div class="recips" onclick={() => { open = true; input?.focus(); }}>
   {#each items as raw, i (i + raw)}
     {@const ok = !!emailOf(raw)}
     <span class="chip" class:bad={!ok} title={ok ? raw : `Keine gültige Adresse: ${raw}`} ondblclick={() => edit(i)}>
@@ -161,20 +161,19 @@
 </div>
 
 <style>
-  .field {
+  .recips {
     display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; width: 100%;
-    padding: 3px 0; border-bottom: 1px solid var(--border); cursor: text;
+    padding: 3px 0; cursor: text;
   }
-  .field:focus-within { border-bottom-color: var(--accent); }
   .chip {
     display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 1px 2px 1px 8px;
     border-radius: var(--r-pill); font-size: var(--fs-md); line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     background: var(--accent-soft); color: var(--text); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
   }
-  .chip.bad { background: #fde7e9; color: #a4262c; border-color: #f1aeb5; }
+  .chip.bad { background: var(--error-bg); color: var(--error-text); border-color: #f1aeb5; }
   .chip button { display: flex; padding: 2px; border-radius: 50%; color: var(--muted); }
   .chip button:hover { background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text); }
-  .chip.bad button { color: #a4262c; }
+  .chip.bad button { color: var(--danger); }
   .wrap { position: relative; flex: 1; min-width: 80px; }
   input { font: inherit; color: var(--text); background: transparent; padding: 3px 2px; border: 0; width: 100%; outline: none; }
   .list {

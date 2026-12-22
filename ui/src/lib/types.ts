@@ -29,6 +29,11 @@ export interface Account {
   auth: { kind: "password"; username: string } | { kind: "o_auth2"; provider: "google" | "microsoft"; username: string };
   /** Offline vorgehaltene Monate, 0 = alles. */
   offline_months?: number;
+  /** Weitere Absenderadressen; ohne Namen gilt der Anzeigename. */
+  aliases?: Address[];
+  /** Papierkorb und Junk nach so vielen Tagen automatisch leeren; fehlt oder 0 = nie. */
+  trash_days?: number;
+  junk_days?: number;
 }
 
 export interface NewAccount {
@@ -155,6 +160,8 @@ export interface OutgoingAttachment {
 export type Importance = "low" | "normal" | "high";
 
 export interface Draft {
+  /** Weitere Absenderadresse des Kontos; `null` = die Kontoadresse. */
+  from?: string | null;
   to: Address[];
   cc: Address[];
   bcc: Address[];

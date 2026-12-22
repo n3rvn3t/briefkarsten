@@ -25,6 +25,9 @@ fn setup() -> Option<(Account, Credentials, Security)> {
         outgoing: server,
         auth: AuthMethod::Password { username: user.into() },
         offline_months: 0,
+        aliases: Vec::new(),
+        trash_days: 0,
+        junk_days: 0,
     };
     Some((account, Credentials::Password { username: user.into(), password: pass.into() }, security))
 }
@@ -47,6 +50,7 @@ async fn sync_roundtrip() {
     assert!(first.reset);
     assert_eq!(first.new_messages.len() as u32, inbox.total, "offline_months 0 lädt alles");
     let state = first.state.unwrap();
+    assert_eq!(imap.uid_validity(&inbox.path).await.unwrap(), Some(state.uid_validity));
 
     // Zweiter Abgleich ohne Änderungen: nichts Neues, alle Flags bekannt.
     let second = imap.sync_folder(&inbox.path, Some(state)).await.expect("Folgeabgleich");
@@ -108,6 +112,9 @@ async fn xoauth2_login() {
         outgoing: server,
         auth: AuthMethod::OAuth2 { provider: OAuthProvider::Google, username: user.to_string() },
         offline_months: 0,
+        aliases: Vec::new(),
+        trash_days: 0,
+        junk_days: 0,
     };
     let creds = |t: &str| Credentials::OAuth2 { username: user.to_string(), access_token: t.to_string() };
 
@@ -274,6 +281,37 @@ async fn drafts_replace_and_discard() {
     assert!(imap.find_by_header("Drafts", "X-Briefkarsten-Draft", "gibt-es-nicht").await.unwrap().is_empty());
 }
 
+/// Wie im Editor: mehrere Fassungen nacheinander, am Ende verworfen. Der Server muss die eigene
+/// Kopfzeile dafür weder durchsuchen noch behalten (so verhält sich Outlook.com).
+#[tokio::test]
+async fn drafts_without_header_search() {
+    let Some((account, creds, _)) = setup() else {
+        eprintln!("BRIEFKARSTEN_TEST_IMAP nicht gesetzt, Test übersprungen");
+        return;
+    };
+    let _serial = SERIAL.lock().await;
+    let mut imap = ImapBackend::new(account, creds);
+    imap.connect().await.unwrap();
+    let id = format!("abcdef01-{}", std::process::id());
+    let header = "X-Briefkarsten-Draft";
+    let count = |s: mail_core::FolderSync| s.new_messages.len();
+    let before = count(imap.sync_folder("Drafts", None).await.unwrap());
+    let mut last: Vec<String> = Vec::new();
+    for v in 1..=3 {
+        let raw = format!("{header}: {id}\r\nMessage-ID: <{id}.{v}.ff@example.org>\r\nFrom: t@example.org\r\nSubject: Entwurf für {v}\r\n\r\nFassung {v}\r\n");
+        let mut old = imap.find_draft("Drafts", header, &id).await.unwrap();
+        old.extend(last.clone());
+        old.sort();
+        old.dedup();
+        assert_eq!(old, last, "genau die vorige Fassung");
+        last = imap.store_draft("Drafts", raw.as_bytes(), &old).await.unwrap().into_iter().collect();
+        assert_eq!(last.len(), 1, "UID der neuen Fassung bekannt");
+        assert_eq!(count(imap.sync_folder("Drafts", None).await.unwrap()), before + 1, "nie mehr als eine Fassung");
+    }
+    imap.expunge("Drafts", &last).await.unwrap();
+    assert_eq!(count(imap.sync_folder("Drafts", None).await.unwrap()), before);
+}
+
 #[tokio::test]
 async fn move_and_find_again_by_message_id() {
     let Some((account, creds, _)) = setup() else {
@@ -332,5 +370,33 @@ async fn fetch_older_pages_backwards() {
     assert_eq!(rest.iter().map(|m| m.subject.as_str()).collect::<Vec<_>>(), ["Nr 1"]);
     known.insert(uids[0].to_string());
     assert!(imap.fetch_older(&folder, now, &known, 10).await.unwrap().is_empty());
+    imap.delete_folder(&folder).await.unwrap();
+}
+
+/// Mit begrenztem Offline-Zeitraum nennt auch ein Folgeabgleich, was lokal da sein sollte.
+/// Eine frisch abgelegte Mail mit altem Datum gehört nicht dazu, weil sie lokal aufgeräumt wird.
+#[tokio::test]
+async fn folgeabgleich_nennt_mails_im_offline_zeitraum() {
+    let Some((mut account, creds, _)) = setup() else {
+        eprintln!("BRIEFKARSTEN_TEST_IMAP nicht gesetzt, Test übersprungen");
+        return;
+    };
+    let _serial = SERIAL.lock().await;
+    account.offline_months = 1;
+    let mut imap = ImapBackend::new(account, creds);
+    imap.connect().await.unwrap();
+    let folder = format!("Zeitraum{}", std::process::id());
+    imap.create_folder(&folder).await.unwrap();
+    let now = chrono::Utc::now();
+    for (subject, days) in [("Neu", 2), ("Alt", 400)] {
+        let date = (now - chrono::Duration::days(days)).to_rfc2822();
+        let raw = format!("From: t@example.org\r\nSubject: {subject}\r\nDate: {date}\r\n\r\nText\r\n");
+        imap.append(&folder, raw.as_bytes(), true).await.unwrap();
+    }
+    let first = imap.sync_folder(&folder, None).await.unwrap();
+    let new = first.new_messages.iter().find(|m| m.subject == "Neu").unwrap();
+    let next = imap.sync_folder(&folder, first.state).await.unwrap();
+    assert_eq!(next.present_ids.len(), 2);
+    assert_eq!(next.fill_ids, [new.id.clone()]);
     imap.delete_folder(&folder).await.unwrap();
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addOperator, matches, parseDate, parseQuery } from "./search";
+import { addOperator, matches, parseDate, parseQuery, withLoaded } from "./search";
 import type { MessageSummary } from "./types";
 
 const m: MessageSummary = {
@@ -41,5 +41,15 @@ describe("Suchoperatoren", () => {
   it("hängt Operatoren an", () => {
     expect(addOperator("", "from:")).toBe("from:");
     expect(addOperator("rechnung ", "has:attachment")).toBe("rechnung has:attachment ");
+  });
+});
+
+describe("Treffer der Volltextsuche", () => {
+  const m = (id: string, date: string, seen = false) => ({ id, date, seen }) as unknown as MessageSummary;
+  it("sortiert nach Datum und nimmt bekannte Mails aus der Liste", () => {
+    const known = m("1", "2026-12-01T00:00:00Z", true);
+    const out = withLoaded([m("1", "2026-12-01T00:00:00Z"), m("2", "2026-12-05T00:00:00Z")], [known], (x) => x.id);
+    expect(out.map((x) => x.id)).toEqual(["2", "1"]);
+    expect(out[1]).toBe(known);
   });
 });

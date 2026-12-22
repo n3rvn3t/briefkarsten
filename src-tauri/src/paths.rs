@@ -12,6 +12,8 @@ use tauri::{AppHandle, Manager};
 
 pub const IDENTIFIER: &str = "org.briefkarsten.app";
 
+/// Datenordner neben der EXE.
+const DATA: &str = "data";
 /// Zeiger neben der EXE auf einen anderswo gewählten Datenordner.
 const LOCATION: &str = "data.location";
 /// Beim nächsten Start auszuführender Umzug des Datenordners.
@@ -20,7 +22,7 @@ const MOVE: &str = "data.move";
 /// Fehler eines Umzugs beim Start, für die Einstellungen.
 static MOVE_ERROR: OnceLock<String> = OnceLock::new();
 
-fn exe_dir() -> Option<PathBuf> {
+pub fn exe_dir() -> Option<PathBuf> {
     Some(std::env::current_exe().ok()?.parent()?.to_path_buf())
 }
 
@@ -45,7 +47,7 @@ fn profile_has_data() -> bool {
 }
 
 fn decide(exe_dir: &Path, always: bool, profile_has_data: bool) -> Option<PathBuf> {
-    let data = exe_dir.join("data");
+    let data = exe_dir.join(DATA);
     if exe_dir.join("portable.txt").exists() || exe_dir.join(LOCATION).exists() || data.is_dir() {
         return Some(data);
     }
@@ -202,6 +204,25 @@ pub fn profile_id(dir: &Path) -> Result<String, String> {
     Ok(format!("portable-{id}"))
 }
 
+/// Datenordner einer anderen portablen Kopie im Ordner `exe_dir`. Die Testausgabe „Briefkarsten
+/// Neu“ nahm `data-neu`, wenn im selben Ordner schon ein Briefkarsten lag.
+pub fn other_portable(exe_dir: &Path, test: bool) -> PathBuf {
+    let own_names = test && (exe_dir.join("data-neu").is_dir() || exe_dir.join("data-neu.location").exists());
+    let name = if own_names { "data-neu" } else { DATA };
+    match std::fs::read_to_string(exe_dir.join(format!("{name}.location"))) {
+        Ok(raw) => resolve(exe_dir, &raw),
+        Err(_) => exe_dir.join(name),
+    }
+}
+
+/// Profil eines fremden Datenordners (siehe `profile_id`), ohne ihn zu verändern.
+pub fn other_profile(dir: &Path) -> String {
+    match std::fs::read_to_string(dir.join("profile.id")) {
+        Ok(id) if !id.trim().is_empty() => format!("portable-{}", id.trim()),
+        _ => "default".into(),
+    }
+}
+
 /// WebView-Daten (Cookies, Cache, WebView2-Profil) im portablen Modus ebenfalls
 /// in `data/`, damit auf dem Rechner nichts zurückbleibt.
 pub fn webview_dir() -> Option<PathBuf> {
@@ -264,6 +285,16 @@ mod tests {
         std::fs::create_dir(d.join("data")).unwrap();
         assert_eq!(decide(&d, true, true), Some(d.join("data")));
         assert_eq!(decide(&d, false, false), Some(d.join("data")));
+    }
+
+    #[test]
+    fn datenordner_der_testausgabe() {
+        let d = tmp("beide");
+        assert_eq!(super::other_portable(&d, true), d.join("data"));
+        std::fs::create_dir(d.join("data-neu")).unwrap();
+        std::fs::write(d.join("data.location"), "woanders").unwrap();
+        assert_eq!(super::other_portable(&d, true), d.join("data-neu"));
+        assert_eq!(super::other_portable(&d, false), d.join("woanders"));
     }
 
     #[test]

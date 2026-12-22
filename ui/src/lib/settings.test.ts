@@ -1,21 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ACCENTS, DEFAULTS, accentColor, accountTint, addNewItems, folderColor, migrateAnimations, moveFolderSettings, setFolderColor, settings } from "./settings.svelte";
-
-describe("addNewItems", () => {
-  it("fügt Archivieren einmal nach Löschen ein", () => {
-    const r = addNewItems(["new", "reply", "delete", "sync"], ["new", "reply", "replyAll", "forward", "delete", "flag", "unread", "category", "snooze", "print", "sync"]);
-    expect(r).toEqual(["new", "reply", "delete", "archive", "sync"]);
-  });
-  it("fügt neue Knöpfe in Standardreihenfolge hinter ihren Vorgänger ein", () => {
-    const seen = ["new", "reply", "replyAll", "forward", "delete", "archive", "flag", "unread", "sync"];
-    expect(addNewItems(["sync", "new", "delete", "unread"], seen)).toEqual(["sync", "new", "delete", "unread", "category", "snooze", "print"]);
-    expect(addNewItems(["new", "sync"], seen)).toEqual(["new", "category", "snooze", "print", "sync"]);
-  });
-  it("lässt entfernte, schon bekannte Knöpfe weg", () => {
-    const seen = ["new", "reply", "replyAll", "forward", "delete", "archive", "flag", "unread", "category", "snooze", "print", "sync"];
-    expect(addNewItems(["new", "delete"], seen)).toEqual(["new", "delete"]);
-  });
-});
+import { ACCENTS, DEFAULTS, accentColor, accountTint, folderColor, initHiddenFolders, migrateAnimations, moveFolderSettings, setFolderColor, settings } from "./settings.svelte";
 
 describe("migrateAnimations", () => {
   it("übernimmt einen ausgeschalteten alten Schalter für beide Bereiche", () => {
@@ -61,6 +45,17 @@ describe("Ordnerfarben", () => {
     expect(a).not.toBe(ACCENTS.find((x) => x.id === "blue")!.color);
     settings.accountColors = { x: "pink" };
     expect(accountTint("x", 0)).toBe(ACCENTS.find((c) => c.id === "pink")!.color);
+  });
+});
+
+describe("Ordner unter „Mehr“", () => {
+  it("gilt nur beim ersten Laden, danach zählt die Wahl des Nutzers", () => {
+    settings.hiddenFolders = {};
+    initHiddenFolders("a", ["Junk", "Trash"]);
+    expect(settings.hiddenFolders.a).toEqual(["Junk", "Trash"]);
+    settings.hiddenFolders.a = [];
+    initHiddenFolders("a", ["Junk", "Trash"]);
+    expect(settings.hiddenFolders.a).toEqual([]);
   });
 });
 

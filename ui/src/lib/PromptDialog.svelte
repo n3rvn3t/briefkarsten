@@ -1,8 +1,10 @@
 <script lang="ts">
   // Kleiner Dialog: Name eingeben (mit `value`) oder nur bestätigen (ohne).
   let {
-    title, text = "", label = "Name", value, action, danger = false, onsubmit, onclose, alt,
+    title, text = "", label = "Name", value, action, danger = false, secret = false, onsubmit, onclose, alt, note,
   }: {
+    /** Kleine Zeile mit Link unter dem Text, etwa eine Quellenangabe. */
+    note?: { text: string; onclick: () => void };
     /** Zweite Aktion neben der Hauptaktion (z. B. „Öffnen“ neben „Speichern“). */
     alt?: { label: string; onclick: () => Promise<void> };
     title: string;
@@ -11,6 +13,8 @@
     value?: string;
     action: string;
     danger?: boolean;
+    /** Passwortfeld: verdeckte Eingabe, Leerzeichen bleiben erhalten. */
+    secret?: boolean;
     /** Darf werfen; die Meldung erscheint dann im Dialog. */
     onsubmit: (value: string) => Promise<void>;
     onclose: () => void;
@@ -43,7 +47,7 @@
     busy = true;
     error = null;
     try {
-      await onsubmit(input.trim());
+      await onsubmit(secret ? input : input.trim());
       onclose();
     } catch (err) {
       error = String(err);
@@ -59,10 +63,11 @@
   <form class="dialog" onsubmit={submit} aria-labelledby="prompt-title">
     <h2 id="prompt-title">{title}</h2>
     {#if text}<p class="text">{text}</p>{/if}
+    {#if note}<button type="button" class="note" onclick={note.onclick}>{note.text}</button>{/if}
     {#if withInput}
       <label>{label}
         <!-- svelte-ignore a11y_autofocus -->
-        <input bind:value={input} autofocus onfocus={(e) => e.currentTarget.select()} /></label>
+        <input type={secret ? "password" : "text"} bind:value={input} autofocus onfocus={(e) => e.currentTarget.select()} /></label>
     {/if}
     {#if error}<div class="error" role="alert">{error}</div>{/if}
     <div class="actions">
@@ -94,10 +99,12 @@
     border: 1px solid var(--border); border-radius: var(--r-sm);
   }
   input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  .error { background: #fde7e9; color: #a4262c; padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); }
+  .note { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--accent); font-size: var(--fs-sm); cursor: pointer; }
+  .note:hover { text-decoration: underline; }
+  .error { background: var(--error-bg); color: var(--error-text); padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); }
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
   .actions button { padding: 6px 14px; border-radius: var(--r-sm); border: 1px solid var(--border); }
-  .actions .primary { border-color: var(--accent-base); background: var(--accent-base); color: #fff; }
+  .actions .primary { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
   .actions .primary.danger { border-color: #c50f1f; background: #c50f1f; }
   .actions button:disabled { opacity: 0.6; cursor: default; }
 </style>

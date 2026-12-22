@@ -76,6 +76,11 @@ describe("Minispiel: ohne Schaden schaffbar", () => {
   it.each([1, 2, 3])("Runde mit Zufallswert %i über alle 20 Stufen ohne Treffer", (seed) => {
     const r = play(seed * 7919);
     expect(r.hits).toEqual([]);
-    expect(r.level).toBe(MAX_LEVEL);
+    expect(r.level).toBe(MAX_LEVEL + 1);
+  }, 60000);
+
+  it.each([1, 2])("Endlosrunde mit Zufallswert %i: Stufe 21 bis 25 ohne Treffer", (seed) => {
+    const r = play(seed * 7919, MAX_LEVEL + 1, MAX_LEVEL + 5);
+    expect(r.hits).toEqual([]);
   }, 60000);
 });

@@ -3,10 +3,13 @@ mod cache;
 mod engine;
 mod favicons;
 mod fonts;
+mod mailnotify;
 mod memory;
 mod netwatch;
 mod notify_avatar;
 mod paths;
+mod takeover;
+mod titlebar;
 mod tray;
 mod update;
 mod winnotify;
@@ -59,32 +62,6 @@ impl AppState {
 
 struct Events(AppHandle);
 
-fn show_notification(app: &AppHandle, title: &str, body: &str) -> Result<(), String> {
-    use tauri_plugin_notification::NotificationExt;
-    app.notification().builder().title(title).body(body).show().map_err(|e| e.to_string())
-}
-
-/// Benachrichtigung mit Absenderbild (PNG-Datei). Unter Windows über einen eigenen Toast,
-/// weil das Plugin dort kein Symbol weitergibt; geht das schief, ohne Bild.
-fn show_notification_with_image(app: &AppHandle, title: &str, body: &str, image: &std::path::Path) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        use tauri_winrt_notification::{IconCrop, Toast};
-        // Gleiche App-ID wie das Plugin: im installierten Programm der Identifier.
-        let exe_dir = tauri::utils::platform::current_exe().ok().and_then(|e| e.parent().map(|p| p.display().to_string())).unwrap_or_default();
-        let dev = exe_dir.ends_with(r"\target\debug") || exe_dir.ends_with(r"\target\release");
-        let identifier = app.config().identifier.clone();
-        let app_id = if dev { Toast::POWERSHELL_APP_ID } else { identifier.as_str() };
-        let shown = Toast::new(app_id).title(title).text1(body).icon(image, IconCrop::Circular, "").show();
-        if shown.is_ok() { Ok(()) } else { show_notification(app, title, body) }
-    }
-    #[cfg(not(windows))]
-    {
-        use tauri_plugin_notification::NotificationExt;
-        app.notification().builder().title(title).body(body).icon(image.display().to_string()).show().map_err(|e| e.to_string())
-    }
-}
-
 /// Avatar des Absenders als PNG im Cache-Ordner ablegen: Logo der Domain, wenn „Logos“
 /// eingestellt ist, der Absender per DMARC bestätigt ist und es eines gibt, sonst Initialen.
 async fn notification_avatar(app: &AppHandle, from: &Address, verified: bool) -> Option<std::path::PathBuf> {
@@ -119,7 +96,7 @@ async fn notification_avatar(app: &AppHandle, from: &Address, verified: bool) ->
 /// Für die Einstellungen: eine Probe-Benachrichtigung, auch im Vordergrund.
 #[tauri::command]
 fn test_notification(app: AppHandle) -> Result<(), String> {
-    show_notification(&app, "Briefkarsten", "So sehen Benachrichtigungen bei neuer Mail aus.")
+    mailnotify::show(&app, "Briefkarsten", "So sehen Benachrichtigungen bei neuer Mail aus.", None, None)
 }
 
 impl Notify for Events {
@@ -145,11 +122,10 @@ impl Notify for Events {
                 let app = self.0.clone();
                 let from = m.from.clone();
                 let verified = m.verified == Some(true);
+                let target = mailnotify::Target::from(m);
                 tauri::async_runtime::spawn(async move {
-                    match notification_avatar(&app, &from, verified).await {
-                        Some(path) => { let _ = show_notification_with_image(&app, &title, &body, &path); }
-                        None => { let _ = show_notification(&app, &title, &body); }
-                    }
+                    let image = notification_avatar(&app, &from, verified).await;
+                    let _ = mailnotify::show(&app, &title, &body, image.as_deref(), Some(&target));
                 });
                 return;
             }
@@ -160,7 +136,7 @@ impl Notify for Events {
                 (format!("{} neue Nachrichten", many.len()), if names.len() > 3 { format!("{shown} …") } else { shown })
             }
         };
-        let _ = show_notification(&self.0, &title, &body);
+        let _ = mailnotify::show(&self.0, &title, &body, None, None);
     }
     fn changed(&self, c: Changed) {
         let _ = self.0.emit("mail://changed", c);
@@ -309,6 +285,13 @@ async fn choose_data_dir(app: AppHandle) -> Option<String> {
     app.dialog().file().set_title("Datenordner wählen").blocking_pick_folder().map(|p| p.to_string())
 }
 
+/// Ordnerauswahl für die Übernahme aus einem anderen Briefkarsten.
+#[tauri::command]
+async fn choose_old_dir(app: AppHandle) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+    app.dialog().file().set_title("Ordner des anderen Briefkarsten wählen").blocking_pick_folder().map(|p| p.to_string())
+}
+
 #[derive(Serialize)]
 struct OutboxEntry {
     account_id: String,
@@ -317,7 +300,7 @@ struct OutboxEntry {
 }
 
 /// Wartende Mails aller Konten.
-#[tauri::command]
+#[tauri::command(async)]
 fn list_outbox(state: State<'_, AppState>) -> Result<Vec<OutboxEntry>, String> {
     let engine = state.engine()?;
     let mut out = Vec::new();
@@ -343,6 +326,7 @@ fn new_window(app: &AppHandle, label: &str, url: tauri::WebviewUrl, title: &str,
         .title(title)
         // Hauptfenster erst zeigen, wenn Größe, Position und „maximiert“ wiederhergestellt sind.
         .visible(!main)
+        .decorations(!titlebar::own(app))
         .inner_size(size.0, size.1)
         .min_inner_size(min.0, min.1)
         // Dateien per Drag & Drop gehen an die Seite (Anhänge im Editor).
@@ -409,7 +393,7 @@ fn hold_outbox(state: State<'_, AppState>, account_id: String, id: i64, hold: bo
 
 /// Eine wartende Mail wie eine normale Nachricht anzeigen. Mit `draft` lässt sie sich
 /// im Editor weiterbearbeiten (der Eintrag wird erst beim erneuten Senden ersetzt).
-#[tauri::command]
+#[tauri::command(async)]
 fn get_outbox_message(state: State<'_, AppState>, account_id: String, id: i64) -> Result<MessageView, String> {
     let engine = state.engine()?;
     let raw = engine.outbox_raw(&account_id, id)?;
@@ -434,7 +418,7 @@ fn get_outbox_message(state: State<'_, AppState>, account_id: String, id: i64) -
     let m = mail_core::parse::to_message(summary, &raw);
     let images = || mail_core::parse::inline_images(&raw).into_iter().map(|(cid, mime, data)| (cid, (mime, data))).collect();
     let info = mail_core::parse::draft_info(&raw);
-    let draft = DraftView { id: info.id, bcc: info.bcc, html: m.html_body.as_deref().map(|h| mail_core::html::sanitize(h, images(), false).html) };
+    let draft = DraftView { id: info.id, bcc: info.bcc, html: m.html_body.as_deref().map(|h| mail_core::html::sanitize_for_editor(h, images())) };
     let safe = m.html_body.as_deref().map(|h| mail_core::html::sanitize(h, images(), false));
     Ok(MessageView {
         summary: m.summary.into(),
@@ -537,7 +521,7 @@ async fn snooze_labels(state: State<'_, AppState>, account_id: String, folder: S
     state.engine()?.snooze_labels(&account_id, &folder).await
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_snoozed(state: State<'_, AppState>, account_id: String) -> Result<Vec<engine::snooze::Snoozed>, String> {
     state.engine()?.snoozed(&account_id)
 }
@@ -691,6 +675,9 @@ async fn add_account(app: AppHandle, state: State<'_, AppState>, input: NewAccou
         outgoing: ServerConfig { host: input.smtp_host.trim().into(), port: input.smtp_port, security: input.smtp_security },
         auth: AuthMethod::Password { username: input.username.trim().into() },
         offline_months: mail_core::DEFAULT_OFFLINE_MONTHS,
+        aliases: Vec::new(),
+        trash_days: 0,
+        junk_days: 0,
     };
     let account = engine.add_account(account, password).await?;
     let id = account.id.clone();
@@ -715,13 +702,12 @@ async fn update_account(state: State<'_, AppState>, account_id: String, input: N
                 return Err("E-Mail-Adresse und IMAP-Server sind Pflichtfelder".into());
             }
             Account {
-                id: account_id,
                 display_name: name,
                 email: input.email.trim().into(),
                 incoming: IncomingConfig::Imap(ServerConfig { host: input.imap_host.trim().into(), port: input.imap_port, security: input.imap_security }),
                 outgoing: ServerConfig { host: input.smtp_host.trim().into(), port: input.smtp_port, security: input.smtp_security },
                 auth: AuthMethod::Password { username: input.username.trim().into() },
-                offline_months: old.offline_months,
+                ..old
             }
         }
     };
@@ -770,7 +756,25 @@ fn set_display_name(state: State<'_, AppState>, account_id: String, name: String
     state.engine()?.set_display_name(&account_id, &name)
 }
 
+/// Weitere Absenderadressen eines Kontos (Auswahl im Feld „Von“).
 #[tauri::command]
+fn set_aliases(state: State<'_, AppState>, account_id: String, aliases: Vec<Address>) -> Result<Account, String> {
+    state.engine()?.set_aliases(&account_id, &aliases)
+}
+
+/// Papierkorb und Junk nach so vielen Tagen automatisch leeren (0 = nie).
+#[tauri::command]
+fn set_auto_empty(app: AppHandle, state: State<'_, AppState>, account_id: String, trash_days: u32, junk_days: u32) -> Result<Account, String> {
+    let engine = state.engine()?;
+    let account = engine.set_auto_empty(&account_id, trash_days, junk_days)?;
+    // Gleich abgleichen: Ab jetzt zählt die Liegezeit.
+    tauri::async_runtime::spawn(async move {
+        let _ = engine.sync_account(&account_id, &Events(app)).await;
+    });
+    Ok(account)
+}
+
+#[tauri::command(async)]
 fn cache_info(state: State<'_, AppState>, account_id: String) -> Result<engine::CacheInfo, String> {
     state.engine()?.cache_info(&account_id)
 }
@@ -802,7 +806,7 @@ async fn compact_cache(state: State<'_, AppState>, account_id: String) -> Result
     engine.cache_info(&account_id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_offline_months(app: AppHandle, state: State<'_, AppState>, account_id: String, months: u32) -> Result<(), String> {
     let engine = state.engine()?;
     engine.set_offline_months(&account_id, months)?;
@@ -818,7 +822,7 @@ async fn load_older(state: State<'_, AppState>, account_id: String, folder: Stri
     Ok(state.engine()?.load_older(&account_id, &folder, 100).await?.into_iter().map(Into::into).collect())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_events(state: State<'_, AppState>, from: i64, to: i64) -> Result<Vec<mail_core::CalEvent>, String> {
     state.engine()?.events(from, to)
 }
@@ -833,7 +837,7 @@ fn delete_event(state: State<'_, AppState>, id: i64) -> Result<(), String> {
     state.engine()?.delete_event(id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_contacts(state: State<'_, AppState>) -> Result<Vec<mail_core::Contact>, String> {
     state.engine()?.contacts()
 }
@@ -848,12 +852,12 @@ fn delete_contact(state: State<'_, AppState>, id: i64) -> Result<(), String> {
     state.engine()?.delete_contact(id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn sent_addresses(state: State<'_, AppState>, account_id: String, limit: Option<usize>) -> Result<Vec<mail_core::FrequentAddress>, String> {
     state.engine()?.sent_addresses(&account_id, limit.unwrap_or(500).clamp(1, 2000))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn frequent_addresses(state: State<'_, AppState>, limit: Option<usize>) -> Result<Vec<mail_core::FrequentAddress>, String> {
     state.engine()?.frequent_addresses(limit.unwrap_or(50).clamp(1, 500))
 }
@@ -1006,12 +1010,12 @@ async fn delete_folder(state: State<'_, AppState>, account_id: String, path: Str
     state.engine()?.delete_folder(&account_id, &path).await
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_folders(state: State<'_, AppState>, account_id: String) -> Result<Vec<Folder>, String> {
     state.engine()?.folders(&account_id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_messages(
     state: State<'_, AppState>,
     account_id: String,
@@ -1029,14 +1033,16 @@ async fn search_messages(
     query: String,
     account_id: Option<String>,
     folder: Option<String>,
+    local: Option<bool>,
 ) -> Result<Vec<SummaryWithAvatar>, String> {
     let engine = state.engine()?;
     let found = match (account_id, folder) {
+        (Some(a), Some(f)) if local == Some(true) => engine.search_local(&a, Some(&f), &query, 2000)?,
         (Some(a), Some(f)) => engine.search_server(&a, &f, &query, 200).await?,
         _ => {
             let mut all = Vec::new();
             for a in engine.accounts() {
-                all.extend(engine.search_local(&a.id, &query, 500)?);
+                all.extend(engine.search_local(&a.id, None, &query, 500)?);
             }
             all.sort_by(|x, y| y.date.cmp(&x.date));
             all.truncate(500);
@@ -1062,7 +1068,7 @@ async fn get_message(
         let info = mail_core::parse::draft_info(&raw);
         let html = m.html_body.as_deref().map(|h| {
             let images = mail_core::parse::inline_images(&raw).into_iter().map(|(cid, mime, data)| (cid, (mime, data))).collect();
-            mail_core::html::sanitize(h, images, false).html
+            mail_core::html::sanitize_for_editor(h, images)
         });
         DraftView { id: info.id, bcc: info.bcc, html }
     });
@@ -1092,6 +1098,36 @@ async fn get_message(
         auth_results: m.auth_results.into_iter().next(),
         unsubscribe: mail_core::parse::unsubscribe(&raw),
     })
+}
+
+/// Die Originalmail als HTML für das Zitat beim Antworten und Weiterleiten: Gestaltung und Bilder
+/// bleiben erhalten. `None`, wenn die Mail kein HTML enthält. Externe Bilder lädt der Editor nur,
+/// wenn sie für diese Mail freigegeben sind (`allow_remote`).
+#[tauri::command]
+async fn quote_source(state: State<'_, AppState>, account_id: String, folder: String, id: String, allow_remote: bool) -> Result<Option<String>, String> {
+    let (m, raw) = state.engine()?.get_message(&account_id, &folder, &id).await?;
+    Ok(m.html_body.as_deref().map(|html| {
+        let images = mail_core::parse::inline_images(&raw).into_iter().map(|(cid, mime, data)| (cid, (mime, data))).collect();
+        mail_core::html::quote(html, images, allow_remote)
+    }))
+}
+
+/// Welche Wörterbücher die Rechtschreibprüfung auf diesem Gerät findet („de“, „en“).
+#[tauri::command(async)]
+fn spell_languages() -> Vec<&'static str> {
+    spell::languages()
+}
+
+/// Prüft Wörter mit den Wörterbüchern des Systems und gibt die unbekannten zurück.
+#[tauri::command(async)]
+fn spell_check(words: Vec<String>) -> Vec<String> {
+    spell::unknown(words)
+}
+
+/// Vorschläge für ein falsch geschriebenes Wort.
+#[tauri::command(async)]
+fn spell_suggest(word: String) -> Vec<String> {
+    spell::suggest(&word)
 }
 
 /// Ergebnis von „Abbestellen“: erledigt (Ein-Klick oder Mail) oder eine Webseite zum Öffnen.
@@ -1135,13 +1171,26 @@ async fn unsubscribe(app: AppHandle, state: State<'_, AppState>, account_id: Str
     }
 }
 
-/// Dateiendungen, die Briefkarsten nie direkt öffnet, nur speichert.
+/// Dateiendungen, die Briefkarsten nie direkt öffnet, nur speichert: Programme, Skripte,
+/// Installationspakete, Datenträgerabbilder, Verknüpfungen und Office-Dateien mit Makros.
+/// Muss zu `RISKY` in `ui/src/lib/attachments.ts` passen (ein Test vergleicht beide).
 const RISKY: &[&str] = &[
-    "exe", "com", "bat", "cmd", "msi", "msp", "scr", "pif", "cpl", "js", "jse", "vbs", "vbe", "wsf", "wsh", "ps1",
-    "psm1", "hta", "lnk", "reg", "jar", "appimage", "sh", "run", "desktop", "dll", "iso", "img", "vhd", "vhdx",
+    // Programme und Skripte
+    "exe", "com", "bat", "cmd", "scr", "pif", "cpl", "js", "jse", "vbs", "vbe", "wsf", "wsh", "wsc", "ps1", "psm1",
+    "hta", "jar", "jnlp", "dll", "ocx", "sh", "run", "appimage", "desktop", "app", "command", "py", "pyw",
+    // Pakete und Abbilder
+    "msi", "msp", "mst", "msix", "msixbundle", "appx", "appxbundle", "appinstaller", "application", "deb", "rpm",
+    "flatpakref", "dmg", "pkg", "iso", "img", "vhd", "vhdx",
+    // Verknüpfungen und Systemdateien, die Befehle auslösen
+    "lnk", "url", "website", "webloc", "reg", "inf", "scf", "chm", "msc", "settingcontent-ms", "library-ms",
+    "search-ms", "diagcab", "theme", "themepack",
+    // Office mit Makros oder aktiven Inhalten
+    "docm", "dotm", "xlsm", "xltm", "xlam", "xlsb", "xll", "pptm", "potm", "ppam", "ppsm", "sldm", "one", "iqy", "slk",
 ];
 
 fn risky(name: &str) -> bool {
+    // Windows ignoriert Punkte und Leerzeichen am Ende: „x.exe.“ startet wie „x.exe“.
+    let name = name.trim_end_matches(|c: char| c == '.' || c.is_whitespace());
     name.rsplit_once('.').is_some_and(|(_, ext)| RISKY.contains(&ext.to_ascii_lowercase().as_str()))
 }
 
@@ -1238,6 +1287,7 @@ async fn save_attachment(app: AppHandle, state: State<'_, AppState>, account_id:
 async fn open_attachment(app: AppHandle, state: State<'_, AppState>, account_id: String, folder: String, id: String, part: u32) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     let (name, _, data) = state.engine()?.attachment(&account_id, &folder, &id, part).await?;
+    let name = safe_name(&name);
     if risky(&name) {
         return Err(format!("„{name}“ könnte ein Programm sein und wird aus Sicherheitsgründen nicht direkt geöffnet. Bitte speichern und vorher prüfen."));
     }
@@ -1257,7 +1307,7 @@ async fn save_file(app: AppHandle, name: String, data: String) -> Result<Option<
 }
 
 /// Anhang aus dem Editor mit dem zuständigen Programm öffnen. Ausführbare Dateien nie.
-#[tauri::command]
+#[tauri::command(async)]
 fn open_file(app: AppHandle, name: String, data: String) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     let name = safe_name(&name);
@@ -1294,6 +1344,42 @@ fn open_link(app: AppHandle, url: String) -> Result<(), String> {
     app.opener().open_url(parsed.as_str(), None::<&str>).map_err(|e| e.to_string())
 }
 
+/// Prüft einen Link online bei Google Safe Browsing (nur Hash-Präfixe gehen an Google).
+#[tauri::command]
+async fn check_link_online(state: State<'_, AppState>, url: String) -> Result<mail_auth::safebrowsing::Verdict, String> {
+    let store = state.engine()?.secrets();
+    let key = blocking(move || store.get(mail_auth::safebrowsing::KEY_NAME))
+        .await?
+        .ok_or("Kein API-Schlüssel für Google Safe Browsing hinterlegt")?;
+    mail_auth::safebrowsing::check(&key, &url).await
+}
+
+/// Probeabfrage mit dem Schlüssel; klappt sie, wird er im Schlüsselbund bzw. Tresor gespeichert.
+#[tauri::command]
+async fn test_safe_browsing_key(state: State<'_, AppState>, key: String) -> Result<(), String> {
+    let key = key.trim().to_string();
+    if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err("Der Schlüssel enthält ungültige Zeichen".into());
+    }
+    mail_auth::safebrowsing::test_key(&key).await?;
+    let store = state.engine()?.secrets();
+    blocking(move || store.set(mail_auth::safebrowsing::KEY_NAME, &key)).await
+}
+
+/// Ist ein Schlüssel für Safe Browsing hinterlegt?
+#[tauri::command]
+async fn safe_browsing_key_set(state: State<'_, AppState>) -> Result<bool, String> {
+    let store = state.engine()?.secrets();
+    Ok(blocking(move || store.get(mail_auth::safebrowsing::KEY_NAME)).await?.is_some())
+}
+
+/// Entfernt den Schlüssel für Safe Browsing.
+#[tauri::command]
+async fn clear_safe_browsing_key(state: State<'_, AppState>) -> Result<(), String> {
+    let store = state.engine()?.secrets();
+    blocking(move || store.delete(mail_auth::safebrowsing::KEY_NAME)).await
+}
+
 /// Sendet eine Nachricht; die Antwort ist eine Warnung oder `null`.
 #[tauri::command]
 async fn save_draft(
@@ -1315,9 +1401,27 @@ async fn save_draft(
 #[tauri::command]
 async fn discard_draft(app: AppHandle, state: State<'_, AppState>, account_id: String, draft_id: String, replace_id: Option<String>) -> Result<(), String> {
     let engine = state.engine()?;
-    engine.discard_draft(&account_id, &draft_id, replace_id).await?;
-    let _ = app.emit("mail://changed", serde_json::json!({ "account_id": account_id, "folder": null }));
-    Ok(())
+    remove_draft(&app, &engine, &account_id, &draft_id, replace_id).await
+}
+
+/// Entwurf entfernen. Der Zähler der Entwürfe sinkt sofort; danach gleicht der Ordner einmal
+/// mit dem Server ab, damit er auch dann stimmt, wenn gerade nebenher abgeglichen wurde.
+async fn remove_draft(app: &AppHandle, engine: &Arc<Engine>, account_id: &str, draft_id: &str, replace_id: Option<String>) -> Result<(), String> {
+    let changed = || {
+        let _ = app.emit("mail://changed", serde_json::json!({ "account_id": account_id, "folder": null }));
+    };
+    engine.draft_leaving(account_id);
+    changed();
+    let result = engine.discard_draft(account_id, draft_id, replace_id).await;
+    changed();
+    // Auch nach einem Fehler: Die Liste soll zeigen, was wirklich noch auf dem Server liegt.
+    if let Ok(path) = engine.drafts_path(account_id) {
+        let (engine, account, events) = (engine.clone(), account_id.to_string(), Events(app.clone()));
+        tauri::async_runtime::spawn(async move {
+            let _ = engine.sync_folder(&account, &path, &events).await;
+        });
+    }
+    result
 }
 
 #[tauri::command]
@@ -1337,10 +1441,10 @@ async fn send_message(
     let id = engine.queue(&account_id, &draft, send_at)?;
     Events(app.clone()).outbox(&account_id);
     tauri::async_runtime::spawn(async move {
-        let notify = Events(app);
+        let notify = Events(app.clone());
         // Der Inhalt liegt jetzt im Postausgang; der Entwurf wird nicht mehr gebraucht.
         if let Some(d) = draft_id {
-            if let Err(e) = engine.discard_draft(&account_id, &d, replace_id).await {
+            if let Err(e) = remove_draft(&app, &engine, &account_id, &d, replace_id).await {
                 notify.error(&account_id, &format!("Der Entwurf konnte nicht entfernt werden: {e}"));
             }
         }
@@ -1353,8 +1457,7 @@ async fn send_message(
             tokio::time::sleep(std::time::Duration::from_secs(wait as u64)).await;
         }
         engine.deliver_queued(&account_id, id, &notify).await;
-        // „Gesendete Elemente“ nachziehen.
-        if let Err(e) = engine.sync_account(&account_id, &notify).await {
+        if let Err(e) = engine.sync_sent(&account_id, &notify).await {
             notify.error(&account_id, &e);
         }
     });
@@ -1366,6 +1469,17 @@ async fn send_message(
 #[tauri::command]
 fn undo_send(state: State<'_, AppState>, account_id: String, id: i64) -> Result<(), String> {
     state.engine()?.undo_send(&account_id, id)
+}
+
+/// Sendezeitpunkt einer wartenden Mail ändern.
+#[tauri::command]
+fn schedule_outbox(app: AppHandle, state: State<'_, AppState>, account_id: String, id: i64, send_at: i64) -> Result<(), String> {
+    if send_at <= chrono::Utc::now().timestamp() {
+        return Err("Der Zeitpunkt liegt nicht in der Zukunft.".into());
+    }
+    state.engine()?.outbox_schedule(&account_id, id, send_at)?;
+    Events(app).outbox(&account_id);
+    Ok(())
 }
 
 #[tauri::command]
@@ -1423,6 +1537,9 @@ fn initial(app: &AppHandle) -> (Result<Arc<Engine>, String>, Option<Pending>) {
     if Vault::exists(&paths::vault_file(&dir)) {
         (Err("Tresor gesperrt".into()), Some(Pending::Unlock))
     } else if paths::mode_file(&dir).exists() {
+        if let Err(e) = takeover::adopt_keyring(&dir, &OsKeyring, &mail_auth::secrets::ForeignKeyring::TEST) {
+            return (Err(e), None);
+        }
         (open_engine(app, Arc::new(OsKeyring)), None)
     } else {
         (Err("Speicher nicht eingerichtet".into()), Some(Pending::Choose))
@@ -1452,6 +1569,8 @@ fn start(app: &AppHandle, state: &AppState, engine: Result<Arc<Engine>, String>)
             due.send_due(&notify).await;
         }
     });
+    let texts = engine.clone();
+    tauri::async_runtime::spawn(async move { texts.index_texts().await });
     start_idle(app.clone(), engine.clone());
     netwatch::spawn(engine.clone(), Events(app.clone()));
     // Abgleiche (auch per IDLE und beim Öffnen von Ordnern) hinterlassen freien, aber
@@ -1699,6 +1818,7 @@ pub fn run() {
             memory::init(&handle);
             open_main(&handle)?;
             paths::clear_temp(&handle);
+            mailnotify::setup(&handle);
             if let Ok(dir) = paths::data_dir(&handle) {
                 let _ = winnotify::register(&handle.config().identifier, &dir);
                 mail_auth::oauth::set_override_file(dir.join("oauth.json"));
@@ -1729,12 +1849,16 @@ pub fn run() {
             memory::hardware_acceleration,
             memory::gpu_active,
             memory::set_hardware_acceleration,
+            titlebar::set_own_titlebar,
             fonts::system_fonts,
             update::check_update,
             update::download_update,
             update::apply_update,
+            takeover::take_over,
+            takeover::take_over_done,
             data_location,
             choose_data_dir,
+            choose_old_dir,
             set_data_dir,
             choose_pst_file,
             list_outbox,
@@ -1755,6 +1879,11 @@ pub fn run() {
             message_source,
             send_outbox_item,
             hold_outbox,
+            schedule_outbox,
+            quote_source,
+            spell_languages,
+            spell_check,
+            spell_suggest,
             open_compose_window,
             take_compose_init,
             save_file,
@@ -1768,6 +1897,10 @@ pub fn run() {
             add_account,
             oauth_providers,
             get_microsoft_app,
+            check_link_online,
+            test_safe_browsing_key,
+            safe_browsing_key_set,
+            clear_safe_browsing_key,
             list_contacts,
             list_events,
             save_event,
@@ -1801,6 +1934,8 @@ pub fn run() {
             load_older,
             set_offline_months,
             set_display_name,
+            set_aliases,
+            set_auto_empty,
             quit_app,
             take_quit_request,
             get_message,
@@ -1842,6 +1977,20 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn riskante_anhaenge() {
+        for n in ["x.exe", "X.EXE", "x.exe.", "x.exe . ", "a.pdf.lnk", "Rechnung.docm", "b.url"] {
+            assert!(super::risky(n), "{n}");
+        }
+        for n in ["x.pdf", "bild.jpg", "exe", "Tabelle.xlsx"] {
+            assert!(!super::risky(n), "{n}");
+        }
+        // Die Oberfläche fragt mit derselben Liste, ob sie „Öffnen“ anbietet.
+        let ts = include_str!("../../ui/src/lib/attachments.ts");
+        let list = ts.split("RISKY = \"").nth(1).and_then(|s| s.split('"').next()).unwrap();
+        assert_eq!(list.split(' ').collect::<std::collections::BTreeSet<_>>(), super::RISKY.iter().copied().collect());
+    }
+
     #[test]
     fn safe_names() {
         assert_eq!(super::safe_name("../../etc/passwd"), "passwd");

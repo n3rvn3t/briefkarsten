@@ -12,9 +12,9 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, Tray
 use tauri::{AppHandle, Manager};
 
 const TRAY: &[u8] = include_bytes!("../icons/tray.png");
-const TRAY_NEW: &[u8] = include_bytes!("../icons/tray-new.png");
-#[cfg(windows)]
-const OVERLAY: &[u8] = include_bytes!("../icons/overlay-mail.png");
+/// Punkt für neue Mails: ruhiges Türkis mit dunklem Rand; Flieder ginge im Umschlag unter.
+const DOT: [u8; 4] = [0x4f, 0xd9, 0xc2, 255];
+const DOT_EDGE: [u8; 4] = [0x2a, 0x1f, 0x7a, 255];
 
 #[derive(Default)]
 pub struct TrayState {
@@ -99,6 +99,13 @@ pub fn add_unread(app: &AppHandle, n: u32) {
     set_unread(app.clone(), state, count);
 }
 
+/// Eine Mail über die Benachrichtigung erledigt, während keine Oberfläche läuft.
+pub fn one_read(app: &AppHandle) {
+    let state = app.state::<TrayState>();
+    let count = state.unread.load(Ordering::Relaxed).saturating_sub(1);
+    set_unread(app.clone(), state, count);
+}
+
 /// Soll das Schließen des Fensters nur verstecken?
 pub fn keep_running(app: &AppHandle) -> bool {
     app.state::<TrayState>().background.load(Ordering::Relaxed)
@@ -113,7 +120,8 @@ fn tooltip(unread: u32) -> String {
 }
 
 fn tray_image(unread: u32) -> Option<Image<'static>> {
-    Image::from_bytes(if unread > 0 { TRAY_NEW } else { TRAY }).ok()
+    let img = Image::from_bytes(TRAY).ok()?;
+    Some(if unread > 0 { with_dot(&img) } else { img })
 }
 
 fn build_tray(app: &AppHandle, unread: u32) -> tauri::Result<TrayIcon> {
@@ -168,15 +176,19 @@ pub fn set_unread(app: AppHandle, state: tauri::State<'_, TrayState>, count: u32
         t.update(count);
     }
     let Some(w) = app.get_webview_window("main") else { return };
-    // Windows: kleines Brief-Symbol auf dem Taskleistensymbol wie bei Outlook.
+    // Windows: Zähler auf dem Taskleistensymbol, gleich in der Größe, in der Windows ihn zeigt.
     #[cfg(windows)]
-    let _ = w.set_overlay_icon(if count > 0 { Image::from_bytes(OVERLAY).ok() } else { None });
+    {
+        let size = (16.0 * w.scale_factor().unwrap_or(1.0)).round() as u32;
+        let badge = (count > 0).then(|| crate::notify_avatar::counter(count, size)).flatten();
+        let _ = w.set_overlay_icon(badge.map(|b| Image::new_owned(b.into_raw(), size, size)));
+    }
     // macOS: Zähler am Dock-Symbol.
     #[cfg(target_os = "macos")]
     let _ = w.set_badge_count(if count > 0 { Some(count as i64) } else { None });
     // Linux: Tauri setzt den Zähler nur über libunity, die es etwa unter Arch/KDE nicht gibt.
     // Deshalb das Signal selbst senden; KDE Plasma, Dash to Dock und Plank werten es aus.
-    // Zusätzlich bekommt das Fenstersymbol einen roten Punkt (Taskleisten, die das Fenstersymbol zeigen).
+    // Zusätzlich bekommt das Fenstersymbol einen Punkt (Taskleisten, die das Fenstersymbol zeigen).
     #[cfg(target_os = "linux")]
     {
         launcher::set_count(count);
@@ -186,25 +198,32 @@ pub fn set_unread(app: AppHandle, state: tauri::State<'_, TrayState>, count: u32
     }
 }
 
-/// Kopie des Symbols mit rotem Punkt oben rechts (wie der Punkt am Tray-Symbol).
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+/// Kopie des Symbols mit einem Punkt oben rechts und weicher Kante.
 fn with_dot(icon: &Image<'_>) -> Image<'static> {
-    let (w, h) = (icon.width() as i64, icon.height() as i64);
+    let (w, h) = (icon.width() as usize, icon.height() as usize);
     let mut px = icon.rgba().to_vec();
-    let r = (w.min(h) as f64 * 0.2).max(3.0);
-    let (cx, cy) = (w as f64 - r - 1.0, r + 1.0);
+    let r = (w.min(h) as f64 * 0.22).max(3.0);
+    let edge = (r * 0.28).max(1.0);
+    let (cx, cy) = (w as f64 - r - edge, r + edge);
     for y in 0..h {
         for x in 0..w {
             let d = ((x as f64 + 0.5 - cx).powi(2) + (y as f64 + 0.5 - cy).powi(2)).sqrt();
-            let i = ((y * w + x) * 4) as usize;
-            if d <= r + 1.2 && d > r {
-                px[i..i + 4].copy_from_slice(&[255, 255, 255, 255]); // weißer Rand
-            } else if d <= r {
-                px[i..i + 4].copy_from_slice(&[209, 52, 56, 255]);
-            }
+            let p = &mut px[(y * w + x) * 4..][..4];
+            blend(p, DOT_EDGE, r + edge - d + 0.5);
+            blend(p, DOT, r - d + 0.5);
         }
     }
     Image::new_owned(px, w as u32, h as u32)
+}
+
+/// Deckende Farbe mit Anteil `a` (0 bis 1) über ein Pixel legen.
+fn blend(p: &mut [u8], c: [u8; 4], a: f64) {
+    let a = a.clamp(0.0, 1.0);
+    let below = p[3] as f64 / 255.0 * (1.0 - a);
+    let out = a + below;
+    if out <= 0.0 { return; }
+    for i in 0..3 { p[i] = ((c[i] as f64 * a + p[i] as f64 * below) / out).round() as u8; }
+    p[3] = (out * 255.0).round() as u8;
 }
 
 #[cfg(target_os = "linux")]
@@ -212,7 +231,7 @@ mod sni {
     //! Tray-Symbol als StatusNotifierItem (KDE Plasma, GNOME mit AppIndicator-Erweiterung,
     //! Cinnamon, Xfce u. a.). Anders als AppIndicator meldet es den Linksklick (`Activate`)
     //! getrennt: Linksklick öffnet Briefkarsten, Rechtsklick zeigt das Menü.
-    use super::{tooltip, TRAY, TRAY_NEW};
+    use super::{tooltip, tray_image};
     use std::sync::LazyLock;
     use tauri::image::Image;
     use tauri::AppHandle;
@@ -222,9 +241,9 @@ mod sni {
         pub unread: u32,
     }
 
-    /// PNG als ARGB32 in Netzwerk-Bytereihenfolge, wie es die Spezifikation verlangt.
-    fn argb(png: &[u8]) -> ksni::Icon {
-        let img = Image::from_bytes(png).expect("Tray-Symbol");
+    /// Bild als ARGB32 in Netzwerk-Bytereihenfolge, wie es die Spezifikation verlangt.
+    fn argb(img: Option<Image<'_>>) -> ksni::Icon {
+        let img = img.expect("Tray-Symbol");
         let mut data = img.rgba().to_vec();
         for px in data.chunks_exact_mut(4) {
             px.rotate_right(1);
@@ -232,8 +251,8 @@ mod sni {
         ksni::Icon { width: img.width() as i32, height: img.height() as i32, data }
     }
 
-    static PLAIN: LazyLock<ksni::Icon> = LazyLock::new(|| argb(TRAY));
-    static NEW: LazyLock<ksni::Icon> = LazyLock::new(|| argb(TRAY_NEW));
+    static PLAIN: LazyLock<ksni::Icon> = LazyLock::new(|| argb(tray_image(0)));
+    static NEW: LazyLock<ksni::Icon> = LazyLock::new(|| argb(tray_image(1)));
 
     /// Fensteraktionen auf dem Hauptthread ausführen; die Rückrufe kommen aus dem D-Bus-Dienst.
     fn on_main(app: &AppHandle, f: impl FnOnce(&AppHandle) + Send + 'static) {
@@ -282,7 +301,7 @@ mod sni {
     mod tests {
         #[test]
         fn symbol_als_argb() {
-            let icon = super::argb(super::TRAY);
+            let icon = super::argb(super::tray_image(0));
             assert_eq!(icon.data.len(), (icon.width * icon.height * 4) as usize);
             // Erstes Byte ist jetzt Alpha: Ein voll deckendes Pixel beginnt mit 255.
             assert!(icon.data.chunks_exact(4).any(|p| p[0] == 255));
@@ -365,7 +384,7 @@ mod tests {
         let icon = Image::new_owned(vec![0; 32 * 32 * 4], 32, 32);
         let dot = with_dot(&icon);
         let at = |x: usize, y: usize| &dot.rgba()[(y * 32 + x) * 4..(y * 32 + x) * 4 + 4];
-        assert_eq!(at(25, 7), &[209, 52, 56, 255]);
+        assert_eq!(at(22, 9), &DOT);
         assert_eq!(at(3, 28), &[0, 0, 0, 0]);
     }
 
@@ -396,6 +415,14 @@ mod tests {
 
     #[test]
     fn symbole_lassen_sich_laden() {
+        // Zum Ansehen: BK_SYMBOLE=/tmp/x cargo test -p briefkarsten symbole
+        if let Ok(dir) = std::env::var("BK_SYMBOLE") {
+            let img = tray_image(1).unwrap();
+            image::RgbaImage::from_raw(img.width(), img.height(), img.rgba().to_vec()).unwrap().save(format!("{dir}/tray.png")).unwrap();
+            for n in [3, 27, 120] {
+                for s in [16, 32] { crate::notify_avatar::counter(n, s).unwrap().save(format!("{dir}/z{n}-{s}.png")).unwrap(); }
+            }
+        }
         assert!(tray_image(0).is_some());
         assert!(tray_image(3).is_some());
     }

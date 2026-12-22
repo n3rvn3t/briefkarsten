@@ -145,6 +145,22 @@ pub fn message_id(raw: &[u8]) -> Option<String> {
     msg.message_id().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
+/// Betreff aus rohen Kopfzeilen, ohne Betreff leer.
+pub fn subject(raw: &[u8]) -> String {
+    MessageParser::default().parse_headers(raw).and_then(|m| m.subject().map(|s| s.trim().to_string())).unwrap_or_default()
+}
+
+/// Gehören diese Kopfzeilen zu dem eigenen Entwurf `id`? Er steht in der Kopfzeile `header`
+/// und am Anfang der Message-ID; nicht jeder Server behält eigene Kopfzeilen.
+pub fn is_draft(raw: &[u8], header: &str, id: &str) -> bool {
+    let Some(msg) = MessageParser::default().parse_headers(raw) else { return false };
+    let by_header = msg
+        .headers()
+        .iter()
+        .any(|h| h.raw_name().eq_ignore_ascii_case(header) && String::from_utf8_lossy(h.raw_value()).trim() == id);
+    by_header || msg.message_id().is_some_and(|m| m.strip_prefix(id).is_some_and(|rest| rest.starts_with('.')))
+}
+
 /// Köpfe „Authentication-Results“ in Reihenfolge der Mail (oberster zuerst), auf eine Zeile gebracht.
 fn auth_results(msg: &mail_parser::Message<'_>) -> Vec<String> {
     msg.headers()
@@ -324,6 +340,18 @@ pub fn attachment_files(raw: &[u8]) -> Vec<crate::OutgoingAttachment> {
         .collect()
 }
 
+/// Text einer Mail für die Volltextsuche: der Mailtext (aus HTML, wenn es keinen Klartext gibt)
+/// und die Namen der Anhänge. Sehr lange Mails zählen bis zu einer Million Zeichen.
+pub fn search_text(raw: &[u8]) -> String {
+    let Some(msg) = MessageParser::default().parse(raw) else { return String::new() };
+    let mut out: String = msg.body_text(0).map(|t| t.chars().take(1_000_000).collect()).unwrap_or_default();
+    for a in list_attachments(&msg) {
+        out.push('\n');
+        out.push_str(&a.name);
+    }
+    out
+}
+
 /// Eingebettete Bilder (Content-ID ohne spitze Klammern → MIME-Typ, Bytes).
 pub fn inline_images(raw: &[u8]) -> Vec<(String, String, Vec<u8>)> {
     let Some(msg) = MessageParser::default().parse(raw) else { return Vec::new() };
@@ -339,6 +367,17 @@ pub fn inline_images(raw: &[u8]) -> Vec<(String, String, Vec<u8>)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn eigener_entwurf_an_kopfzeile_oder_message_id() {
+        let h = "X-Briefkarsten-Draft";
+        assert!(is_draft(b"X-Briefkarsten-Draft: ab-1\r\n\r\n", h, "ab-1"));
+        assert!(is_draft(b"Message-ID: <ab-1.99.ff@x.de>\r\n\r\n", h, "ab-1"));
+        assert!(!is_draft(b"Message-ID: <ab-12.99.ff@x.de>\r\n\r\n", h, "ab-1"));
+        assert!(!is_draft(b"X-Briefkarsten-Draft: ab-12\r\nMessage-ID: <1.2@x.de>\r\n\r\n", h, "ab-1"));
+        assert_eq!(subject("Subject: =?utf-8?Q?Gr=C3=BC=C3=9Fe?=\r\n\r\n".as_bytes()), "Grüße");
+        assert_eq!(subject(b"From: a@b.de\r\n\r\n"), "");
+    }
+
     #[test]
     fn invite_from_calendar_part() {
         let raw = b"From: a@x.de\r\nTo: b@y.de\r\nSubject: Einladung\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: text/plain\r\n\r\nHallo\r\n--B\r\nContent-Type: text/calendar; method=REQUEST\r\n\r\nBEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Treffen\r\nDTSTART:20261204T090000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n--B--\r\n";

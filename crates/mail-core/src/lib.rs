@@ -73,6 +73,19 @@ pub struct Account {
     /// So viele Monate werden offline vorgehalten; 0 = alles. Ältere Mails lädt die Liste bei Bedarf nach.
     #[serde(default = "default_offline_months")]
     pub offline_months: u32,
+    /// Weitere Absenderadressen; ohne Namen gilt der Anzeigename des Kontos.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<Address>,
+    /// Papierkorb nach so vielen Tagen automatisch leeren; 0 = nie.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub trash_days: u32,
+    /// Junk nach so vielen Tagen automatisch leeren; 0 = nie.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub junk_days: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// 0 = alles: Beim Update verschwindet nichts aus dem Cache, kürzere Zeiträume wählt man selbst.
@@ -82,6 +95,23 @@ fn default_offline_months() -> u32 {
 }
 
 impl Account {
+    /// Alle eigenen Adressen, klein geschrieben: die des Kontos und die weiteren Absender.
+    pub fn own_addresses(&self) -> impl Iterator<Item = String> + '_ {
+        std::iter::once(&self.email).chain(self.aliases.iter().map(|a| &a.email)).map(|e| e.trim().to_lowercase())
+    }
+
+    /// Absender für eine Mail. `None` oder die Kontoadresse ergibt den Hauptabsender; sonst muss
+    /// `email` als weitere Absenderadresse eingetragen sein.
+    pub fn sender(&self, email: Option<&str>) -> Option<Address> {
+        let wanted = email.unwrap_or(&self.email).trim();
+        let same = |a: &str| a.trim().eq_ignore_ascii_case(wanted);
+        let (own, address) = if same(&self.email) { (None, &self.email) } else {
+            self.aliases.iter().find(|a| same(&a.email)).map(|a| (a.name.clone(), &a.email))?
+        };
+        let name = own.filter(|n| !n.trim().is_empty()).or_else(|| Some(self.display_name.clone()).filter(|n| *n != self.email));
+        Some(Address { name, email: address.clone() })
+    }
+
     /// Ältestes Datum, das offline vorgehalten wird; `None` = alles.
     pub fn offline_since(&self, now: DateTime<Utc>) -> Option<chrono::NaiveDate> {
         (self.offline_months > 0)
@@ -137,6 +167,16 @@ pub struct FrequentAddress {
     pub name: Option<String>,
     pub email: String,
     pub count: u32,
+    /// Letzte Mail an diese Adresse (Unix-Sekunden); nur im Empfänger-Verlauf, sonst 0.
+    #[serde(default)]
+    pub last: i64,
+}
+
+/// Interne Kennung von Exchange statt einer echten Adresse („IMCEAEX-_O=…@…“). Outlook.com
+/// schreibt sie manchmal in die Kopie unter „Gesendet“; anschreiben lässt sie sich nicht.
+pub fn is_exchange_internal(email: &str) -> bool {
+    let e = email.trim().to_ascii_lowercase();
+    e.starts_with("imceaex-") || e.ends_with(".templatetenant")
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -249,6 +289,9 @@ pub struct Attachment {
 /// Eine zu sendende Nachricht.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Draft {
+    /// Absenderadresse, wenn es nicht die des Kontos ist (siehe [`Account::sender`]).
+    #[serde(default)]
+    pub from: Option<String>,
     pub to: Vec<Address>,
     #[serde(default)]
     pub cc: Vec<Address>,
@@ -389,14 +432,25 @@ pub trait MailBackend: Send {
         known: &std::collections::HashSet<String>,
         limit: usize,
     ) -> Result<Vec<MessageSummary>>;
+    /// Aktuelle UIDVALIDITY des Ordners. Ändert sie sich, stehen die alten IDs für andere
+    /// Nachrichten. `None`: Das Protokoll kennt so etwas nicht.
+    async fn uid_validity(&mut self, _folder: &str) -> Result<Option<u32>> {
+        Ok(None)
+    }
     /// Kopfdaten zu den Nachrichten `ids` (für `FolderSync::fill_ids`).
     async fn fetch_summaries(&mut self, _folder: &str, _ids: &[String]) -> Result<Vec<MessageSummary>> {
         Ok(Vec::new())
     }
     /// IDs der Nachrichten in `folder`, deren Kopfzeile `header` den Wert `value` hat.
     async fn find_by_header(&mut self, folder: &str, header: &str, value: &str) -> Result<Vec<String>>;
+    /// IDs aller Fassungen eines eigenen Entwurfs: erkannt an der Kopfzeile `header` mit dem Wert
+    /// `id` oder an einer Message-ID, die mit `id` beginnt.
+    async fn find_draft(&mut self, folder: &str, header: &str, id: &str) -> Result<Vec<String>> {
+        self.find_by_header(folder, header, id).await
+    }
     /// Legt einen Entwurf ab (Markierung \Draft) und entfernt danach die Nachrichten `replace` endgültig.
-    async fn store_draft(&mut self, folder: &str, raw: &[u8], replace: &[String]) -> Result<()>;
+    /// Gibt die ID der neuen Nachricht zurück, sofern sie sich sicher bestimmen lässt.
+    async fn store_draft(&mut self, folder: &str, raw: &[u8], replace: &[String]) -> Result<Option<String>>;
     /// Entfernt Nachrichten endgültig, ohne Umweg über den Papierkorb.
     async fn expunge(&mut self, folder: &str, ids: &[String]) -> Result<()>;
     /// Alle Nachrichten im Ordner als gelesen markieren (auch die lokal nicht geladenen).

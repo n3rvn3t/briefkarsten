@@ -84,6 +84,17 @@ const mockContacts = [
 
 let mockOrder: string[] = [];
 let mockBlocked: string[] = [];
+let mockSbKey = false;
+
+const svgIcon = (body: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">${body}</svg>`)}`;
+const MOCK_ICONS: Record<string, string> = {
+  // Freigestellt (ohne eigenen Grund): steht auf dem weißen Kreis.
+  "github.com": svgIcon(`<circle cx="32" cy="32" r="26" fill="#24292f"/><circle cx="32" cy="30" r="11" fill="#fff"/>`),
+  // Mit eigenem Grund: füllt den Kreis.
+  "dhl-paket-zustellung.info": svgIcon(`<rect width="64" height="64" fill="#f7c600"/><rect x="8" y="26" width="48" height="12" rx="3" fill="#d40511"/>`),
+  "hetzner.com": svgIcon(`<rect width="64" height="64" fill="#d50c2d"/><path d="M20 16h7v13h10V16h7v32h-7V35H27v13h-7z" fill="#fff"/>`),
+};
+
 export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
   if (!mockOrder.length) mockOrder = [account.id, work.id];
   switch (cmd) {
@@ -96,7 +107,8 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       mockBlocked = [...new Set([...mockBlocked, String(args.entry).toLowerCase()])].sort();
       return 1;
     case "favicon":
-      return args?.domain ? `https://${args.domain as string}/favicon.ico` : null;
+      // Ohne Netz: erfundene Beispielsymbole, damit Avatare und Leuchten im Browser-Modus sichtbar sind.
+      return args?.domain ? (MOCK_ICONS[args.domain as string] ?? null) : null;
     case "system_fonts":
       return ["Arial", "Bahnschrift", "Calibri", "Cambria", "Candara", "Comic Sans MS", "Consolas", "Constantia", "Corbel",
         "Courier New", "Georgia", "Segoe UI", "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana"];
@@ -104,6 +116,18 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return { ready: true, error: null, portable: false, secrets: "keyring", pending: null };
     case "data_location":
       return { path: "D:\\Briefkarsten\\data", custom: false, movable: true, error: null };
+    case "take_over": {
+      // ?uebernahme zeigt das Ergebnis, ?uebernahme=tresor fragt vorher nach dem Master-Passwort.
+      const wanted = new URLSearchParams(location.search).get("uebernahme");
+      if (wanted === null && !args.again) return null;
+      const report = { path: "D:\\Briefkarsten\\data", locked: false, test: true, accounts: [account], signed_out: [], contacts: 12, events: 3, outbox: 0, ids: { alt: account.id }, settings: "{}" };
+      if (wanted !== "tresor" || args.password) return report;
+      return { ...report, locked: true, accounts: [] };
+    }
+    case "take_over_done":
+      return null;
+    case "choose_old_dir":
+      return "D:\\Briefkarsten";
     case "choose_data_dir":
       return "E:\\Mails\\Briefkarsten";
     case "set_data_dir":
@@ -132,6 +156,7 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "send_outbox_item":
       throw "Noch keine Verbindung zum Postausgangsserver. Die Nachricht wartet weiter.";
     case "hold_outbox":
+    case "schedule_outbox":
       return null;
     case "open_compose_window":
       sessionStorage.setItem("bk.compose", JSON.stringify(args.init));
@@ -283,6 +308,7 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "test_notification":
     case "set_hardware_acceleration":
     case "set_background":
+    case "set_own_titlebar":
     case "set_unread":
     case "watch_folder":
     case "set_seen":
@@ -313,6 +339,14 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return args.folder === "INBOX" && args.accountId !== "work" ? messages : [];
     case "snooze_labels":
       return args.folder === "Wiedervorlage" ? [["s2", Math.floor(Date.now() / 1000) + 3600 * 16], ["s3", Math.floor(Date.now() / 1000) + 86400 * 4]] : [];
+    case "quote_source":
+      return args.folder === "INBOX" ? mockOriginal : null;
+    case "spell_languages":
+      return ["de", "en"];
+    case "spell_check":
+      return (args.words as string[]).filter((w) => ["Rechnugn", "wrold", "Donerstag"].includes(w));
+    case "spell_suggest":
+      return args.word === "Donerstag" ? ["Donnerstag", "Donnerstags"] : args.word === "wrold" ? ["world", "would"] : ["Rechnung", "Rechnungen", "Rechnen"];
     case "search_messages": {
       const q = String(args.query).toLowerCase();
       return messages.filter((m) => `${m.subject} ${m.from.name ?? ""} ${m.from.email} ${m.preview}`.toLowerCase().includes(q));
@@ -339,12 +373,32 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       a.display_name = String(args.name).trim() || a.email;
       return a;
     }
+    case "set_aliases":
+      return Object.assign([account, work].find((x) => x.id === args.accountId)!, { aliases: args.aliases });
+    case "set_auto_empty":
+      return Object.assign([account, work].find((x) => x.id === args.accountId)!, { trash_days: args.trashDays, junk_days: args.junkDays });
     case "undo_move":
       return null;
     case "gpu_active":
       return true;
     case "hardware_acceleration":
       return false;
+    case "check_link_online": {
+      // Auffällige Beispieladresse wird als Phishing gemeldet, der Rest ist unauffällig.
+      const url = String(args.url);
+      const ms = Number((globalThis as { bkMockDelay?: number }).bkMockDelay ?? 900);
+      const r = /secure-login\.xyz/.test(url) ? { state: "threat", threats: ["SOCIAL_ENGINEERING"] } : { state: "clean" };
+      return new Promise((ok) => setTimeout(() => ok(r), ms));
+    }
+    case "open_link":
+      return undefined;
+    case "test_safe_browsing_key":
+      return new Promise((ok) => setTimeout(() => { mockSbKey = true; ok(undefined); }, 600));
+    case "safe_browsing_key_set":
+      return mockSbKey;
+    case "clear_safe_browsing_key":
+      mockSbKey = false;
+      return undefined;
     case "get_message": {
       const summary = messages.find((m) => m.id === args.id)!;
       return { summary, to: [{ name: "Tobi", email: "tobi@example.org" }], cc: [], reply_to: [], text_body: summary.preview, html: summary.from.name?.startsWith("DHL") ? mockLinkHtml : null, blocked_remote: false,
@@ -364,3 +418,9 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
   }
   throw new Error(`Unbekannter Befehl ${cmd}`);
 }
+
+/** Gestaltete Mail für das Zitat beim Antworten, wie sie das Backend bereinigt liefert. */
+const mockOriginal = `<div style="font-family:Georgia,serif;color:#333"><table width="100%" cellpadding="0" cellspacing="0" style="background-color:#0b7a75"><tr><td style="padding:18px 22px;color:#ffffff;font-size:22px">Stadtwerke Musterstadt</td></tr></table>
+<p style="margin:16px 0">Guten Tag,</p><p>Ihre Rechnung für Dezember liegt bereit.</p>
+<table cellpadding="6" style="border-collapse:collapse"><tr><td style="border:1px solid #cccccc">Strom</td><td style="border:1px solid #cccccc">84,20 €</td></tr><tr><td style="border:1px solid #cccccc">Wasser</td><td style="border:1px solid #cccccc">31,75 €</td></tr></table>
+<img src="blockiert:https://bilder.example/banner.png" alt="Banner" width="220" height="60"></div>`;
