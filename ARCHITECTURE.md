@@ -226,7 +226,7 @@ Das Empfängerfeld (`RecipientInput.svelte`) öffnet seine Vorschlagsliste nicht
 Fokussieren, sondern erst beim Tippen, Klicken oder mit Pfeil nach unten. Das Minispiel passt die Pixelgröße
 seines Canvas per ResizeObserver an angezeigte Breite und devicePixelRatio an,
 damit es vergrößert scharf bleibt. Ein Godmode zum Testen (zehnmal G, `tapCounter` in
-`minigame.ts`) setzt `State.god`: kein Schaden, kein Gully-Sturz, kein Rekord. Beim Erwischen der Kristall-Echse wird `State.shout` gesetzt, das `drawShout` als dunkles Band mit großer roter Serifenschrift über die ganze Breite zeichnet (`SHOUT_SECS`). Das Spiel hat 20 Stufen (`MAX_LEVEL`);
+`minigame.ts`) setzt `State.god`: kein Schaden, kein Gully-Sturz. `State.cheated` merkt sich das für die ganze Runde, sie zählt dann weder für Rekorde noch für Erfolge. Beim Erwischen der Kristall-Echse wird `State.shout` gesetzt, das `drawShout` als dunkles Band mit großer roter Serifenschrift über die ganze Breite zeichnet (`SHOUT_SECS`). Das Spiel hat 20 Stufen (`MAX_LEVEL`), danach folgt das Postamt (`arrive`, Bonus je Herz, Pause über `State.rest`) und eine Endlosrunde: `levelFor` zählt weiter, `spawnTable` enthält dann alle Gegner und Katastrophen, `topSpeed`, `spacing` und `maxThreats` machen jede Stufe schwerer;
 ab Stufe 11 schaltet `UNLOCK` je Stufe eine Katastrophe frei, `FEATURED` schickt sie nach der
 Einblendung sofort und auf ihrer Stufe häufiger. `spawnTable` gewichtet Gegner nach ihrer
 ersten Stufe (`enemyShare`: dort mal 1,5, danach je Stufe mal 0,8, mindestens 0,3) und
@@ -235,8 +235,14 @@ unterwegs befindlichen Gefahren auf `MAX_THREATS`. Briefkästen, Pakete, Paketk�
 Geschenke und Weihnachtsmann kommen nicht zufällig, sondern nach einem Plan je Stufe
 (`levelItems`, `State.plan`), damit der Rekord vergleichbar bleibt; `nextDrops` liefert die
 Entfernung zum nächsten Paketkasten oder Weihnachtsmann für die Anzeige. Der Test
-`minigame.bot.test.ts` spielt mit einem vorausschauenden Testspieler über alle Stufen und
-stellt sicher, dass jede Runde ohne Schaden schaffbar ist. Unten in der Ordnerleiste zeigt ein Ring
+`minigame.bot.test.ts` spielt mit einem vorausschauenden Testspieler über alle 20 Stufen und
+die Stufen 21 bis 25 der Endlosrunde und prüft an festen Zufallswerten, dass sie ohne Schaden
+schaffbar sind. Die Tagestour (`newTour`) leitet den Zufall aus dem Datum ab. Welche Dinge wann
+kommen, bestimmt ein zweiter Spielstand ohne Spieler (`State.ghost`), der in festen Schritten
+mitläuft; so ändern Spielweise und Bildrate nichts an der Strecke. `minigame.meta.ts` enthält
+Bestenliste, Tagesrekord, Erfolge und Mützen (alles nur im localStorage), `minigame.sound.ts` erzeugt
+die Klänge per Web Audio ohne Tondateien. Die Tasten fängt `Minigame.svelte` im ganzen Fenster ab,
+solange das Spiel offen ist; bei Fensterwechsel hält es an. Unten in der Ordnerleiste zeigt ein Ring
 mit kurzem Text den Abgleich (grün aktuell, gelb drehend beim Abgleich, grau offline, rot bei Fehler),
 ein Klick zeigt den Stand je Konto. Die Logik steht in `ui/src/lib/syncstatus.ts`: Der Stand
 eines Kontos richtet sich nach dem letzten Ergebnis (`mail://online` löscht Fehler und

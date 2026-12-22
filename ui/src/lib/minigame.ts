@@ -1,6 +1,9 @@
 // Spiellogik des Easteregg-Minispiels. Die Simulation (step) ist von der Zeichnung getrennt,
 // damit sie sich ohne Canvas testen lässt.
 
+import { AWARDS, awardsFor, capOf, dayKey, drawCap, loadMeta, nextCap, recordRound, saveMeta, seedOf, type CapId, type Meta } from "./minigame.meta";
+import { createSound, snapshot, toneFor } from "./minigame.sound";
+
 export const W = 760;
 export const H = 280;
 export const GROUND = 236;
@@ -25,7 +28,9 @@ export type Kind = "box" | "parcel" | "pickup" | "dog" | "fence" | "senior" | "c
   // Katastrophen ab Stufe 11
   | "quake" | "debris" | "iceblock" | "gift" | "santa" | "cloud" | "scorch" | "hail" | "boulder" | "dust" | "ufo" | "tornado" | "blackhole"
   // Strompinguin (Powerup ab dem Gewitter)
-  | "stormtux";
+  | "stormtux"
+  // Postamt: Ziel der Tour nach Stufe 20
+  | "office";
 export interface Thing {
   kind: Kind; x: number; y: number; w: number; h: number; done: boolean; vx: number;
   /** Fallgeschwindigkeit (abgeworfener Elektroschrott). */
@@ -72,11 +77,18 @@ export interface Thing {
 }
 /** Spielfigur: Briefkarsten (Postbote), Briefkerstin (Postbotin) oder Briefbot (Postroboter). */
 export type Hero = "karsten" | "kerstin" | "bot";
-export const HEROES: { id: Hero; name: string; title: string }[] = [
-  { id: "karsten", name: "Briefkarsten", title: "Briefkarsten, der Postbote" },
-  { id: "kerstin", name: "Briefkerstin", title: "Briefkerstin, die Postbotin" },
-  { id: "bot", name: "Briefbot", title: "Briefbot, der Postroboter" },
+/** Jede Figur kann eine Sache besser als die anderen (`perk` steht in der Auswahl). */
+export const HEROES: { id: Hero; name: string; title: string; perk: string }[] = [
+  { id: "karsten", name: "Briefkarsten", title: "Briefkarsten, der Postbote", perk: "Postrüstung hält 8 statt 5 Sekunden" },
+  { id: "kerstin", name: "Briefkerstin", title: "Briefkerstin, die Postbotin", perk: "Bonus schon nach 7 statt 10 Treffern" },
+  { id: "bot", name: "Briefbot", title: "Briefbot, der Postroboter", perk: "Giftbriefe wirken nicht" },
 ];
+/** Zahlen einer Runde für die Ergebnisübersicht und die Erfolge. */
+export interface Stats {
+  boxes: number; parcels: number; gifts: number; bestStreak: number; knocked: number; lizards: number; hits: number;
+  /** Was zuletzt ein Herz gekostet hat (am Ende: woran die Runde gescheitert ist). */
+  cause?: Kind;
+}
 export const heroTitle = (h: Hero) => (HEROES.find((x) => x.id === h) ?? HEROES[0]).title;
 
 export interface State {
@@ -102,7 +114,29 @@ export interface State {
   dist: number;
   pops: { x: number; y: number; text: string; t: number }[];
   /** Bildschirmfüllende Einblendung bei der Kristall-Echse (Text und Alter in Sekunden). */
-  shout: { text: string; t: number } | null;
+  shout: { text: string; t: number; gold?: boolean } | null;
+  stats: Stats;
+  /** Godmode war in dieser Runde an: zählt weder für Rekorde noch für Erfolge. */
+  cheated?: boolean;
+  /** Runde vorbei: Sekunden seitdem (sperrt den Neustart kurz), und ob es ein neuer Rekord war. */
+  overFor?: number;
+  record?: boolean;
+  /** Pause am Postamt: Restzeit in Sekunden, solange steht die Welt still. */
+  rest?: number;
+  /** Bonus, den es am Postamt gab. */
+  officeBonus?: number;
+  /** Tagestour: Tag der Strecke (JJJJ-MM-TT). */
+  tour?: string;
+  /** Tagestour: Zustand des Zufallsgenerators, damit die Strecke für alle gleich ist. */
+  seed?: number;
+  /** Tagestour: läuft ohne Spieler mit und bestimmt, wann was kommt. So ändert das eigene Spiel nichts an der Strecke. */
+  ghost?: State;
+  ghostTime?: number;
+  /** Nur in der mitlaufenden Strecke: was in diesem Schritt neu dazukam (Kopien im Anfangszustand). */
+  spawned?: Thing[];
+  isGhost?: boolean;
+  /** Gewählte Mütze. */
+  cap?: CapId;
   best: number;
   /** Schwierigkeitsstufe, steigt alle LEVEL_SECS Sekunden. */
   level: number;
@@ -144,7 +178,27 @@ export interface State {
 export const LEVEL_SECS = 30;
 /** Grundgeschwindigkeit zu Beginn (Pixel je Sekunde); danach wird es stetig schneller. */
 export const START_SPEED = 300;
+/** Letzte Stufe der Tour. Danach kommt das Postamt, dann geht es endlos weiter. */
 export const MAX_LEVEL = 20;
+export const isEndless = (level: number) => level > MAX_LEVEL;
+/** Wie viele Stufen man schon in der Endlosrunde ist (0 während der Tour). */
+const beyond = (level: number) => Math.max(0, level - MAX_LEVEL);
+/** Höchste Laufgeschwindigkeit: auf der Tour ab Stufe 12 gleich, in der Endlosrunde mit jeder Stufe
+ *  höher. Die Kurve flacht ab, hört aber nie auf zu steigen. */
+export const topSpeed = (level: number) => 520 + Math.min(level, 12) * 20 + 340 * (1 - Math.exp(-beyond(level) / 12));
+/** Abstände zwischen den Dingen (1 = Stufe 1), in der Endlosrunde mit jeder Stufe enger. */
+export const spacing = (level: number) => Math.max(0.5, 1 - (level - 1) * 0.06) * (0.65 + 0.35 * Math.exp(-beyond(level) / 10));
+/** So viele Gefahren dürfen gleichzeitig im Bild sein: in der Endlosrunde alle drei Stufen eine mehr. */
+export const maxThreats = (level: number) => Math.min(6, MAX_THREATS + Math.floor(beyond(level) / 3));
+/** Gewicht der gewöhnlichen Gegner in der Endlosrunde: Alle kommen vor, keiner verdrängt die anderen. */
+const ENDLESS_SHARE = 0.6;
+/** Postamt nach Stufe 20: Punkte je übrigem Herz und Dauer der Pause davor. */
+export const OFFICE_POINTS = 10;
+export const OFFICE_SECS = 3.5;
+/** So lange nach dem letzten Treffer startet die Leertaste noch keine neue Runde. */
+export const RESTART_LOCK = 0.6;
+/** Fallgeschwindigkeit beim schnellen Fallen (Pfeil nach unten). */
+export const DIVE_SPEED = 1000;
 /** So lange bleibt die Einblendung einer neuen Stufe stehen (Sekunden); solange kommt nichts Neues. */
 export const BANNER_SECS = 3;
 export const bannerShown = (s: State) => s.level > 1 && s.banner < BANNER_SECS;
@@ -221,6 +275,9 @@ export const FEATURED: Record<number, Kind> = {
   11: "quake", 12: "debris", 13: "tornado", 14: "cloud", 15: "hail", 16: "iceblock", 17: "dust", 18: "ufo", 19: "boulder", 20: "blackhole",
 };
 const FEATURED_BOOST = 4;
+/** Katastrophe, die auf dieser Stufe im Mittelpunkt steht. In der Endlosrunde reihum. */
+export const featuredKind = (level: number): Kind | undefined =>
+  isEndless(level) ? FEATURED[UNLOCK.quake + ((beyond(level) - 1) % 10)] : FEATURED[level];
 /** Katastrophen ab Stufe 11 bleiben nur zwei Stufen über ihre eigene hinaus im Spiel, damit
  *  sich nicht alles stapelt: Auf Stufe 20 kommen also Schwarzes Loch, Geröll und Ufos. */
 export const DISASTER_SPAN = 3;
@@ -238,7 +295,7 @@ export const ENEMY_FROM: Partial<Record<Kind, number>> = {
 /** Faktor für das Gewicht eines Gegners auf Stufe `level`, der ab Stufe `from` vorkommt. */
 export const enemyShare = (level: number, from: number) =>
   level === from ? (from > 1 ? INTRO_BOOST : 1) : Math.max(ENEMY_FLOOR, ENEMY_FADE ** (level - from));
-const HARMLESS: Kind[] = ["box", "pickup", "parcel", "gift", "santa", "tux", "stormtux", "lizard", "heart", "dust"];
+const HARMLESS: Kind[] = ["box", "pickup", "parcel", "gift", "santa", "tux", "stormtux", "lizard", "heart", "dust", "office"];
 /** Kommt nicht, solange ein Schwarzes Loch im Bild ist. */
 const HOLE_FREE: Kind[] = ["robot", "tornado", "ufo", "drone", "comet", "hail", "cloud", "senior"];
 /** Höchstens so viele Gefahren gleichzeitig im Bild (ab Stufe 11); sonst wartet der nächste Spawn. */
@@ -328,7 +385,7 @@ export const SENIOR_WARN = 160;
 /** Gegner, die beim Draufspringen umfallen. */
 const ENEMIES: Kind[] = ["dog", "senior", "chaser", "thief"];
 
-export const levelFor = (seconds: number) => Math.min(MAX_LEVEL, 1 + Math.floor(seconds / LEVEL_SECS));
+export const levelFor = (seconds: number) => 1 + Math.floor(seconds / LEVEL_SECS);
 
 export function newState(best = 0, hero: Hero = "karsten"): State {
   return {
@@ -336,8 +393,42 @@ export function newState(best = 0, hero: Hero = "karsten"): State {
     things: [], nextSpawn: 300, delivered: 0, carrying: 0, streak: 0, hearts: HEARTS, hurt: 0, dist: 0, pops: [], best,
     level: 1, banner: 9, shield: 0, poison: 0,
     shout: null,
+    stats: { boxes: 0, parcels: 0, gifts: 0, bestStreak: 0, knocked: 0, lizards: 0, hits: 0 },
     lizards: LIZARD_WINDOWS.map(([a, b]) => a + Math.floor(Math.random() * (b - a + 1))),
   };
+}
+
+/** Nächste Zufallszahl der Tagestour (mulberry32), der Zustand steht in `s.seed`. */
+function seeded(s: State): number {
+  s.seed = ((s.seed ?? 0) + 0x6d2b79f5) | 0;
+  let t = Math.imul(s.seed ^ (s.seed >>> 15), 1 | s.seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+/** Neue Runde der Tagestour: Am selben Tag bekommen alle dieselbe Strecke. */
+export function newTour(day: string, best = 0, hero: Hero = "karsten"): State {
+  const s = newState(best, hero);
+  s.tour = day;
+  s.seed = seedOf(day);
+  s.lizards = LIZARD_WINDOWS.map(([a, b]) => a + Math.floor(seeded(s) * (b - a + 1)));
+  s.ghost = { ...newState(0), phase: "run", god: true, isGhost: true, lizards: [], seed: seedOf(day + "/strecke") };
+  s.ghostTime = 0;
+  return s;
+}
+
+/** Tagestour: lässt die Strecke in festen Schritten mitlaufen und übernimmt, was neu dazukommt. */
+function followTour(s: State, dt: number) {
+  const g = s.ghost!;
+  s.ghostTime = (s.ghostTime ?? 0) + dt;
+  while (s.ghostTime >= 1 / 60) {
+    s.ghostTime -= 1 / 60;
+    g.spawned = [];
+    step(g, 1 / 60, () => seeded(g));
+    for (const th of g.spawned) { s.things.push(th); announce(s, th); }
+  }
+  s.plan = g.plan;
+  s.planLevel = g.planLevel;
 }
 
 export const player = (s: State) => ({ x: PX, y: s.y, w: PW, h: PH });
@@ -346,7 +437,7 @@ const hit = (a: { x: number; y: number; w: number; h: number }, b: { x: number; 
   a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
 export function jump(s: State) {
-  if (s.phase !== "run") return;
+  if (s.phase !== "run" || s.rest) return;
   // Eingefroren: kein Sprung.
   if (s.frozen) return;
   if (!s.jumping) { s.vy = JUMP; s.jumping = true; }
@@ -355,8 +446,20 @@ export function jump(s: State) {
   s.holding = true;
 }
 
+/** Schnell fallen: bringt die Figur sofort Richtung Boden. */
+export function dive(s: State) {
+  if (s.phase !== "run" || !s.jumping || s.rest) return;
+  s.holding = false;
+  s.vy = Math.max(s.vy, DIVE_SPEED);
+}
+
+/** Treffer in Folge bis zum Bonus: Briefkerstin braucht weniger. */
+export const bonusAfter = (s: State) => (s.hero === "kerstin" ? 7 : BONUS_AFTER);
+/** Dauer der Postrüstung: bei Briefkarsten länger. */
+export const shieldSecs = (s: State) => (s.hero === "karsten" ? 8 : SHIELD_SECS);
+
 /** Bonus aktiv: jede Zustellung zählt doppelt. */
-export const bonusActive = (s: State) => s.streak >= BONUS_AFTER;
+export const bonusActive = (s: State) => s.streak >= bonusAfter(s);
 
 export function release(s: State) {
   s.holding = false;
@@ -369,11 +472,11 @@ export function spawnTable(level: number): [Kind, number][] {
   if (level >= UNLOCK.senior) t.push(["senior", 24]);
   if (level >= UNLOCK.car) t.push(["car", 18]);
   if (level >= UNLOCK.manhole) t.push(["manhole", 10]);
-  if (level >= UNLOCK.chaser) t.push(["chaser", 8 + level]);
-  if (level >= UNLOCK.thief) t.push(["thief", 8 + level]);
-  if (level >= UNLOCK.drone) t.push(["drone", 6 + level * 2]);
+  if (level >= UNLOCK.chaser) t.push(["chaser", 8 + Math.min(level, MAX_LEVEL)]);
+  if (level >= UNLOCK.thief) t.push(["thief", 8 + Math.min(level, MAX_LEVEL)]);
+  if (level >= UNLOCK.drone) t.push(["drone", 6 + Math.min(level, MAX_LEVEL) * 2]);
   if (level >= UNLOCK.tux) t.push(["tux", 5]);
-  if (level >= UNLOCK.pigeon) t.push(["pigeon", 4 + level]);
+  if (level >= UNLOCK.pigeon) t.push(["pigeon", 4 + Math.min(level, MAX_LEVEL)]);
   if (level >= UNLOCK.lava) t.push(["lava", 18]);
   if (level >= UNLOCK.comet) t.push(["comet", COMET_WEIGHT]);
   if (level >= UNLOCK.robot) t.push(["robot", 14]);
@@ -389,7 +492,9 @@ export function spawnTable(level: number): [Kind, number][] {
   if (level >= UNLOCK.tornado) t.push(["tornado", 5]);
   if (level >= UNLOCK.blackhole) t.push(["blackhole", 5]);
   if (level >= UNLOCK.thunder) t.push(["stormtux", 5]);
-  const f = FEATURED[level];
+  const f = featuredKind(level);
+  // Endlosrunde: alle Gegner und Katastrophen zugleich, eine davon steht jeweils im Mittelpunkt.
+  if (isEndless(level)) return t.map(([k, w]) => [k, w * (k === f ? 2 : ENEMY_FROM[k] === undefined ? 1 : ENDLESS_SHARE)]);
   return t
     .filter(([k]) => { const from = DISASTER_FROM[k]; return from === undefined || level - from < DISASTER_SPAN; })
     .map(([k, w]) => {
@@ -414,10 +519,11 @@ function spawn(s: State, rnd: () => number) {
   // Fest eingeplante Briefkästen, Pakete und Geschenke haben Vorrang.
   const due = s.plan?.length && s.plan[0].at <= s.t;
   // Ab Stufe 11: Sind schon genug Gefahren unterwegs, kommt erst etwas später Neues.
-  if (!due && s.level >= UNLOCK.quake && threats(s) >= MAX_THREATS) { s.nextSpawn = 60; return; }
+  if (!due && s.level >= UNLOCK.quake && threats(s) >= maxThreats(s.level)) { s.nextSpawn = 60; return; }
   let kind = due ? s.plan!.shift()!.kind : pick(s.level, rnd());
   // Nach der Einblendung kommt die neue Katastrophe sofort einmal, damit man sie auch sieht.
-  if (!due && FEATURED[s.level] && s.featured !== s.level) { kind = FEATURED[s.level]; s.featured = s.level; }
+  const star = featuredKind(s.level);
+  if (!due && star && s.featured !== s.level) { kind = star; s.featured = s.level; }
   // Nur ein Schwarzes Loch zur Zeit. Solange es im Bild ist, springt man sehr hoch und muss
   // unter dem Loch flach bleiben: dann keine Gegner, die einen hohen Sprung oder Doppelsprung verlangen.
   const hole = s.things.some((th) => th.kind === "blackhole");
@@ -464,13 +570,13 @@ function spawn(s: State, rnd: () => number) {
     case "chaser": {
       // Kommt von hinten und überholt; rechtzeitig hochspringen oder draufspringen. Startet weiter
       // links außerhalb, damit vorher ein Ausrufezeichen über dem Postboten warnen kann.
-      const rel = 150 + s.level * 10;
+      const rel = 150 + Math.min(s.level, MAX_LEVEL) * 10;
       thing = { kind, x: -26 - rel * CHASER_WARN, y: GROUND - 40, w: 26, h: 40, done: false, vx: -(s.speed + rel) };
       break;
     }
     case "thief":
       // Rennt entgegen und klaut bei Berührung Post und ein Herz. Kommt von vorn, daher ohne Warnung.
-      thing = { kind, x, y: GROUND - 38, w: 24, h: 38, done: false, vx: 140 + s.level * 15 };
+      thing = { kind, x, y: GROUND - 38, w: 24, h: 38, done: false, vx: 140 + Math.min(s.level, MAX_LEVEL) * 15 };
       break;
     case "drone":
       // Fliegt hoch über allem und wirft vor dem Postboten Elektroschrott ab.
@@ -521,8 +627,6 @@ function spawn(s: State, rnd: () => number) {
     case "quake":
       // Erdbeben: Der Boden wackelt und reißt auf. Die Spalte wie eine Lavagrube überspringen.
       thing = { kind, x, y: GROUND, w: QUAKE_W[0] + rnd() * (QUAKE_W[1] - QUAKE_W[0]), h: H - GROUND, done: false, vx: 0 };
-      s.shake = QUAKE_SHAKE;
-      s.pops.push({ x: W - 160, y: 70, text: "Erdbeben!", t: 0 });
       break;
     case "debris": {
       // Sturm: Trümmer fliegen entgegen, entweder hoch (unten bleiben) oder tief (springen).
@@ -564,6 +668,7 @@ function spawn(s: State, rnd: () => number) {
       }
       thing = stones.pop()!;
       s.things.push(...stones);
+      s.spawned?.push(...stones.map((x) => ({ ...x })));
       break;
     }
     case "boulder": {
@@ -588,7 +693,6 @@ function spawn(s: State, rnd: () => number) {
     case "blackhole":
       // Schwarzes Loch am Himmel: driftet langsam vorbei, solange ist die Schwerkraft schwächer.
       thing = { kind, x, y: 30, w: 46, h: 46, done: false, vx: -(s.speed - BLACKHOLE_DRIFT) };
-      s.pops.push({ x: W - 180, y: 90, text: "Schwerkraft lässt nach!", t: 0 });
       break;
     case "manhole":
       // Offener Gullideckel: wer hineinfällt, hat sofort Feierabend.
@@ -601,12 +705,39 @@ function spawn(s: State, rnd: () => number) {
     }
   }
   s.things.push(thing);
+  s.spawned?.push({ ...thing });
+  announce(s, thing);
   // Höhere Stufe: dichter. Nach einem Verfolger kurz Luft lassen.
-  // Ab Stufe 11 nicht noch dichter: Die Katastrophen machen es schwer genug.
-  const dense = Math.max(0.5, 1 - (s.level - 1) * 0.06);
+  // Auf den Stufen 11 bis 20 nicht noch dichter: Die Katastrophen machen es schwer genug.
+  // Pakete und Briefkästen brauchen auf den ersten Paketstufen weniger Platz, sonst kämen dort
+  // kaum noch Gegner.
+  const early = !due ? 1 : s.level === UNLOCK.parcel || s.level === UNLOCK.chaser ? 0.6 : s.level === UNLOCK.drone ? 0.8 : 1;
+  const dense = spacing(s.level) * early;
   const extra: Partial<Record<Kind, number>> = { chaser: 260, robot: 320, tornado: 300, ufo: 200, hail: 120, cloud: 120 };
   const gap = (220 + rnd() * 260) * dense + (extra[kind] ?? 0);
   s.nextSpawn = gap * (s.speed / 260);
+}
+
+/** Was beim Auftauchen sofort zu sehen ist: Wackeln beim Erdbeben, Hinweis beim Schwarzen Loch. */
+function announce(s: State, th: Thing) {
+  if (th.kind === "quake") {
+    s.shake = QUAKE_SHAKE;
+    s.pops.push({ x: W - 160, y: 70, text: "Erdbeben!", t: 0 });
+  } else if (th.kind === "blackhole") s.pops.push({ x: W - 180, y: 90, text: "Schwerkraft lässt nach!", t: 0 });
+}
+
+/** Postamt erreicht: Bonus je übrigem Herz, die Welt hält kurz an, danach beginnt die Endlosrunde. */
+function arrive(s: State, office: Thing) {
+  office.done = true;
+  s.things = [office];
+  // In der mitlaufenden Strecke der Tagestour gibt es keine Pause, sonst liefe sie auseinander.
+  if (s.isGhost) { s.banner = 0; return; }
+  s.officeBonus = Math.max(0, s.hearts) * OFFICE_POINTS;
+  s.delivered += s.officeBonus;
+  s.rest = OFFICE_SECS;
+  s.frozen = 0;
+  s.poison = 0;
+  s.holding = false;
 }
 
 /** Rückt das Spiel um dt Sekunden vor. */
@@ -614,21 +745,33 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
   for (const p of s.pops) p.t += dt;
   s.pops = s.pops.filter((p) => p.t < 0.9);
   if (s.shout && (s.shout.t += dt) >= SHOUT_SECS) s.shout = null;
+  if (s.phase === "over") s.overFor = (s.overFor ?? 0) + dt;
   if (s.phase !== "run") return;
+  if (s.god && !s.isGhost) s.cheated = true;
+  if (s.rest) {
+    // Am Postamt: Die Figur landet, sonst steht alles still.
+    s.rest = Math.max(0, s.rest - dt);
+    s.vy += GRAVITY * dt;
+    s.y = Math.min(GROUND - PH, s.y + s.vy * dt);
+    if (s.y >= GROUND - PH) { s.vy = 0; s.jumping = false; s.doubled = false; }
+    if (!s.rest) s.banner = 0;
+    return;
+  }
   s.t += dt;
   s.banner += dt;
   levelUp(s);
-  if (s.planLevel !== s.level) makePlan(s, rnd);
-  // Ab Stufe 12 wird es nicht mehr schneller; die Katastrophen reichen.
-  s.speed = Math.min(520 + Math.min(s.level, 12) * 20, START_SPEED + s.t * 4 + s.level * 18);
+  if (s.ghost) followTour(s, dt);
+  else if (s.planLevel !== s.level) makePlan(s, rnd);
+  s.speed = Math.min(topSpeed(s.level), START_SPEED + s.t * 4 + s.level * 18);
   const dx = s.speed * dt;
   s.dist += dx;
 
   const prevBottom = s.y + PH;
   // Schwarzes Loch im Bild: schwächere Schwerkraft, alles schwebt länger.
   const pull = s.things.some((th) => th.kind === "blackhole" && th.x < W && th.x + th.w > 0) ? BLACKHOLE_GRAVITY : 1;
+  // Mit dem Mittel aus alter und neuer Geschwindigkeit ist der Sprung bei jeder Bildrate gleich hoch.
+  s.y += s.vy * dt + 0.5 * GRAVITY * pull * dt * dt;
   s.vy += GRAVITY * pull * dt;
-  s.y += s.vy * dt;
   // Bei schwacher Schwerkraft stößt man oben an den Bildrand, statt aus dem Bild zu schweben.
   if (pull < 1 && s.y < 0) { s.y = 0; s.vy = Math.max(s.vy, 0); }
   if (s.y >= GROUND - PH) { s.y = GROUND - PH; s.vy = 0; s.jumping = false; s.doubled = false; }
@@ -647,12 +790,19 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
 
   s.nextSpawn -= dx;
   // Während der Stufen-Einblendung kommt nichts Neues dazu.
-  if (s.nextSpawn <= 0 && !bannerShown(s)) spawn(s, rnd);
+  const office = s.things.find((th) => th.kind === "office" && !th.done);
+  if (!s.ghost && s.nextSpawn <= 0 && !bannerShown(s) && !office) spawn(s, rnd);
   // Kristall-Echse: je Punktebereich einmal, sobald der ausgeloste Punktestand erreicht ist.
   if (s.lizards.length && s.delivered >= s.lizards[0]) {
     while (s.lizards.length && s.delivered >= s.lizards[0]) s.lizards.shift();
     s.things.push({ kind: "lizard", x: W + 20, y: GROUND - 20, w: 42, h: 20, done: false, vx: 360 + rnd() * 100 });
     s.pops.push({ x: W - 170, y: GROUND - 50, text: LIZARD_HERE, t: 0 });
+  }
+
+  if (office && office.x - dx + office.w / 2 <= PX + PW / 2) {
+    office.x -= dx;
+    arrive(s, office);
+    return;
   }
 
   const me = player(s);
@@ -671,7 +821,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       if (hit(me, { x: th.x - 3, y: th.y - 3, w: 6, h: 6 })) {
         th.done = true;
         th.impact = 0;
-        damage(s, PX, s.y - 8, th.green ? "Ufo-Strahl!" : "Laser!");
+        damage(s, PX, s.y - 8, th.green ? "Ufo-Strahl!" : "Laser!", th.green ? "ufo" : "laser");
       } else if (th.y >= GROUND) {
         th.y = GROUND;
         th.done = true;
@@ -696,14 +846,14 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
       }
     }
     // Ufo, Staubwand und Wolke selbst tun nicht weh; Schwarzes Loch nur bei Berührung.
-    if (th.kind === "ufo" || th.kind === "dust") continue;
+    if (th.kind === "ufo" || th.kind === "dust" || th.kind === "office") continue;
     if (th.kind === "cloud") {
       if (!th.done && th.x + th.w / 2 <= th.strikeAt!) {
         // Blitz: schlägt senkrecht unter der Wolke ein und hinterlässt eine Strompfütze.
         th.done = true;
         const cx = th.x + th.w / 2;
         const feet = PX + PW / 2;
-        if (!s.jumping && Math.abs(cx - feet) < SCORCH_W / 2) damage(s, PX, s.y - 8, "Blitz!");
+        if (!s.jumping && Math.abs(cx - feet) < SCORCH_W / 2) damage(s, PX, s.y - 8, "Blitz!", "cloud");
         dropped.push({ kind: "scorch", x: cx - SCORCH_W / 2, y: GROUND, w: SCORCH_W, h: H - GROUND, done: false, vx: 0, impact: 0, by: th.y + th.h });
       }
       continue;
@@ -711,14 +861,14 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
     if (th.kind === "hail") {
       if (th.impact !== undefined) { th.impact += dt; continue; }
       th.y += th.fall! * dt;
-      if (!th.done && hit(me, th)) { th.done = true; th.impact = 0; damage(s, PX, s.y - 8, "Hagel!"); continue; }
+      if (!th.done && hit(me, th)) { th.done = true; th.impact = 0; damage(s, PX, s.y - 8, "Hagel!", "hail"); continue; }
       if (th.y >= GROUND - th.h) { th.y = GROUND - th.h; th.impact = 0; th.done = true; }
       continue;
     }
     if (th.kind === "blackhole") {
       if (!th.done && hit(me, { x: th.x + 8, y: th.y + 8, w: th.w - 16, h: th.h - 16 })) {
         th.done = true;
-        damage(s, PX, s.y - 8, "Spaghettifiziert!");
+        damage(s, PX, s.y - 8, "Spaghettifiziert!", "blackhole");
       }
       continue;
     }
@@ -734,14 +884,14 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
           s.vy = JUMP * 0.85;
           s.jumping = true;
           s.doubled = true;
-          damage(s, PX, s.y - 8, "Verbrannt!");
+          damage(s, PX, s.y - 8, "Verbrannt!", "comet");
         }
         continue;
       }
       th.y += th.fall! * dt;
       if (hit(me, { x: th.x + 3, y: th.y + 3, w: th.w - 6, h: th.h - 6 }) && !th.done) {
         th.done = true;
-        damage(s, PX, s.y - 8, "Komet!");
+        damage(s, PX, s.y - 8, "Komet!", "comet");
       }
       if (th.y >= GROUND - th.h) {
         // Einschlag: bleibt als brennender Krater liegen, zieht mit dem Boden vorbei und
@@ -784,7 +934,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
         th.angry += dt;
         if (th.angry >= SENIOR_FUME) {
           th.thrown = true;
-          dropped.push({ kind: "rollator", x: th.x, y: th.y + 10, w: 20, h: 24, done: false, vx: 150 + s.level * 10, vy: -520 });
+          dropped.push({ kind: "rollator", x: th.x, y: th.y + 10, w: 20, h: 24, done: false, vx: 150 + Math.min(s.level, MAX_LEVEL) * 10, vy: -520 });
         }
       }
     }
@@ -841,6 +991,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
     if (th.kind === "lizard") {
       if (hit(me, th)) {
         th.done = true;
+        s.stats.lizards++;
         const say = LIZARD_SAYINGS[Math.floor(rnd() * LIZARD_SAYINGS.length) % LIZARD_SAYINGS.length];
         s.shout = { text: say, t: 0 };
       }
@@ -853,8 +1004,9 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
         th.done = true;
         s.fell = 0;
         s.hearts = 0;
-        s.phase = "over";
-        s.best = Math.max(s.best, s.delivered);
+        s.stats.hits++;
+        s.stats.cause = "manhole";
+        finish(s);
         s.pops.push({ x: PX, y: s.y - 8, text: "In den Gully gefallen!", t: 0 });
       }
       continue;
@@ -867,7 +1019,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
         s.vy = JUMP * 0.85;
         s.jumping = true;
         s.doubled = true;
-        damage(s, PX, s.y - 8, th.kind === "lava" ? "Heiß!" : th.kind === "quake" ? "Erdspalte!" : "Stromschlag!");
+        damage(s, PX, s.y - 8, th.kind === "lava" ? "Heiß!" : th.kind === "quake" ? "Erdspalte!" : "Stromschlag!", th.kind);
       }
       continue;
     }
@@ -882,6 +1034,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
     if (th.kind === "poison") {
       if (hit(me, th)) {
         th.done = true;
+        if (s.hero === "bot") { s.pops.push({ x: PX, y: s.y - 8, text: "+Virenscanner!", t: 0 }); continue; }
         s.poison = POISON_SECS;
         s.doubled = true;
         s.pops.push({ x: PX, y: s.y - 8, text: "Vergiftet!", t: 0 });
@@ -900,7 +1053,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
     if (th.kind === "tux") {
       if (hit(me, th)) {
         th.done = true;
-        s.shield = SHIELD_SECS;
+        s.shield = shieldSecs(s);
         s.pops.push({ x: PX, y: s.y - 8, text: "+Postrüstung!", t: 0 });
       }
       continue;
@@ -920,7 +1073,8 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
         const pts = n * GIFT_POINTS * (bonusActive(s) ? 2 : 1);
         s.gifts = 0;
         s.delivered += pts;
-        s.streak++;
+        s.stats.gifts += n;
+        addStreak(s);
         s.pops.push({ x: th.x, y: th.y - 6, text: `+${pts} Ho ho ho!`, t: 0 });
       } else if (th.x + th.w < PX) th.done = true;
       continue;
@@ -946,9 +1100,10 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
         const n = (th.kind === "parcel" ? 2 * count : 1) * (bonus ? 2 : 1);
         if (th.kind === "parcel") s.carrying = 0;
         s.delivered += n;
-        s.streak++;
+        if (th.kind === "parcel") s.stats.parcels += count; else s.stats.boxes++;
+        addStreak(s);
         s.pops.push({ x: th.x, y: th.y - 6, text: `+${n}` + (bonus ? " Bonus" : th.kind === "parcel" ? (count > 1 ? " Pakete" : " Paket") : ""), t: 0 });
-        if (s.streak === BONUS_AFTER) s.pops.push({ x: PX, y: s.y - 30, text: "+Bonus: doppelte Punkte!", t: 0 });
+        if (s.streak === bonusAfter(s)) s.pops.push({ x: PX, y: s.y - 30, text: "+Bonus: doppelte Punkte!", t: 0 });
       } else if (th.x + th.w < PX) {
         // Verpasst: kostet kein Herz, beendet aber die Serie (und damit den Bonus).
         th.done = true;
@@ -968,7 +1123,7 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
         s.doubled = false;
       }
       if (stomp || s.shield > 0 || s.god) {
-        if (ENEMIES.includes(th.kind)) { th.knocked = 0; th.vx = 0; }
+        if (ENEMIES.includes(th.kind)) { th.knocked = 0; th.vx = 0; s.stats.knocked++; }
         s.pops.push({ x: PX, y: s.y - 8, text: ENEMIES.includes(th.kind) ? "+Umgehauen!" : stomp ? "+Hopp!" : "+Abgeprallt!", t: 0 });
       } else if (th.kind === "thief" || th.kind === "chaser") {
         // Dieb und Verfolger: Getragene Pakete sind weg (10 Punkte Abzug), sonst Briefe; dazu ein Herz.
@@ -977,9 +1132,9 @@ export function step(s: State, dt: number, rnd: () => number = Math.random) {
         s.delivered -= lost;
         s.carrying = 0;
         const what = parcels ? "Pakete geklaut!" : th.kind === "thief" ? "Geklaut!" : "Erwischt!";
-        damage(s, PX, s.y - 8, lost ? `${what} −${lost}` : parcels ? what : th.kind === "thief" ? "Nichts zu holen!" : "Erwischt!");
+        damage(s, PX, s.y - 8, lost ? `${what} −${lost}` : parcels ? what : th.kind === "thief" ? "Nichts zu holen!" : "Erwischt!", th.kind);
       } else {
-        damage(s, PX, s.y - 8, OUCH[th.kind] ?? "Autsch");
+        damage(s, PX, s.y - 8, OUCH[th.kind] ?? "Autsch", th.kind);
       }
     }
   }
@@ -1042,9 +1197,14 @@ function zapNearest(s: State) {
   if (!best) return;
   s.zapCool = ZAP_EVERY;
   (s.bolts ??= []).push({ x: best.x + best.w / 2, y: best.y + Math.min(best.h / 2, 30), t: 0 });
-  if (ZAP_KNOCK.includes(best.kind)) { best.done = true; best.knocked = 0; best.vx = 0; }
+  if (ZAP_KNOCK.includes(best.kind)) { s.stats.knocked++; best.done = true; best.knocked = 0; best.vx = 0; }
   else { best.done = true; best.zapped = 0; best.fired = true; }
   s.pops.push({ x: best.x, y: best.y - 8, text: "+Zack!", t: 0 });
+}
+
+function addStreak(s: State) {
+  s.streak++;
+  s.stats.bestStreak = Math.max(s.stats.bestStreak, s.streak);
 }
 
 function breakStreak(s: State) {
@@ -1063,19 +1223,31 @@ function levelUp(s: State) {
   if (lv <= s.level) return;
   s.level = lv;
   s.banner = 0;
+  // Tour geschafft: Erst kommt das Postamt, die Einblendung folgt nach der Pause dort.
+  if (lv === MAX_LEVEL + 1) {
+    s.banner = BANNER_SECS;
+    s.things.push({ kind: "office", x: W + 20, y: GROUND - 120, w: 170, h: 120, done: false, vx: 0 });
+  }
 }
 
-function damage(s: State, x: number, y: number, text: string) {
+function damage(s: State, x: number, y: number, text: string, cause: Kind) {
   if (s.shield > 0 || s.god) return;
   s.pops.push({ x, y, text, t: 0 });
   if (s.hurt > 0) return;
   breakStreak(s);
   s.hearts--;
   s.hurt = HURT_SECS;
-  if (s.hearts <= 0) {
-    s.phase = "over";
-    s.best = Math.max(s.best, s.delivered);
-  }
+  s.stats.hits++;
+  s.stats.cause = cause;
+  if (s.hearts <= 0) finish(s);
+}
+
+/** Runde beenden und den Rekord merken, außer der Godmode war an. */
+export function finish(s: State) {
+  s.phase = "over";
+  s.overFor = 0;
+  s.record = !s.cheated && s.delivered > s.best;
+  if (s.record) s.best = s.delivered;
 }
 
 // ---------- Zeichnen ----------
@@ -1089,6 +1261,14 @@ export function cometTarget(s: State, th: Thing): number {
 export interface Palette { accent: string; text: string; pane: string; muted: string }
 export interface Game {
   press(): void; release(): void; togglePause(): void; destroy(): void;
+  /** Anhalten, falls gerade gespielt wird (Fensterwechsel). */
+  pause(): void;
+  /** Schnell fallen. */
+  dive(): void;
+  /** Läuft oder pausiert gerade eine Runde? */
+  busy(): boolean;
+  /** Schalter auf dem Start- und Endbildschirm. */
+  act(id: ChipId): void;
   /** Figur wechseln (nur vor dem Start und nach Spielende). */
   switchHero(dir?: number): void;
   /** Klick auf eine Figur der Auswahl (Spielkoordinaten); true, wenn getroffen. */
@@ -1113,9 +1293,6 @@ export function tapCounter(n = GOD_TAPS, gap = GOD_GAP) {
   };
 }
 
-const BEST_KEY = "briefkarsten.minigame.best";
-const HERO_KEY = "briefkarsten.minigame.hero";
-
 /** Auswahl auf dem Start- und Endbildschirm: Mittelpunkte der Figuren, nebeneinander zentriert. */
 const PICK_Y = 128;
 const PICK_GAP = 130;
@@ -1133,6 +1310,23 @@ export function heroAt(x: number, y: number): Hero | null {
   const i = HEROES.findIndex((_, i) => Math.abs(x - pickX(i)) < 50);
   return i < 0 ? null : HEROES[i].id;
 }
+/** Schalter unter der Überschrift: Tagestour, Mütze, Klang und Erfolge. */
+export type ChipId = "tour" | "cap" | "sound" | "awards";
+const CHIP_Y = 78, CHIP_H = 22;
+/** Was neben dem Spielstand angezeigt wird. */
+export interface View { meta: Meta; tour: boolean; showAwards: boolean; toast: { text: string; t: number } | null; calm: boolean }
+function chips(ctx: CanvasRenderingContext2D, v: View): { id: ChipId; key: string; label: string; on: boolean; x: number; w: number }[] {
+  const list: { id: ChipId; key: string; label: string; on: boolean }[] = [
+    { id: "tour", key: "T", label: v.tour ? "Tagestour" : "Freie Runde", on: v.tour },
+    { id: "cap", key: "M", label: capOf(v.meta.cap).name, on: v.meta.cap !== "post" },
+    { id: "sound", key: "K", label: v.meta.sound ? "Klang an" : "Klang aus", on: v.meta.sound },
+    { id: "awards", key: "E", label: `Erfolge ${v.meta.awards.length}/${AWARDS.length}`, on: v.showAwards },
+  ];
+  ctx.font = "600 12px system-ui, sans-serif";
+  const sized = list.map((c) => ({ ...c, w: 38 + ctx.measureText(c.label).width }));
+  let x = (W - sized.reduce((n, c) => n + c.w + 8, -8)) / 2;
+  return sized.map((c) => { const at = x; x += c.w + 8; return { ...c, x: at }; });
+}
 const choosing = (s: State) => s.phase === "start" || s.phase === "over";
 
 export function createGame(canvas: HTMLCanvasElement, pal: Palette): Game {
@@ -1148,55 +1342,116 @@ export function createGame(canvas: HTMLCanvasElement, pal: Palette): Game {
   fit();
   const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
   ro?.observe(canvas);
-  const saved = localStorage.getItem(HERO_KEY);
-  const known = HEROES.find((h) => h.id === saved)?.id ?? "karsten";
-  let s = newState(Number(localStorage.getItem(BEST_KEY)) || 0, known);
+  const meta = loadMeta();
+  const sound = createSound();
+  const still = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+  const view: View = { meta, tour: false, showAwards: false, toast: null, calm: false };
   let god = false;
-  const fresh = () => { const n = newState(s.best, s.hero); n.god = god; return n; };
-  const setHero = (h: Hero) => { s.hero = h; localStorage.setItem(HERO_KEY, h); };
+  const fresh = () => {
+    const day = dayKey();
+    const n = view.tour ? newTour(day, meta.tour.day === day ? meta.tour.best : 0, meta.hero) : newState(meta.best, meta.hero);
+    n.god = god;
+    n.cap = meta.cap;
+    return n;
+  };
+  let s = fresh();
+  const setHero = (h: Hero) => { s.hero = h; meta.hero = h; saveMeta(meta); };
+  /** Neue Erfolge sofort sichern und kurz einblenden. */
+  const reward = () => {
+    const got = awardsFor(s, meta.awards);
+    if (!got.length) return;
+    meta.awards.push(...got);
+    const a = AWARDS.find((x) => x.id === got[got.length - 1])!;
+    view.toast = { text: `Erfolg: ${a.name} · neu: ${capOf(a.cap).name}`, t: 0 };
+    saveMeta(meta);
+  };
   let last = performance.now();
   let raf = 0;
 
   const frame = (now: number) => {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    const before = s.phase;
+    const before = snapshot(s);
     step(s, dt);
-    if (before === "run" && s.phase === "over" && !s.god) localStorage.setItem(BEST_KEY, String(s.best));
-    draw(ctx, s, pal);
+    if (before.phase === "run") {
+      reward();
+      if (s.phase === "over") { recordRound(meta, s); saveMeta(meta); }
+      const tone = meta.sound ? toneFor(before, snapshot(s)) : null;
+      if (tone) sound.play(tone);
+    }
+    if (view.toast && (view.toast.t += dt) > TOAST_SECS) view.toast = null;
+    view.calm = !!still?.matches;
+    draw(ctx, s, pal, view);
     raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);
 
+  const act = (id: ChipId) => {
+    if (!choosing(s)) return;
+    if (id === "tour") {
+      view.tour = !view.tour;
+      // Zurück zum Startbildschirm, damit Rekord und Überschrift zur gewählten Runde passen.
+      s = fresh();
+    } else if (id === "cap") s.cap = meta.cap = nextCap(meta.cap, meta.awards);
+    else if (id === "sound") { meta.sound = !meta.sound; if (meta.sound) sound.play("point"); }
+    else view.showAwards = !view.showAwards;
+    saveMeta(meta);
+  };
+
   return {
     press() {
-      if (s.phase === "start") s.phase = "run";
-      else if (s.phase === "over") { s = fresh(); s.phase = "run"; }
-      else if (s.phase === "pause") s.phase = "run";
+      if (view.showAwards) { view.showAwards = false; return; }
+      if (s.phase === "over") {
+        // Wer beim letzten Treffer gerade springt, soll das Ergebnis noch sehen.
+        if ((s.overFor ?? 0) < RESTART_LOCK) return;
+        s = fresh();
+      }
+      s.phase = "run";
+      const grounded = !s.jumping || !s.doubled;
       jump(s);
+      if (meta.sound && grounded && s.jumping) sound.play("jump");
     },
     release() { release(s); },
+    dive() { dive(s); },
+    pause() { if (s.phase === "run") s.phase = "pause"; },
+    busy: () => s.phase === "run" || s.phase === "pause",
     togglePause() {
       if (s.phase === "run") s.phase = "pause";
       else if (s.phase === "pause") s.phase = "run";
     },
-    destroy() { cancelAnimationFrame(raf); ro?.disconnect(); },
-    switchHero(dir = 1) { if (choosing(s)) setHero(nextHero(s.hero, dir)); },
+    destroy() {
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
+      sound.destroy();
+      // Mitten in der Runde geschlossen: Der Stand zählt trotzdem.
+      if (s.phase === "run" || s.phase === "pause") { finish(s); recordRound(meta, s); saveMeta(meta); }
+    },
+    act,
+    switchHero(dir = 1) { if (choosing(s) && !view.showAwards) setHero(nextHero(s.hero, dir)); },
     toggleGod() { god = !god; s.god = god; return god; },
     pick(x, y) {
-      const h = choosing(s) ? heroAt(x, y) : null;
+      if (!choosing(s)) return false;
+      if (view.showAwards) { view.showAwards = false; return true; }
+      const chip = y >= CHIP_Y && y <= CHIP_Y + CHIP_H ? chips(ctx, view).find((c) => x >= c.x && x <= c.x + c.w) : undefined;
+      if (chip) { act(chip.id); return true; }
+      const h = heroAt(x, y);
       if (h) setHero(h);
       return !!h;
     },
   };
 }
 
-export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
+/** So lange steht ein neuer Erfolg unten im Bild. */
+const TOAST_SECS = 3.5;
+
+export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette, view?: View) {
   const dark = isDark(pal.pane);
+  // „Weniger Bewegung“ im System: kein Kippen, Wackeln, Drehen, Wetterleuchten und Blinken.
+  const still = view?.calm ?? false;
   // Vergiftet: Die Welt schwankt und wabert (Anzeige oben bleibt ruhig). Klingt zum Ende hin ab.
   const trip = poisonStrength(s);
   ctx.save();
-  if (trip > 0) {
+  if (trip > 0 && !still) {
     ctx.translate(W / 2, H / 2);
     ctx.rotate(Math.sin(s.t * 2.3) * 0.035 * trip);
     // Leicht vergrößert, damit beim Kippen keine leeren Ränder sichtbar werden.
@@ -1205,12 +1460,12 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     ctx.translate(-W / 2 + Math.sin(s.t * 1.7) * 10 * trip, -H / 2 + Math.cos(s.t * 2.1) * 5 * trip);
   }
   // Erdbeben: Die ganze Welt wackelt kurz.
-  if (s.shake) {
+  if (s.shake && !still) {
     const k = Math.min(1, s.shake / QUAKE_SHAKE) * 5;
     ctx.translate(Math.sin(s.t * 71) * k, Math.cos(s.t * 53) * k * 0.6);
   }
   // Tornado: Das Bild dreht und verzieht sich, klingt langsam ab.
-  const swirl = s.swirl ? s.swirl / TORNADO_SWIRL : 0;
+  const swirl = s.swirl && !still ? s.swirl / TORNADO_SWIRL : 0;
   if (swirl > 0) {
     ctx.translate(W / 2, H / 2);
     ctx.rotate(Math.sin(s.t * 7) * 0.08 * swirl);
@@ -1234,7 +1489,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.fillRect(-20, -20, W + 40, H + 40);
   if (space) drawStars(ctx, s);
   // Wetterleuchten ab dem Gewitter.
-  if (weather === "storm" && s.level >= UNLOCK.thunder && Math.sin(s.t * 1.3) > 0.97) {
+  if (!still && weather === "storm" && s.level >= UNLOCK.thunder && Math.sin(s.t * 1.3) > 0.97) {
     ctx.fillStyle = "rgba(220,230,255,0.25)";
     ctx.fillRect(0, 0, W, GROUND);
   }
@@ -1325,6 +1580,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     else if (th.kind === "ufo") drawUfo(ctx, th, s.t, robotGlow(th, UFO_CHARGE));
     else if (th.kind === "tornado") drawTornado(ctx, th, s.t);
     else if (th.kind === "blackhole") drawBlackhole(ctx, th, s.t);
+    else if (th.kind === "office") drawOffice(ctx, th, dark);
     else if (th.kind === "dust") { /* Staubwand kommt erst nach allen Dingen. */ }
     else drawFence(ctx, th, dark);
     if (fallen) ctx.restore();
@@ -1341,7 +1597,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     ctx.fill();
   }
 
-  if (!(s.hurt > 0 && Math.floor(s.hurt * 12) % 2)) {
+  if (still && s.hurt > 0) ctx.globalAlpha = 0.55;
+  if (still || !(s.hurt > 0 && Math.floor(s.hurt * 12) % 2)) {
     if (s.fell !== undefined) {
       // Halb im Gully versunken.
       ctx.save();
@@ -1362,6 +1619,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     // Geschenke obendrauf.
     for (let i = 0; i < (s.gifts ?? 0); i++) drawGift(ctx, PX + PW - 3, s.y + 16 - (s.carrying + i) * 10, 12, 10, i);
   }
+  ctx.globalAlpha = 1;
   for (const b of s.bolts ?? []) drawZapBolt(ctx, PX + PW / 2, s.y + 18, b.x, b.y, 1 - b.t / 0.25, s.t);
   // Ausrufezeichen über dem Postboten, kurz bevor ein Verfolger von hinten auftaucht.
   // Wütender Senior: Ausrufezeichen kurz bevor er den Rollator wirft.
@@ -1378,7 +1636,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     ctx.fillText("!", PX + 12, s.y - 17 + bob);
   }
   ctx.restore();
-  if (trip > 0) drawTrip(ctx, s, trip);
+  if (trip > 0) drawTrip(ctx, s, still ? trip * 0.3 : trip);
   if (swirl > 0) drawSwirl(ctx, s, swirl);
 
   ctx.font = "bold 14px system-ui, sans-serif";
@@ -1393,11 +1651,18 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
       ctx.restore();
       continue;
     }
-    ctx.fillStyle = p.text.startsWith("+") ? pal.accent : "#d13438";
+    // Umrandet, damit der Text auch vor Häusern, Feuer und dunklem Himmel lesbar bleibt.
+    const night = dark || volcano, good = p.text.startsWith("+");
+    ctx.lineWidth = 3.5;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = night ? "rgba(12,14,22,0.9)" : "rgba(255,255,255,0.95)";
+    ctx.strokeText(p.text, p.x + 12, p.y - p.t * 30);
+    ctx.fillStyle = good ? (night ? "#ffd84a" : pal.accent) : night ? "#ff9aa2" : "#c42b1c";
     ctx.fillText(p.text, p.x + 12, p.y - p.t * 30);
   }
   ctx.globalAlpha = 1;
   if (s.shout) drawShout(ctx, s.shout.text, s.shout.t);
+  if (s.rest) drawArrival(ctx, s, still);
 
   // Anzeige
   ctx.textAlign = "left";
@@ -1407,16 +1672,16 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   ctx.fillText(mail, 14, 24);
   let counterX = 14 + ctx.measureText(mail).width + 22;
   ctx.textAlign = "right";
-  ctx.fillStyle = "#d13438";
+  ctx.fillStyle = dark || volcano ? "#ff6b75" : "#d13438";
   ctx.fillText("♥".repeat(Math.max(0, s.hearts)) + "♡".repeat(HEARTS - Math.max(0, s.hearts)), W - 14, 24);
   ctx.fillStyle = dark || volcano ? "#f0f0f0" : "#242424";
   ctx.font = "12px system-ui, sans-serif";
-  ctx.fillText(`Rekord ${s.best}`, W - 14, 42);
+  ctx.fillText(`${s.tour ? "Tagesrekord" : "Rekord"} ${s.best}`, W - 14, 42);
   ctx.textAlign = "left";
   ctx.fillText(`Stufe ${s.level}`, 14, 42);
   // Zeile darunter (Stufe, Serie) endet hier; die Meterangaben unter den Zählern dürfen sie nicht überdecken.
   ctx.font = "bold 12px system-ui, sans-serif";
-  const serieEnd = 74 + (bonusActive(s) ? ctx.measureText(`Bonus ×2 · Serie ${s.streak}`).width : s.streak > 0 ? ctx.measureText(`Serie ${s.streak}/${BONUS_AFTER}`).width : -60);
+  const serieEnd = 74 + (bonusActive(s) ? ctx.measureText(`Bonus ×2 · Serie ${s.streak}`).width : s.streak > 0 ? ctx.measureText(`Serie ${s.streak}/${bonusAfter(s)}`).width : -60);
   counterX = Math.max(counterX, serieEnd + 16);
   // Zähler für Pakete und Geschenke, darunter die Entfernung zum nächsten Paketkasten/Weihnachtsmann.
   const lightHud = dark || volcano;
@@ -1441,6 +1706,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
   // Mitte oben: Zustände und Godmode untereinander.
   const notes: [string, string][] = [];
   if (s.poison > 0) notes.push([`Vergiftet: kein Doppelsprung (${Math.ceil(s.poison)} s)`, "#3fae49"]);
+  if (s.shield > 0) notes.push([`Postrüstung: ${Math.ceil(s.shield)} s`, dark || volcano ? "#ffd84a" : "#7a5c00"]);
   if (s.zap) notes.push([`Blitzkraft: ${Math.ceil(s.zap)} s`, "#4fb4ff"]);
   if (s.frozen) notes.push([`Eingefroren: kein Sprung (${Math.ceil(s.frozen)} s)`, "#9fdcff"]);
   if (s.god) notes.push(["Godmode", dark || volcano ? "rgba(240,240,240,0.6)" : "rgba(36,36,36,0.6)"]);
@@ -1456,7 +1722,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     ctx.font = "bold 12px system-ui, sans-serif";
     ctx.fillText(`Bonus ×2 · Serie ${s.streak}`, 74, 42);
   } else if (s.streak > 0) {
-    ctx.fillText(`Serie ${s.streak}/${BONUS_AFTER}`, 74, 42);
+    ctx.fillText(`Serie ${s.streak}/${bonusAfter(s)}`, 74, 42);
   }
 
   // Aufstieg: einblenden, was neu dazukommt (Symbol und kurzes Wort).
@@ -1471,33 +1737,180 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, pal: Palette) {
     if (s.phase === "pause") {
       ctx.font = "bold 24px system-ui, sans-serif";
       ctx.fillText("Pause", W / 2, 58);
-      drawKeyHelp(ctx, pal, dark, 92);
+      drawKeyHelp(ctx, pal, dark, 82);
       ctx.font = "600 15px system-ui, sans-serif";
       ctx.fillStyle = pal.accent;
       ctx.textAlign = "center";
       ctx.fillText("Leertaste oder P: weiter", W / 2, 262);
     } else {
       ctx.font = "bold 22px system-ui, sans-serif";
-      const title = s.phase === "start" ? heroTitle(s.hero)
+      const title = s.phase === "start" ? (s.tour ? `Tagestour vom ${s.tour.split("-").reverse().join(".")}` : heroTitle(s.hero))
         : `Feierabend! ${s.delivered} ${s.delivered === 1 ? "Punkt" : "Punkte"} auf Stufe ${s.level}`;
       ctx.fillText(title, W / 2, 40);
       ctx.font = "14px system-ui, sans-serif";
       const sub = s.phase === "start"
-        ? "Spring an die Briefkästen, um Briefe einzuwerfen. Später kommen Pakete und neue Gegner dazu."
-        : s.delivered >= s.best && s.delivered > 0 ? "Neuer Rekord!" : `Rekord: ${s.best}`;
+        ? (s.tour ? `Heute bekommen alle dieselbe Strecke. Dein Tagesrekord: ${s.best}` : `Spring an die Briefkästen. Deine Stärke: ${HEROES.find((h) => h.id === s.hero)!.perk}.`)
+        : s.cheated ? "Mit Godmode gespielt, zählt nicht für Rekorde." : s.record ? (s.tour ? "Neuer Tagesrekord!" : "Neuer Rekord!") : `${s.tour ? "Tagesrekord" : "Rekord"}: ${s.best}`;
       ctx.fillText(sub, W / 2, 64);
       if (pick) drawHeroPicker(ctx, s, pal, dark);
+      if (view) drawChips(ctx, view, pal, dark);
+      if (s.phase === "over") drawResult(ctx, s, dark);
+      if (view?.meta.top.length) drawTop(ctx, view.meta, dark);
+      ctx.textAlign = "center";
       ctx.font = "600 15px system-ui, sans-serif";
       ctx.fillStyle = pal.accent;
       ctx.fillText(s.phase === "over" ? "Leertaste: neue Runde" : "Leertaste: los geht's", W / 2, 230);
       drawKeyRow(ctx, dark, 248, [
-        [["Leertaste"], "springen, halten = höher, in der Luft = Doppelsprung"],
+        [["Leertaste"], "springen, in der Luft: Doppelsprung"],
+        [["↓"], "schnell fallen"],
         [["←", "→"], "Figur"],
         [["P"], "Pause"],
         [["Esc"], "Schließen"],
       ]);
     }
   }
+  if (view?.showAwards && choosing(s)) drawAwards(ctx, view.meta, pal, dark);
+  if (view?.toast) drawToast(ctx, view.toast);
+}
+
+/** Wie die Dinge heißen, an denen eine Runde scheitern kann. */
+const CAUSES: Partial<Record<Kind, string>> = {
+  dog: "Hund", fence: "Zaun", senior: "Senior", rollator: "Rollator", car: "Auto", manhole: "Gully", chaser: "Verfolger", thief: "Dieb",
+  monitor: "Elektroschrott", bluescreen: "Bluescreen", lava: "Lava", comet: "Komet", robot: "Kampfroboter", laser: "Laser",
+  quake: "Erdspalte", debris: "Sturmtrümmer", cloud: "Blitz", scorch: "Strompfütze", hail: "Hagel", ufo: "Ufo", boulder: "Felsbrocken", blackhole: "Schwarzes Loch",
+};
+export const causeName = (k: Kind) => CAUSES[k] ?? "Pech";
+
+function drawChips(ctx: CanvasRenderingContext2D, v: View, pal: Palette, dark: boolean) {
+  for (const c of chips(ctx, v)) {
+    ctx.fillStyle = dark ? "rgba(255,255,255,0.1)" : "rgba(255,255,255,0.95)";
+    ctx.strokeStyle = c.on ? pal.accent : dark ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.18)";
+    ctx.lineWidth = c.on ? 2 : 1;
+    ctx.beginPath(); ctx.roundRect(c.x, CHIP_Y, c.w, CHIP_H, 11); ctx.fill(); ctx.stroke();
+    ctx.textAlign = "left";
+    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.fillStyle = dark ? "#a8a8a8" : "#6a6a6a";
+    ctx.fillText(c.key, c.x + 10, CHIP_Y + 15);
+    ctx.fillStyle = dark ? "#f0f0f0" : "#242424";
+    ctx.fillText(c.label, c.x + 26, CHIP_Y + 15);
+  }
+}
+
+/** Kleine Tabelle auf dem Endbildschirm: Überschrift, darunter Zeilen mit Wert rechts. */
+function drawTable(ctx: CanvasRenderingContext2D, x: number, w: number, title: string, rows: [string, string][], dark: boolean) {
+  ctx.textAlign = "left";
+  ctx.font = "600 13px system-ui, sans-serif";
+  ctx.fillStyle = dark ? "#ffffff" : "#242424";
+  ctx.fillText(title, x, 118);
+  ctx.font = "12px system-ui, sans-serif";
+  rows.forEach(([a, b], i) => {
+    const y = 137 + i * 16;
+    ctx.textAlign = "left"; ctx.fillStyle = dark ? "#c8c8c8" : "#4a4a4a"; ctx.fillText(a, x, y);
+    ctx.textAlign = "right"; ctx.fillStyle = dark ? "#ffffff" : "#242424"; ctx.fillText(b, x + w, y);
+  });
+}
+
+function drawResult(ctx: CanvasRenderingContext2D, s: State, dark: boolean) {
+  const st = s.stats;
+  drawTable(ctx, 16, 150, "Diese Runde", [
+    ["Briefe", String(st.boxes)], ["Pakete, Geschenke", String(st.parcels + st.gifts)], ["Längste Serie", String(st.bestStreak)],
+    ["Umgehauen", String(st.knocked)], ["Ende durch", st.cause ? causeName(st.cause) : "Feierabend"],
+  ], dark);
+}
+
+function drawTop(ctx: CanvasRenderingContext2D, m: Meta, dark: boolean) {
+  drawTable(ctx, W - 166, 150, "Beste freie Runden", m.top.map((r, i) => [`${i + 1}.  ${r.day.slice(8)}.${r.day.slice(5, 7)}. · Stufe ${r.level}`, String(r.points)]), dark);
+}
+
+/** Liste aller Erfolge mit ihren Mützen. */
+function drawAwards(ctx: CanvasRenderingContext2D, m: Meta, pal: Palette, dark: boolean) {
+  ctx.fillStyle = dark ? "#1b1f27" : "#ffffff";
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = "center";
+  ctx.font = "bold 20px system-ui, sans-serif";
+  ctx.fillStyle = dark ? "#ffffff" : "#242424";
+  ctx.fillText(`Erfolge ${m.awards.length}/${AWARDS.length}`, W / 2, 32);
+  AWARDS.forEach((a, i) => {
+    const have = m.awards.includes(a.id), x = 24 + (i % 3) * 242, y = 52 + Math.floor(i / 3) * 64;
+    ctx.fillStyle = have ? (dark ? "#22382a" : "#e6f5e7") : dark ? "#262b35" : "#f2f3f5";
+    ctx.beginPath(); ctx.roundRect(x, y, 228, 56, 10); ctx.fill();
+    ctx.save();
+    if (!have) ctx.globalAlpha = 0.35;
+    drawCap(ctx, a.cap, x + 6, y + 28);
+    ctx.restore();
+    ctx.textAlign = "left";
+    ctx.fillStyle = dark ? "#ffffff" : "#242424";
+    ctx.font = "600 13px system-ui, sans-serif";
+    ctx.fillText(a.name, x + 42, y + 18);
+    ctx.font = "11px system-ui, sans-serif";
+    ctx.fillStyle = dark ? "#c8c8c8" : "#4a4a4a";
+    ctx.fillText(a.hint, x + 42, y + 33, 180);
+    ctx.fillText(have ? `${capOf(a.cap).name} ✓` : `schaltet ${capOf(a.cap).name} frei`, x + 42, y + 47, 180);
+  });
+  ctx.textAlign = "center";
+  ctx.font = "600 14px system-ui, sans-serif";
+  ctx.fillStyle = pal.accent;
+  ctx.fillText("E oder Leertaste: zurück", W / 2, 266);
+}
+
+function drawToast(ctx: CanvasRenderingContext2D, toast: { text: string; t: number }) {
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, toast.t * 5, (TOAST_SECS - toast.t) * 2);
+  ctx.font = "600 13px system-ui, sans-serif";
+  const w = ctx.measureText(toast.text).width + 28;
+  ctx.fillStyle = "rgba(20,24,32,0.92)";
+  ctx.beginPath(); ctx.roundRect((W - w) / 2, H - 34, w, 26, 13); ctx.fill();
+  ctx.fillStyle = "#ffd84a";
+  ctx.textAlign = "center";
+  ctx.fillText(toast.text, W / 2, H - 16.5);
+  ctx.restore();
+}
+
+/** Postamt nach Stufe 20: gelbes Haus mit Posthorn, Uhr und offener Tür. */
+function drawOffice(ctx: CanvasRenderingContext2D, th: Thing, dark: boolean) {
+  const { x, y, w } = th, mid = x + w / 2;
+  ctx.fillStyle = dark ? "#d9ab00" : "#ffcc00";
+  ctx.fillRect(x, y + 24, w, th.h - 24);
+  ctx.fillStyle = "#5b3a1e";
+  ctx.beginPath(); ctx.moveTo(x - 10, y + 24); ctx.lineTo(mid, y - 16); ctx.lineTo(x + w + 10, y + 24); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath(); ctx.arc(mid, y + 9, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#2b2b3a"; ctx.lineWidth = 1.5;
+  // Fünf Uhr: Feierabend.
+  ctx.beginPath(); ctx.moveTo(mid, y + 2); ctx.lineTo(mid, y + 9); ctx.lineTo(mid + 2.5, y + 13.5); ctx.stroke();
+  ctx.fillStyle = "#2b2b3a";
+  ctx.font = "bold 15px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("POSTAMT", mid, y + 44);
+  for (const wx of [x + 16, x + w - 44]) {
+    ctx.fillStyle = "#fff3c4"; ctx.fillRect(wx, y + 58, 28, 26);
+    ctx.strokeStyle = "#5b3a1e"; ctx.lineWidth = 2; ctx.strokeRect(wx, y + 58, 28, 26);
+  }
+  ctx.fillStyle = "#3a2412"; ctx.fillRect(mid - 19, y + 60, 38, 60);
+  ctx.fillStyle = "#ffe9a6"; ctx.fillRect(mid - 15, y + 64, 30, 56);
+}
+
+/** Pause am Postamt: Konfetti und Bonus. */
+function drawArrival(ctx: CanvasRenderingContext2D, s: State, still: boolean) {
+  const t = OFFICE_SECS - s.rest!;
+  const colors = ["#ffcc00", "#d13438", "#1f6feb", "#3fae49", "#ffffff"];
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, t * 4, s.rest! * 3);
+  for (let i = 0; i < 70; i++) {
+    ctx.fillStyle = colors[i % colors.length];
+    ctx.fillRect((i * 137) % W + (still ? 0 : Math.sin(t * 3 + i) * 8), ((i * 59) % H + (still ? 0 : t * (50 + (i % 4) * 20))) % GROUND, 5, 4);
+  }
+  ctx.fillStyle = "rgba(20,24,32,0.88)";
+  ctx.beginPath(); ctx.roundRect(W / 2 - 80, 62, 340, 84, 12); ctx.fill();
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffd84a";
+  ctx.font = "bold 24px system-ui, sans-serif";
+  ctx.fillText("Tour geschafft!", W / 2 + 90, 94);
+  ctx.fillStyle = "#f0f0f0";
+  ctx.font = "14px system-ui, sans-serif";
+  ctx.fillText(`${s.hearts} × ♥ = +${s.officeBonus} Punkte`, W / 2 + 90, 116);
+  ctx.fillText("Gleich geht es endlos weiter.", W / 2 + 90, 135);
+  ctx.restore();
 }
 
 /** Eine Taste als kleine Kappe; gibt die Breite zurück. */
@@ -1547,14 +1960,15 @@ function drawKeyHelp(ctx: CanvasRenderingContext2D, pal: Palette, dark: boolean,
     [["Leertaste"], "Springen (auch ↑ oder W, Klick ins Spiel)"],
     [["Leertaste"], "gedrückt halten: höher springen"],
     [["Leertaste"], "in der Luft nochmal: Doppelsprung"],
+    [["↓"], "in der Luft: schnell fallen (auch S)"],
     [["P"], "Pause und weiter"],
     [["Esc"], "Spiel schließen"],
   ];
   const left = W / 2 - 170;
   ctx.fillStyle = dark ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.85)";
   ctx.strokeStyle = dark ? "rgba(255,255,255,0.15)" : "rgba(0,0,0,0.1)";
-  ctx.beginPath(); ctx.roundRect(left - 20, y - 12, 380, rows.length * 28 + 16, 12); ctx.fill(); ctx.stroke();
-  rows.forEach((r, i) => drawKeyItem(ctx, dark, left, y + i * 28, r));
+  ctx.beginPath(); ctx.roundRect(left - 20, y - 12, 380, rows.length * 26 + 16, 12); ctx.fill(); ctx.stroke();
+  rows.forEach((r, i) => drawKeyItem(ctx, dark, left, y + i * 26, r));
   void pal;
 }
 
@@ -1579,7 +1993,13 @@ function drawHeroPicker(ctx: CanvasRenderingContext2D, s: State, pal: Palette, d
 }
 
 function drawPostman(ctx: CanvasRenderingContext2D, s: State, pal: Palette, x = PX, y = s.y, hero: Hero = s.hero) {
-  if (hero === "bot") { drawBot(ctx, s, x, y); drawArmor(ctx, s, x, y); return; }
+  if (hero === "bot") {
+    drawBot(ctx, s, x, y);
+    // Der Briefbot trägt von Haus aus keine Mütze.
+    if (s.cap && s.cap !== "post") drawCap(ctx, s.cap, x, y - 2);
+    drawArmor(ctx, s, x, y);
+    return;
+  }
   const run = s.phase === "run" && !s.jumping ? Math.sin(s.t * 18) : 0;
   const her = hero === "kerstin";
   // Briefkerstin: Pferdeschwanz hinter dem Kopf, wippt beim Laufen.
@@ -1615,9 +2035,6 @@ function drawPostman(ctx: CanvasRenderingContext2D, s: State, pal: Palette, x = 
   // Kopf und Mütze
   ctx.fillStyle = sick ? "#9bdc7a" : "#f2c9a0";
   ctx.beginPath(); ctx.arc(x + 13, y + 8, 7, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#ffcc00";
-  ctx.fillRect(x + 5, y - 1, 16, 5);
-  ctx.fillRect(x + 15, y + 2, 9, 2);
   ctx.fillStyle = "#2b2b3a";
   ctx.fillRect(x + 16, y + 7, 2, 2);
   if (her) {
@@ -1627,6 +2044,7 @@ function drawPostman(ctx: CanvasRenderingContext2D, s: State, pal: Palette, x = 
     ctx.fillStyle = sick ? "#7cc760" : "#e89a8c";
     ctx.beginPath(); ctx.arc(x + 15, y + 11, 1.6, 0, Math.PI * 2); ctx.fill();
   }
+  drawCap(ctx, s.cap ?? "post", x, y);
   drawArmor(ctx, s, x, y);
 }
 
@@ -1875,6 +2293,14 @@ export const NEWS: Record<number, { icon: NewsIcon; label: string; hint: string;
   [UNLOCK.blackhole]: [{ icon: "blackhole", label: "Schwarzes Loch", hint: "schwache Schwerkraft, nicht hineinspringen" }],
 };
 
+/** Einblendung je Stufe. In der Endlosrunde steht jeweils eine Katastrophe im Mittelpunkt. */
+export function newsFor(level: number): (typeof NEWS)[number] {
+  if (!isEndless(level)) return NEWS[level] ?? [];
+  if (level === MAX_LEVEL + 1) return [{ icon: "robot", label: "Endlosrunde", hint: "alle Gegner zugleich, jede Stufe schwerer" }];
+  const star = featuredKind(level);
+  return Object.values(NEWS).flat().filter((n) => n.icon === star).slice(0, 1);
+}
+
 const ICON = 28;
 
 /** Einblendung „Stufe n“: je Neuheit Symbol, Name und darunter ein kurzer Hinweis;
@@ -1883,7 +2309,7 @@ function drawBanner(ctx: CanvasRenderingContext2D, s: State, pal: Palette, dark:
   const left = BANNER_SECS - s.banner;
   ctx.save();
   ctx.globalAlpha = Math.min(1, s.banner * 4, left * 2.5);
-  const news = NEWS[s.level] ?? [];
+  const news = newsFor(s.level);
   const LABEL = "600 14px system-ui, sans-serif", HINT = "12px system-ui, sans-serif";
   const textW = (n: { label: string; hint: string }) => {
     ctx.font = LABEL; const a = ctx.measureText(n.label).width;
@@ -1904,7 +2330,7 @@ function drawBanner(ctx: CanvasRenderingContext2D, s: State, pal: Palette, dark:
   ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 12); ctx.stroke();
   ctx.textAlign = "center";
-  ctx.fillStyle = pal.accent;
+  ctx.fillStyle = dark ? "#ffffff" : pal.accent;
   ctx.font = "bold 22px system-ui, sans-serif";
   ctx.fillText(`Stufe ${s.level}`, W / 2, py + 30);
   ctx.textAlign = "left";
@@ -1930,7 +2356,7 @@ function drawBanner(ctx: CanvasRenderingContext2D, s: State, pal: Palette, dark:
     ctx.fillStyle = n.good ? (dark ? "#7fd873" : "#107c10") : (dark ? "#ff99a4" : "#c42b1c");
     ctx.font = LABEL;
     ctx.fillText(n.label, x + ICON + 12, iy + 11);
-    ctx.fillStyle = pal.muted;
+    ctx.fillStyle = dark ? "#d0d0d0" : "#4a4a4a";
     ctx.font = HINT;
     ctx.fillText(n.hint, x + ICON + 12, iy + 27);
   });
@@ -2710,8 +3136,10 @@ function drawComet(ctx: CanvasRenderingContext2D, th: Thing, s: State) {
   ctx.beginPath(); ctx.arc(cx + 4 * k, cy - 4 * k, 2.5 * k, 0, Math.PI * 2); ctx.fill();
 }
 
-/** Wetter am Himmel: Sturm auf Stufe 12 bis 14, Schnee auf 15 und 16, Sandsturm auf 17, sonst keins. */
+/** Wetter am Himmel: Sturm auf Stufe 12 bis 14, Schnee auf 15 und 16, Sandsturm auf 17, sonst keins; ab 21 reihum. */
 export function skyWeather(level: number): "storm" | "snow" | "sand" | null {
+  // Endlosrunde: jede Stufe ein anderes Wetter, reihum.
+  if (isEndless(level)) return ([null, "storm", "snow", "sand"] as const)[(beyond(level) - 1) % 4];
   if (level >= UNLOCK.storm && level < UNLOCK.hail) return "storm";
   if (level >= UNLOCK.hail && level < UNLOCK.sand) return "snow";
   if (level >= UNLOCK.sand && level < UNLOCK.ufo) return "sand";

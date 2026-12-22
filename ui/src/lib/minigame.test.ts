@@ -215,7 +215,7 @@ describe("Minispiel: Warnung, Drohnen, Pinguin", () => {
   });
 
   it("Pinguin gibt Postrüstung: kein Schaden, bis sie abläuft", () => {
-    const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
+    const s = newState(0, "kerstin"); s.phase = "run"; s.nextSpawn = 1e9;
     s.things.push({ kind: "tux", x: 110, y: GROUND - 30, w: 24, h: 28, done: false, vx: 0 });
     step(s, 1 / 60);
     expect(s.shield).toBeGreaterThan(SHIELD_SECS - 0.1);
@@ -297,7 +297,8 @@ describe("Minispiel: Warnung, Drohnen, Pinguin", () => {
     expect(spawnTable(UNLOCK.lava).some(([k]) => k === "lava")).toBe(true);
     expect(spawnTable(UNLOCK.comet - 1).some(([k]) => k === "comet")).toBe(false);
     expect(spawnTable(UNLOCK.comet).some(([k]) => k === "comet")).toBe(true);
-    expect(levelFor(LEVEL_SECS * 20)).toBe(MAX_LEVEL);
+    expect(levelFor(LEVEL_SECS * 20 - 0.1)).toBe(MAX_LEVEL);
+    expect(levelFor(LEVEL_SECS * 20)).toBe(MAX_LEVEL + 1);
   });
   it("in die Lavagrube treten kostet ein Herz und schleudert hoch, drüberspringen nicht", () => {
     const s = newState(); s.phase = "run"; s.nextSpawn = 1e9;
