@@ -495,7 +495,31 @@ verschwindet nach gut zwei Sekunden und lässt Boden und Figur frei. Das Spiel b
 schneller als früher. Das Spiel wird auch im großen Fenster in voller
 Bildschirmauflösung gezeichnet und bleibt scharf.
 
-Das Spiel hat 20 Stufen zu je 30 Sekunden. Ab Stufe 11 kommt mit jeder Stufe eine
+In der Luft bringt dich Pfeil nach unten (oder S) schnell wieder auf den Boden. Wechselst du
+das Fenster oder klickst neben das Spiel, hält die Runde an. Schließt du es mitten in der
+Runde, zählt dein Stand trotzdem für Rekord und Bestenliste.
+
+Jede Figur hat eine Stärke: Bei Briefkarsten hält die Postrüstung 8 statt 5 Sekunden,
+Briefkerstin bekommt den Bonus schon nach 7 statt 10 Treffern in Folge, und beim Briefbot
+wirken Giftbriefe nicht.
+
+Auf dem Start- und Endbildschirm gibt es vier Schalter, per Klick oder Taste:
+
+- **T, Tagestour:** Eine Strecke, die an einem Tag bei allen mit derselben Version gleich ist, mit eigenem Tagesrekord.
+  Die Tagestour zählt nicht für den normalen Rekord.
+- **M, Mütze:** Wechselt zwischen den Mützen, die du freigeschaltet hast.
+- **K, Klang:** Kurze Retro-Klänge, ab Werk aus.
+- **E, Erfolge:** Neun Erfolge, zum Beispiel für die Kristall-Echse oder Stufe 10 ohne
+  Treffer. Jeder schaltet eine Mütze frei.
+
+Nach der Runde siehst du Briefe, Pakete und Geschenke, die längste Serie, umgehauene Gegner
+und woran es lag, daneben deine fünf besten freien Runden. Ist im System „weniger Bewegung“
+eingestellt, entfallen Kippen, Wackeln, Drehen, Wetterleuchten und das Blinken nach Treffern.
+
+Das Spiel hat 20 Stufen zu je 30 Sekunden. Danach erreichst du das Postamt und bekommst
+10 Punkte je übrigem Herz. Dann beginnt die Endlosrunde: Ab Stufe 21 kommen alle Gegner und
+Katastrophen zugleich vor, eine davon steht je Stufe im Mittelpunkt, das Wetter wechselt, und
+jede Stufe ist schneller und dichter als die vorige. Ab Stufe 11 kommt mit jeder Stufe eine
 Katastrophe dazu. Sie erscheint gleich nach der Einblendung und auf ihrer Stufe
 besonders oft:
 
@@ -518,7 +542,7 @@ besonders oft:
 - Stufe 20, Schwarzes Loch: Solange es im Bild ist, ist die Schwerkraft viel schwächer.
   Nicht hineinspringen.
 
-Ab Stufe 15 brennen die Häuser nicht mehr. Jede Katastrophe bleibt nur zwei Stufen
+Ab Stufe 15 brennen die Häuser nicht mehr. Bis Stufe 20 bleibt jede Katastrophe nur zwei Stufen
 über ihre eigene hinaus im Spiel, und es sind höchstens drei Gefahren gleichzeitig
 unterwegs. Alle Gegner kommen auf ihrer ersten Stufe am häufigsten und danach
 seltener. Nach einem Treffer bist du 3 Sekunden unverwundbar.
@@ -532,8 +556,8 @@ Weihnachtsmann sind.
 Zum Testen gibt es einen Godmode: Zehnmal hintereinander G drücken (höchstens
 anderthalb Sekunden Pause dazwischen). Oben in der Mitte steht dann dezent
 „Godmode“. Du bekommst keinen Schaden, Diebe klauen nichts, und in den Gully fällst
-du nicht. Der Rekord wird in dieser Zeit nicht gespeichert. Nochmal zehnmal G schaltet
-ihn wieder aus.
+du nicht. Nochmal zehnmal G schaltet ihn wieder aus. Eine Runde, in der er an war, zählt
+weder für Rekorde noch für Erfolge.
 
 ## Outlook-Datendateien (.pst) importieren
 
