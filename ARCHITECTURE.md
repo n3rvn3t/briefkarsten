@@ -58,22 +58,21 @@ briefkarsten/
 Abhängigkeiten zeigen nur nach innen: Protokoll-Crates kennen `mail-core`,
 `src-tauri` setzt alles zusammen. Jedes Crate ist einzeln testbar.
 
-## Briefkarsten Neu
+## Wechsel auf 0.4
 
-Dieser Zweig baut eine eigenständige App, die neben dem bisherigen Briefkarsten läuft. Getrennt
-sind Kennung (`org.briefkarsten.neu` in `tauri.conf.json` und `src-tauri/src/paths.rs`, daraus
-folgen Datenordner und WebView-Profil), Programmname (`briefkarsten-neu`), Dienstname im
-Schlüsselbund (`SERVICE` in `crates/mail-auth/src/secrets.rs`), AppUserModelID, Tray-Kennung und
-Arch-Paket. Die Update-Suche ist aus (`ENABLED` in `src-tauri/src/update.rs`, keine Adressen in
-`tauri.conf.json`), sonst würde das Auto-Update die Testausgabe durch das bisherige Programm
-ersetzen. Liegt die portable EXE im selben Ordner wie die alte `Briefkarsten.exe`, heißen
-Datenordner und Zeiger `data-neu…` statt `data…` (`own` in `paths.rs`).
+0.4 hat dieselbe Kennung (`org.briefkarsten.app`), denselben Programmnamen und denselben Dienstnamen
+im Schlüsselbund wie 0.3.6. Das Setup installiert deshalb über die alte Version, Datenordner und
+Zwischenspeicher gelten weiter. Einstellungen von 0.3.6 erkennt `fromOldDesign`
+(`ui/src/lib/oldsettings.ts`) daran, dass die Tabellenspalten fehlen: Dann übernimmt
+`mergeOldSettings`, was jemand selbst geändert hat, sonst gilt der neue Standard.
 
-**Übernahme aus dem bisherigen Briefkarsten:** Die Oberfläche ruft beim Start `take_over`
-(`src-tauri/src/takeover.rs`). `find` sucht den alten Datenordner: unter Windows über das Symbol,
-das der bisherige Briefkarsten unter `AppUserModelId\org.briefkarsten.app` einträgt (das liegt in
-seinem Datenordner, auch bei einer portablen Kopie), dann im Benutzerprofil und in Ordnern neben der
-EXE. `Engine::take_over` (`engine/takeover.rs`) übernimmt, was fehlt:
+**Übernahme aus der Testausgabe:** 0.4.0-neu1 bis neu5 liefen als „Briefkarsten Neu“ mit eigener
+Kennung (`org.briefkarsten.neu`) daneben. Die Oberfläche ruft beim Start `take_over`
+(`src-tauri/src/takeover.rs`). `find` sucht deren Datenordner: unter Windows über das Symbol, das sie
+unter `AppUserModelId\org.briefkarsten.neu` einträgt (das liegt in ihrem Datenordner, auch bei einer
+portablen Kopie), dann im Benutzerprofil und in Ordnern neben der EXE. Unter Einstellungen › Konten
+lässt sich auch der Ordner einer anderen Kopie wählen. `Engine::take_over` (`engine/takeover.rs`)
+übernimmt, was fehlt:
 
 - Konten, die es hier noch nicht gibt (gleiche Adresse oder gleiche Anmeldung am gleichen Server
   gilt als vorhanden), mit ihrer bisherigen ID, Passwort oder Refresh-Token und der ganzen
@@ -81,20 +80,23 @@ EXE. `Engine::take_over` (`engine/takeover.rs`) übernimmt, was fehlt:
   Den Postausgang leert sie in der Kopie, damit wartende Mails nicht zweimal hinausgehen.
 - Bei vorhandenen Konten nur die Regeln, und nur, wenn es noch keine gibt.
 - Kontakte, Termine, blockierte Absender, den Safe-Browsing-Schlüssel und die eigene Microsoft-App.
-- Einstellungen der Oberfläche aus dem `localStorage` der alten WebView (WebKitGTK: SQLite, WebView2:
-  LevelDB). `mergeOldSettings` (`ui/src/lib/takeover.ts`) ordnet die Konten-IDs zu und ändert nur,
-  was hier noch auf dem Standard steht.
+- Einstellungen der Oberfläche aus dem `localStorage` der anderen WebView (WebKitGTK: SQLite, WebView2:
+  LevelDB). Beim ersten Start gelten die der Testausgabe (`adoptTestSettings`), weil sie die
+  neueren sind; bei einer Übernahme von Hand ändert `mergeOldSettings` nur, was hier noch auf dem
+  Standard steht. Beide ordnen die Konten-IDs zu.
 
-Am alten Bestand ändert sich nichts: `mail_store::snapshot` liest die Datenbank mit `mode=ro` (bei
+Am anderen Bestand ändert sich nichts: `mail_store::snapshot` liest die Datenbank mit `mode=ro` (bei
 leerem Journal zusätzlich `immutable=1`) und kopiert sie über die Backup-Schnittstelle von SQLite,
-auch während das alte Programm läuft; die LevelDB wird vor dem Öffnen kopiert, `OldKeyring` kann
-nicht schreiben. Hat der alte Datenordner einen Tresor, fragt die Oberfläche einmal nach dessen
+auch während das andere Programm läuft; die LevelDB wird vor dem Öffnen kopiert, `ForeignKeyring` kann
+nicht schreiben. Hat der andere Datenordner einen Tresor, fragt die Oberfläche einmal nach dessen
 Master-Passwort. Danach legt `take_over_done` die Datei `takeover.done` an; ein Abbruch vorher
-wiederholt die Übernahme beim nächsten Start, ohne etwas zu verdoppeln.
+wiederholt die Übernahme beim nächsten Start, ohne etwas zu verdoppeln. Wurde eine portable
+Testausgabe im selben Ordner ersetzt, holt `adopt_keyring` vor dem Öffnen ihre Schlüssel und
+Zugangsdaten unter den eigenen Dienstnamen.
 
 ## Portable Windows-Version
 
-Neben MSI/EXE-Installer gibt es eine ZIP-Datei mit `Briefkarsten Neu.exe`. Unter
+Neben MSI/EXE-Installer gibt es eine ZIP-Datei mit `Briefkarsten.exe`. Unter
 Windows ist die EXE immer portabel: Konfiguration und verschlüsselter Cache
 liegen in `data\` neben der EXE (`src-tauri/src/paths.rs`). Ins Benutzerprofil
 geht es nur, wenn der Ordner nicht beschreibbar ist (Programme), der
@@ -747,8 +749,7 @@ wenn es im deutschen oder im englischen Wörterbuch steht. Eigene Wörter liegen
   Sitzung über den Dialog gespeichert wurden. Programme, Skripte, Verknüpfungen,
   Installationspakete und Office-Dateien mit Makros werden nie direkt geöffnet, nur
   gespeichert (`RISKY` in `src-tauri/src/lib.rs`, gleiche Liste in `ui/src/lib/attachments.ts`).
-- **Updates** werden nur installiert, wenn die Signatur zu `src-tauri/updater.pub` passt; in
-  „Briefkarsten Neu“ ist die Update-Suche ausgeschaltet.
+- **Updates** werden nur installiert, wenn die Signatur zu `src-tauri/updater.pub` passt.
 
 ## Google (Gmail) und Microsoft OAuth2
 

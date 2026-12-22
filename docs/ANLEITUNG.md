@@ -2,27 +2,25 @@
 
 Ausführliche Beschreibung der Funktionen. Kurzüberblick: [README](../README.md).
 
-## Briefkarsten Neu
+## Von 0.3.6 auf 0.4
 
-Diese Anleitung beschreibt die Testausgabe „Briefkarsten Neu“ mit dem neuen Design. Sie ist
-eine eigene App: Du kannst sie neben dem bisherigen Briefkarsten installieren und starten.
+Version 0.4 hat ein neues Design und ersetzt 0.3.6: Installiere sie über die alte Version, oder lege
+bei der portablen Ausgabe die neue `Briefkarsten.exe` an die Stelle der alten. Konten, Mails,
+Regeln, Kontakte und Termine bleiben. Von den Einstellungen gilt weiter, was du selbst geändert
+hast; sonst gilt der Standard des neuen Designs.
 
-**Übernahme aus dem bisherigen Briefkarsten:** Beim ersten Start sucht die App nach dem bisherigen
-Briefkarsten und übernimmt Konten mit Anmeldung und gespeicherten Mails, Regeln, Kontakte, Termine,
-blockierte Absender und deine Einstellungen. Eine kurze Meldung sagt, was dazugekommen ist. Konten,
-die du hier schon eingerichtet hast, bleiben, wie sie sind, und werden nicht doppelt angelegt; auch
-schon geänderte Einstellungen gelten weiter. Im bisherigen Briefkarsten ändert sich nichts. Mails,
-die dort im Postausgang warten, bleiben dort und werden auch von dort gesendet.
+**Testausgabe „Briefkarsten Neu“:** Hattest du sie benutzt, holt Briefkarsten beim ersten Start von
+dort, was noch fehlt: Konten mit Anmeldung und Mails, Regeln, Kontakte, Termine, blockierte Absender
+und deine Einstellungen. Eine kurze Meldung sagt, was dazugekommen ist. In der Testausgabe ändert
+sich nichts, danach kannst du sie deinstallieren. Mails, die dort im Postausgang warten, bleiben dort
+und werden auch von dort gesendet.
 
-- Liegen die Zugangsdaten im alten Programm in einem Tresor, fragt die App einmal nach dessen
-  Master-Passwort.
-- Die portable Version für Windows findet die App, sobald der bisherige Briefkarsten auf diesem Rechner
-  einmal gestartet wurde und sein Ordner noch an derselben Stelle liegt.
-- Unter Einstellungen › Konten holt „Aus dem bisherigen Briefkarsten übernehmen …“ später Dazugekommenes
-  nach. Findet die App nichts, wählst du dort den Ordner selbst.
-
-Sind dieselben Konten in beiden Apps eingerichtet und laufen beide gleichzeitig, wenden auch beide
-ihre Regeln an und melden neue Mails.
+- Liegen die Zugangsdaten dort in einem Tresor, fragt die App einmal nach dessen Master-Passwort.
+- Eine portable Testausgabe findet die App, sobald sie auf diesem Rechner einmal gestartet wurde und
+  ihr Ordner noch an derselben Stelle liegt.
+- Unter Einstellungen › Konten holt „Aus einem anderen Briefkarsten übernehmen …“ später
+  Dazugekommenes nach. Findet die App nichts, wählst du dort den Ordner selbst, etwa den einer
+  anderen portablen Kopie.
 
 ## Ansicht
 
@@ -613,7 +611,7 @@ Fenster in den Vordergrund kommt, und alle zwei Minuten.
 ## Portable Windows-Version
 
 Der GitHub-Actions-Build (`.github/workflows/build.yml`) erzeugt
-`Briefkarsten-Neu-portable-windows-x64.zip`: in einen eigenen Ordner entpacken, `Briefkarsten Neu.exe` starten.
+`Briefkarsten-portable-windows-x64.zip`: in einen eigenen Ordner entpacken, `Briefkarsten.exe` starten.
 Die EXE ist immer portabel: Alle Daten liegen in `data\` daneben, eine
 `portable.txt` ist nicht nötig. Unter Einstellungen › Datenschutz lässt sich ein
 anderer Datenordner wählen; Briefkarsten kopiert die Daten beim Neustart dorthin. Beim ersten Start wählt man zwischen Master-Passwort
@@ -624,7 +622,7 @@ die WebView2-Laufzeit, die bei Windows 10 und 11 dabei ist.
 
 Windows zeigt Benachrichtigungen nur für Apps mit registrierter AppUserModelID.
 Briefkarsten trägt sie beim Start unter
-`HKCU\Software\Classes\AppUserModelId\org.briefkarsten.neu` ein (Name und Symbol,
+`HKCU\Software\Classes\AppUserModelId\org.briefkarsten.app` ein (Name und Symbol,
 keine Administratorrechte). Unter Einstellungen › Allgemein lässt sich eine
 Probe-Benachrichtigung senden.
 
@@ -675,9 +673,13 @@ Unter Windows gibt Briefkarsten außerdem Speicher frei, solange das Fenster min
 
 ## Updates
 
-„Briefkarsten Neu“ sucht nicht nach Updates, damit die Testausgabe nicht vom bisherigen
-Briefkarsten ersetzt wird. Neue Testausgaben installierst du von Hand über die alte. Die
-installierte Version steht unter Einstellungen › Allgemein.
+Ab Version 0.2.0 sucht Briefkarsten selbst nach Updates. Unter
+Einstellungen › Allgemein › Updates lässt sich wählen: **Aus**, **Benachrichtigen**
+(Standard, Hinweis beim Start und alle 12 Stunden) oder **Automatisch** (im
+Hintergrund laden und Signatur prüfen; installiert und neu gestartet wird erst,
+wenn du in der Hinweisleiste „Jetzt neu starten“ wählst). Selbst aktualisieren können sich das Windows-Setup (`…_x64-setup.exe`) und
+das AppImage; MSI, portable ZIP, `.deb` und Arch-Paket bekommen nur den Hinweis
+mit Link zum Download. Dort steht auch die installierte Version.
 
 ## Sicherheit
 
@@ -702,5 +704,5 @@ installierte Version steht unter Einstellungen › Allgemein.
 - Newsletter werden nur nach Rückfrage abbestellt und nie über unverschlüsselte
   http-Adressen.
 - Ein losgelöstes Editor-Fenster bekommt seinen Inhalt nur im Arbeitsspeicher übergeben.
-- „Briefkarsten Neu“ lädt keine Updates. Ist die Update-Suche in einer Ausgabe an, werden Updates nur installiert, wenn ihre Signatur zum öffentlichen Schlüssel in
+- Updates werden nur installiert, wenn ihre Signatur zum öffentlichen Schlüssel in
   `src-tauri/updater.pub` passt. Der private Schlüssel liegt nur als GitHub-Secret vor.

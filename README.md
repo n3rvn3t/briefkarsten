@@ -22,10 +22,9 @@
 
 ![Briefkarsten](docs/screenshot.png)
 
-> **Dieser Zweig ist „Briefkarsten Neu“** (Testausgabe 0.4.0-neu5): das neue Design als eigene
-> App. Sie läuft neben dem bisherigen Briefkarsten, übernimmt beim ersten Start dessen Konten und
-> Einstellungen (dort ändert sich nichts) und sucht nicht selbst nach Updates. Die Download-Knöpfe oben führen zur letzten fertigen
-> Version mit dem bisherigen Design; die Pakete der Testausgabe entstehen über „Actions › Build“.
+> **Neu in 0.4.0** ist ein ganz neues Design. Die Vorabversion 0.4.0-RC1 ersetzt 0.3.6 und nutzt
+> Konten, Mails und Einstellungen weiter. Die Download-Knöpfe oben führen zur letzten fertigen
+> Version, Vorabversionen stehen unter [Releases](../../releases).
 
 > **Testphase:** Fehler sind möglich, wichtige Mails bitte nicht nur hier verwalten.
 > „Mit Google anmelden“ ist noch nicht von Google geprüft: Google zeigt einen
@@ -42,7 +41,7 @@
 - **Suchen:** Sofortfilter über den ganzen Text der lokal gespeicherten Mails (auch offline), Volltext auf dem Server, alle Ordner, Operatoren wie `from:` oder `has:attachment`
 - **Cache:** Größe je Konto unter Einstellungen › Konten, mit „Komprimieren“ und „Cache leeren“
 - **Sparsam:** Mailliste rendert nur die sichtbaren Zeilen, Hardwarebeschleunigung abschaltbar (dann auch ohne Animationen), unter Windows weniger Speicher bei minimiertem Fenster, im Infobereich ohne geladene Oberfläche. Gemessen etwa 280 MB statt 680 MB nach dem Start und 136 MB im Infobereich
-- **Außerdem:** Absender-Logos als runde Avatare (Symbole mit eigenem Grund füllen den Kreis ganz aus), Kalender mit Einladungen, Adressbuch, PST-Import, Drucken und PDF, ein gemeinsames Feld „Suche und Befehle“ (Strg+F oder Strg+K), Statuszeile unten in der Ordnerleiste (offline als ruhiger grauer Ring statt Fehler, Fehler nach Art unterschieden, Fehler einzelner Ordner nur als Hinweis), Schnellaktionen beim Überfahren, helles und dunkles Design mit frei wählbarer Akzentfarbe, eigene Fensterleiste in der Farbe der App (oder die des Systems), Kurzhinweise, Auswahllisten, Kalender- und Farbauswahl im selben Design, Fenster öffnet sich mit gemerkter Größe, Position und maximiert, Tray (Linksklick öffnet, Rechtsklick zeigt das Menü, auch unter Linux) mit ruhigem Punkt bei neuer Mail, Zähler ungelesener Mails an der Taskleiste und Benachrichtigungen (bei einer einzelnen Mail mit Absenderbild und den Knöpfen „Gelesen“, „Archivieren“ und „Löschen“)
+- **Außerdem:** Absender-Logos als runde Avatare (Symbole mit eigenem Grund füllen den Kreis ganz aus), Kalender mit Einladungen, Adressbuch, PST-Import, Drucken und PDF, ein gemeinsames Feld „Suche und Befehle“ (Strg+F oder Strg+K), Statuszeile unten in der Ordnerleiste (offline als ruhiger grauer Ring statt Fehler, Fehler nach Art unterschieden, Fehler einzelner Ordner nur als Hinweis), Schnellaktionen beim Überfahren, helles und dunkles Design mit frei wählbarer Akzentfarbe, eigene Fensterleiste in der Farbe der App (oder die des Systems), Kurzhinweise, Auswahllisten, Kalender- und Farbauswahl im selben Design, Fenster öffnet sich mit gemerkter Größe, Position und maximiert, Tray (Linksklick öffnet, Rechtsklick zeigt das Menü, auch unter Linux) mit ruhigem Punkt bei neuer Mail, Zähler ungelesener Mails an der Taskleiste und Benachrichtigungen (bei einer einzelnen Mail mit Absenderbild und den Knöpfen „Gelesen“, „Archivieren“ und „Löschen“), Minispiel, automatische Updates
 - **Sicherheit:** Zugangsdaten im Schlüsselbund des Systems oder in einem Tresor mit Master-Passwort, Offline-Speicher (auch zwischengespeicherte Absender-Logos) mit SQLCipher verschlüsselt, nur TLS, Anhänge mit Programmen, Skripten, Verknüpfungen oder Office-Makros lassen sich nur speichern und nicht direkt öffnen, ein abgelehntes Passwort wird nicht automatisch wiederholt (manche Anbieter sperren sonst das Konto)
 
 Alles im Detail steht in der [Anleitung](docs/ANLEITUNG.md).
@@ -71,7 +70,7 @@ automatische Update bietet nur fertige Versionen an.
 - Die Linkprüfung arbeitet lokal. Die optionale Online-Prüfung (Google Safe Browsing, standardmäßig aus) schickt nur die ersten 4 Bytes von SHA-256-Prüfsummen an Google, nie die Adresse selbst; der API-Schlüssel liegt im Schlüsselbund oder Tresor. Kein Schutz ist lückenlos: Google kann nicht garantieren, dass die Daten vollständig und fehlerfrei sind.
 - Blockierte Absender landen gelesen und ohne Benachrichtigung im Junk-Ordner.
 - Newsletter werden nur nach Rückfrage abbestellt, bevorzugt per Ein-Klick (RFC 8058) ohne Webseite; bei Phishing-Verdacht wird kein Abbestellen angeboten.
-- Updates werden nur installiert, wenn ihre Signatur zum Schlüssel in `src-tauri/updater.pub` passt. In „Briefkarsten Neu“ ist die Update-Suche ausgeschaltet.
+- Updates werden nur installiert, wenn ihre Signatur zum Schlüssel in `src-tauri/updater.pub` passt.
 
 ## Entwicklung
 

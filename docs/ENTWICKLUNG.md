@@ -95,13 +95,6 @@ Pull Requests und Pushes auf `main` prüfen nur unter Linux (Oberfläche, Tests,
 Sicherheitsprüfung). Windows- und Arch-Pakete baut die CI nur bei einem Release
 oder per „Run workflow“, um Actions-Minuten zu sparen.
 
-### Testausgabe „Briefkarsten Neu“
-
-Der Zweig mit dem neuen Design baut eine eigene App (Kennung `org.briefkarsten.neu`). Pakete ohne
-Release entstehen über „Actions › Build › Run workflow“ mit diesem Zweig und ohne „Release“; sie
-liegen danach als `briefkarsten-neu-windows`, `briefkarsten-neu-linux` und `briefkarsten-neu-arch`
-auf der Seite des Laufs. Signiert wird nicht, weil sich diese Ausgabe nicht selbst aktualisiert.
-
 Die Symbole in `src-tauri/icons` sind fertig gezeichnet. `tauri icon` nicht darauf anwenden, sonst
 gehen die kleinen Größen verloren.
 
@@ -174,9 +167,9 @@ statt rot, Ordnerfehler ohne roten Ring, Fehler bis zur nächsten Antwort des Se
 jede Meldung nur einmal. `folders.test.ts` prüft auch die eigene Reihenfolge der Ordner,
 `tooltip.test.ts` Lage und Wegfall der Kurzhinweise, `accounts.test.ts` die Kontenauswahl. Das
 Aufteilen langer Werte im Schlüsselbund prüft `crates/mail-auth/src/secrets.rs` mit einem Speicher,
-der wie Windows höchstens 2560 Byte annimmt. Die Übernahme aus dem bisherigen Briefkarsten prüfen
+der wie Windows höchstens 2560 Byte annimmt. Die Übernahme aus der Testausgabe „Briefkarsten Neu“ prüfen
 `src-tauri/src/engine/takeover.rs` (nichts doppelt, alter Ordner Byte für Byte gleich),
-`src-tauri/src/takeover.rs` (LevelDB, Suche nach dem alten Programm), `crates/mail-store/src/lib.rs`
+`src-tauri/src/takeover.rs` (LevelDB, Suche nach der Testausgabe, Schlüsselbund einer ersetzten portablen Kopie), `crates/mail-store/src/lib.rs`
 (Kopie einer geöffneten Datenbank) und `takeover.test.ts` (Einstellungen zusammenführen);
 `reorder.test.ts` prüft das Sortieren per Ziehen, `portal.test.ts` die Lage der schwebenden Leiste.
 
@@ -184,8 +177,8 @@ Die Mock-Daten im Browser-Modus enthalten eine Mail mit hoher und eine mit niedr
 Wichtigkeit; „Beenden“ im Menü neben „Neue Mail“ zeigt dort die Rückfrage, weil der Mock-Postausgang
 zwei Mails hat.
 
-Die Adresse `http://localhost:5173/?uebernahme` zeigt die Meldung nach der Übernahme aus dem bisherigen
-Briefkarsten, `?uebernahme=tresor` die Frage nach dessen Master-Passwort.
+Die Adresse `http://localhost:5173/?uebernahme` zeigt die Meldung nach der Übernahme aus der Testausgabe
+„Briefkarsten Neu“, `?uebernahme=tresor` die Frage nach dessen Master-Passwort.
 
 Im Browser-Modus (`npm --prefix ui run dev`) lassen sich Ereignisse nachstellen,
 etwa für die Statusanzeige:
