@@ -154,7 +154,7 @@ Den Offline-Zeitraum im Folgeabgleich prüft `crates/mail-imap/tests/dovecot.rs`
 prüft `settings.test.ts` unter anderem die Zähler je Ordner (Standard „Entwürfe“ = alle). Weiter
 prüfen `darkmail.test.ts` (dunkler Modus für Mails, mit jsdom), `avatar.test.ts`
 (gleiche Avatare wie das Rust-Crate), `quit.test.ts` (Beenden mit Rückfrage) und
-`dialogbox.test.ts` (Einstellungsfenster verschieben), `snooze.test.ts` (Zeiten für
+`dialogbox.test.ts` (Einstellungsfenster verschieben und an Rändern und Ecken vergrößern), `snooze.test.ts` (Zeiten für
 Später senden und „Ohne Antwort erinnern“) und `linkcheck.test.ts` (auch `splitUrl` für die
 Linkleiste); `darkmail.test.ts` prüft zudem moderne Farbangaben (oklch, lab …) und das
 Erkennen schon dunkler Mails, helle Inseln darin und den durchsichtigen Seitenhintergrund. `syncstatus.test.ts` prüft die Statusanzeige: offline grau

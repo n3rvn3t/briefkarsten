@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { clampOffset, settingsBox } from "./dialogbox";
+  import { clampOffset, resizeBox, settingsBox, type Edge } from "./dialogbox";
   import Rows2 from "@lucide/svelte/icons/rows-2";
   import Rows4 from "@lucide/svelte/icons/rows-4";
   import LayoutDashboard from "@lucide/svelte/icons/layout-dashboard";
@@ -251,7 +251,7 @@
     }
   }
 
-  // Fenster verschieben (an der Kopfzeile ziehen) und in der Größe ändern (Ecke unten rechts).
+  // Fenster verschieben (an der Kopfzeile ziehen) und in der Größe ändern (jeder Rand, jede Ecke).
   // Lage und Größe bleiben bis zum Neustart erhalten (siehe dialogbox.ts).
   let box = $state<HTMLDivElement>();
   let pos = $state(settingsBox.pos);
@@ -270,19 +270,34 @@
     addEventListener("pointermove", move);
     addEventListener("pointerup", up);
   }
-  // Größe merken, wenn sie über den Anfasser geändert wurde.
-  $effect(() => {
-    if (!box) return;
-    const el = box;
-    const ro = new ResizeObserver(() => {
-      // Nur nach Ziehen am Anfasser (dann setzt der Browser width/height am Element).
-      if (!el.style.width && !el.style.height) return;
-      const r = el.getBoundingClientRect();
-      settingsBox.size = { w: Math.round(r.width), h: Math.round(r.height) };
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  });
+  // Größe ändern an jedem Rand und jeder Ecke wie bei einem normalen Fenster: Nur die gezogene
+  // Seite bewegt sich (siehe resizeBox).
+  const HANDLES: { edge: Edge; cls: string }[] = [
+    { edge: { x: 0, y: -1 }, cls: "n" }, { edge: { x: 0, y: 1 }, cls: "s" }, { edge: { x: -1, y: 0 }, cls: "w" }, { edge: { x: 1, y: 0 }, cls: "e" },
+    { edge: { x: -1, y: -1 }, cls: "nw" }, { edge: { x: 1, y: -1 }, cls: "ne" }, { edge: { x: -1, y: 1 }, cls: "sw" }, { edge: { x: 1, y: 1 }, cls: "se" },
+  ];
+  function startResize(e: PointerEvent, edge: Edge) {
+    if (e.button !== 0 || !box) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const r = box.getBoundingClientRect();
+    const start = { pos, size: { w: r.width, h: r.height } };
+    const sx = e.clientX, sy = e.clientY;
+    const move = (m: PointerEvent) => {
+      const next = resizeBox(start, edge, m.clientX - sx, m.clientY - sy, { w: 560, h: 360 },
+        { w: Math.floor(innerWidth * 0.98), h: Math.floor(innerHeight * 0.96) });
+      size = next.size;
+      pos = next.pos;
+    };
+    const up = () => {
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", up);
+      settingsBox.size = size;
+      settingsBox.pos = pos = clampPos(pos);
+    };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", up);
+  }
 </script>
 
 <svelte:window onresize={() => (pos = clampPos(pos))} onkeydown={(e) => e.key === "Escape" && onclose()} />
@@ -291,6 +306,10 @@
 <div class="backdrop" role="presentation">
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" bind:this={box}
     style:transform="translate({pos.x}px, {pos.y}px)" style:width={size ? `${size.w}px` : null} style:height={size ? `${size.h}px` : null}>
+    {#each HANDLES as h (h.cls)}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="rs {h.cls}" onpointerdown={(e) => startResize(e, h.edge)}></div>
+    {/each}
     <nav class="side">
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <h2 id="settings-title" class="grab" onpointerdown={startDrag}>Einstellungen</h2>
@@ -321,7 +340,7 @@
       </section>
       <section>
         <label class="toggle"><span><strong>Unterhaltungen</strong>
-          <small>Mails mit gleichem Betreff (ohne „AW:“, „WG:“ usw.) im selben Ordner werden in einer aufklappbaren Zeile zusammengefasst. Gilt bei Sortierung nach Datum.</small></span>
+          <small>Mails mit gleichem Betreff im selben Ordner werden zu einer aufklappbaren Zeile zusammengefasst. Vorsätze wie „AW:“ oder „WG:“ zählen dabei nicht mit. Gilt nur bei Sortierung nach Datum.</small></span>
           <input type="checkbox" class="switch" bind:checked={settings.conversations} onchange={save} /></label>
       </section>
       <section>
@@ -331,11 +350,11 @@
             <button aria-pressed={settings.undoSend === sec} onclick={() => { settings.undoSend = sec; save(); }}>{sec ? `${sec} Sekunden` : "Aus"}</button>
           {/each}
         </div>
-        <p class="hint">So lange wartet eine Mail nach „Senden“ im Postausgang. Bis dahin holt „Rückgängig“ sie zurück in den Editor.</p>
+        <p class="hint">So lange bleibt eine Mail nach „Senden“ im Postausgang. In dieser Zeit holt „Rückgängig“ sie zurück in den Editor.</p>
       </section>
       <section>
         <label class="toggle"><span><strong>Desktop-Benachrichtigungen</strong>
-          <small>Bei neuen Mails, während Briefkarsten im Hintergrund ist. Angezeigt werden Absender und Betreff, bei einer einzelnen Mail auch das Absenderbild (Logo oder Initialen, wie unter „Avatare“ eingestellt).</small></span>
+          <small>Bei neuen Mails, solange Briefkarsten im Hintergrund ist. Die Meldung zeigt Absender und Betreff, bei einer einzelnen Mail auch das Absenderbild (Logo oder Initialen, wie unter „Darstellung“ bei „Avatare“ eingestellt).</small></span>
           <input type="checkbox" class="switch" bind:checked={settings.notifications}
             onchange={() => { save(); setNotifications(settings.notifications, settings.avatars !== "initials").catch(() => {}); }} /></label>
         <button class="link" onclick={() => testNotification().then(() => (testResult = "Gesendet. Wird nichts angezeigt, sind Benachrichtigungen für Briefkarsten in den Systemeinstellungen vermutlich deaktiviert.")).catch((e) => (testResult = `Fehler: ${e}`))}>
@@ -344,7 +363,7 @@
       </section>
       <section>
         <label class="toggle"><span><strong>Im Hintergrund weiterlaufen</strong>
-          <small>Briefkarsten zeigt ein Symbol im Infobereich der Taskleiste. Beim Schließen verschwindet das Fenster samt Oberfläche aus dem Arbeitsspeicher; neue Mails werden weiter abgerufen, gemeldet und am Symbol mit einem roten Punkt angezeigt. Ein Klick auf das Symbol baut das Fenster in etwa einer Sekunde wieder auf. Vollständig beenden lässt sich Briefkarsten über „Beenden“ im Menü des Symbols.</small></span>
+          <small>Briefkarsten bleibt als Symbol im Infobereich der Taskleiste. Nach dem Schließen ruft es neue Mails weiter ab, meldet sie und zeigt am Symbol einen roten Punkt. Das Fenster gibt dabei seinen Arbeitsspeicher frei und ist nach einem Klick auf das Symbol in etwa einer Sekunde wieder da. Ganz beenden lässt sich Briefkarsten über „Beenden“ im Menü des Symbols.</small></span>
           <input type="checkbox" class="switch" bind:checked={settings.background}
             onchange={() => { save(); setBackground(settings.background).catch(() => {}); }} /></label>
       </section>
@@ -357,9 +376,9 @@
           {/each}
         </div>
         <p class="hint">{settings.updates === "off" ? "Briefkarsten sucht nicht nach neuen Versionen."
-          : settings.updates === "notify" ? "Briefkarsten prüft beim Start und alle 12 Stunden auf GitHub und zeigt einen Hinweis, wenn es eine neue Version gibt."
+          : settings.updates === "notify" ? "Briefkarsten sucht beim Start und alle 12 Stunden auf GitHub nach einer neuen Version und zeigt einen Hinweis, wenn es eine gibt."
           : "Neue Versionen werden im Hintergrund geladen und auf ihre Signatur geprüft. Danach fragt Briefkarsten, ob es zum Installieren neu starten soll."}
-          Automatisch aktualisieren lassen sich das Windows-Setup und das AppImage. Bei der portablen Version, dem .deb- und dem Arch-Paket erscheint nur ein Hinweis.</p>
+          Automatisch installieren lassen sich nur das Windows-Setup und das AppImage. Bei der portablen Version sowie beim .deb- und Arch-Paket erscheint nur ein Hinweis.</p>
         <button class="link" disabled={updater.checking} onclick={() => checkForUpdate(true)}>
           {updater.checking ? "Suche läuft …" : "Jetzt nach Updates suchen"}</button>
         {#if updater.lastResult}<p class="hint">{updater.lastResult}</p>{/if}
@@ -375,7 +394,7 @@
         <span class="rowlbl">Mails</span>
         <div>
           <label class="check"><input type="checkbox" bind:checked={settings.mailWhite} onchange={save} /> Mails immer mit weißem Hintergrund darstellen</label>
-          <p class="hint">Ist die Option deaktiviert, werden HTML-Mails im dunklen Modus mit dunklem Hintergrund und hellem Text angezeigt. Bilder bleiben unverändert.</p>
+          <p class="hint">Ist die Option aus, erscheinen HTML-Mails im dunklen Modus dunkel mit heller Schrift. Bilder bleiben dabei unverändert.</p>
         </div>
         <span class="rowlbl">Stil</span>
         <div class="seg-lg" role="group" aria-label="Stil">
@@ -432,7 +451,7 @@
           <button aria-pressed={settings.avatars !== "initials"} onclick={() => { settings.avatars = "logos"; save(); setNotifications(settings.notifications, true).catch(() => {}); }}><Globe size={16} strokeWidth={1.75} />Logos der Absender</button>
           <button aria-pressed={settings.avatars === "initials"} onclick={() => { settings.avatars = "initials"; save(); setNotifications(settings.notifications, false).catch(() => {}); }}><CaseUpper size={16} strokeWidth={1.75} />Initialen</button>
         </div>
-        <p class="hint">Logos sind die Website-Symbole (Favicons) der Absender-Domain, außer bei Freemail-Anbietern. Dafür wird die Website der Domain abgefragt. „Initialen“ lädt nichts aus dem Internet.</p>
+        <p class="hint">Logos sind die Website-Symbole (Favicons) der Absender-Domain. Dafür ruft Briefkarsten die Website der Domain ab, bei Freemail-Anbietern wie Gmail oder GMX nicht. „Initialen“ lädt nichts aus dem Internet.</p>
         <label class="toggle"><span>Avatare in den Empfänger-Vorschlägen
           <small>Beim Schreiben zeigen die Vorschläge aus Verlauf und Kontakten das Logo oder die Initialen.</small></span>
           <input type="checkbox" class="switch" bind:checked={settings.recipientAvatars} onchange={save} /></label>
@@ -448,7 +467,7 @@
       {#if gpu !== null}
       <section>
         <label class="toggle"><span><strong>Hardwarebeschleunigung</strong>
-          <small>Lässt die Grafikkarte die Oberfläche zeichnen, Standard ist an. Ohne sie braucht Briefkarsten weniger Arbeitsspeicher, zeichnet aber langsamer und zeigt keine Animationen. Die Änderung gilt nach einem Neustart von Briefkarsten.</small></span>
+          <small>Die Grafikkarte zeichnet die Oberfläche (Standard). Ohne sie braucht Briefkarsten weniger Arbeitsspeicher, reagiert aber träger und zeigt keine Animationen. Die Änderung gilt nach einem Neustart.</small></span>
           <input type="checkbox" class="switch" checked={gpu}
             onchange={(e) => { const on = e.currentTarget.checked; gpu = on; setHardwareAcceleration(on).catch(() => {}); }} /></label>
       </section>
@@ -493,14 +512,14 @@
       </section>
       <section>
         <label class="toggle"><span><strong>Links prüfen</strong>
-          <small>Beim Zeigen auf einen Link zeigt Briefkarsten das tatsächliche Ziel mit einer Bewertung (grün, gelb, rot) an und fragt bei auffälligen Links vor dem Öffnen nach. Die Prüfung erfolgt lokal, ohne Online-Abfrage (außer du schaltest die Online-Prüfung darunter ein). Ist die Option aus, wird nur das Ziel angezeigt.</small></span>
+          <small>Beim Zeigen auf einen Link zeigt Briefkarsten das echte Ziel mit einer Bewertung in Grün, Gelb oder Rot und fragt bei auffälligen Links vor dem Öffnen nach. Diese Prüfung läuft lokal, ohne Online-Abfrage. Ist die Option aus, wird nur das Ziel angezeigt.</small></span>
           <input type="checkbox" class="switch" bind:checked={settings.linkCheck} onchange={save} /></label>
         {#if settings.linkCheck}
           <!-- Online-Prüfung über Google Safe Browsing, standardmäßig aus (siehe safebrowsing.ts). -->
           <div class="sub">
             <label class="toggle"><span><strong>Zusätzlich online prüfen (Google Safe Browsing)</strong>
               <small>Beim Zeigen auf einen Link und vor dem Öffnen fragt Briefkarsten bei Google nach, ob die Adresse als Phishing oder Schadsoftware gemeldet ist.
-                Dabei geht nur der Anfang einer Prüfsumme der Adresse (Hash-Präfix) an Google, nie die Adresse selbst. Kein Schutz ist lückenlos: Google kann nicht garantieren, dass die Daten vollständig und fehlerfrei sind.</small></span>
+                Dabei geht nur der Anfang einer Prüfsumme (Hash-Präfix) an Google, nie die Adresse selbst. Kein Schutz ist lückenlos, und Google garantiert nicht, dass die Daten vollständig und fehlerfrei sind.</small></span>
               <input type="checkbox" class="switch" bind:checked={settings.linkCheckOnline} onchange={save} /></label>
             {#if settings.linkCheckOnline}
               {#if keySaved && keyTest !== "ok"}
@@ -514,7 +533,7 @@
               {#if keyTest === "ok"}<p class="hint good"><Check size={14} /> Schlüssel funktioniert und ist gespeichert.</p>
               {:else if keyTest && keyTest !== "busy"}<p class="hint bad">{keyTest}</p>{/if}
               <p class="hint">Den Schlüssel gibt es kostenlos in der Google Cloud Console (Projekt anlegen, „Safe Browsing API“ aktivieren, Schlüssel erstellen).
-                Er liegt wie deine Passwörter im Schlüsselbund (oder im Tresor der portablen Version). Ohne Schlüssel oder ohne Verbindung gilt nur die lokale Prüfung.</p>
+                Er liegt wie deine Passwörter im Schlüsselbund, bei der portablen Version im Tresor. Ohne Schlüssel oder ohne Verbindung gilt nur die lokale Prüfung.</p>
               <button class="link" onclick={() => openLink("https://developers.google.com/safe-browsing/v4/get-started").catch(() => {})}>Anleitung für den Schlüssel öffnen</button>
             {/if}
           </div>
@@ -538,7 +557,7 @@
       </section>
       <section>
         <h4>Blockierte Absender</h4>
-        <p class="hint top">Neue Mails von diesen Adressen oder Domains landen in allen Konten gelesen im Junk-Ordner, ohne Benachrichtigung:</p>
+        <p class="hint top">Neue Mails von diesen Adressen oder Domains wandern in allen Konten als gelesen in den Junk-Ordner, ohne Benachrichtigung:</p>
         {#if blocked.length}
           <ul class="items">
             {#each blocked as b (b)}
@@ -565,7 +584,7 @@
           {#if location.movable}
             {#if newLocation === undefined}
               <div class="row-btns">
-                <button onclick={pickLocation}>Ordner wählen…</button>
+                <button onclick={pickLocation}>Ordner wählen …</button>
                 {#if location.custom}<button class="link" onclick={() => (newLocation = null)}>Zurück zum Standard</button>{/if}
               </div>
             {:else}
@@ -604,7 +623,7 @@
                 <input value={a.display_name === a.email ? "" : a.display_name} placeholder="z. B. Vorname Nachname"
                   onchange={(e) => saveName(a, e.currentTarget.value)} />
               </label>
-              <p class="hint">Sehen Empfänger als Absender, z. B. „Vorname Nachname &lt;{a.email}&gt;“. Leer: nur die Mailadresse.</p>
+              <p class="hint">So sehen Empfänger dich als Absender, z. B. „Vorname Nachname &lt;{a.email}&gt;“. Bleibt das Feld leer, steht dort nur die Mailadresse.</p>
               <div class="acc-color">
                 <span>Farbe</span>
                 <div class="swatches small" role="radiogroup" aria-label="Farbe für {a.display_name}">
@@ -642,7 +661,7 @@
                   </label>
                 {/if}
               </div>
-              <p class="hint">Unterordner des Stammordners erscheinen direkt oben in der Ordnerliste. Offline gespeicherte Mails liegen verschlüsselt auf diesem Gerät; ältere Mails lassen sich bei Bedarf nachladen.</p>
+              <p class="hint">Unterordner des Stammordners erscheinen direkt oben in der Ordnerliste. Offline gespeicherte Mails liegen verschlüsselt auf diesem Gerät. Ältere Mails lassen sich bei Bedarf nachladen.</p>
               <div class="cache" aria-label="Lokaler Cache">
                 <div class="cache-head">
                   <span>Lokaler Cache</span>
@@ -662,7 +681,7 @@
                 {/if}
                 {#if confirmClear === a.id}
                   <div class="confirm">
-                    <span>Alle lokal gespeicherten Mails dieses Kontos löschen? Auf dem Server bleibt alles erhalten; der Abgleich lädt sie neu. Postausgang und Regeln bleiben.</span>
+                    <span>Alle lokal gespeicherten Mails dieses Kontos löschen? Auf dem Server bleibt alles erhalten, und der Abgleich lädt sie neu. Postausgang und Regeln bleiben.</span>
                     <button class="danger" onclick={() => cacheAction(a.id, "clear")}>Cache leeren</button>
                     <button onclick={() => (confirmClear = null)}>Abbrechen</button>
                   </div>
@@ -729,8 +748,8 @@
   }
   .dialog {
     width: min(780px, 94vw); height: min(640px, 88vh); display: flex; overflow: hidden;
-    /* In der Größe änderbar über die Ecke unten rechts. */
-    resize: both; min-width: 560px; min-height: 360px; max-width: 98vw; max-height: 96vh;
+    /* In der Größe änderbar an allen Rändern und Ecken (.rs), wie ein normales Fenster. */
+    position: relative; min-width: 560px; min-height: 360px; max-width: 98vw; max-height: 96vh;
     background: var(--pane); color: var(--text); border-radius: var(--r-xl);
     box-shadow: var(--shadow-dialog);
   }
@@ -739,6 +758,19 @@
     background: color-mix(in srgb, var(--accent-base) 4%, var(--bg)); border-right: 1px solid var(--border);
   }
   .grab { cursor: move; user-select: none; }
+  /* Unsichtbare Anfasser zum Ändern der Größe: 6 Pixel an den Rändern, 12 in den Ecken. */
+  .rs { position: absolute; z-index: 5; touch-action: none; }
+  .rs.n, .rs.s { left: 12px; right: 12px; height: 6px; cursor: ns-resize; }
+  .rs.n { top: 0; }
+  .rs.s { bottom: 0; }
+  .rs.w, .rs.e { top: 12px; bottom: 12px; width: 6px; cursor: ew-resize; }
+  .rs.w { left: 0; }
+  .rs.e { right: 0; }
+  .rs.nw, .rs.ne, .rs.sw, .rs.se { width: 12px; height: 12px; }
+  .rs.nw { top: 0; left: 0; cursor: nwse-resize; }
+  .rs.se { bottom: 0; right: 0; cursor: nwse-resize; }
+  .rs.ne { top: 0; right: 0; cursor: nesw-resize; }
+  .rs.sw { bottom: 0; left: 0; cursor: nesw-resize; }
   .side h2 { margin: 0 8px; font-size: var(--fs-lg); font-weight: 600; }
   .side [role="tablist"] { display: flex; flex-direction: column; gap: 2px; }
   .side [role="tab"] {
@@ -746,7 +778,12 @@
     color: var(--muted); font-size: var(--fs-md); text-align: left;
   }
   .side [role="tab"]:hover { background: var(--hover); color: var(--text); }
-  .side [role="tab"][aria-selected="true"] { background: var(--accent-soft); color: var(--text); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+  /* Wie der gewählte Ordner: helle Karte mit kurzem, rundem Balken in der Akzentfarbe. */
+  .side [role="tab"] { position: relative; }
+  .side [role="tab"][aria-selected="true"] { background: var(--pane); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 0.06); }
+  .side [role="tab"][aria-selected="true"]::before {
+    content: ""; position: absolute; left: 0; top: 24%; bottom: 24%; width: 3px; border-radius: var(--r-pill); background: var(--accent);
+  }
   .side [role="tab"][aria-selected="true"] :global(svg) { color: var(--accent); }
   .pane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   header { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px 10px 24px; border-bottom: 1px solid var(--border); }
@@ -768,7 +805,7 @@
   }
   .seg-lg button + button { border-left: 1px solid var(--border); }
   .seg-lg button:hover { background: var(--hover); color: var(--text); }
-  .seg-lg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+  .seg-lg button[aria-pressed="true"] { background: var(--sel-bg); color: var(--accent); font-weight: 600; }
   .seg-lg button[aria-pressed="true"] :global(svg) { color: var(--accent); }
   .font-sample { font-size: var(--fs-base); font-weight: 600; }
   .font-sample[data-font="inter"] { font-family: "Inter Variable", sans-serif; }
@@ -855,7 +892,7 @@
   .acc-name { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: left; font-size: var(--fs-md); padding: 2px 0; }
   .acc-name strong { font-weight: 600; }
   .acc-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-  .gear.on { background: var(--accent-soft); color: var(--accent); }
+  .gear.on { background: var(--sel-bg); color: var(--accent); }
   .acc-body { padding: 4px 14px 14px; border-top: 1px solid var(--border); }
   .acc-color { display: flex; align-items: center; gap: 12px; margin-top: 10px; font-size: var(--fs-md); color: var(--muted); }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }

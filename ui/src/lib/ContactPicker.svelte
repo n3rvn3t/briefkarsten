@@ -143,7 +143,7 @@
   .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; flex: none; }
   .seg button { padding: 2px 8px; font-size: var(--fs-sm); color: var(--muted); }
   .seg button + button { border-left: 1px solid var(--border); }
-  .seg button.sel { background: var(--accent-base); color: #fff; }
+  .seg button.sel { background: var(--sel-bg); color: var(--accent); font-weight: 600; }
   .empty { padding: 24px; text-align: center; color: var(--muted); font-size: var(--fs-md); }
   .error { margin: 0 18px 8px; background: var(--error-bg); color: var(--error-text); padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); }
   footer { display: flex; align-items: center; gap: 8px; padding: 10px 18px; border-top: 1px solid var(--border); }

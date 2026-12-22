@@ -34,8 +34,9 @@ für „Beenden“ im Infobereich und für das Schließen des Fensters (läuft B
 Hintergrund weiter, werden beim Schließen nur die Entwürfe gesichert).
 
 **Einstellungsfenster:** Es schließt nur über das X oder Esc, nicht mehr bei einem
-Klick daneben. An der Kopfzeile lässt es sich verschieben, an der Ecke unten rechts
-größer oder kleiner ziehen. Lage und Größe bleiben bis zum nächsten Start.
+Klick daneben. An der Kopfzeile lässt es sich verschieben. Wie ein normales Fenster lässt es
+sich ab 0.3.7 an jedem Rand und jeder Ecke größer oder kleiner ziehen, dabei bewegt sich nur
+die Seite, an der du ziehst. Lage und Größe bleiben bis zum nächsten Start.
 
 Fast alles geht auch über
 das Suchfeld oben rechts, das zugleich Befehle kennt (Strg+F oder Strg+K, siehe

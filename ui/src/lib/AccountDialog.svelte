@@ -157,7 +157,7 @@
         <div class="gmail">
           <p><strong>Gmail mit App-Passwort</strong></p>
           <p class="hint">Die Server von Gmail sind schon eingetragen. Du brauchst nur deine Adresse und ein App-Passwort.
-            Das erstellst du bei Google unter „App-Passwörter“; es setzt die Bestätigung in zwei Schritten voraus und geht bei manchen Firmenkonten nicht.</p>
+            Das erstellst du bei Google unter „App-Passwörter“. Dafür muss die Bestätigung in zwei Schritten aktiv sein, und bei manchen Firmenkonten geht es nicht.</p>
           <div class="row-buttons">
             <button type="button" onclick={() => openLink(APP_PASSWORDS)}>App-Passwort bei Google erstellen</button>
             <button type="button" onclick={() => (gmailForm = false)}>Zurück</button>
@@ -173,8 +173,8 @@
 
     <label>Name <input bind:value={form.display_name} placeholder="Wird beim Empfänger angezeigt" /></label>
     {#if oauthEdit}
-      <p class="hint">{form.email} ist über {edit?.auth.kind === "o_auth2" ? providerName[edit.auth.provider] : ""} angemeldet. Hier lässt sich nur der Name ändern;
-        für eine neue Anmeldung das Konto entfernen und neu hinzufügen.</p>
+      <p class="hint">{form.email} ist über {edit?.auth.kind === "o_auth2" ? providerName[edit.auth.provider] : ""} angemeldet. Hier lässt sich nur der Name ändern.
+        Für eine neue Anmeldung entfernst du das Konto und fügst es neu hinzu.</p>
     {:else}
     <label>E-Mail-Adresse
       <input type="email" required bind:value={form.email} onblur={fillServers} autocomplete="email" placeholder="name@beispiel.de" />
@@ -189,7 +189,7 @@
       <p class="hint">Gmail: Am einfachsten oben „Mit Google anmelden“. Mit Passwort geht es nur mit einem
         <strong>App-Passwort</strong>: <button type="button" class="link inline" onclick={useGmail}>Gmail mit App-Passwort einrichten</button></p>
     {:else if isMicrosoft}
-      <p class="hint">Outlook.com und Microsoft 365 erlauben keine Passwort-Anmeldung mehr. Bitte oben „Mit Microsoft anmelden“.</p>
+      <p class="hint">Outlook.com und Microsoft 365 erlauben keine Passwort-Anmeldung mehr. Nutze dafür oben „Mit Microsoft anmelden“.</p>
     {/if}
     <p class="hint">{vault
       ? "Das Passwort wird nur im mit deinem Master-Passwort verschlüsselten Tresor gespeichert."

@@ -19,3 +19,21 @@ export function clampOffset(p: Offset, box: Size, view: Size): Offset {
   const y = Math.min(Math.max(p.y, -top), view.h - KEEP - top);
   return { x: Math.round(x), y: Math.round(y) };
 }
+
+/** Rand oder Ecke, an der gezogen wird: −1 links/oben, 1 rechts/unten, 0 unverändert. */
+export interface Edge { x: -1 | 0 | 1; y: -1 | 0 | 1 }
+
+/**
+ * Größe ändern wie bei einem normalen Fenster: Nur der gezogene Rand (oder die Ecke) bewegt
+ * sich, die Gegenseite bleibt stehen. Das Fenster sitzt mittig und wird mit `pos` verschoben;
+ * wächst es um d, wandert seine Mitte um d/2, deshalb verschiebt sich `pos` um die Hälfte.
+ */
+export function resizeBox(start: { pos: Offset; size: Size }, edge: Edge, dx: number, dy: number, min: Size, max: Size): { pos: Offset; size: Size } {
+  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+  const w = clamp(start.size.w + edge.x * dx, min.w, max.w);
+  const h = clamp(start.size.h + edge.y * dy, min.h, max.h);
+  return {
+    size: { w: Math.round(w), h: Math.round(h) },
+    pos: { x: Math.round(start.pos.x + (edge.x * (w - start.size.w)) / 2), y: Math.round(start.pos.y + (edge.y * (h - start.size.h)) / 2) },
+  };
+}

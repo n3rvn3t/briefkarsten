@@ -306,7 +306,7 @@
     prompt = {
       title: `Anhang „${a.name}“`,
       text: `${formatSize(a.size)} von ${from}\n\n` + (risky
-        ? "Vorsicht: Diese Datei kann ein Programm sein. Sie lässt sich nur speichern; prüfe sie vor dem Öffnen."
+        ? "Vorsicht: Diese Datei kann ein Programm sein. Sie lässt sich nur speichern. Prüfe sie, bevor du sie öffnest."
         : "Öffnen startet das zugehörige Programm. Öffne nur Anhänge, die du erwartest."),
       action: "Speichern",
       danger: risky,

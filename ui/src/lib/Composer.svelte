@@ -733,7 +733,7 @@
   .bar button:hover { background: var(--hover); }
   .importance { display: inline-flex; gap: 2px; margin-left: 4px; padding-left: 6px; border-left: 1px solid var(--border); }
   .imp { width: 30px; justify-content: center; }
-  .imp[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
+  .imp[aria-pressed="true"] { background: var(--sel-bg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
   .imp.high .bang { font-weight: 800; font-size: var(--fs-lg); line-height: 16px; color: var(--danger); }
   .imp.low { color: var(--info); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

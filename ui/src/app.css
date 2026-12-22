@@ -38,6 +38,9 @@
   --r-lg: 8px;
   --r-xl: 12px;
   --r-pill: 999px;
+  /* Gewählter Zustand von Schaltern, Segmenten und Filtern: überall gleich (Akzentschrift auf
+     leichter Tönung, halbfett). Navigation (Ordner, Einstellungsseiten) nutzt die Ordner-Optik. */
+  --sel-bg: color-mix(in srgb, var(--accent-base) 12%, transparent);
   /* Karten auf dem getönten Hintergrund (Stil Modern) */
   --shadow-card: 0 1px 3px rgb(0 0 0 / 0.07), 0 4px 16px rgb(0 0 0 / 0.04);
   /* Menüs, Aufklapplisten, Hinweise */
@@ -265,9 +268,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* Mehrfachauswahl: Kästchen über dem Avatar, beim Überfahren oder solange ausgewählt wird. */
 .pickwrap { position: relative; flex: none; display: inline-flex; align-self: center; border-radius: 50%; }
 /* Alle Posteingänge: dezenter Ring in der Kontofarbe um den Avatar. */
-.pickwrap.ring { box-shadow: 0 0 0 2px var(--pane), 0 0 0 3.5px color-mix(in srgb, var(--ring) 85%, transparent); }
-.row:hover .pickwrap.ring { box-shadow: 0 0 0 2px var(--hover), 0 0 0 3.5px var(--ring); }
-.row.selected .pickwrap.ring { box-shadow: 0 0 0 2px var(--accent-soft), 0 0 0 3.5px var(--ring); }
+/* Kontofarbe als Ring: ganze Pixel (2 Abstand, 2 Ring), sonst wirkt er bei Skalierung
+   (125 %, 150 % unter Windows) stufig und zu dünn. */
+.pickwrap.ring { box-shadow: 0 0 0 2px var(--pane), 0 0 0 4px var(--ring); }
+.row:hover .pickwrap.ring { box-shadow: 0 0 0 2px var(--hover), 0 0 0 4px var(--ring); }
+.row.selected .pickwrap.ring { box-shadow: 0 0 0 2px var(--accent-soft), 0 0 0 4px var(--ring); }
 .rowpick {
   position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
   border-radius: 50%; background: var(--pane); color: var(--muted); cursor: pointer;
@@ -469,12 +474,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .sortbar .quick button { flex: none; }
 .sortbar .quick button { padding: 3px 7px; border-radius: var(--r-xl); }
 .sortbar .quick.icons button { padding: 4px 7px; }
-.sortbar .quick button.on { color: var(--accent); background: color-mix(in srgb, var(--accent-base) 12%, transparent); font-weight: 600; }
+.sortbar .quick button.on { color: var(--accent); background: var(--sel-bg); font-weight: 600; }
 .sortmenu { position: relative; margin-left: auto; flex: none; }
 .catfilter { position: relative; flex: none; }
 .emptyfilter { padding: 24px 16px; text-align: center; }
 .emptyfilter button { display: block; margin: 8px auto 0; color: var(--accent); }
-.sortbar .catbtn.on { color: var(--accent); background: color-mix(in srgb, var(--accent-base) 12%, transparent); font-weight: 600; }
+.sortbar .catbtn.on { color: var(--accent); background: var(--sel-bg); font-weight: 600; }
 .sortbar .catbtn .dot, .catlist .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .catlist { left: auto; right: 0; }
 .catlist .dot { align-self: center; margin-right: 2px; }
@@ -492,7 +497,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .sortmenu-list .head:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--border); padding-top: 8px; }
 .sortbar .sortmenu-list button { display: flex; gap: 6px; padding: 6px 10px; color: var(--text); font-size: var(--fs-md); border-radius: var(--r-sm); }
 .sortmenu-list .tick { display: inline-flex; width: 16px; color: var(--accent); }
-.sortbar .convtoggle[aria-pressed="true"] { color: var(--accent); background: color-mix(in srgb, var(--accent-base) 10%, transparent); }
+.sortbar .convtoggle[aria-pressed="true"] { color: var(--accent); background: var(--sel-bg); }
 /* Unterhaltungen: Zähler vor dem Betreff, Antworten eingerückt. */
 .threadtoggle {
   display: inline-flex; align-items: center; gap: 1px; margin-right: 6px; padding: 0 5px 0 2px; border-radius: var(--r-lg);

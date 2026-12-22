@@ -153,7 +153,13 @@ blenden mit der Animation `bk-pop` ein, Hover-Zustände gehen weich über. Seit 
 sind auch Rot, Blau und Gelb für Hinweise Variablen mit eigenen Werten für Hell und Dunkel
 (`--danger`, `--info`, `--warn`, `--error-bg`, `--error-text`), Kalender und Kontakte bilden im
 Stil „Modern“ dieselbe Karte wie die Mailansicht, und ein gemeinsamer `:focus-visible`-Rahmen
-zeigt bei Bedienung mit der Tastatur die aktuelle Stelle. Meldet der
+zeigt bei Bedienung mit der Tastatur die aktuelle Stelle. Ebenfalls seit 0.3.7 sehen gewählte
+Knöpfe in Knopfgruppen (Lesebereich, Schnellfilter, Kategorien, Kalender-Ansicht, Wichtigkeit,
+Menü-Editor, Kontaktauswahl) überall gleich aus: zarte Akzentfläche `--sel-bg` mit Akzentschrift.
+Der gewählte Reiter der Einstellungen gleicht dem gewählten Ordner (Karte mit kurzem
+Akzentbalken). Der Ring in der Kontofarbe um Avatare in „Alle Posteingänge“ ist 2 Pixel breit
+und deckend, Logos haben ganzzahlige Größen, damit sie bei Windows-Skalierung mittig und
+scharf bleiben. Meldet der
 Command `gpu_active`, dass die Hardwarebeschleunigung aus ist, setzt `main.ts`
 `data-motion="off"` am Wurzelelement; dann sind alle Animationen und Übergänge aus, weil
 der Prozessor sonst jedes Zwischenbild zeichnen müsste.
@@ -234,8 +240,9 @@ Kreis, im hellen wie im dunklen Modus (ab 0.3.6; vorher im dunklen Modus ein dun
 Kreis). Gemessen wird einmal je Bild (`logoFills`).
 
 Das Einstellungsfenster schließt nur über X oder Esc, lässt sich an der Kopfzeile
-verschieben (die Kopfzeile bleibt im Bild) und an der Ecke unten rechts in der Größe
-ändern; Lage und Größe gelten bis zum Neustart (`ui/src/lib/dialogbox.ts`).
+verschieben (die Kopfzeile bleibt im Bild) und seit 0.3.7 an jedem Rand und jeder Ecke in der
+Größe ändern; dabei bewegt sich nur die gezogene Seite (`resizeBox`). Lage und Größe gelten bis
+zum Neustart (`ui/src/lib/dialogbox.ts`).
 
 ## Arbeitsspeicher
 

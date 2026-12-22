@@ -16,6 +16,9 @@
   // Erst sichtbar, wenn das Bild geladen ist: weich einblenden statt aufploppen.
   let shown = $state(false);
   const initials = $derived(avatar.kind === "favicon" ? avatar.fallback : avatar);
+  // Logo auf ganze, zur Kreisgröße passende Pixel: Mit 0,62 × 36 = 22,3 Pixeln saß es bei
+  // Skalierung unter Windows einen halben Pixel neben der Mitte und wurde unscharf.
+  const inner = $derived(size - 2 * Math.round(size * 0.19));
   const wanted = $derived(avatar.kind === "favicon" && !offline && settings.avatars !== "initials" ? avatar : null);
 
   $effect(() => {
@@ -32,7 +35,7 @@
 
 {#if src}
   <span class="avatar favicon" class:fill class:shown style:width="{size}px" style:height="{size}px">
-    <img {src} alt="" width={fill ? size : size * 0.62} height={fill ? size : size * 0.62} onerror={() => (src = null)}
+    <img {src} alt="" width={fill ? size : inner} height={fill ? size : inner} onerror={() => (src = null)}
       onload={(e) => { fill = logoFills(e.currentTarget as HTMLImageElement); shown = true; }} />
   </span>
 {:else}
@@ -51,13 +54,16 @@
     font-weight: 600;
     user-select: none;
   }
-  /* Freigestellte Logos stehen in beiden Modi auf einem weißen Kreis. */
+  /* Freigestellte Logos stehen in beiden Modi auf einem weißen Kreis mit zarter Kante.
+     Kräftige graue Kanten wirken bei Skalierung stufig. */
   .favicon {
     background: #fff;
-    box-shadow: inset 0 0 0 1px var(--border);
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.1);
   }
-  img { object-fit: contain; }
-  .favicon.fill { overflow: hidden; box-shadow: none; }
+  img { display: block; object-fit: contain; }
+  /* Logo mit eigenem Grund: Das Bild selbst ist der Kreis. Ohne weißen Grund darunter, sonst
+     schimmert an der Kante ein heller Ring durch. */
+  .favicon.fill { background: transparent; box-shadow: none; }
   .favicon.fill img { object-fit: cover; border-radius: 50%; }
   .favicon img { opacity: 0; transition: opacity var(--dur-slow, 200ms) ease; }
   .favicon.shown img { opacity: 1; }

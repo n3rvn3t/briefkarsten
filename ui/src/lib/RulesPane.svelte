@@ -117,7 +117,7 @@
 {:else}
   <section>
     <p class="hint top">Regeln sortieren neue Mails im Posteingang automatisch, auch wenn das Fenster geschlossen ist.
-      Sie werden von oben nach unten geprüft; die erste passende Regel mit Zielordner verschiebt die Mail.</p>
+      Sie werden von oben nach unten geprüft, und die erste passende Regel mit Zielordner verschiebt die Mail.</p>
     {#if imap.length > 1}
       <label class="rl-acc">Konto
         <select bind:value={account}>

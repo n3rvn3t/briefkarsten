@@ -364,7 +364,7 @@
   .modes button { padding: 4px 12px; font-size: var(--fs-md); }
   .modes button + button { border-left: 1px solid var(--border); }
   .modes button:hover { background: var(--hover); }
-  .modes button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .modes button[aria-selected="true"] { background: var(--sel-bg); color: var(--accent); font-weight: 600; }
   .nav { display: inline-flex; align-items: center; gap: 2px; }
   .nav button { display: flex; align-items: center; padding: 5px 8px; border-radius: var(--r-md); }
   .nav button:hover { background: var(--hover); }

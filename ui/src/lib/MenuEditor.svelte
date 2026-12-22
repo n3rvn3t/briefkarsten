@@ -87,7 +87,7 @@
   .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; margin-right: 6px; }
   .seg button { padding: 2px 8px; font-size: var(--fs-sm); color: var(--muted); }
   .seg button + button { border-left: 1px solid var(--border); }
-  .seg button.on { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+  .seg button.on { background: var(--sel-bg); color: var(--accent); font-weight: 600; }
   .icon { padding: 6px; border-radius: var(--r-md); display: flex; color: var(--muted); }
   .icon:disabled { opacity: 0.35; }
   .link { color: var(--accent); font-size: var(--fs-md); }

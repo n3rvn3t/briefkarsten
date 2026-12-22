@@ -86,6 +86,15 @@ let mockOrder: string[] = [];
 let mockBlocked: string[] = [];
 let mockSbKey = false;
 
+const svgIcon = (body: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">${body}</svg>`)}`;
+const MOCK_ICONS: Record<string, string> = {
+  // Freigestellt (ohne eigenen Grund): steht auf dem weißen Kreis.
+  "github.com": svgIcon(`<circle cx="32" cy="32" r="26" fill="#24292f"/><circle cx="32" cy="30" r="11" fill="#fff"/>`),
+  // Mit eigenem Grund: füllt den Kreis.
+  "dhl-paket-zustellung.info": svgIcon(`<rect width="64" height="64" fill="#f7c600"/><rect x="8" y="26" width="48" height="12" rx="3" fill="#d40511"/>`),
+  "hetzner.com": svgIcon(`<rect width="64" height="64" fill="#d50c2d"/><path d="M20 16h7v13h10V16h7v32h-7V35H27v13h-7z" fill="#fff"/>`),
+};
+
 export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
   if (!mockOrder.length) mockOrder = [account.id, work.id];
   switch (cmd) {
@@ -98,7 +107,8 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       mockBlocked = [...new Set([...mockBlocked, String(args.entry).toLowerCase()])].sort();
       return 1;
     case "favicon":
-      return args?.domain ? `https://${args.domain as string}/favicon.ico` : null;
+      // Ohne Netz: erfundene Beispielsymbole, damit Avatare und Leuchten im Browser-Modus sichtbar sind.
+      return args?.domain ? (MOCK_ICONS[args.domain as string] ?? null) : null;
     case "system_fonts":
       return ["Arial", "Bahnschrift", "Calibri", "Cambria", "Candara", "Comic Sans MS", "Consolas", "Constantia", "Corbel",
         "Courier New", "Georgia", "Segoe UI", "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana"];
