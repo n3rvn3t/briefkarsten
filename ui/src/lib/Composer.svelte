@@ -77,6 +77,9 @@
   async function detach() {
     if (!ondetach) return;
     finished = detached = true;
+    // Speichert gerade der Autosave, erst abwarten: Das neue Fenster muss die Fassung kennen,
+    // sonst legt es einen zweiten Entwurf an.
+    if (pendingSave) await pendingSave.catch(() => {});
     if (!(await ondetach(snapshot()))) finished = detached = false;
   }
   let detached = false;
@@ -108,7 +111,7 @@
   });
   // Empfänger-Verlauf des gewählten Absenderkontos: diese Adressen kommen zuerst
   // und erscheinen schon ohne Eingabe. Wechselt das Konto, wechselt der Verlauf.
-  let sentHistory = $state<{ name: string | null; email: string; count: number }[]>([]);
+  let sentHistory = $state<{ name: string | null; email: string; count: number; last?: number }[]>([]);
   $effect(() => {
     const id = accountId;
     sentAddresses(id).then((h) => { if (id === accountId) sentHistory = h; }).catch(() => (sentHistory = []));
@@ -459,15 +462,39 @@
     }
   }
 
-  const isEmpty = () => !to.trim() && !cc.trim() && !bcc.trim() && !subject.trim() && !(editor?.innerText ?? "").trim() && !files.length;
+  const isEmpty = () => !to.trim() && !cc.trim() && !bcc.trim() && !subject.trim() && !files.length
+    && !!editor && !ownText(editor).trim() && ![...editor.querySelectorAll("img, table, .quote-head, blockquote")].some((e) => !e.closest("[data-signature]"));
 
   /** Laufendes Speichern, damit „Verwerfen“ darauf warten kann. */
   let pendingSave: Promise<void> | null = null;
   /** Als Entwurf auf dem Server ablegen (ersetzt die vorige Fassung). */
   function save(quiet = false): Promise<void> {
-    if (saving || finished || !editor || isEmpty()) return pendingSave ?? Promise.resolve();
+    if (saving || finished || !editor) return pendingSave ?? Promise.resolve();
+    if (isEmpty()) {
+      // Alles wieder gelöscht: Die früher gespeicherte Fassung nicht als leeren Entwurf liegen lassen.
+      if (!savedOnce || !dirty) return Promise.resolve();
+      pendingSave = dropSaved().finally(() => (pendingSave = null));
+      return pendingSave;
+    }
     pendingSave = saveNow(quiet).finally(() => (pendingSave = null));
     return pendingSave;
+  }
+  async function dropSaved(): Promise<void> {
+    const account = savedAccount ?? accountId;
+    saving = true;
+    dirty = false;
+    try {
+      await discardDraft(account, draftId, replaceId);
+      savedOnce = false;
+      savedAccount = null;
+      replaceId = null;
+      savedAt = null;
+      onsaved?.(account);
+    } catch {
+      dirty = true;
+    } finally {
+      saving = false;
+    }
   }
   async function saveNow(quiet: boolean): Promise<void> {
     const { draft } = buildDraft(start, to, cc, bcc, subject, editor, files.map(({ name, mime, data }) => ({ name, mime, data })), importance, from);

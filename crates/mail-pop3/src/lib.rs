@@ -74,7 +74,7 @@ impl MailBackend for Pop3Backend {
     async fn find_by_header(&mut self, _folder: &str, _header: &str, _value: &str) -> Result<Vec<String>> {
         Err(MailError::NotImplemented("POP3 Entwürfe"))
     }
-    async fn store_draft(&mut self, _folder: &str, _raw: &[u8], _replace: &[String]) -> Result<()> {
+    async fn store_draft(&mut self, _folder: &str, _raw: &[u8], _replace: &[String]) -> Result<Option<String>> {
         Err(MailError::NotImplemented("POP3 Entwürfe"))
     }
     async fn expunge(&mut self, _folder: &str, _ids: &[String]) -> Result<()> {

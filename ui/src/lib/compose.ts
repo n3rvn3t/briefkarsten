@@ -228,14 +228,14 @@ export function splitAddresses(input: string): string[] {
   return (input.match(/("[^"]*"|[^,;])+/g) ?? []).map((p) => p.trim()).filter(Boolean);
 }
 
-/** `sent`: so viele Mails gingen vom gewählten Absenderkonto an diese Adresse. */
-export interface Suggestion { name: string | null; email: string; count: number; sent?: number }
+/** `sent`: so viele Mails gingen vom gewählten Absenderkonto an diese Adresse, `last`: wann zuletzt. */
+export interface Suggestion { name: string | null; email: string; count: number; sent?: number; last?: number }
 
 /**
  * Vorschläge fürs Empfängerfeld: Treffer im Namen oder in der Adresse, Wortanfänge
  * zuerst, dann Adressen, an die das Absenderkonto schon geschrieben hat, dann nach
- * Häufigkeit. Ohne Eingabe kommt der Empfänger-Verlauf des Kontos. Schon
- * eingetragene Adressen fallen weg.
+ * Häufigkeit. Ohne Eingabe kommt der Empfänger-Verlauf des Kontos, zuletzt
+ * angeschriebene zuerst. Schon eingetragene Adressen fallen weg.
  */
 export function suggestAddresses(query: string, pool: Suggestion[], exclude: string[] = [], limit = 8): Suggestion[] {
   const q = query.trim().toLowerCase();
@@ -257,7 +257,7 @@ export function suggestAddresses(query: string, pool: Suggestion[], exclude: str
     scored.push({ s, score });
   }
   return scored
-    .sort((a, b) => b.score - a.score || (b.s.sent ?? 0) - (a.s.sent ?? 0) || b.s.count - a.s.count)
+    .sort((a, b) => b.score - a.score || (q ? 0 : (b.s.last ?? 0) - (a.s.last ?? 0)) || (b.s.sent ?? 0) - (a.s.sent ?? 0) || b.s.count - a.s.count)
     .slice(0, limit)
     .map((x) => x.s);
 }
@@ -266,14 +266,14 @@ export function suggestAddresses(query: string, pool: Suggestion[], exclude: str
  * Legt den Empfänger-Verlauf eines Kontos über die allgemeinen Vorschläge: gleiche
  * Adressen bekommen ihren `sent`-Zähler, neue kommen dazu.
  */
-export function withSentHistory(pool: Suggestion[], sent: { name: string | null; email: string; count: number }[]): Suggestion[] {
+export function withSentHistory(pool: Suggestion[], sent: { name: string | null; email: string; count: number; last?: number }[]): Suggestion[] {
   const byMail = new Map(sent.map((s) => [s.email.toLowerCase(), s]));
   const out = pool.map((p) => {
     const h = byMail.get(p.email.toLowerCase());
-    return h ? { ...p, name: p.name ?? h.name, sent: h.count } : { ...p, sent: undefined };
+    return h ? { ...p, name: p.name ?? h.name, sent: h.count, last: h.last } : { ...p, sent: undefined, last: undefined };
   });
   const known = new Set(pool.map((p) => p.email.toLowerCase()));
-  for (const h of sent) if (!known.has(h.email.toLowerCase())) out.push({ name: h.name, email: h.email, count: h.count, sent: h.count });
+  for (const h of sent) if (!known.has(h.email.toLowerCase())) out.push({ name: h.name, email: h.email, count: h.count, sent: h.count, last: h.last });
   return out;
 }
 

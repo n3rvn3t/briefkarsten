@@ -34,7 +34,13 @@ Ansicht findest. Sie ändert nur die Mailliste; „Kompakt“ blendet bei Karten
 
 **Gruppen nach Tagen:** Bei Sortierung nach Datum trennen Zwischenüberschriften wie „Heute“ und
 „Gestern“ die Mails. Unter Einstellungen › Ansicht oder im Menü „Filtern und sortieren“ schaltest du
-„Nach Tagen gruppieren“ aus.
+„Nach Tagen gruppieren“ aus. Ein Klick auf eine Überschrift klappt die Gruppe ein oder aus; ein
+Rechtsklick bietet das für alle Gruppen auf einmal an. Ein Punkt neben einer eingeklappten Gruppe
+zeigt, dass darin ungelesene Mails liegen. Das gilt je Ordner und Sortierung, bis du die App beendest,
+und auch für die Gruppen bei anderen Sortierungen, etwa nach Absender.
+
+**Ungelesene Mails:** Absender und Betreff stehen in kräftiger Schrift, die Uhrzeit in der
+Akzentfarbe, dazu kommt ein Punkt. Gelesene Mails sind normal gesetzt.
 
 **Fensterleiste:** Briefkarsten zeichnet oben eine eigene schmale Leiste in seiner Farbe. Du ziehst
 das Fenster daran, ein Doppelklick maximiert es, rechts stehen Minimieren, Maximieren und
@@ -316,8 +322,9 @@ und Thunderbird erscheinen. Das Smiley öffnet die Emoji-Auswahl mit Gruppen und
 den zuletzt benutzten Emojis.
 
 **Empfänger-Verlauf:** In den Feldern An, Cc und Bcc stehen die Adressen oben,
-an die das gewählte Absenderkonto schon geschrieben hat (aus seinem
-Gesendet-Ordner, mit Uhr-Symbol). Klickst du in ein leeres Feld oder drückst
+an die das gewählte Absenderkonto schon geschrieben hat (mit Uhr-Symbol), auch deine
+eigene, wenn du dir selbst schreibst. Eine Adresse steht dort, sobald eine Mail an sie gesendet ist,
+die zuletzt angeschriebene ganz oben. Klickst du in ein leeres Feld oder drückst
 Pfeil nach unten, zeigt die Liste diesen Verlauf. Beim Öffnen einer neuen Mail steht
 der Cursor im Feld An, die Liste bleibt aber zu, bis du klickst oder tippst.
 Wechselst du oben das Konto, wechselt auch der Verlauf.
@@ -339,7 +346,9 @@ Ob die Signatur auch beim Antworten eingefügt wird, stellst du je Konto unter
 Einstellungen › Konten ein. Der Editor speichert alle 20 Sekunden einen Entwurf; „Verwerfen“
 entfernt ihn wieder aus dem Entwürfe-Ordner, auch wenn gerade
 gespeichert wird. Das gilt auch für einen Entwurf, den du aus „Entwürfe“ zum Weiterschreiben
-geöffnet hast.
+geöffnet hast. Es bleibt immer nur die letzte Fassung liegen. Löschst du allen Text wieder,
+verschwindet auch der gespeicherte Entwurf. Findet die App beim Verwerfen auf dem Server keine
+Fassung, sagt sie es dir.
 
 **Absender wählen:** Hast du mehrere Konten, wählst du es unter „Von“. Haben zwei Konten dieselbe
 Adresse, steht der Anbieter dahinter. Weitere Absenderadressen eines Kontos (etwa info@ und

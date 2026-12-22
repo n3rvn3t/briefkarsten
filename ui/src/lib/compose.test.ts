@@ -124,6 +124,13 @@ describe("Empfänger-Chips", () => {
     expect(suggestAddresses("m", pool).map((s) => s.email)).toEqual(["mia@web.de", "moritz@firma.de", "max@web.de"]);
     expect(suggestAddresses("", pool).map((s) => s.email)).toEqual(["mia@web.de", "moritz@firma.de"]);
     expect(suggestAddresses("", base)).toEqual([]);
+    // Ohne Eingabe zählt, wem man zuletzt geschrieben hat; beim Tippen weiter die Häufigkeit.
+    const recent = withSentHistory(base, [
+      { name: null, email: "mia@web.de", count: 30, last: 100 },
+      { name: "Moritz", email: "moritz@firma.de", count: 1, last: 200 },
+    ]);
+    expect(suggestAddresses("", recent).map((s) => s.email)).toEqual(["moritz@firma.de", "mia@web.de"]);
+    expect(suggestAddresses("m", recent)[0].email).toBe("mia@web.de");
     // Anderes Konto ohne Verlauf: Zähler verschwinden wieder.
     expect(withSentHistory(pool, []).every((p) => !p.sent)).toBe(true);
   });

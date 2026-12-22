@@ -3,7 +3,7 @@
 # Die OAuth-Clients kommen wie sonst aus oauth/*.json (nicht im Repo).
 
 pkgname=briefkarsten-neu
-pkgver=0.4.0neu4
+pkgver=0.4.0neu5
 pkgrel=1
 pkgdesc="Mailclient mit verschlüsseltem Offline-Cache (IMAP, POP3, Outlook, Gmail)"
 arch=('x86_64')

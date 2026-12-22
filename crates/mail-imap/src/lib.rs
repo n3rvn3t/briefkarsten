@@ -18,6 +18,9 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpStream;
 
+/// So viele der neuesten Entwürfe werden nach eigenen Fassungen durchgesehen.
+const DRAFT_SCAN: u32 = 100;
+
 /// Höchstens so lange auf NOOP oder LOGOUT warten.
 const PING_TIMEOUT: Duration = Duration::from_secs(8);
 use tokio_rustls::client::TlsStream;
@@ -184,6 +187,25 @@ impl ImapBackend {
             let _: Vec<_> = session.expunge().await.map_err(proto)?.try_collect().await.map_err(proto)?;
         }
         Ok(())
+    }
+
+    /// UID einer gerade abgelegten Nachricht: die einzige neue ab `next` mit demselben Betreff.
+    /// Bei mehreren (ein anderes Programm legt gleichzeitig ab) lieber keine als die falsche.
+    async fn appended_uid(&mut self, folder: &str, next: u32, raw: &[u8]) -> Result<Option<String>> {
+        self.select(folder).await?;
+        let fetched: Vec<Fetch> = self
+            .session()?
+            .uid_fetch(format!("{next}:*"), "(UID BODY.PEEK[HEADER.FIELDS (SUBJECT)])")
+            .await
+            .map_err(proto)?
+            .try_collect()
+            .await
+            .map_err(proto)?;
+        // „n:*“ liefert auch dann die letzte Nachricht, wenn es keine neue gibt.
+        let fresh: Vec<&Fetch> = fetched.iter().filter(|f| f.uid.is_some_and(|u| u >= next)).collect();
+        let [one] = fresh[..] else { return Ok(None) };
+        let same = mail_core::parse::subject(one.header().unwrap_or_default()) == mail_core::parse::subject(raw);
+        Ok(one.uid.filter(|_| same).map(|u| u.to_string()))
     }
 
     async fn ensure_selected(&mut self, folder: &str) -> Result<()> {
@@ -890,9 +912,47 @@ impl MailBackend for ImapBackend {
         Ok(ids.into_iter().map(|u| u.to_string()).collect())
     }
 
-    async fn store_draft(&mut self, folder: &str, raw: &[u8], replace: &[String]) -> Result<()> {
+    async fn find_draft(&mut self, folder: &str, header: &str, id: &str) -> Result<Vec<String>> {
+        // Outlook.com findet eigene Kopfzeilen bei der Suche nicht (leeres Ergebnis oder NO). Darauf
+        // allein darf sich das Ersetzen und Verwerfen nicht stützen, sonst sammeln sich Fassungen an.
+        let mut ids = match self.find_by_header(folder, header, id).await {
+            Ok(ids) => ids,
+            Err(MailError::Protocol(_)) => Vec::new(),
+            Err(e) => return Err(e),
+        };
+        // Deshalb zusätzlich die Kopfzeilen der neuesten Entwürfe selbst lesen.
+        let exists = self.select(folder).await?.exists;
+        if exists > 0 {
+            let query = format!("(UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID {header})])");
+            let fetched: Vec<Fetch> = self
+                .session()?
+                .fetch(format!("{}:{exists}", exists.saturating_sub(DRAFT_SCAN - 1).max(1)), query)
+                .await
+                .map_err(proto)?
+                .try_collect()
+                .await
+                .map_err(proto)?;
+            for f in &fetched {
+                if let (Some(uid), Some(head)) = (f.uid, f.header()) {
+                    if mail_core::parse::is_draft(head, header, id) {
+                        ids.push(uid.to_string());
+                    }
+                }
+            }
+        }
+        ids.sort();
+        ids.dedup();
+        Ok(ids)
+    }
+
+    async fn store_draft(&mut self, folder: &str, raw: &[u8], replace: &[String]) -> Result<Option<String>> {
+        let next = self.select(folder).await?.uid_next;
         self.session()?.append(folder, Some("(\\Seen \\Draft)"), None, raw).await.map_err(proto)?;
-        self.expunge(folder, replace).await
+        // Die alten Fassungen zuerst: Scheitert danach das Nachsehen, bleibt trotzdem nur eine liegen.
+        self.expunge(folder, replace).await?;
+        let Some(next) = next else { return Ok(None) };
+        // Welche UID hat die neue Fassung bekommen? Fehler hier sind harmlos, der Entwurf liegt schon.
+        Ok(self.appended_uid(folder, next, raw).await.unwrap_or(None))
     }
 
     async fn expunge(&mut self, folder: &str, ids: &[String]) -> Result<()> {

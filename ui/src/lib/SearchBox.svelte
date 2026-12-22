@@ -93,7 +93,7 @@
 </script>
 
 <label class="searchbox field"><Search size={18} />
-  <input class="search" type="search" bind:this={field} bind:value placeholder="Mails durchsuchen" title="Suchen oder Befehl eingeben (Strg+F)" aria-label="Suchen oder Befehl"
+  <input class="search" type="search" bind:this={field} bind:value placeholder="Suche und Befehle" title="Mails durchsuchen oder einen Befehl eingeben (Strg+F)" aria-label="Suche und Befehle"
     role="combobox" aria-expanded={!!open} aria-controls="search-list" aria-activedescendant={active >= 0 ? `search-${active}` : undefined}
     oninput={() => { if (!open) show(); oninput(); }} onfocus={show} onblur={() => (open = null)} onkeydown={keydown} />
   {#if open}

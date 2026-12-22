@@ -1414,13 +1414,12 @@ async fn remove_draft(app: &AppHandle, engine: &Arc<Engine>, account_id: &str, d
     changed();
     let result = engine.discard_draft(account_id, draft_id, replace_id).await;
     changed();
-    if result.is_ok() {
-        if let Ok(path) = engine.drafts_path(account_id) {
-            let (engine, account, events) = (engine.clone(), account_id.to_string(), Events(app.clone()));
-            tauri::async_runtime::spawn(async move {
-                let _ = engine.sync_folder(&account, &path, &events).await;
-            });
-        }
+    // Auch nach einem Fehler: Die Liste soll zeigen, was wirklich noch auf dem Server liegt.
+    if let Ok(path) = engine.drafts_path(account_id) {
+        let (engine, account, events) = (engine.clone(), account_id.to_string(), Events(app.clone()));
+        tauri::async_runtime::spawn(async move {
+            let _ = engine.sync_folder(&account, &path, &events).await;
+        });
     }
     result
 }

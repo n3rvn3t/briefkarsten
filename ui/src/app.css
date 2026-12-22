@@ -483,7 +483,12 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 
 /* ---------- Mailliste: Zeilen ---------- */
 .rows { flex: 1; min-height: 0; overflow: auto; padding-bottom: 8px; }
-.group { padding: 12px 20px 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
+.rows .group {
+  display: flex; align-items: center; gap: 6px; width: calc(100% - 16px); margin: 6px 8px 0; padding: 6px 12px 4px 8px; border-radius: 10px;
+  font-size: var(--fs-sm); font-weight: 600; text-align: left; color: var(--muted);
+}
+.rows .group:hover { background: var(--soft); color: var(--text); }
+.rows .group:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .rowwrap { position: relative; margin: 0 8px 2px; }
 .row { display: flex; width: 100%; border-radius: 14px; }
 .row:hover, .rowwrap:hover .row { background: var(--soft); }
@@ -497,11 +502,12 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .card .text { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.38; }
 .card .line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .card .from, .card .subject { flex: 1; }
-.card .from { font-weight: 500; }
+.card .from { font-weight: 400; }
 .card .subject { font-size: 14.5px; }
 .card .preview, .card .where { font-size: 13.5px; }
-.card.unread .from { font-weight: 700; }
-.card.unread .subject { font-weight: 600; }
+/* Ungelesen: Absender und Betreff kräftig, Uhrzeit in Akzentfarbe. */
+.card.unread .from, .card.unread .subject { font-weight: 800; }
+.card.unread .when { font-weight: 700; color: var(--accent); }
 .card .when { flex: none; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .meta { flex: none; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .flagged { display: inline-flex; color: var(--danger); }
@@ -568,15 +574,15 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .thead, .trow { display: grid; grid-template-columns: 28px var(--cols); align-items: center; padding: 0 10px 0 12px; }
 .thead { position: sticky; top: 0; z-index: 3; height: 32px; margin: 0 8px; background: var(--pane); font-size: var(--fs-sm); color: var(--muted); }
 .rows.table { scroll-padding-top: 34px; }
-.rows.table .group { padding-top: 10px; }
+.rows.table .group { position: sticky; left: 8px; width: max-content; max-width: calc(100% - 16px); margin-top: 4px; padding-right: 14px; }
 .rows.table .rowwrap { margin-bottom: 0; }
 .trow { height: var(--trow); border-radius: var(--r-lg); }
 .trow .pickwrap { align-self: center; margin: 0; }
 .cell { min-width: 0; padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-md); }
 .cell.mid { display: flex; align-items: center; justify-content: center; padding: 0; }
 .cell.from, .cell.subject { font-size: var(--fs-base); }
-.trow.unread .cell.from { font-weight: 700; }
-.trow.unread .cell.subject { font-weight: 600; }
+.trow.unread .cell.from, .trow.unread .cell.subject { font-weight: 800; }
+.trow.unread .cell.date { font-weight: 700; color: var(--accent); }
 .cell.subject { display: flex; align-items: center; gap: 6px; }
 .cell.preview, .cell.account, .cell.folder { height: auto; color: var(--muted); }
 .cell.date { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }

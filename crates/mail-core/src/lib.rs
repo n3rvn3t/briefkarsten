@@ -167,6 +167,16 @@ pub struct FrequentAddress {
     pub name: Option<String>,
     pub email: String,
     pub count: u32,
+    /// Letzte Mail an diese Adresse (Unix-Sekunden); nur im Empfänger-Verlauf, sonst 0.
+    #[serde(default)]
+    pub last: i64,
+}
+
+/// Interne Kennung von Exchange statt einer echten Adresse („IMCEAEX-_O=…@…“). Outlook.com
+/// schreibt sie manchmal in die Kopie unter „Gesendet“; anschreiben lässt sie sich nicht.
+pub fn is_exchange_internal(email: &str) -> bool {
+    let e = email.trim().to_ascii_lowercase();
+    e.starts_with("imceaex-") || e.ends_with(".templatetenant")
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -433,8 +443,14 @@ pub trait MailBackend: Send {
     }
     /// IDs der Nachrichten in `folder`, deren Kopfzeile `header` den Wert `value` hat.
     async fn find_by_header(&mut self, folder: &str, header: &str, value: &str) -> Result<Vec<String>>;
+    /// IDs aller Fassungen eines eigenen Entwurfs: erkannt an der Kopfzeile `header` mit dem Wert
+    /// `id` oder an einer Message-ID, die mit `id` beginnt.
+    async fn find_draft(&mut self, folder: &str, header: &str, id: &str) -> Result<Vec<String>> {
+        self.find_by_header(folder, header, id).await
+    }
     /// Legt einen Entwurf ab (Markierung \Draft) und entfernt danach die Nachrichten `replace` endgültig.
-    async fn store_draft(&mut self, folder: &str, raw: &[u8], replace: &[String]) -> Result<()>;
+    /// Gibt die ID der neuen Nachricht zurück, sofern sie sich sicher bestimmen lässt.
+    async fn store_draft(&mut self, folder: &str, raw: &[u8], replace: &[String]) -> Result<Option<String>>;
     /// Entfernt Nachrichten endgültig, ohne Umweg über den Papierkorb.
     async fn expunge(&mut self, folder: &str, ids: &[String]) -> Result<()>;
     /// Alle Nachrichten im Ordner als gelesen markieren (auch die lokal nicht geladenen).

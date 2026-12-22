@@ -281,6 +281,37 @@ async fn drafts_replace_and_discard() {
     assert!(imap.find_by_header("Drafts", "X-Briefkarsten-Draft", "gibt-es-nicht").await.unwrap().is_empty());
 }
 
+/// Wie im Editor: mehrere Fassungen nacheinander, am Ende verworfen. Der Server muss die eigene
+/// Kopfzeile dafür weder durchsuchen noch behalten (so verhält sich Outlook.com).
+#[tokio::test]
+async fn drafts_without_header_search() {
+    let Some((account, creds, _)) = setup() else {
+        eprintln!("BRIEFKARSTEN_TEST_IMAP nicht gesetzt, Test übersprungen");
+        return;
+    };
+    let _serial = SERIAL.lock().await;
+    let mut imap = ImapBackend::new(account, creds);
+    imap.connect().await.unwrap();
+    let id = format!("abcdef01-{}", std::process::id());
+    let header = "X-Briefkarsten-Draft";
+    let count = |s: mail_core::FolderSync| s.new_messages.len();
+    let before = count(imap.sync_folder("Drafts", None).await.unwrap());
+    let mut last: Vec<String> = Vec::new();
+    for v in 1..=3 {
+        let raw = format!("{header}: {id}\r\nMessage-ID: <{id}.{v}.ff@example.org>\r\nFrom: t@example.org\r\nSubject: Entwurf für {v}\r\n\r\nFassung {v}\r\n");
+        let mut old = imap.find_draft("Drafts", header, &id).await.unwrap();
+        old.extend(last.clone());
+        old.sort();
+        old.dedup();
+        assert_eq!(old, last, "genau die vorige Fassung");
+        last = imap.store_draft("Drafts", raw.as_bytes(), &old).await.unwrap().into_iter().collect();
+        assert_eq!(last.len(), 1, "UID der neuen Fassung bekannt");
+        assert_eq!(count(imap.sync_folder("Drafts", None).await.unwrap()), before + 1, "nie mehr als eine Fassung");
+    }
+    imap.expunge("Drafts", &last).await.unwrap();
+    assert_eq!(count(imap.sync_folder("Drafts", None).await.unwrap()), before);
+}
+
 #[tokio::test]
 async fn move_and_find_again_by_message_id() {
     let Some((account, creds, _)) = setup() else {

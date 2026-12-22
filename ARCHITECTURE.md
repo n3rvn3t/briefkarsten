@@ -212,7 +212,14 @@ auch `delete_message` die Gesamtzahl, wenn die Mail im Cache lag, und Löschen u
 Verschieben erhöhen sie im Zielordner; der nächste Abgleich setzt wieder die Werte vom
 Server. Beim Senden wartet der Editor auf ein laufendes automatisches Speichern, bevor
 `send_message` den Entwurf aus „Entwürfe“ entfernt; sonst blieb die gerade gespeicherte
-Fassung dort liegen. Ein Klick auf eine
+Fassung dort liegen. Alle Fassungen eines Entwurfs sammelt `draft_versions` in `engine.rs`:
+`find_draft` sucht die Kopfzeile `X-Briefkarsten-Draft` und liest zusätzlich die Kopfzeilen der
+100 neuesten Entwürfe selbst (erkannt an dieser Kopfzeile oder an der Message-ID, die mit der
+Entwurfs-ID beginnt), dazu kommt die UID, die `store_draft` für die letzte Fassung gemeldet hat
+(`Engine::drafts`, nur bei gleicher UIDVALIDITY). Allein auf die Suche ist kein Verlass:
+Outlook.com findet eigene Kopfzeilen nicht, dort blieb jede gespeicherte Fassung liegen. Findet
+sich beim Verwerfen gar nichts, meldet die App das. Einen Editor ohne eigenen Text (nur Signatur)
+speichert sie nicht; wird ein gespeicherter Entwurf wieder geleert, löscht sie ihn. Ein Klick auf eine
 Mail bei offenem Editor schließt den Editor (`compose = null`); dessen `onDestroy` speichert
 ungesicherte Änderungen als Entwurf, `onsaved` frischt danach Zähler und Entwürfe-Liste auf.
 Das Empfängerfeld (`RecipientInput.svelte`) öffnet seine Vorschlagsliste nicht beim
@@ -346,7 +353,9 @@ Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
   plus 600 Pixel Puffer stehen im DOM, die übrigen ersetzen Platzhalter mit
   gemessener oder geschätzter Höhe. Egal wie viele Mails geladen sind, stehen etwa
   25 bis 30 Zeilen im DOM. Schnellaktionen und das Auswahlkästchen werden nur für
-  die Zeile unter der Maus oder mit Fokus gerendert. Die Pfeiltasten scrollen zu
+  die Zeile unter der Maus oder mit Fokus gerendert. Eingeklappte Gruppen (`closedGroups`, je
+  Ordner und Sortierung, bis zum Beenden der App) tragen nur ihre Überschrift bei; Pfeiltasten
+  und Bereichsauswahl überspringen sie (`reachable`). Die Pfeiltasten scrollen zu
   Zeilen außerhalb des gerenderten Bereichs (`revealRow`). Beim Scrollen hängt die
   Liste nur die nächsten 200 Mails an, statt alle neu zu laden.
 - **Windows (WebView2)**, ebenfalls `memory.rs`: Ohne Hardwarebeschleunigung (bis 0.3.5 unter Windows Standard, seit 0.3.6 nur nach Abschalten)
@@ -513,7 +522,10 @@ wenn es im deutschen oder im englischen Wörterbuch steht. Eigene Wörter liegen
    `replySender` (`accounts.ts`) wählt beim Antworten die Adresse, an die die Mail ging.
 8. Adressvorschläge im Editor: `frequent_addresses` zählt Absender und
    Gesendet-Empfänger aller Konten, `sent_addresses` liefert den
-   Empfänger-Verlauf des gewählten Absenderkontos (nur dessen Gesendet-Ordner).
+   Empfänger-Verlauf des gewählten Absenderkontos, zuletzt angeschriebene zuerst: aus
+   dessen Gesendet-Ordner und aus der Tabelle `sent_to`, in die `submit` nach jedem
+   erfolgreichen Versand die echten Empfänger schreibt. Interne Exchange-Kennungen
+   (`IMCEAEX-…`, von Outlook.com in die Kopie geschrieben) filtert `is_exchange_internal`.
    `withSentHistory` in `compose.ts` legt beides zusammen; Adressen aus dem
    Verlauf stehen in `suggestAddresses` vorn und erscheinen auch ohne Eingabe.
 9. Anhang-Erinnerung: `ownText` in `compose.ts` nimmt nur den selbst

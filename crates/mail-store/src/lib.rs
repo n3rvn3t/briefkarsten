@@ -109,6 +109,11 @@ const LOCAL_TAGS: &str = "CREATE TABLE IF NOT EXISTS local_tags (
     account_id TEXT NOT NULL, folder TEXT NOT NULL, id TEXT NOT NULL, keyword TEXT NOT NULL,
     PRIMARY KEY (account_id, folder, id, keyword));";
 
+/// Empfänger der hier gesendeten Mails (Empfänger-Verlauf), unabhängig vom Gesendet-Ordner:
+/// Dessen Kopie kommt später, und Outlook.com schreibt darin manchmal Adressen um. Rein additiv.
+const SENT_TO: &str = "CREATE TABLE IF NOT EXISTS sent_to (
+    email TEXT PRIMARY KEY, name TEXT, count INTEGER NOT NULL, last INTEGER NOT NULL);";
+
 /// Website-Symbole (Favicons) der Absender-Domains, damit sie nicht bei jedem
 /// Anzeigen neu aus dem Netz kommen. `data` NULL heißt: keins gefunden.
 /// Liegt verschlüsselt im lokalen Speicher, verrät also nicht, mit wem man schreibt.
@@ -429,6 +434,7 @@ impl Store {
             conn.execute_batch("ALTER TABLE outbox ADD COLUMN send_at INTEGER NOT NULL DEFAULT 0;")?;
         }
         conn.execute_batch(LOCAL_TAGS)?;
+        conn.execute_batch(SENT_TO)?;
         conn.execute_batch(FAVICONS)?;
         conn.execute_batch(UNREAD_INDEX)?;
         conn.execute_batch(FULLTEXT)?;
@@ -629,7 +635,7 @@ impl Store {
         let mut counts: std::collections::HashMap<String, (Option<String>, u32)> = Default::default();
         let mut add = |name: Option<String>, email: &str| {
             let key = email.trim().to_lowercase();
-            if key.is_empty() || !key.contains('@') || own.iter().any(|o| o.eq_ignore_ascii_case(&key)) {
+            if key.is_empty() || !key.contains('@') || mail_core::is_exchange_internal(&key) || own.iter().any(|o| o.eq_ignore_ascii_case(&key)) {
                 return;
             }
             let e = counts.entry(key).or_insert((None, 0));
@@ -661,36 +667,63 @@ impl Store {
             }
         }
         let mut out: Vec<FrequentAddress> =
-            counts.into_iter().map(|(email, (name, count))| FrequentAddress { name, email, count }).collect();
+            counts.into_iter().map(|(email, (name, count))| FrequentAddress { name, email, count, last: 0 }).collect();
         out.sort_by(|a, b| b.count.cmp(&a.count).then(a.email.cmp(&b.email)));
         out.truncate(limit);
         Ok(out)
     }
 
-    /// Empfänger-Verlauf eines Kontos: alle Adressen aus seinem Gesendet-Ordner,
-    /// nach Anzahl der Mails, die an sie gingen. Eigene Adressen fallen weg.
-    pub fn sent_addresses(&self, account_id: &str, own: &[String], limit: usize) -> Result<Vec<FrequentAddress>> {
-        let mut counts: std::collections::HashMap<String, (Option<String>, String, u32)> = Default::default();
+    /// Merkt sich die Empfänger einer gerade gesendeten Mail (für `sent_addresses`).
+    pub fn remember_recipients(&mut self, to: &[Address], at: i64) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        for a in to {
+            tx.execute(
+                "INSERT INTO sent_to (email, name, count, last) VALUES (?1, ?2, 1, ?3)
+                 ON CONFLICT(email) DO UPDATE SET name = COALESCE(excluded.name, name), count = count + 1, last = MAX(last, excluded.last)",
+                params![a.email.trim().to_lowercase(), a.name.as_deref().filter(|n| !n.trim().is_empty()), at],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Empfänger-Verlauf eines Kontos: alle Adressen aus seinem Gesendet-Ordner und die der hier
+    /// gesendeten Mails, zuletzt angeschriebene zuerst. Interne Exchange-Kennungen fallen weg;
+    /// eigene Adressen bleiben, wer sich selbst schreibt, will sie auch wiederfinden.
+    pub fn sent_addresses(&self, account_id: &str, limit: usize) -> Result<Vec<FrequentAddress>> {
+        let mut found: std::collections::HashMap<String, FrequentAddress> = Default::default();
         let mut st = self.conn.prepare(
-            "SELECT m.recipients FROM messages m JOIN folders f ON f.account_id = m.account_id AND f.path = m.folder
-             WHERE f.role = 'sent' AND m.account_id = ?1",
+            "SELECT m.recipients, m.date FROM messages m JOIN folders f ON f.account_id = m.account_id AND f.path = m.folder
+             WHERE f.role = 'sent' AND m.account_id = ?1 ORDER BY m.date DESC",
         )?;
-        for row in st.query_map([account_id], |r| r.get::<_, String>(0))? {
-            for a in decode_addrs(&row?) {
-                let key = a.email.trim().to_lowercase();
-                if key.is_empty() || !key.contains('@') || own.iter().any(|o| o.eq_ignore_ascii_case(&key)) {
+        for row in st.query_map([account_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))? {
+            let (list, date) = row?;
+            for a in decode_addrs(&list) {
+                let email = a.email.trim();
+                if !email.contains('@') || mail_core::is_exchange_internal(email) {
                     continue;
                 }
-                let e = counts.entry(key).or_insert((None, a.email.trim().to_string(), 0));
-                e.2 += 1;
-                if e.0.is_none() {
-                    e.0 = a.name.filter(|n| !n.trim().is_empty());
+                let e = found.entry(email.to_lowercase()).or_insert(FrequentAddress { name: None, email: email.into(), count: 0, last: date });
+                e.count += 1;
+                if e.name.is_none() {
+                    e.name = a.name.filter(|n| !n.trim().is_empty());
                 }
             }
         }
-        let mut out: Vec<FrequentAddress> =
-            counts.into_values().map(|(name, email, count)| FrequentAddress { name, email, count }).collect();
-        out.sort_by(|a, b| b.count.cmp(&a.count).then(a.email.cmp(&b.email)));
+        // Dieselben Mails liegen meist auch im Gesendet-Ordner: nicht doppelt zählen.
+        let mut st = self.conn.prepare("SELECT email, name, count, last FROM sent_to")?;
+        let rows = st.query_map([], |r| Ok(FrequentAddress { email: r.get(0)?, name: r.get(1)?, count: r.get(2)?, last: r.get(3)? }))?;
+        for row in rows {
+            let r = row?;
+            let e = found.entry(r.email.clone()).or_insert_with(|| r.clone());
+            e.count = e.count.max(r.count);
+            e.last = e.last.max(r.last);
+            if e.name.is_none() {
+                e.name = r.name;
+            }
+        }
+        let mut out: Vec<FrequentAddress> = found.into_values().collect();
+        out.sort_by(|a, b| b.last.cmp(&a.last).then(b.count.cmp(&a.count)).then(a.email.cmp(&b.email)));
         out.truncate(limit);
         Ok(out)
     }
@@ -1711,10 +1744,25 @@ mod tests {
         let mut inb = msg("4", 400, false);
         inb.to = vec![Address { name: None, email: "fremd@x.de".into() }];
         s.upsert(&[m1, m2, other, inb]).unwrap();
-        let f = s.sent_addresses("a", &["ich@a.de".into()], 10).unwrap();
-        assert_eq!(f.iter().map(|a| (a.email.to_lowercase(), a.count)).collect::<Vec<_>>(), [("anna@example.net".to_string(), 2), ("b@c.de".to_string(), 1)]);
-        assert_eq!(f[0].name.as_deref(), Some("Anna"));
-        assert_eq!(s.sent_addresses("b", &[], 10).unwrap().len(), 1);
+        let list = |s: &Store| s.sent_addresses("a", 10).unwrap().into_iter().map(|a| (a.email.to_lowercase(), a.count)).collect::<Vec<_>>();
+        let e = |a: &str, n: u32| (a.to_string(), n);
+        // Zuletzt angeschriebene zuerst; auch die eigene Adresse, wenn man sich selbst geschrieben hat.
+        assert_eq!(list(&s), [e("anna@example.net", 2), e("ich@a.de", 1), e("b@c.de", 1)]);
+        assert_eq!(s.sent_addresses("a", 10).unwrap()[0].name.as_deref(), Some("Anna"));
+        assert_eq!(s.sent_addresses("b", 10).unwrap().len(), 1);
+
+        // Gerade gesendet: gleich dabei und ganz oben, auch ohne Kopie im Gesendet-Ordner.
+        let neu = Address { name: Some("Neu".into()), email: "Neu@x.de".into() };
+        s.remember_recipients(&[neu, Address { name: None, email: "b@c.de".into() }], 900).unwrap();
+        assert_eq!(list(&s), [e("b@c.de", 1), e("neu@x.de", 1), e("anna@example.net", 2), e("ich@a.de", 1)]);
+
+        // Die vom Server umgeschriebene Kopie taucht nirgends auf.
+        let mut m = msg("5", 950, false);
+        m.folder = "Sent".into();
+        m.to = vec![Address { name: Some("Neu".into()), email: "IMCEAEX-_O=First+20Organization_cn=0003@sct-1.templatetenant".into() }];
+        s.upsert(&[m]).unwrap();
+        assert_eq!(list(&s).len(), 4);
+        assert!(!s.frequent_addresses(&[], 50).unwrap().iter().any(|a| a.email.starts_with("imceaex")));
     }
 
     #[test]

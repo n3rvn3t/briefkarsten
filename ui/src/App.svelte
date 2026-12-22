@@ -607,10 +607,40 @@
     ? (shown.length ? [{ key: "", label: "", items: shown }] : [])
     : groupMessages(shown, settings.sortBy, group, (m) => threaded?.info.get(keyOf(m))?.head ?? m));
 
+  // Gruppen lassen sich einklappen, je Ordner und Sortierung getrennt, bis die App beendet wird.
+  // Mit Filtertext gilt ein eigener Stand, damit kein Treffer in einer zugeklappten Gruppe verschwindet.
+  let closedGroups = $state(new Set<string>());
+  const groupScope = $derived(`${listKey}\u0000${settings.sortBy}\u0000${filter.trim() ? "filter" : ""}\u0000`);
+  const groupClosed = (g: { key: string; label: string }) => !!g.label && closedGroups.has(groupScope + g.key);
+  /** Mails in aufgeklappten Gruppen: Tastatur und Bereichsauswahl überspringen die übrigen. */
+  const reachable = $derived(groups.flatMap((g) => (groupClosed(g) ? [] : g.items)));
+  function setGroups(keys: string[], closed: boolean) {
+    const next = new Set(closedGroups);
+    for (const k of keys) if (closed) next.add(groupScope + k); else next.delete(groupScope + k);
+    closedGroups = next;
+    blockHeights = {};
+    // Ist die Liste jetzt kürzer als ihr Bereich, gibt es nichts zu scrollen: hier nachladen.
+    tick().then(() => { if (listEl && listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 600) void loadLocalMore(); });
+  }
+  function groupMenu(e: MouseEvent) {
+    e.preventDefault();
+    const keys = groups.map((g) => g.key);
+    ctx = { x: e.clientX, y: e.clientY, items: [
+      { label: "Alle Gruppen einklappen", icon: ChevronRight, disabled: groups.every(groupClosed), action: () => setGroups(keys, true) },
+      { label: "Alle Gruppen ausklappen", icon: ChevronDown, disabled: !groups.some(groupClosed), action: () => setGroups(keys, false) },
+    ] };
+  }
+
   // Virtuelle Liste: Gruppenköpfe und Mails als flache Folge, in Blöcken gerendert.
   // Nur Blöcke im sichtbaren Bereich (plus Puffer) stehen im DOM, siehe lib/vlist.ts.
-  type ListItem = { group: string; key: string } | { m: MessageSummary; key: string };
-  const flat = $derived(groups.flatMap((g): ListItem[] => [...(g.label ? [{ group: g.label, key: `g\u0000${g.key}` }] : []), ...g.items.map((m) => ({ m, key: keyOf(m) }))]));
+  type ListItem = { group: string; id: string; closed: boolean; unread: boolean; key: string } | { m: MessageSummary; key: string };
+  const flat = $derived(groups.flatMap((g): ListItem[] => {
+    const closed = groupClosed(g);
+    return [
+      ...(g.label ? [{ group: g.label, id: g.key, closed, unread: closed && g.items.some((m) => !m.seen), key: `g\u0000${g.key}` }] : []),
+      ...(closed ? [] : g.items.map((m) => ({ m, key: keyOf(m) }))),
+    ];
+  }));
   const blocks = $derived(chunk(flat));
   const blockCounts = $derived(blocks.map((b) => b.length));
   const blockList = $derived(blocks.map((items, i) => ({ i, items })));
@@ -1054,7 +1084,7 @@
   }
 
   function rangeTo(m: MessageSummary) {
-    const keys = shown.map(keyOf);
+    const keys = reachable.map(keyOf);
     const from = keys.indexOf(anchor ?? selectedId ?? keyOf(m));
     const to = keys.indexOf(keyOf(m));
     if (from < 0 || to < 0) return toggleChecked(m);
@@ -1319,9 +1349,9 @@
 
   /** Nimmt eine Nachricht aus der Liste und wählt die nächste. */
   function takeOut(m: MessageSummary) {
-    const list = shown;
+    const list = reachable;
     const i = list.findIndex((x) => x === m);
-    const next = list[i + 1] ?? list[i - 1] ?? null;
+    const next = i < 0 ? null : (list[i + 1] ?? list[i - 1] ?? null);
     messages = messages.filter((x) => x !== m);
     if (textHits) textHits.list = textHits.list.filter((x) => keyOf(x) !== keyOf(m));
     if (selectedId === keyOf(m)) {
@@ -2127,9 +2157,9 @@
       }
       return true;
     }
-    if (fullView || !shown.length) return false;
-    const i = shown.findIndex((m) => keyOf(m) === selectedId);
-    const next = i < 0 ? shown[0] : shown[i + dir];
+    if (fullView || !reachable.length) return false;
+    const i = reachable.findIndex((m) => keyOf(m) === selectedId);
+    const next = i < 0 ? reachable[0] : reachable[i + dir];
     if (!next) return true;
     if (checked.length) clearChecked();
     if (paneOff) selectedId = keyOf(next);
@@ -3018,7 +3048,10 @@
             {#each blockList.slice(vwin.first, vwin.last + 1) as blk (blk.i)}
               <div class="vblock" {@attach measureBlock(blk.i)}>
               {#each blk.items as it (it.key)}
-                {#if "group" in it}<div class="group">{it.group}</div>{:else}
+                {#if "group" in it}<button class="group" aria-expanded={!it.closed} title={it.closed ? "Gruppe ausklappen" : "Gruppe einklappen"}
+                  onclick={() => setGroups([it.id], !it.closed)} oncontextmenu={groupMenu}>
+                  {#if it.closed}<ChevronRight size={14} />{:else}<ChevronDown size={14} />{/if}<span class="el">{it.group}</span>
+                  {#if it.unread}<span class="unreaddot" role="img" title="Enthält ungelesene Mails" aria-label="Enthält ungelesene Mails"></span>{/if}</button>{:else}
                 {@const m = it.m}
                 {@const k = it.key}
                 {@const lit = hoverKey === k || focusKey === k}

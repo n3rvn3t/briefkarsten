@@ -160,7 +160,9 @@ eine Mail auf allen Sendewegen zugleich nur einmal rausgeht, dass abgelehntes Ve
 Mail zurückbringt, der Abgleich Fehlendes nachholt und gemerkte Aktionen nach einer neuen
 UIDVALIDITY verfallen; `cache.rs` prüft das Beiseitelegen
 unlesbarer Dateien und `lib.rs`, dass die Liste riskanter Anhänge zu `attachments.ts` passt.
-Den Offline-Zeitraum im Folgeabgleich prüft `crates/mail-imap/tests/dovecot.rs` am echten Server. In der Oberfläche
+Den Offline-Zeitraum im Folgeabgleich prüft `crates/mail-imap/tests/dovecot.rs` am echten Server,
+ebenso, dass von einem Entwurf nie mehr als eine Fassung liegen bleibt (`drafts_without_header_search`);
+`engine.rs` prüft dasselbe mit einem Server, dessen Suche nichts findet. In der Oberfläche
 prüft `settings.test.ts` unter anderem die Zähler je Ordner (Standard „Entwürfe“ = alle). Weiter
 prüfen `darkmail.test.ts` (dunkler Modus für Mails, mit jsdom), `avatar.test.ts`
 (gleiche Avatare wie das Rust-Crate), `quit.test.ts` (Beenden mit Rückfrage) und

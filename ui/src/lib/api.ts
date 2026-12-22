@@ -185,7 +185,7 @@ export const listEvents = (from: number, to: number) => call<CalEvent[]>("list_e
 export const saveEvent = (event: CalEvent) => call<number>("save_event", { event });
 export const deleteEvent = (id: number) => call<void>("delete_event", { id });
 export interface Contact { id: number; name: string; email: string; phone: string; note: string }
-export interface FrequentAddress { name: string | null; email: string; count: number }
+export interface FrequentAddress { name: string | null; email: string; count: number; last?: number }
 export const listContacts = () => call<Contact[]>("list_contacts");
 export const saveContact = (contact: Contact) => call<number>("save_contact", { contact });
 export const deleteContact = (id: number) => call<void>("delete_contact", { id });

@@ -63,6 +63,9 @@ pub struct Engine {
     /// Gerade verschobene oder gelöschte Mails (Konto, Ordner, ID). Bis der Server sie auch
     /// aus dem Ordner genommen hat, holt der Abgleich sie nicht als „fehlend“ zurück.
     gone: StdMutex<HashSet<(AccountId, String, String)>>,
+    /// Zuletzt abgelegte Fassung jedes Entwurfs (Konto, Entwurfs-ID): UID und UIDVALIDITY. So findet
+    /// die App sie zum Ersetzen und Verwerfen auch auf Servern, deren Suche sie nicht kennt.
+    drafts: StdMutex<HashMap<(AccountId, String), DraftUid>>,
     /// Je Konto ein Schloss, damit gemerkte Offline-Aktionen nur einmal nachgeholt werden.
     replay_locks: StdMutex<HashMap<AccountId, Arc<Mutex<()>>>>,
     sender: SenderFor,
@@ -225,6 +228,7 @@ impl Engine {
             signed_out: StdMutex::new(HashSet::new()),
             folders_ensured: StdMutex::new(HashSet::new()),
             gone: StdMutex::new(HashSet::new()),
+            drafts: StdMutex::new(HashMap::new()),
             replay_locks: StdMutex::new(HashMap::new()),
             sender: |server, credentials| Box::new(SmtpSender { server, credentials }),
         })
@@ -541,7 +545,7 @@ impl Engine {
         let mut merged: HashMap<String, mail_core::FrequentAddress> = HashMap::new();
         for a in self.accounts() {
             for f in self.db(&a.id)?.lock().unwrap().frequent_addresses(&own, limit.saturating_mul(4)).map_err(err)? {
-                let e = merged.entry(f.email.to_lowercase()).or_insert(mail_core::FrequentAddress { name: None, email: f.email.clone(), count: 0 });
+                let e = merged.entry(f.email.to_lowercase()).or_insert(mail_core::FrequentAddress { name: None, email: f.email.clone(), count: 0, last: 0 });
                 e.count += f.count;
                 if e.name.is_none() {
                     e.name = f.name;
@@ -572,8 +576,7 @@ impl Engine {
 
     /// Empfänger-Verlauf eines Kontos: Adressen, an die es schon geschrieben hat.
     pub fn sent_addresses(&self, account_id: &str, limit: usize) -> R<Vec<mail_core::FrequentAddress>> {
-        let own: Vec<String> = self.accounts().iter().flat_map(|a| a.own_addresses().collect::<Vec<_>>()).collect();
-        self.db(account_id)?.lock().unwrap().sent_addresses(account_id, &own, limit).map_err(err)
+        self.db(account_id)?.lock().unwrap().sent_addresses(account_id, limit).map_err(err)
     }
 
     pub fn reorder_accounts(&self, ids: &[String]) -> R<()> {
@@ -597,6 +600,7 @@ impl Engine {
         }
         self.tokens.lock().unwrap().remove(id);
         self.gone.lock().unwrap().retain(|(a, _, _)| a != id);
+        self.drafts.lock().unwrap().retain(|(a, _), _| a != id);
         self.forget_pending(id)?;
         secrets::forget_account(self.secrets.as_ref(), id).map_err(err)?;
         self.stores.remove(id)
@@ -1260,22 +1264,33 @@ impl Engine {
         let from = sender(&account, &draft)?;
         let raw = mail_smtp::build_draft(&from, &draft, draft_id).map_err(err)?;
         let (p, id) = (path.clone(), draft_id.to_string());
-        let replaced = self
+        let known = self.known_draft(account_id, draft_id);
+        let (replaced, stored) = self
             .with_backend(account_id, |b| {
-                let (p, id, raw, extra) = (p.clone(), id.clone(), raw.clone(), replace_id.clone());
+                let (p, id, raw, extra, known) = (p.clone(), id.clone(), raw.clone(), replace_id.clone(), known.clone());
                 Box::pin(async move {
-                    let mut old = b.find_by_header(&p, mail_smtp::DRAFT_HEADER, &id).await?;
-                    old.extend(extra);
-                    old.sort();
-                    old.dedup();
-                    b.store_draft(&p, &raw, &old).await?;
-                    Ok(old.len())
+                    let old = draft_versions(b.as_mut(), &p, &id, extra, known).await?;
+                    let uid = b.store_draft(&p, &raw, &old).await?;
+                    let validity = b.uid_validity(&p).await.unwrap_or(None);
+                    Ok((old.len(), uid.map(|u| (u, validity))))
                 })
             })
             .await?;
+        {
+            let key = (account_id.to_string(), draft_id.to_string());
+            let mut drafts = self.drafts.lock().unwrap();
+            match stored {
+                Some(s) => drafts.insert(key, s),
+                None => drafts.remove(&key),
+            };
+        }
         // Zähler „[n]“ der Entwürfe gleich anpassen: eine neue Fassung, die alten sind weg.
         let _ = self.db(account_id)?.lock().unwrap().adjust_total(account_id, &path, 1 - replaced as i64);
         Ok(path)
+    }
+
+    fn known_draft(&self, account_id: &str, draft_id: &str) -> Option<DraftUid> {
+        self.drafts.lock().unwrap().get(&(account_id.to_string(), draft_id.to_string())).cloned()
     }
 
     /// Zählt einen Entwurf sofort ab, bevor er auf dem Server gelöscht ist: Das Löschen dort
@@ -1304,19 +1319,21 @@ impl Engine {
     async fn discard_draft_on_server(&self, account_id: &str, draft_id: &str, replace_id: Option<String>) -> R<()> {
         let Ok(path) = self.drafts_path(account_id) else { return Ok(()) };
         let (p, id) = (path.clone(), draft_id.to_string());
+        let known = self.known_draft(account_id, draft_id);
         let ids = self
             .with_backend(account_id, |b| {
-                let (p, id, extra) = (p.clone(), id.clone(), replace_id.clone());
+                let (p, id, extra, known) = (p.clone(), id.clone(), replace_id.clone(), known.clone());
                 Box::pin(async move {
-                    let mut old = b.find_by_header(&p, mail_smtp::DRAFT_HEADER, &id).await?;
-                    old.extend(extra);
-                    old.sort();
-                    old.dedup();
+                    let old = draft_versions(b.as_mut(), &p, &id, extra, known).await?;
                     b.expunge(&p, &old).await?;
                     Ok(old)
                 })
             })
             .await?;
+        self.drafts.lock().unwrap().remove(&(account_id.to_string(), draft_id.to_string()));
+        if ids.is_empty() {
+            return Err("Auf dem Server war keine Fassung des Entwurfs zu finden. Liegt er noch in „Entwürfe“, lösche ihn bitte dort.".into());
+        }
         let db = self.db(account_id)?;
         let mut store = db.lock().unwrap();
         // delete_message senkt den Zähler für Fassungen im Cache selbst; für die übrigen
@@ -1406,6 +1423,9 @@ impl Engine {
         let mut store = db.lock().unwrap();
         match result {
             Ok(()) => {
+                // Für den Empfänger-Verlauf: Hier stehen die echten Adressen. Die Kopie unter
+                // „Gesendet“ kommt später und kann vom Server umgeschrieben sein.
+                let _ = store.remember_recipients(&named_recipients(&recipients, &raw), chrono::Utc::now().timestamp());
                 if store.outbox_remove(id).is_err() {
                     // Gesendet, aber der Eintrag lässt sich nicht entfernen: Reservierung behalten,
                     // damit er bis zum Programmende nicht erneut gesendet wird.
@@ -1961,6 +1981,39 @@ fn sender(account: &Account, draft: &Draft) -> R<Address> {
     })
 }
 
+/// UID eines abgelegten Entwurfs und die UIDVALIDITY, unter der sie gilt.
+type DraftUid = (String, Option<u32>);
+
+/// Alle Fassungen eines Entwurfs auf dem Server: gefundene, die zuletzt abgelegte (`known`, falls
+/// der Ordner noch dieselbe UIDVALIDITY hat) und eine ausdrücklich genannte (`extra`).
+async fn draft_versions(
+    b: &mut dyn MailBackend,
+    path: &str,
+    draft_id: &str,
+    extra: Option<String>,
+    known: Option<DraftUid>,
+) -> mail_core::Result<Vec<String>> {
+    let mut ids = b.find_draft(path, mail_smtp::DRAFT_HEADER, draft_id).await?;
+    ids.extend(extra);
+    if let Some((uid, validity)) = known {
+        if b.uid_validity(path).await? == validity {
+            ids.push(uid);
+        }
+    }
+    ids.sort();
+    ids.dedup();
+    Ok(ids)
+}
+
+/// Empfänger einer gesendeten Mail mit den Namen aus ihren Kopfzeilen (Bcc hat keinen).
+fn named_recipients(recipients: &[String], raw: &[u8]) -> Vec<Address> {
+    let head = mail_core::parse::parse_header(raw).map(|h| h.to).unwrap_or_default();
+    recipients
+        .iter()
+        .map(|r| Address { name: head.iter().find(|a| a.email.eq_ignore_ascii_case(r)).and_then(|a| a.name.clone()), email: r.clone() })
+        .collect()
+}
+
 /// Hinweis am Postausgang-Eintrag, wenn unklar ist, ob die Mail angekommen ist.
 fn maybe_sent_note(e: &str) -> String {
     format!(
@@ -2116,8 +2169,12 @@ mod tests {
         ) -> Result<Vec<MessageSummary>> {
             unimplemented!()
         }
-        async fn find_by_header(&mut self, _: &str, _: &str, _: &str) -> Result<Vec<String>> { unimplemented!() }
-        async fn store_draft(&mut self, _: &str, _: &[u8], _: &[String]) -> Result<()> { unimplemented!() }
+        /// Wie Outlook.com: findet eigene Kopfzeilen nicht.
+        async fn find_by_header(&mut self, _: &str, _: &str, _: &str) -> Result<Vec<String>> { Ok(Vec::new()) }
+        async fn store_draft(&mut self, folder: &str, _: &[u8], replace: &[String]) -> Result<Option<String>> {
+            self.expunged.lock().unwrap().push((folder.into(), replace.to_vec()));
+            Ok(Some((100 + self.expunged.lock().unwrap().len()).to_string()))
+        }
         async fn expunge(&mut self, folder: &str, ids: &[String]) -> Result<()> {
             self.expunged.lock().unwrap().push((folder.into(), ids.to_vec()));
             Ok(())
@@ -2366,6 +2423,30 @@ mod tests {
         run(2000 * day);
         assert_eq!(expunged.lock().unwrap().len(), 1);
         assert!(engine.set_auto_empty("a1", 1, 0).is_err());
+    }
+
+    /// Findet die Suche des Servers den Entwurf nicht, räumt die App ihn trotzdem weg.
+    #[test]
+    fn entwurf_ersetzen_und_verwerfen_ohne_suche() {
+        let b = Stalling::default();
+        let (expunged, validity) = (b.expunged.clone(), b.validity.clone());
+        let engine = engine_with(b);
+        engine.db("a1").unwrap().lock().unwrap().replace_folders("a1", &[folder("Drafts", FolderRole::Drafts, 0)]).unwrap();
+        let save = || block(engine.save_draft("a1", Draft { subject: "Test".into(), ..Default::default() }, "d-1", None)).unwrap();
+        let last = || expunged.lock().unwrap().last().unwrap().1.clone();
+        save();
+        assert!(last().is_empty());
+        save();
+        assert_eq!(last(), ["101"], "ersetzt die vorige Fassung");
+        block(engine.discard_draft("a1", "d-1", None)).unwrap();
+        assert_eq!(last(), ["102"]);
+        // Nichts gefunden: nicht so tun, als wäre er gelöscht.
+        assert!(block(engine.discard_draft("a1", "d-1", None)).is_err());
+        // Neue UIDVALIDITY: Die gemerkte UID gehört jetzt womöglich zu einer fremden Mail.
+        save();
+        validity.fetch_add(1, Ordering::SeqCst);
+        save();
+        assert!(last().is_empty());
     }
 
     #[test]
