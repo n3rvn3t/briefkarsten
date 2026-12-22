@@ -116,6 +116,20 @@ Mailansicht bleibt darunter eingehängt, damit Entwurf und Scrollstand erhalten 
 der wirksame Lesebereich: Bei „Rechts“ und weniger als 720 Pixel Platz gilt er als aus, dann
 öffnet sich die Mail über der Liste (`fullView`), ohne die Einstellung zu ändern.
 
+**Fensterleiste:** `TitleBar.svelte` zeichnet eine 34 Pixel hohe Leiste mit
+`data-tauri-drag-region` und Knöpfen zum Minimieren, Maximieren und Schließen, auch im losgelösten
+Editor. Sie liegt über den Dialogen, damit sich das Fenster immer bedienen lässt. Bei „System“
+(`settings.titlebar`) fällt sie weg. Die Wahl steht zusätzlich in `fensterleiste.txt` im
+Datenordner (`src-tauri/src/titlebar.rs`), weil `decorations` schon beim Anlegen des Fensters
+feststehen muss; `set_own_titlebar` ändert offene Fenster sofort.
+
+**Kurzhinweise und Auswahllisten:** `tooltip.ts` hört auf der ganzen Seite mit. Steht die Maus auf
+einem Element mit `title`, legt es das Attribut beiseite (sonst zeichnete das Betriebssystem den
+Hinweis) und zeigt den Text im eigenen Kärtchen `.tip`; beim Verlassen kommt das Attribut zurück.
+Hinweise, die nur den vollständig sichtbaren Text wiederholen, entfallen. `Select.svelte` ersetzt
+`<select>`: Der Fokus bleibt auf dem Knopf, die Liste hängt über `portal.ts` am Ende der Seite.
+`accountOptions` (`accounts.ts`) nennt den Anbieter, wenn zwei Konten dieselbe Adresse haben.
+
 **Mailliste:** `showsTable` (`ui/src/lib/columns.ts`) entscheidet nach `settings.listMode` und der
 gemessenen Breite (ab 680 Pixel) zwischen Karten und Tabelle. Beide nutzen dieselbe virtuelle
 Liste; beim Wechsel werden die gemessenen Blockhöhen verworfen. `settings.columns` hält je Spalte
@@ -128,7 +142,15 @@ sortiert die Spalten.
 Die Ordnerleiste klappt zur Symbolleiste ein (Knopf, Ziehen unter 130 Pixel oder von selbst unter
 1020 Pixel Fensterbreite). Sie zeigt dann je Konto einen Buchstaben und Ordner nur für das gewählte
 Konto. `initHiddenFolders` legt Junk, Papierkorb und Wiedervorlage beim ersten Laden unter
-„Mehr“. Schnellaktionen in der Mailliste erscheinen
+„Mehr“. Aufgeklappt stehen sie dort blasser unter der Zeile „Mehr“, die ihren Platz behält. Der
+Postausgang ist kein Ordner auf dem Server; `withOutbox` (`folders.ts`) setzt ihn hinter „Gesendete
+Elemente“, und `settings.outboxShown` merkt sich, ob er dauerhaft eingeblendet ist. Sonst steht er
+unter „Mehr“; ist „Mehr“ zugeklappt und wartet eine Mail oder ist er geöffnet, erscheint er an
+seinem Platz bei den anderen Ordnern. Die Reihenfolge je Konto hält `settings.folderOrder` als Liste von
+Pfaden. `orderFolders` sortiert damit jede Ebene für sich: Ein Unterordner bleibt unter seinem
+Ordner, neue Ordner kommen hinter ihren gewohnten Vorgänger. Gezogen wird unter Geschwistern
+(`siblingAt`, `moveFolder`); ein Ablegen im Bereich unter „Mehr“ blendet den Ordner aus, darüber
+wieder ein. Schnellaktionen in der Mailliste erscheinen
 nur beim Überfahren oder bei Tastaturfokus. Den Gelesen-Status setzt `SeenOnLeave`
 (`ui/src/lib/seen.ts`) erst beim Wechsel zu einer anderen Mail, einem anderen Ordner, der
 Suche oder einem anderen Filter; ein Umschalten von Hand verwirft die Vormerkung.
@@ -338,13 +360,14 @@ Task-Manager oben.
 
 ## Menüs
 
-- **Kein Hauptmenü und keine Menüleiste:** „Neue Mail“ und der Wechsel zu Kalender, Kontakten und
-  Einstellungen stehen in der Ordnerleiste, Aktionen für eine Mail im Lesebereich. „Mehr“ (…) dort
+- **Kein Hauptmenü und keine Menüleiste:** „Neue Mail“ und daneben ein kleines Menü mit
+  „Einstellungen“ und „Beenden“ stehen oben in der Ordnerleiste, der Wechsel zu Kalender und
+  Kontakten unten, Aktionen für eine Mail im Lesebereich. „Mehr“ (…) dort
   zeigt über `mailItems` alle Befehle des Kontextmenüs, die nicht als Knopf in der Leiste stehen.
-  PST-Import liegt in Einstellungen › Konten, „Beenden“ unten links in den Einstellungen (mit
-  Rückfrage bei offenen Editoren oder Mails im Postausgang).
+  PST-Import liegt in Einstellungen › Konten. „Beenden“ fragt nach, wenn Editoren offen sind oder
+  Mails im Postausgang liegen.
 - **Ansicht, Filter und Spalten** öffnen sich als kleine Fenster am Knopf (`ui/src/lib/Popover.svelte`).
-- **Anpassbar** unter Einstellungen › Menüs (`ui/src/lib/menus.ts`): Symbolleiste im
+- **Anpassbar** unter Einstellungen › Ansicht (`ui/src/lib/menus.ts`): Symbolleiste im
   Lesebereich, Schnellaktionen der Mailliste, Mehrfachauswahl und Kontextmenü.
   Einträge ein- und ausblenden, sortieren, mit oder ohne Text.
 - **Mail hell/dunkel** (unter „Mehr“ oder als Knopf, nur im dunklen Modus):
@@ -441,7 +464,7 @@ Task-Manager oben.
     mit `bk://drafts-saved` (höchstens 5 Sekunden Wartezeit). Danach fragt die App, wenn
     Editoren offen waren oder der Postausgang (`list_outbox`) nicht leer ist; mit Mails im
     Postausgang beendet sie sich nach 20 Sekunden von selbst. Wege dorthin: „Beenden“ im
-    Einstellungen, Schließen des Hauptfensters (`onCloseRequested`; läuft die App im
+    Menü neben „Neue Mail“, Schließen des Hauptfensters (`onCloseRequested`; läuft die App im
     Hintergrund weiter, werden nur die Entwürfe gesichert) und „Beenden“ im Tray
     (`request_quit`): Läuft die Oberfläche, bekommt sie `app://quit-request`; ohne
     Oberfläche wird sie nur geöffnet, wenn es etwas zu fragen gibt (`take_quit_request`),
@@ -560,7 +583,9 @@ Task-Manager oben.
 - **Zugangsdaten** (Passwörter, OAuth-Refresh-Tokens) liegen im Schlüsselbund
   des Betriebssystems (Windows-Anmeldeinformationsverwaltung, unter Linux Secret
   Service wie GNOME Keyring/KWallet) oder im Tresor mit Master-Passwort (siehe
-  oben). Nie in Konfigurationsdateien.
+  oben). Nie in Konfigurationsdateien. Windows nimmt je Eintrag höchstens 2560 Byte an, manche
+  Tokens von Microsoft sind länger. `secrets.rs` verteilt lange Werte deshalb auf mehrere Einträge
+  (`set_split`); der Haupteintrag verweist erst auf die neuen Teile, wenn alle geschrieben sind.
 - **Lokaler Cache** (Mailliste, Mailinhalte, Ordner, Postausgang, Regeln) liegt je
   Konto in einer mit **SQLCipher** komplett verschlüsselten SQLite-Datei
   (AES-256-CBC mit HMAC-SHA512 je Seite), Kontakte und Kalender in `local.db`.

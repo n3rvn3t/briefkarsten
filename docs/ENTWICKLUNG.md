@@ -166,10 +166,13 @@ Später senden und „Ohne Antwort erinnern“) und `linkcheck.test.ts` (auch `s
 Linkleiste); `darkmail.test.ts` prüft zudem moderne Farbangaben (oklch, lab …) und das
 Erkennen schon dunkler Mails, helle Inseln darin und den durchsichtigen Seitenhintergrund. `syncstatus.test.ts` prüft die Statusanzeige: offline grau
 statt rot, Ordnerfehler ohne roten Ring, Fehler bis zur nächsten Antwort des Servers und
-jede Meldung nur einmal.
+jede Meldung nur einmal. `folders.test.ts` prüft auch die eigene Reihenfolge der Ordner,
+`tooltip.test.ts` Lage und Wegfall der Kurzhinweise, `accounts.test.ts` die Kontenauswahl. Das
+Aufteilen langer Werte im Schlüsselbund prüft `crates/mail-auth/src/secrets.rs` mit einem Speicher,
+der wie Windows höchstens 2560 Byte annimmt.
 
 Die Mock-Daten im Browser-Modus enthalten eine Mail mit hoher und eine mit niedriger
-Wichtigkeit; „Beenden“ in den Einstellungen zeigt dort die Rückfrage, weil der Mock-Postausgang
+Wichtigkeit; „Beenden“ im Menü neben „Neue Mail“ zeigt dort die Rückfrage, weil der Mock-Postausgang
 zwei Mails hat.
 
 Im Browser-Modus (`npm --prefix ui run dev`) lassen sich Ereignisse nachstellen,

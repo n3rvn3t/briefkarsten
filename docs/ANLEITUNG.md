@@ -16,6 +16,11 @@ ihre Regeln an und melden neue Mails.
 Tabelle), „Lesebereich“ (Rechts, Unten, Aus), „Schmale Ordnerleiste“, „Tagesspalte“ und „Dunkel“.
 Dieselben Schalter stehen unter Einstellungen › Darstellung.
 
+**Fensterleiste:** Briefkarsten zeichnet oben eine eigene schmale Leiste in seiner Farbe. Du ziehst
+das Fenster daran, ein Doppelklick maximiert es, rechts stehen Minimieren, Maximieren und
+Schließen. Unter Einstellungen › Darstellung › Fensterleiste stellst du auf die Leiste deines
+Betriebssystems um; das wirkt sofort.
+
 **Karten und Tabelle:** „Automatisch“ zeigt Karten und wechselt zur Tabelle, sobald die Liste
 mindestens 680 Pixel breit ist, zum Beispiel bei ausgeschaltetem Lesebereich.
 
@@ -24,7 +29,7 @@ Anhang, Konto, Ordner und Datum haben je eine eigene Spalte. „Konto“ erschei
 Posteingänge“ und in Suchergebnissen, „Ordner“ nur in Suchergebnissen.
 
 - Ein- und ausschalten: Rechtsklick auf einen Spaltenkopf, das Ansicht-Menü oder
-  Einstellungen › Darstellung. Eine Spalte bleibt immer an.
+  Einstellungen › Ansicht. Eine Spalte bleibt immer an.
 - Verschieben: den Spaltenkopf an die neue Stelle ziehen (Esc bricht ab), in der Liste der
   Spalten am Griff ziehen oder mit der Tastatur: Alt und Pfeil links oder rechts auf dem
   Spaltenkopf.
@@ -56,16 +61,16 @@ Rechtsklick auf einen Ordner: Unterordner anlegen, umbenennen, verschieben,
 löschen. Externe Bilder lassen sich je Absender oder Domain immer erlauben
 (Einstellungen › Datenschutz).
 
-„Neue Mail“ steht oben links. Über der offenen Mail stehen „Antworten“ (der Pfeil daneben
+„Neue Mail“ steht oben links, daneben ein Menü mit „Einstellungen“ und „Beenden“. Über der offenen Mail stehen „Antworten“ (der Pfeil daneben
 bietet auch „Allen antworten“ und „Weiterleiten“), „Weiterleiten“ und als Symbole Archivieren,
 Wiedervorlage, Markieren, Tag und Löschen. „Mehr“ (…) enthält alles, was dort nicht als Knopf
-steht, etwa Verschieben, Kopieren, Drucken, Quellcode und Junk. Unter Einstellungen › Menüs
+steht, etwa Verschieben, Kopieren, Drucken, Quellcode und Junk. Unter Einstellungen › Ansicht
 lassen sich die Symbolleiste im Lesebereich, die Schnellaktionen in der Mailliste, die Leiste der
 Mehrfachauswahl und das Kontextmenü anpassen: Einträge ein- oder ausblenden, umsortieren und, wo
 es passt, nur als Symbol oder mit Text zeigen.
 
-Unten in der Ordnerleiste wechselst du zwischen E-Mail, Kalender, Kontakten und Einstellungen.
-„Briefkarsten beenden“ steht unten links in den Einstellungen und schließt die App ganz, auch im
+Unten in der Ordnerleiste wechselst du zwischen E-Mail, Kalender und Kontakten.
+„Beenden“ im Menü neben „Neue Mail“ schließt die App ganz, auch im
 Infobereich (Tray).
 
 **Mehrere Mails:** Strg+Klick, Umschalt+Klick, Strg+A oder das Kästchen auf dem Absenderbild
@@ -75,7 +80,7 @@ wählen Mails aus. Die Aktionen dafür stehen dann über der Liste.
 sie vorher als Entwurf. Liegen Mails im Postausgang oder waren Editoren offen, fragt
 Briefkarsten „Trotzdem beenden“ oder „Nicht beenden“. Mit Mails im Postausgang zählt
 „Trotzdem beenden“ 20 Sekunden herunter und beendet dann von selbst; die Mails bleiben
-im Postausgang und gehen beim nächsten Start raus. Das gilt für „Beenden“ in den Einstellungen,
+im Postausgang und gehen beim nächsten Start raus. Das gilt für „Beenden“ im Menü neben „Neue Mail“,
 für „Beenden“ im Infobereich und für das Schließen des Fensters (läuft Briefkarsten im
 Hintergrund weiter, werden beim Schließen nur die Entwürfe gesichert).
 
@@ -91,9 +96,17 @@ Mailtext geklickt hast.
 
 **Ordnerleiste:** Konten lassen sich per Ziehen umsortieren: Kontozeile an die neue Stelle
 ziehen, eine Linie zeigt, wo sie landet. Ein Klick auf die Kontozeile klappt ihre Ordner zu.
-Junk, Papierkorb und „Wiedervorlage“ stehen anfangs unter „Mehr“, der Postausgang auch, solange er leer
-ist; mit Rechtsklick auf einen Ordner blendest du ihn dort ein oder aus. Der Knopf neben „Neue
-Mail“ klappt die Leiste zu Symbolen ein und wieder aus, ebenso das Ziehen am Rand (schmaler als
+Auch die Ordner eines Kontos ordnest du durch Ziehen an, den Postausgang eingeschlossen. Unterordner
+wandern mit ihrem Ordner mit und lassen sich untereinander umsortieren. Ohne Maus geht es per
+Rechtsklick › „Anordnen“, dort stellst du auch den Standard wieder her. Um einen Ordner in einen
+anderen zu verschieben, nimm „Verschieben …“ im selben Menü.
+
+Junk, Papierkorb, „Wiedervorlage“ und der Postausgang stehen anfangs unter „Mehr“. Aufgeklappt
+erscheinen ausgeblendete Ordner darunter in schwächerer Schrift. Per Rechtsklick blendest du einen
+Ordner aus oder ein, ebenso durch Ziehen auf „Mehr“ oder von dort nach oben. Wartet im
+ausgeblendeten Postausgang eine Mail, zeigt er sich bei zugeklapptem „Mehr“ von selbst.
+
+Der zweite Knopf neben „Neue Mail“ klappt die Leiste zu Symbolen ein und wieder aus, ebenso das Ziehen am Rand (schmaler als
 etwa 130 Pixel). Eingeklappt steht für jedes Konto sein Buchstabe in der Kontofarbe; ein Klick
 öffnet dessen Posteingang. Ordner zeigt die schmale Leiste nur für das gerade gewählte Konto, ohne
 Unterordner. Passen nicht alle Symbole hin, zeigen kleine Pfeile, dass es weitergeht.
@@ -152,7 +165,7 @@ trotzdem angekommen sein. Dann sendet Briefkarsten sie nicht automatisch noch ei
 sondern lässt sie mit dem Hinweis „Möglicherweise gesendet“ im Postausgang liegen. Prüfe
 in „Gesendete Elemente“ oder beim Empfänger, ob sie da ist, und sende sie sonst mit
 „Jetzt senden“ von Hand. Jedes Konto hat dafür einen Ordner
-„Postausgang“ mit der Zahl wartender Mails (leer steht er unter „Mehr“). Er verhält sich
+„Postausgang“ mit der Zahl wartender Mails (siehe „Ordnerleiste“). Er verhält sich
 wie ein normaler Ordner: Die Liste zeigt Empfänger, Betreff und Zeit, eine
 geöffnete Mail lässt sich mit „Jetzt senden“ sofort verschicken, mit
 „Bearbeiten“ im Editor ändern (sie wird dabei nicht nebenher gesendet) oder mit
@@ -185,7 +198,8 @@ Knopf im Phishing- bzw. Spam-Hinweis. Wähle die Adresse oder die ganze Domain. 
 Mails davon landen in allen Konten gelesen im Junk-Ordner, ohne Benachrichtigung;
 vorhandene Mails aus den Posteingängen wandern ebenfalls dorthin. Die Liste steht
 unter Einstellungen › Datenschutz › Blockierte Absender, dort lässt sich ein Eintrag
-wieder entfernen oder eine Adresse von Hand hinzufügen.
+wieder entfernen oder eine Adresse von Hand hinzufügen. Listen mit mehr als fünf Einträgen zeigen
+zuerst nur die neuesten; „Alle … anzeigen“ klappt sie auf, dann lassen sie sich durchsuchen.
 
 **Newsletter abbestellen:** Bietet eine Mail das Abbestellen an (Kopfzeile
 „List-Unsubscribe“), steht über dem Text „Diese Mail kommt über einen Verteiler.“ mit
@@ -278,6 +292,9 @@ entfernt ihn wieder aus dem Entwürfe-Ordner, auch wenn gerade
 gespeichert wird. Das gilt auch für einen Entwurf, den du aus „Entwürfe“ zum Weiterschreiben
 geöffnet hast.
 
+**Absender wählen:** Hast du mehrere Konten, wählst du es unter „Von“. Haben zwei Konten dieselbe
+Adresse, steht der Anbieter dahinter.
+
 **Andere Mail lesen, während du schreibst:** Klickst du bei offenem Editor im Lesebereich
 auf eine Mail in der Liste, öffnet sie sich wie gewohnt. Der Editor schließt sich dabei und
 legt das Geschriebene automatisch in „Entwürfe“ ab; von dort schreibst du später weiter.
@@ -325,7 +342,7 @@ eine Mail so schlecht lesbar, zeigt „Mail hell anzeigen“ unter „Mehr“ (�
 diese eine Mail weiß wie im Original; „Mail dunkel anzeigen“ dunkelt sie wieder ab. Briefkarsten
 merkt sich die Wahl je Mail. Im hellen Modus und bei „Mails immer mit weißem
 Hintergrund“ (Einstellungen › Darstellung) gibt es den Eintrag nicht. Unter
-Einstellungen › Menüs lässt er sich als Knopf in die Leiste über der Mail holen.
+Einstellungen › Ansicht lässt er sich als Knopf in die Leiste über der Mail holen.
 
 **Gmail mit App-Passwort:** Beim Hinzufügen eines Kontos gibt es die Karte „Gmail mit
 App-Passwort“. Die Server von Gmail sind dann schon eingetragen, du gibst nur deine

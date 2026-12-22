@@ -248,21 +248,34 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .switch:disabled { opacity: 0.5; cursor: default; }
 
-/* Auswahllisten einheitlich: Unter Linux (WebKitGTK) zeichnet GTK sonst eine graue
-   Systemschaltfläche, die nicht zum Rest passt. Eigener Pfeil statt Systemoptik. */
-select {
-  -webkit-appearance: none;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
-  background-repeat: no-repeat !important;
-  background-position: right 8px center !important;
-  background-size: 12px !important;
-  padding-right: 26px !important;
-  cursor: pointer;
+/* Auswahlliste (Select.svelte): Knopf und Liste im Aussehen der App. */
+.select {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; min-height: 36px; padding: 0 9px 0 11px; border-radius: var(--r-md);
+  border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: var(--fs-md);
 }
-select:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
-select:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-select option { background: var(--pane); color: var(--text); }
+.select > .el { flex: 1; }
+.select > .unset { color: var(--muted); }
+.select > svg { flex: none; color: var(--muted); }
+.select:hover:not(:disabled), .select[aria-expanded="true"] { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.select.plain { border-color: transparent; background: none; }
+.selhint { flex: none; color: var(--muted); font-size: var(--fs-sm); }
+.select .selhint { margin-left: 8px; }
+.selectlist {
+  position: fixed; z-index: 130; width: max-content; max-width: min(460px, calc(100vw - 16px)); padding: 5px; overflow-y: auto; outline: none;
+  border-radius: var(--r-lg); background: var(--pane); color: var(--text); box-shadow: var(--shadow-pop); font-size: var(--fs-md);
+}
+.selectlist [role="option"] { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 12px 4px 8px; border-radius: var(--r-sm); cursor: pointer; }
+.selectlist [role="option"].active { background: var(--hover); }
+.selectlist [role="option"][aria-selected="true"] { font-weight: 600; }
+.selectlist .tick { flex: none; display: inline-flex; width: 15px; color: var(--accent); }
+.selectlist .el { flex: 1; }
+/* Kurzhinweis (tooltip.ts) */
+.tip {
+  position: fixed; left: 0; top: 0; z-index: 2000; max-width: min(340px, calc(100vw - 12px)); padding: 5px 10px; border-radius: 9px; pointer-events: none;
+  background: var(--text); color: var(--pane); font-size: var(--fs-sm); font-weight: 500; line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere;
+  opacity: 0; visibility: hidden;
+}
+.tip.on { opacity: 1; visibility: visible; transition: opacity var(--dur-fast) ease; }
 input[type="checkbox"]:not(.switch) { accent-color: var(--accent-base); }
 
 /* Suchfeld über einer Liste */
@@ -278,6 +291,7 @@ input[type="checkbox"]:not(.switch) { accent-color: var(--accent-base); }
 /* ---------- Aufbau ---------- */
 .shell { display: flex; flex-direction: column; height: 100%; background: var(--bg); }
 .workspace { flex: 1; display: flex; gap: var(--gap); padding: var(--gap); min-height: 0; min-width: 0; }
+[data-titlebar="own"] .titlebar ~ .workspace { padding-top: 0; }
 .panel { background: var(--pane); border-radius: var(--radius); overflow: hidden; }
 /* Mail, Kalender, Kontakte und Einstellungen teilen sich diese Fläche. Die Mailansicht bleibt
    unter den anderen erhalten, damit Entwurf und Scrollstand nicht verloren gehen. */
@@ -304,9 +318,18 @@ input[type="checkbox"]:not(.switch) { accent-color: var(--accent-base); }
 
 /* ---------- Ordnerleiste ---------- */
 .sidebar { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; }
-.sidetop { flex: none; display: flex; gap: 6px; margin-bottom: 12px; }
-.sidetop .btn { flex: 1; min-width: 0; justify-content: center; height: 42px; font-weight: 700; }
-.sidetop .ib { height: 42px; }
+.sidetop { flex: none; display: flex; align-items: center; gap: 2px; margin-bottom: 12px; }
+.sidetop .btn { min-width: 0; justify-content: center; height: 40px; padding: 0 16px 0 14px; font-weight: 700; }
+.sidetop .ib { height: 40px; color: var(--muted); }
+.sidetop .ib:hover { color: var(--text); }
+.sidetop .ib.on { color: var(--accent); }
+.sidebar:not(.rail) .sidetop { container-type: inline-size; }
+@container (max-width: 205px) {
+  .sidetop .btn { gap: 5px; padding: 0 10px 0 9px; font-size: var(--fs-md); }
+  .sidetop .ib { min-width: 28px; }
+}
+/* Knopf links, Menü und Einklappen rechts. */
+.sidetop .menu { margin-left: auto; }
 .folders { flex: 1; min-height: 0; overflow-y: auto; position: relative; scrollbar-width: thin; scrollbar-color: transparent transparent; }
 .folders:hover { scrollbar-color: var(--scroll) transparent; }
 .folder, .acct, .more-toggle {
@@ -334,6 +357,13 @@ input[type="checkbox"]:not(.switch) { accent-color: var(--accent-base); }
 .acct .dot { flex: none; width: 10px; height: 10px; margin: 0 4px 0 3px; border-radius: 50%; background: var(--acct); }
 .acct .chev { flex: none; display: flex; color: var(--muted); }
 .acct.dragging { opacity: 0.5; }
+/* Ausgeblendete Ordner unter „Mehr“ bleiben als solche erkennbar. */
+.folder.dim { color: var(--muted); font-weight: 400; }
+.folder.dim .icon { opacity: 0.65; }
+.folder.dim.active { color: var(--text); font-weight: 600; }
+.folder.dragging { opacity: 0.5; }
+.more-toggle.drop { background: var(--accent-soft); outline: 2px dashed var(--accent); outline-offset: -2px; }
+.folder-ins { position: absolute; right: 8px; z-index: 2; height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; }
 .acct-ins { height: 2px; margin: 4px 8px; border-radius: 1px; background: var(--accent); }
 .more-toggle { color: var(--muted); }
 .folders .empty { padding: 12px 10px; color: var(--muted); }
@@ -341,11 +371,11 @@ input[type="checkbox"]:not(.switch) { accent-color: var(--accent-base); }
 .modules .ib { min-width: 40px; height: 40px; border-radius: var(--r-lg); }
 .modules .ib[aria-selected="true"], .modules .ib[aria-pressed="true"] { background: var(--pane); color: var(--accent); }
 [data-style="classic"] .modules .ib[aria-selected="true"], [data-style="classic"] .modules .ib[aria-pressed="true"] { background: var(--accent-soft); }
-.modules .gap { flex: 1; }
 /* Schmale Leiste: Symbole, Konten als Buchstaben in ihrer Farbe. */
 .sidebar.rail { align-items: center; }
 .sidebar.rail .sidetop { flex-direction: column; align-items: center; gap: 6px; margin-bottom: 8px; }
-.sidebar.rail .sidetop .btn { flex: none; width: 42px; padding: 0; }
+.sidebar.rail .sidetop .btn { width: 42px; height: 42px; padding: 0; }
+.sidebar.rail .sidetop .menu { margin-left: 0; }
 .sidebar.rail .folders { width: 100%; scrollbar-width: none; }
 .sidebar.rail .folders::-webkit-scrollbar { display: none; }
 .sidebar.rail .folder, .sidebar.rail .acct { width: 42px; height: 38px; margin: 0 auto 2px; padding: 0; justify-content: center; }
@@ -430,6 +460,9 @@ input[type="checkbox"]:not(.switch) { accent-color: var(--accent-base); }
 .rowpick[aria-checked="true"] { color: var(--accent); }
 .row:hover .rowpick, .row.picking .rowpick { display: flex; }
 .rowpick:hover { color: var(--accent); }
+/* Den Avatar dabei ganz ausblenden: Lägen zwei gleich große Kreise übereinander, schiene seine
+   Farbe an der Kante durch. */
+.row:hover .pickwrap > .avatar, .row.picking .pickwrap > .avatar { visibility: hidden; }
 /* Schnellaktionen beim Überfahren (oder per Tastatur fokussiert) */
 .rowwrap .actions { position: absolute; right: 8px; bottom: 6px; display: none; gap: 1px; padding: 2px; border-radius: var(--r-md); background: var(--pane); }
 .rowwrap:hover .actions:has(button), .rowwrap:has(:focus-visible) .actions:has(button) { display: flex; }
@@ -503,7 +536,7 @@ input[type="checkbox"]:not(.switch) { accent-color: var(--accent-base); }
 .reader > .enter { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
 .readbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 12px 12px 0 24px; }
 .readbar .back { margin-left: -12px; }
-.readbar .btnsplit, .readbar .btn { margin-right: 4px; }
+.readbar > .btnsplit, .readbar > .btn { margin-right: 4px; }
 .readbar .space { flex: 1; }
 .readbar .danger:hover:not(:disabled) { color: var(--danger); }
 .readbar .flag.set { color: var(--danger); }
@@ -568,6 +601,7 @@ input[type="checkbox"]:not(.switch) { accent-color: var(--accent-base); }
 .mailzoom .pct { min-width: 46px; justify-content: center; border-radius: var(--r-pill); color: var(--text); font-variant-numeric: tabular-nums; }
 
 /* ---------- Meldungen ---------- */
+[data-titlebar="own"] .notice { top: 44px; }
 .notice {
   position: fixed; top: 20px; right: 20px; z-index: 120; max-width: min(420px, calc(100vw - 40px));
   display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; padding: 12px 10px 12px 16px;

@@ -7,6 +7,7 @@ mod memory;
 mod netwatch;
 mod notify_avatar;
 mod paths;
+mod titlebar;
 mod tray;
 mod update;
 mod winnotify;
@@ -343,6 +344,7 @@ fn new_window(app: &AppHandle, label: &str, url: tauri::WebviewUrl, title: &str,
         .title(title)
         // Hauptfenster erst zeigen, wenn Größe, Position und „maximiert“ wiederhergestellt sind.
         .visible(!main)
+        .decorations(!titlebar::own(app))
         .inner_size(size.0, size.1)
         .min_inner_size(min.0, min.1)
         // Dateien per Drag & Drop gehen an die Seite (Anhänge im Editor).
@@ -1365,9 +1367,28 @@ async fn save_draft(
 #[tauri::command]
 async fn discard_draft(app: AppHandle, state: State<'_, AppState>, account_id: String, draft_id: String, replace_id: Option<String>) -> Result<(), String> {
     let engine = state.engine()?;
-    engine.discard_draft(&account_id, &draft_id, replace_id).await?;
-    let _ = app.emit("mail://changed", serde_json::json!({ "account_id": account_id, "folder": null }));
-    Ok(())
+    remove_draft(&app, &engine, &account_id, &draft_id, replace_id).await
+}
+
+/// Entwurf entfernen. Der Zähler der Entwürfe sinkt sofort; danach gleicht der Ordner einmal
+/// mit dem Server ab, damit er auch dann stimmt, wenn gerade nebenher abgeglichen wurde.
+async fn remove_draft(app: &AppHandle, engine: &Arc<Engine>, account_id: &str, draft_id: &str, replace_id: Option<String>) -> Result<(), String> {
+    let changed = || {
+        let _ = app.emit("mail://changed", serde_json::json!({ "account_id": account_id, "folder": null }));
+    };
+    engine.draft_leaving(account_id);
+    changed();
+    let result = engine.discard_draft(account_id, draft_id, replace_id).await;
+    changed();
+    if result.is_ok() {
+        if let Ok(path) = engine.drafts_path(account_id) {
+            let (engine, account, events) = (engine.clone(), account_id.to_string(), Events(app.clone()));
+            tauri::async_runtime::spawn(async move {
+                let _ = engine.sync_folder(&account, &path, &events).await;
+            });
+        }
+    }
+    result
 }
 
 #[tauri::command]
@@ -1387,10 +1408,10 @@ async fn send_message(
     let id = engine.queue(&account_id, &draft, send_at)?;
     Events(app.clone()).outbox(&account_id);
     tauri::async_runtime::spawn(async move {
-        let notify = Events(app);
+        let notify = Events(app.clone());
         // Der Inhalt liegt jetzt im Postausgang; der Entwurf wird nicht mehr gebraucht.
         if let Some(d) = draft_id {
-            if let Err(e) = engine.discard_draft(&account_id, &d, replace_id).await {
+            if let Err(e) = remove_draft(&app, &engine, &account_id, &d, replace_id).await {
                 notify.error(&account_id, &format!("Der Entwurf konnte nicht entfernt werden: {e}"));
             }
         }
@@ -1778,6 +1799,7 @@ pub fn run() {
             memory::hardware_acceleration,
             memory::gpu_active,
             memory::set_hardware_acceleration,
+            titlebar::set_own_titlebar,
             fonts::system_fonts,
             update::check_update,
             update::download_update,

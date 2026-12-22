@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Select from "./Select.svelte";
   import Rows2 from "@lucide/svelte/icons/rows-2";
   import Rows4 from "@lucide/svelte/icons/rows-4";
   import LayoutDashboard from "@lucide/svelte/icons/layout-dashboard";
@@ -22,8 +23,9 @@
   import LayoutList from "@lucide/svelte/icons/layout-list";
   import Table from "@lucide/svelte/icons/table-2";
   import WandSparkles from "@lucide/svelte/icons/wand-sparkles";
-  import Power from "@lucide/svelte/icons/power";
   import Archive from "@lucide/svelte/icons/archive";
+  import AppWindow from "@lucide/svelte/icons/app-window";
+  import EntryList from "./EntryList.svelte";
   import ColumnList from "./ColumnList.svelte";
   import Users from "@lucide/svelte/icons/users";
   import Shield from "@lucide/svelte/icons/shield";
@@ -39,10 +41,10 @@
     type ReadingPane, type Style, type Theme,
   } from "./settings.svelte";
   import type { ListMode } from "./columns";
-  import { autoRoot, rootCandidates } from "./folders";
+  import { autoRoot, decodeUtf7, rootCandidates } from "./folders";
   import { chooseDataDir, dataLocation, setDataDir, type DataLocation } from "./api";
   import { cacheInfo, clearCache, compactCache, type CacheInfo } from "./api";
-  import { hardwareAcceleration, setHardwareAcceleration } from "./api";
+  import { hardwareAcceleration, setHardwareAcceleration, setOwnTitlebar } from "./api";
   import { blockedSenders, setBlockedSenders } from "./api";
   import { formatBytes } from "./format";
   import { clearSafeBrowsingKey, openLink, safeBrowsingKeySet, testSafeBrowsingKey } from "./api";
@@ -59,7 +61,6 @@
     onchanged,
     onadd,
     onpst,
-    onquit,
   }: {
     tab?: "general" | "appearance" | "menus" | "privacy" | "accounts" | "rules" | "categories";
     accounts: Account[];
@@ -70,8 +71,6 @@
     onadd: () => void;
     /** Outlook-Datendatei (PST) importieren. */
     onpst: () => void;
-    /** Briefkarsten ganz beenden. */
-    onquit: () => void;
     /** Konto bearbeiten (öffnet den Kontodialog). */
     onedit: (a: Account) => void;
     /** Reihenfolge geändert. */
@@ -98,6 +97,10 @@
     { id: "modern", label: "Modern", icon: LayoutDashboard },
     { id: "classic", label: "Klassisch", icon: Rows3 },
   ];
+  const titlebars: { id: "own" | "system"; label: string; icon: typeof Sun }[] = [
+    { id: "own", label: "Eigene", icon: AppWindow },
+    { id: "system", label: "System", icon: Monitor },
+  ];
   const listModes: { id: ListMode; label: string; icon: typeof Sun }[] = [
     { id: "auto", label: "Automatisch", icon: WandSparkles },
     { id: "cards", label: "Karten", icon: LayoutList },
@@ -120,8 +123,8 @@
   ];
 
   const OFFLINE = [
-    { v: 1, label: "1 Monat" }, { v: 3, label: "3 Monate" }, { v: 6, label: "6 Monate" },
-    { v: 12, label: "12 Monate" }, { v: 0, label: "Alles" },
+    { value: 1, label: "1 Monat" }, { value: 3, label: "3 Monate" }, { value: 6, label: "6 Monate" },
+    { value: 12, label: "12 Monate" }, { value: 0, label: "Alles" },
   ];
   /** Anzeigename speichern; ist er gleich der Adresse, bleibt das Feld leer. */
   async function saveName(a: Account, name: string) {
@@ -158,6 +161,12 @@
     save();
   }
 
+  const rootOptions = (list: Folder[], auto: string) => [
+    { value: "\u0000auto", label: `Automatisch (${auto || "keiner"})` },
+    { value: "", label: "Keiner" },
+    ...rootCandidates(list).map((c) => ({ value: c, label: decodeUtf7(c) })),
+  ];
+
   let confirmRemove = $state<string | null>(null);
 
   // Lokaler Cache je Konto: Größe anzeigen, leeren, komprimieren.
@@ -190,14 +199,14 @@
   });
   // Aufgeklapptes Konto in der Kontenliste.
   let openAcc = $state<string | null>(null);
-  // Aufgeklapptes Menü im Reiter „Menüs“.
+  // Aufgeklapptes Menü im Reiter „Ansicht“.
   let openMenu = $state<string | null>(null);
   const toggleMenu = (id: string) => (openMenu = openMenu === id ? null : id);
 
   const TABS = [
     { id: "general", label: "Allgemein", sub: "Lesen, Senden, Meldungen", icon: Settings2 },
-    { id: "appearance", label: "Darstellung", sub: "Farben, Schrift, Spalten", icon: Palette },
-    { id: "menus", label: "Menüs", sub: "Knöpfe und Rechtsklick", icon: MenuIcon },
+    { id: "appearance", label: "Darstellung", sub: "Farben, Schrift, Fenster", icon: Palette },
+    { id: "menus", label: "Ansicht", sub: "Menüs und Spalten", icon: MenuIcon },
     { id: "accounts", label: "Konten", sub: "Adressen, Signaturen, Import", icon: Users },
     { id: "rules", label: "Regeln", sub: "Mails selbst sortieren lassen", icon: ListFilter },
     { id: "categories", label: "Tags", sub: "Namen und Farben", icon: Tag },
@@ -278,7 +287,6 @@
         <span class="ico"><t.icon size={18} strokeWidth={1.75} /></span><span class="lbl"><strong>{t.label}</strong><small class="el">{t.sub}</small></span></button>
     {/each}
   </div>
-  <button class="quit" onclick={onquit}><Power size={17} strokeWidth={1.75} /> Briefkarsten beenden</button>
 </nav>
 <section class="pane panel" aria-labelledby="settings-tab">
   <header>
@@ -348,11 +356,6 @@
           <label class="toggle"><span>Tagesspalte<small>Rechts neben der Mail: Absender, Monatskalender und die nächsten Termine.</small></span>
             <input type="checkbox" class="switch" bind:checked={settings.dayColumn} onchange={save} /></label>
         </div>
-        <span class="rowlbl">Spalten</span>
-        <div>
-          <p class="hint top">Gelten für die Tabelle. Am Griff ziehst du eine Spalte an ihren Platz. In der Tabelle selbst geht das auch am Spaltenkopf, dort änderst du an der Kante die Breite.</p>
-          <ColumnList hints />
-        </div>
       </section>
       <section class="grid">
         <span class="rowlbl">Modus</span>
@@ -372,6 +375,15 @@
             <button aria-pressed={settings.style === t.id} onclick={() => { settings.style = t.id; update(); }}><t.icon size={16} strokeWidth={1.75} />{t.label}</button>
           {/each}
         </div>
+        <span class="rowlbl">Fensterleiste</span>
+        <div>
+          <div class="seg" role="group" aria-label="Fensterleiste">
+            {#each titlebars as t (t.id)}
+              <button aria-pressed={settings.titlebar === t.id} onclick={() => { settings.titlebar = t.id; update(); setOwnTitlebar(t.id === "own").catch((e) => (error = String(e))); }}><t.icon size={16} strokeWidth={1.75} />{t.label}</button>
+            {/each}
+          </div>
+          <p class="hint">„Eigene“ ist eine schmale Leiste in der Farbe von Briefkarsten, „System“ die deines Betriebssystems.</p>
+        </div>
         <span class="rowlbl">Schrift</span>
         <div class="seg" role="group" aria-label="Schrift">
           {#each fonts as f (f.id)}
@@ -389,9 +401,8 @@
         </div>
         <span class="rowlbl">Textgröße</span>
         <div>
-          <select class="textscale" aria-label="Textgröße" value={settings.textScale} onchange={(e) => { settings.textScale = Number(e.currentTarget.value); update(); }}>
-            {#each TEXT_SCALES as p (p)}<option value={p}>{p} %{p === 100 ? " (Standard)" : ""}</option>{/each}
-          </select>
+          <Select class="textscale" label="Textgröße" value={settings.textScale} onchange={(v) => { settings.textScale = v; update(); }}
+            options={TEXT_SCALES.map((p) => ({ value: p as number, label: `${p} %${p === 100 ? " (Standard)" : ""}` }))} />
           <p class="hint">Vergrößert oder verkleinert die gesamte Oberfläche. Den Text einer einzelnen Mail vergrößerst du über die Lupe unten rechts im Lesebereich.</p>
         </div>
       </section>
@@ -443,6 +454,8 @@
       </section>
       {/if}
     {:else if tab === "menus"}
+      <section>
+      <h4>Menüs</h4>
       <p class="hint top">Lege für jedes Menü fest, welche Einträge in welcher Reihenfolge erscheinen und ob sie zusätzlich zum Symbol beschriftet sind.</p>
       {#each MENUS as m (m.id)}
         {@const conf = menuConf(settings.menus, m.id)}
@@ -451,6 +464,12 @@
           onchange={(items, text) => { settings.menus = { ...settings.menus, [m.id]: { items, text, seen: menuIds(m.id) } }; save(); }}
           ondefault={() => { const { [m.id]: _, ...rest } = settings.menus; settings.menus = rest; save(); }} />
       {/each}
+      </section>
+      <section>
+        <h4>Spalten</h4>
+        <p class="hint top">Gelten für die Tabelle. Am Griff ziehst du eine Spalte an ihren Platz. In der Tabelle selbst geht das auch am Spaltenkopf, dort änderst du an der Kante die Breite.</p>
+        <ColumnList hints />
+      </section>
     {:else if tab === "rules"}
       <RulesPane {accounts} {folders} />
     {:else if tab === "categories"}
@@ -460,17 +479,8 @@
         <h4>Externe Bilder</h4>
         <p class="hint top">Bilder aus dem Internet werden nur geladen, wenn du es erlaubst. Andernfalls können Absender erkennen, wann und wo du ihre Mail geöffnet hast.
           Für diese Absender und Domains werden sie immer geladen:</p>
-        {#if settings.trustedImages.length}
-          <ul class="items">
-            {#each settings.trustedImages as t (t)}
-              <li><span class="check">{t}</span>
-                <button class="icon" onclick={() => { settings.trustedImages = settings.trustedImages.filter((x) => x !== t); save(); }}
-                  aria-label="{t} entfernen" title="Entfernen"><X size={16} /></button></li>
-            {/each}
-          </ul>
-        {:else}
-          <p class="hint">Noch keine Einträge. Bei einer Mail mit blockierten Bildern kannst du „Immer für …“ wählen.</p>
-        {/if}
+        <EntryList items={settings.trustedImages} empty="Noch keine Einträge. Bei einer Mail mit blockierten Bildern kannst du „Immer für …“ wählen."
+          onremove={(t) => { settings.trustedImages = settings.trustedImages.filter((x) => x !== t); save(); }} />
         <form class="addform" onsubmit={(e) => { e.preventDefault(); trustImages(newTrusted); newTrusted = ""; }}>
           <input placeholder="name@firma.de oder @firma.de" aria-label="Absender oder Domain" bind:value={newTrusted} />
           <button type="submit" disabled={!/^[^\s@]*@[^\s@]+\.[^\s@]+$/.test(newTrusted.trim())}>Hinzufügen</button>
@@ -509,32 +519,14 @@
         <h4>Phishing-Hinweise</h4>
         <p class="hint top">Briefkarsten warnt, wenn der Name eines Absenders nicht zu seiner Adresse passt (etwa „DHL“ von einer fremden Domain)
           oder wenn dein Mailserver die Absenderprüfung (SPF, DKIM, DMARC) als fehlgeschlagen meldet. Bei diesen Absendern erscheint kein Hinweis mehr:</p>
-        {#if settings.phishTrusted.length}
-          <ul class="items">
-            {#each settings.phishTrusted as t (t)}
-              <li><span class="check">{t}</span>
-                <button class="icon" onclick={() => { settings.phishTrusted = settings.phishTrusted.filter((x) => x !== t); save(); }}
-                  aria-label="{t} entfernen" title="Entfernen"><X size={16} /></button></li>
-            {/each}
-          </ul>
-        {:else}
-          <p class="hint">Noch keine Einträge. Im Hinweis bei einer Mail kannst du „Absender vertrauen“ wählen.</p>
-        {/if}
+        <EntryList items={settings.phishTrusted} empty="Noch keine Einträge. Im Hinweis bei einer Mail kannst du „Absender vertrauen“ wählen."
+          onremove={(t) => { settings.phishTrusted = settings.phishTrusted.filter((x) => x !== t); save(); }} />
       </section>
       <section>
         <h4>Blockierte Absender</h4>
         <p class="hint top">Neue Mails von diesen Adressen oder Domains wandern in allen Konten als gelesen in den Junk-Ordner, ohne Benachrichtigung:</p>
-        {#if blocked.length}
-          <ul class="items">
-            {#each blocked as b (b)}
-              <li><span class="check">{b}</span>
-                <button class="icon" onclick={() => saveBlocked(blocked.filter((x) => x !== b))}
-                  aria-label="{b} entfernen" title="Nicht mehr blockieren"><X size={16} /></button></li>
-            {/each}
-          </ul>
-        {:else}
-          <p class="hint">Noch keine Einträge. Per Rechtsklick auf eine Mail kannst du „Absender blockieren“ wählen.</p>
-        {/if}
+        <EntryList items={blocked} empty="Noch keine Einträge. Per Rechtsklick auf eine Mail kannst du „Absender blockieren“ wählen." removeTitle="Nicht mehr blockieren"
+          onremove={(b) => void saveBlocked(blocked.filter((x) => x !== b))} />
         <form class="addform" onsubmit={(e) => { e.preventDefault(); void saveBlocked([...blocked, newBlocked]); newBlocked = ""; }}>
           <input placeholder="name@firma.de oder @firma.de" aria-label="Blockierte Adresse oder Domain" bind:value={newBlocked} />
           <button type="submit" disabled={!/^[^\s@]*@[^\s@]+\.[^\s@]+$/.test(newBlocked.trim())}>Hinzufügen</button>
@@ -613,17 +605,11 @@
               </div>
               <div class="two">
                 <label>Stammordner
-                  <select value={rootValue(a.id)} onchange={(e) => setRoot(a.id, e.currentTarget.value)}>
-                    <option value={"\u0000auto"}>Automatisch{auto ? ` (${auto})` : " (keiner)"}</option>
-                    <option value="">Keiner</option>
-                    {#each rootCandidates(list) as c (c)}<option value={c}>{c}</option>{/each}
-                  </select>
+                  <Select value={rootValue(a.id)} onchange={(v) => setRoot(a.id, v)} options={rootOptions(list, auto)} />
                 </label>
                 {#if a.incoming.protocol === "imap"}
                   <label>Offline speichern
-                    <select value={a.offline_months ?? 0} onchange={(e) => setOffline(a, Number(e.currentTarget.value))}>
-                      {#each OFFLINE as o (o.v)}<option value={o.v}>{o.label}</option>{/each}
-                    </select>
+                    <Select value={a.offline_months ?? 0} onchange={(v) => setOffline(a, v)} options={OFFLINE} />
                   </label>
                 {/if}
               </div>
@@ -718,8 +704,6 @@
   .lbl { flex: 1; min-width: 0; line-height: 1.35; }
   .lbl strong { display: block; font-weight: 600; }
   .lbl small { display: block; font-size: var(--fs-sm); color: var(--muted); }
-  .quit { display: flex; align-items: center; gap: 10px; margin-top: auto; padding: 10px 12px; border-radius: var(--r-md); color: var(--muted); font-size: var(--fs-md); font-weight: 500; }
-  .quit:hover { background: var(--hover); color: var(--text); }
   .pane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   header { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 6px 28px; }
   .title { margin: 0; font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.01em; }
@@ -729,8 +713,7 @@
     .side { width: 68px; padding: 14px 8px; }
     .side h1, .lbl { display: none; }
     .side [role="tab"] { padding: 7px; }
-    .quit { font-size: 0; justify-content: center; }
-  }
+    }
   h4 { margin: 0 0 8px; font-size: var(--fs-base); font-weight: 700; }
   .muted { color: var(--muted); font-weight: 400; font-size: var(--fs-sm); }
   .icon { padding: 6px; border-radius: var(--r-md); display: flex; color: var(--muted); }
@@ -778,7 +761,7 @@
   .add + .add { margin-left: 8px; }
   .add:hover:not(:disabled) { background: var(--accent-soft); }
   .add:disabled { opacity: 0.5; }
-  textarea, select, .name input {
+  textarea, .name input {
     font: inherit; color: var(--text); background: var(--bg); padding: 6px 8px;
     border: 1px solid var(--border); border-radius: var(--r-md);
   }
@@ -809,8 +792,6 @@
   }
   .addform button { padding: 5px 12px; border-radius: var(--r-md); background: var(--soft); font-weight: 600; }
   .addform button:disabled { opacity: 0.5; cursor: default; }
-  .items { list-style: none; margin: 0; padding: 0; }
-  .items li { display: flex; align-items: center; gap: 4px; padding: 4px 0; border-bottom: 1px solid var(--border); }
   .check { flex: 1; flex-direction: row; align-items: center; gap: 8px; color: inherit; font-size: var(--fs-md); }
   .accounts { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   .acc { border: 1px solid var(--border); border-radius: var(--r-lg); }
@@ -844,7 +825,7 @@
   .confirm button { padding: 5px 12px; border-radius: var(--r-md); background: var(--soft); font-weight: 600; }
   .confirm .danger { background: #c50f1f; color: #fff; }
   .error { background: var(--error-bg); color: var(--error-text); padding: 8px 10px; border-radius: var(--r-md); font-size: var(--fs-md); margin-top: 8px; }
-  .textscale { width: auto; min-width: 140px; }
+  section.grid :global(.textscale) { width: 180px; }
   .version { margin: 0 0 8px; color: var(--muted); }
   .version strong { color: var(--text); font-weight: 600; }
 </style>

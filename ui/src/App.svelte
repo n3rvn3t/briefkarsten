@@ -22,7 +22,11 @@
   import PanelLeft from "@lucide/svelte/icons/panel-left";
   import PanelRight from "@lucide/svelte/icons/panel-right";
   import LayoutPanelLeft from "@lucide/svelte/icons/layout-panel-left";
-  import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
+  import SettingsIcon from "@lucide/svelte/icons/settings";
+  import MenuIcon from "@lucide/svelte/icons/menu";
+  import Power from "@lucide/svelte/icons/power";
+  import ArrowDownUp from "@lucide/svelte/icons/arrow-down-up";
+  import TitleBar from "./lib/TitleBar.svelte";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import QuitDialog from "./lib/QuitDialog.svelte";
   import { detachedComposers, openComposerCount, quitQuestion, saveDetached, saveOpenComposers } from "./lib/quit";
@@ -30,10 +34,11 @@
   import SyncStatus from "./lib/SyncStatus.svelte";
   import { onSync, onError as onSyncError, onOnline, noticeFor, type AcctSync, type LoadProgress, type SyncError } from "./lib/syncstatus";
   import Splitter from "./lib/Splitter.svelte";
-  import { arrange, autoRoot, collapseEnd, collapseTree, decodeUtf7, ROLE_NAMES } from "./lib/folders";
+  import { arrange, autoRoot, collapseTree, decodeUtf7, moveFolder, orderFolders, ROLE_NAMES, siblingAt, siblings, withOutbox, type FolderView, type TreeRow } from "./lib/folders";
   import {
     accountTint, ACCENTS, ACTIONS, applyAppearance, folderColor, folderCountMode, folderHidden, initHiddenFolders, moveFolderSettings, save,
     setActiveAccount, setFolderColor, setFolderCountMode, setFolderHidden, settings, type Accent, type ActionId, type ReadingPane,
+    setFolderOrder, setOutboxHidden,
   } from "./lib/settings.svelte";
   import * as api from "./lib/api";
   import UserX from "@lucide/svelte/icons/user-x";
@@ -515,7 +520,7 @@
   }
   $effect(() => {
     // Abhängigkeiten: alles, was die Position des aktiven Ordners ändern kann.
-    void [current?.account, current?.folder, unified, rail, accounts.length, settings.collapsed.length, settings.folderWidth, JSON.stringify(settings.hiddenFolders), settings.moreOpen.length, settings.density, JSON.stringify(settings.closedFolders), ...Object.values(folders).map((l) => l?.length)];
+    void [current?.account, current?.folder, unified, rail, accounts.length, settings.collapsed.length, settings.folderWidth, JSON.stringify([settings.hiddenFolders, settings.folderOrder, settings.outboxShown]), outbox.length, settings.moreOpen.length, settings.density, JSON.stringify(settings.closedFolders), ...Object.values(folders).map((l) => l?.length)];
     placeMarker();
   });
   $effect(() => {
@@ -1546,6 +1551,7 @@
           : folderHidden(account, f.path, f.delimiter)
             ? { label: "Elternordner ist ausgeblendet", icon: EyeOff, disabled: true, action: () => {} }
             : { label: "Ausblenden (unter „Mehr“)", icon: EyeOff, disabled: f.role === "inbox", action: () => setFolderHidden(account, f.path, true) },
+        orderMenu(account, f.path),
         {
           label: "Ordnerfarbe", value: settings.folderColors[account]?.[f.path] ?? null,
           colors: ACCENTS.map((c) => ({ id: c.id, color: c.color, name: c.name })),
@@ -1745,14 +1751,124 @@
     try { await api.reorderAccounts(next.map((a) => a.id)); } catch (err) { show(err); await reloadAll(); }
   }
 
+  // ----- Ordner innerhalb ihres Kontos per Ziehen anordnen -----
+  let folderDrag = $state<{ account: string; path: string } | null>(null);
+  /** Einfügestelle: vor oder hinter einem Geschwisterordner, oder „Mehr“ (ausblenden). */
+  let folderDropAt = $state<{ target: string; after: boolean; hide: boolean; y: number; left: number } | "more" | null>(null);
+
+  /** Alle Ordner eines Kontos samt Postausgang in der eingestellten Reihenfolge. */
+  function folderTree(id: string): FolderView[] {
+    const list = arrange(folders[id] ?? [], rootOf(id));
+    if (!list.length) return list;
+    const out: Folder = { account_id: id, path: api.OUTBOX, name: "Postausgang", role: "other", unread: outboxOf(id).length, total: 0, delimiter: null };
+    return orderFolders(withOutbox(list, { folder: out, label: "Postausgang", depth: 0 }), settings.folderOrder[id]);
+  }
+  const viewHidden = (id: string, v: FolderView) =>
+    v.folder.path === api.OUTBOX ? !settings.outboxShown.includes(id) : folderHidden(id, v.folder.path, v.folder.delimiter);
+  function setViewHidden(id: string, path: string, hidden: boolean) {
+    if (path === api.OUTBOX) setOutboxHidden(id, hidden);
+    else setFolderHidden(id, path, hidden);
+  }
+  /** Kurzhinweis einer Ordnerzeile: schmal der Name, breit nur ein Pfad, der mehr verrät als der Name. */
+  function rowTitle(v: FolderView): string | undefined {
+    if (rail) return v.label;
+    if (v.folder.path === api.OUTBOX) return "Hier warten Mails, die noch nicht gesendet wurden";
+    if (v.folder.role !== "other") return v.label;
+    return decodeUtf7(v.folder.path);
+  }
+
+  function folderDragStart(e: DragEvent, account: string, v: FolderView) {
+    e.stopPropagation();
+    folderDrag = { account, path: v.folder.path };
+    e.dataTransfer?.setData("text/plain", v.label);
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+  }
+
+  function folderDragOver(e: DragEvent) {
+    if (!folderDrag || !folderNav) return;
+    const { account, path } = folderDrag;
+    const over = e.target as Element;
+    const inbox = folders[account]?.find((f) => f.path === path)?.role === "inbox";
+    folderDropAt = null;
+    if (over.closest<HTMLElement>("[data-more]")?.dataset.more === account && !inbox) {
+      e.preventDefault();
+      folderDropAt = "more";
+      return;
+    }
+    const row = over.closest<HTMLElement>("[data-folder]");
+    if (!row || row.dataset.account !== account) return;
+    const views = folderTree(account);
+    const target = siblingAt(views, path, row.dataset.folder!);
+    const hide = row.dataset.hidden === "1";
+    if (!target || target === path || (hide && inbox)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    // Ein aufgeklappter Ordner zählt samt Unterordnern als ein Block.
+    const block = [...folderNav.querySelectorAll<HTMLElement>("[data-folder]")].filter((r) =>
+      r.dataset.account === account && r.dataset.hidden === row.dataset.hidden && siblingAt(views, path, r.dataset.folder!) === target);
+    const top = block[0].getBoundingClientRect().top, bottom = block[block.length - 1].getBoundingClientRect().bottom;
+    const after = e.clientY > (top + bottom) / 2;
+    const nav = folderNav.getBoundingClientRect();
+    const depth = views.find((v) => v.folder.path === path)?.depth ?? 0;
+    folderDropAt = { target, after, hide, y: (after ? bottom : top) - nav.top + folderNav.scrollTop - 1, left: 8 + depth * 20 };
+  }
+
+  function folderDrop(e: DragEvent) {
+    if (!folderDrag) return;
+    e.preventDefault();
+    const { account, path } = folderDrag, at = folderDropAt;
+    folderDrag = null;
+    folderDropAt = null;
+    if (!at) return;
+    const views = folderTree(account);
+    const v = views.find((x) => x.folder.path === path);
+    if (!v) return;
+    const hide = at === "more" || at.hide;
+    if (viewHidden(account, v) !== hide) setViewHidden(account, path, hide);
+    if (at !== "more") setFolderOrder(account, moveFolder(views, path, at.target, at.after));
+  }
+
+  /** Dasselbe ohne Ziehen: ein Platz nach oben oder unten, unter den Ordnern, die im selben Abschnitt stehen. */
+  function orderMenu(account: string, path: string): MenuItem {
+    const views = folderTree(account);
+    const at = (p: string) => views.find((v) => v.folder.path === p)!;
+    const hidden = viewHidden(account, at(path));
+    const level = siblings(views, path).filter((p) => viewHidden(account, at(p)) === hidden);
+    const i = level.indexOf(path);
+    const move = (to: number) => () => setFolderOrder(account, moveFolder(views, path, level[to], to > i));
+    return {
+      label: "Anordnen", icon: ArrowDownUp,
+      submenu: [
+        ...(i > 0 ? [{ label: "Nach oben", action: move(i - 1) }, { label: "Ganz nach oben", action: move(0) }] : []),
+        ...(i < level.length - 1 ? [{ label: "Nach unten", action: move(i + 1) }, { label: "Ganz nach unten", action: move(level.length - 1) }] : []),
+        { label: "Standard für alle Ordner", action: () => setFolderOrder(account, null) },
+      ],
+    };
+  }
+
+  function outboxMenu(e: MouseEvent, account: string) {
+    e.preventDefault();
+    const hidden = !settings.outboxShown.includes(account);
+    ctx = {
+      x: e.clientX, y: e.clientY,
+      items: [
+        hidden
+          ? { label: "Immer einblenden", icon: Eye, action: () => setOutboxHidden(account, false) }
+          : { label: "Ausblenden (unter „Mehr“)", icon: EyeOff, action: () => setOutboxHidden(account, true) },
+        orderMenu(account, api.OUTBOX),
+      ],
+    };
+  }
+
   function dragOver(e: DragEvent, account: string, path: string) {
-    if (!dragged || dragged.account_id !== account || dragged.folder === path) return;
+    if (!dragged || dragged.account_id !== account || dragged.folder === path || path === api.OUTBOX) return;
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = e.ctrlKey ? "copy" : "move";
     dropTarget = `${account}\u0000${path}`;
   }
 
   function drop(e: DragEvent, path: string) {
+    if (!dragged) return;
     e.preventDefault();
     const m = dragged;
     const many = draggedMany;
@@ -1828,8 +1944,8 @@
       { id: "set:table", label: "Mailliste als Tabelle", group: "Darstellung", keywords: "ansicht spalten", run: () => setListMode("table") },
       { id: "do:quit", label: "Briefkarsten beenden", group: "Befehle", keywords: "schließen ende", run: () => void requestQuit() },
       { id: "set:general", label: "Allgemeine Einstellungen", group: "Einstellungen", keywords: "benachrichtigungen senden rückgängig updates", run: () => (settingsTab = "general") },
-      { id: "set:appearance", label: "Darstellung anpassen", group: "Einstellungen", keywords: "farbe akzent schrift avatare spalten tabelle karten lesebereich", run: () => (settingsTab = "appearance") },
-      { id: "set:menus", label: "Menüs anpassen", group: "Einstellungen", run: () => (settingsTab = "menus") },
+      { id: "set:appearance", label: "Darstellung anpassen", group: "Einstellungen", keywords: "farbe akzent schrift avatare tabelle karten lesebereich fensterleiste titelleiste", run: () => (settingsTab = "appearance") },
+      { id: "set:menus", label: "Ansicht anpassen", group: "Einstellungen", keywords: "menüs knöpfe rechtsklick spalten tabelle", run: () => (settingsTab = "menus") },
       { id: "set:privacy", label: "Datenschutz", group: "Einstellungen", keywords: "bilder links prüfen safe browsing phishing", run: () => (settingsTab = "privacy") },
       { id: "set:accounts", label: "Konten verwalten", group: "Einstellungen", run: () => (settingsTab = "accounts") },
       { id: "set:categories", label: "Tags verwalten", group: "Einstellungen", keywords: "farbe markierung label schlagwort", run: () => (settingsTab = "categories") },
@@ -2156,6 +2272,7 @@
     status = await api.appStatus();
     api.setNotifications(settings.notifications, settings.avatars !== "initials").catch(() => {});
     api.setBackground(settings.background).catch(() => {});
+    api.setOwnTitlebar(settings.titlebar !== "system").catch(() => {});
     // „Beenden“ im Infobereich hat die Oberfläche geöffnet, damit sie nachfragt.
     if (await api.takeQuitRequest().catch(() => false)) void requestQuit();
     if (!status.ready) return;
@@ -2246,13 +2363,40 @@
   }} />
 
 <!-- Postausgang je Konto, direkt unter „Gesendet“: Mails, die noch auf eine Verbindung warten. -->
-{#snippet outboxFolder(id: string)}
-  {@const n = outboxOf(id).length}
-  <button class="folder" class:active={!covered && current?.account === id && current.folder === api.OUTBOX} onclick={() => selectFolder(id, api.OUTBOX)}
-    title={rail ? "Postausgang" : n ? "Wartende Nachrichten ansehen oder jetzt senden" : "Hier landen Mails, die ohne Verbindung noch nicht gesendet wurden"}>
-    <span class="icon"><OutboxIcon size={18} strokeWidth={1.75} /></span>
-    {#if !rail}<span class="name">Postausgang</span>{/if}
-    {#if n}<span class="count">{n}</span>{/if}
+{#snippet folderRow(account: string, v: TreeRow, dim: boolean)}
+  {@const isOut = v.folder.path === api.OUTBOX}
+  {@const Icon = isOut ? OutboxIcon : v.folder.name === SNOOZE_FOLDER && v.folder.role === "other" ? AlarmClock : icons[v.folder.role]}
+  <button class="folder" class:active={!covered && current?.account === account && current.folder === v.folder.path}
+    class:dim class:dragging={folderDrag?.account === account && folderDrag.path === v.folder.path}
+    data-account={account} data-folder={v.folder.path} data-hidden={dim ? "1" : undefined}
+    draggable={!rail} ondragstart={(e) => folderDragStart(e, account, v)} ondragend={() => { folderDrag = null; folderDropAt = null; }}
+    class:drop={dropTarget === `${account}\u0000${v.folder.path}`}
+    oncontextmenu={(e) => (isOut ? outboxMenu(e, account) : folderMenu(e, account, v.folder))}
+    ondragover={(e) => dragOver(e, account, v.folder.path)}
+    ondragleave={() => (dropTarget = null)}
+    ondrop={(e) => drop(e, v.folder.path)}
+    style:padding-left={rail ? null : `${12 + v.depth * 20}px`} onclick={() => selectFolder(account, v.folder.path)} title={rowTitle(v)}
+    aria-expanded={v.parent ? !v.closed : undefined}
+    onkeydown={(e) => {
+      if (!v.parent || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+      e.preventDefault();
+      toggleFolderOpen(account, v.folder.path, e.key === "ArrowRight");
+    }}>
+    {#if v.parent && !rail}
+      <!-- Tastatur: Pfeil links/rechts auf dem Ordner klappt ein und aus. -->
+      <!-- svelte-ignore a11y_click_events_have_key_events -->
+      <span class="twisty" style:left="{v.depth * 20 - 2}px" role="button" tabindex="-1"
+        aria-label={v.closed ? "Unterordner einblenden" : "Unterordner ausblenden"}
+        onclick={(e) => { e.stopPropagation(); toggleFolderOpen(account, v.folder.path); }}
+>
+        {#if v.closed}<ChevronRight size={12} />{:else}<ChevronDown size={12} />{/if}
+      </span>
+    {/if}
+    <span class="icon" style:color={folderColor(account, v.folder.path)}><Icon size={18} strokeWidth={1.75} /></span>
+    {#if !rail}<span class="name">{v.label}</span>{/if}
+    {#if folderCountMode(account, v.folder.path, v.folder.role) === "total"}
+      {#if v.folder.total > 0}<span class="count total" title="Anzahl aller Elemente">{v.folder.total}</span>{/if}
+    {:else if v.folder.unread + v.childUnread > 0}<span class="count" title={v.childUnread ? "Mit eingeklappten Unterordnern" : undefined}>{v.folder.unread + v.childUnread}</span>{/if}
   </button>
 {/snippet}
 
@@ -2285,13 +2429,13 @@
           {#if id === "reply"}
             <span class="btnsplit">
               <button class="btn primary" onclick={() => startCompose("reply")} title="Antworten"><Reply size={17} />Antworten</button>
-              <button class="btn primary" title="Allen antworten oder weiterleiten" aria-label="Allen antworten oder weiterleiten" aria-haspopup="menu" onclick={(e) => menuBelow(e, [
+              <button class="btn primary" title="Mehr Antworten" aria-label="Allen antworten oder weiterleiten" aria-haspopup="menu" onclick={(e) => menuBelow(e, [
                 { label: "Antworten", icon: Reply, action: () => startCompose("reply") },
                 { label: "Allen antworten", icon: ReplyAll, action: () => startCompose("reply_all") },
                 { label: "Weiterleiten", icon: Forward, action: () => startCompose("forward") }])}><ChevronDown size={15} /></button>
             </span>
-          {:else if id === "replyAll"}<button class="btn wideonly" onclick={() => startCompose("reply_all")}>Allen antworten</button>
-          {:else}<button class="btn wideonly" onclick={() => startCompose("forward")}>Weiterleiten</button>{/if}
+          {:else if id === "replyAll"}<button class="btn wideonly" onclick={() => startCompose("reply_all")}><ReplyAll size={17} />Allen antworten</button>
+          {:else}<button class="btn wideonly" onclick={() => startCompose("forward")}><Forward size={17} />Weiterleiten</button>{/if}
         {/each}
         <span class="space"></span>
         {#each readerMenu.items.filter((id) => !MAIN_ACTIONS.includes(id)) as id (id)}
@@ -2560,6 +2704,7 @@
 {/snippet}
 
 <div class="shell">
+  <TitleBar title="Briefkarsten Neu" />
   <UpdateBar busy={!!compose} />
 
   {#if status?.pending}
@@ -2573,14 +2718,20 @@
     </div>
   {:else}
     <div class="workspace">
-      <div class="sidebar" class:rail style:width="{rail ? RAIL : settings.folderWidth}px">
+      <div class="sidebar" class:rail style:width="{rail ? RAIL : Math.max(190, settings.folderWidth)}px">
       <div class="sidetop">
         <button class="btn primary" onclick={() => startCompose("new")} disabled={!accounts.length} title="Neue Mail" aria-label="Neue Mail"><Pencil size={rail ? 19 : 17} />{#if !rail}Neue Mail{/if}</button>
+        <button class="ib menu" class:on={!!settingsTab} onclick={(e) => menuBelow(e, [
+          { label: "Einstellungen", icon: SettingsIcon, action: () => (settingsTab = "general") },
+          "sep",
+          { label: "Beenden", icon: Power, action: () => void requestQuit() }])} title="Einstellungen und Beenden" aria-label="Menü" aria-haspopup="menu"><MenuIcon size={19} /></button>
         <button class="ib" onclick={() => setRail(!rail)} title={rail ? "Ordnerleiste ausklappen" : "Ordnerleiste einklappen"} aria-label={rail ? "Ordnerleiste ausklappen" : "Ordnerleiste einklappen"} aria-expanded={!rail}><PanelLeft size={18} /></button>
       </div>
       {#if rail && railUp}<button class="rail-hint" onclick={() => folderNav?.scrollBy({ top: -160, behavior: "smooth" })} aria-label="Weitere Ordner oben" title="Weitere Ordner oben"><ChevronUp size={14} /></button>{/if}
       <nav class="folders" class:marked={marker !== null && !rail} aria-label="Ordner" bind:this={folderNav} onscroll={railScroll}
-        ondragover={acctDragOver} ondrop={acctDrop} ondragleave={(e) => { if (!folderNav?.contains(e.relatedTarget as Node)) acctDropAt = null; }}>
+        ondragover={(e) => { acctDragOver(e); folderDragOver(e); }} ondrop={(e) => { acctDrop(e); folderDrop(e); }}
+        ondragleave={(e) => { if (!folderNav?.contains(e.relatedTarget as Node)) { acctDropAt = null; folderDropAt = null; } }}>
+        {#if folderDropAt && folderDropAt !== "more"}<div class="folder-ins" style:top="{folderDropAt.y}px" style:left="{folderDropAt.left}px" aria-hidden="true"></div>{/if}
         {#if marker && !rail}<div class="marker" class:ready={markerReady} style:top="{marker.top}px" style:height="{marker.height}px" aria-hidden="true"></div>{/if}
         {#if accounts.length > 1}
           <button class="folder" class:active={unified && !covered} onclick={selectUnified} title="Alle Posteingänge">
@@ -2605,52 +2756,21 @@
               <span class="dot"></span><span class="acct-name">{a.display_name}</span>
               <span class="chev">{#if closed}<ChevronRight size={15} />{:else}<ChevronDown size={15} />{/if}</span>
             {/if}</button>
-          {@const all = closed ? [] : arrange(folders[a.id] ?? [], rootOf(a.id))}
+          {@const all = closed ? [] : folderTree(a.id)}
           {@const isClosed = (p: string) => folderClosed(a.id, p)}
-          {@const shown = collapseTree(all.filter((v) => !folderHidden(a.id, v.folder.path, v.folder.delimiter)), isClosed)}
-          {@const hidden = collapseTree(all.filter((v) => folderHidden(a.id, v.folder.path, v.folder.delimiter)), isClosed)}
-          {@const moreOpen = settings.moreOpen.includes(a.id)}
-          {@const sentAt = shown.findIndex((v) => v.depth === 0 && v.folder.role === "sent")}
-          <!-- Der leere Postausgang steht unter „Mehr“; wartet dort eine Mail, erscheint er bei den anderen Ordnern. -->
-          {@const outboxUp = outboxOf(a.id).length > 0 || (current?.account === a.id && current.folder === api.OUTBOX)}
-          {#each (moreOpen && !rail ? [...shown, ...hidden] : shown).filter((v) => !rail || v.depth === 0) as v (v.folder.path)}
-            {@const Icon = v.folder.name === SNOOZE_FOLDER && v.folder.role === "other" ? AlarmClock : icons[v.folder.role]}
-            <button class="folder" class:active={!covered && current?.account === a.id && current.folder === v.folder.path}
-              class:drop={dropTarget === `${a.id}\u0000${v.folder.path}`}
-              oncontextmenu={(e) => folderMenu(e, a.id, v.folder)}
-              ondragover={(e) => dragOver(e, a.id, v.folder.path)}
-              ondragleave={() => (dropTarget = null)}
-              ondrop={(e) => drop(e, v.folder.path)}
-              style:padding-left={rail ? null : `${12 + v.depth * 20}px`} onclick={() => selectFolder(a.id, v.folder.path)} title={rail ? v.label : decodeUtf7(v.folder.path)}
-              aria-expanded={v.parent ? !v.closed : undefined}
-              onkeydown={(e) => {
-                if (!v.parent || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
-                e.preventDefault();
-                toggleFolderOpen(a.id, v.folder.path, e.key === "ArrowRight");
-              }}>
-              {#if v.parent && !rail}
-                <!-- Tastatur: Pfeil links/rechts auf dem Ordner klappt ein und aus. -->
-                <!-- svelte-ignore a11y_click_events_have_key_events -->
-                <span class="twisty" style:left="{v.depth * 20 - 2}px" role="button" tabindex="-1"
-                  aria-label={v.closed ? "Unterordner einblenden" : "Unterordner ausblenden"}
-                  onclick={(e) => { e.stopPropagation(); toggleFolderOpen(a.id, v.folder.path); }}
->
-                  {#if v.closed}<ChevronRight size={12} />{:else}<ChevronDown size={12} />{/if}
-                </span>
-              {/if}
-              <span class="icon" style:color={folderColor(a.id, v.folder.path)}><Icon size={18} strokeWidth={1.75} /></span>
-              {#if !rail}<span class="name">{v.label}</span>{/if}
-              {#if folderCountMode(a.id, v.folder.path, v.folder.role) === "total"}
-                {#if v.folder.total > 0}<span class="count total" title="Anzahl aller Elemente">{v.folder.total}</span>{/if}
-              {:else if v.folder.unread + v.childUnread > 0}<span class="count" title={v.childUnread ? "Mit eingeklappten Unterordnern" : undefined}>{v.folder.unread + v.childUnread}</span>{/if}
-            </button>
-            {#if outboxUp && sentAt >= 0 && v === shown[collapseEnd(shown, sentAt)]}{@render outboxFolder(a.id)}{/if}
-          {/each}
-          {#if !closed && ((outboxUp && sentAt < 0) || (!outboxUp && moreOpen && !rail))}{@render outboxFolder(a.id)}{/if}
-          {#if !closed && !rail}
-            <button class="more-toggle" aria-expanded={moreOpen} onclick={() => toggleMore(a.id)}
-              title={moreOpen ? undefined : [...hidden.map((v) => v.label), ...(outboxUp ? [] : ["Postausgang"])].join(", ")}>
-              {#if moreOpen}<ChevronUp size={18} strokeWidth={1.75} /> Weniger{:else}<ChevronDown size={18} strokeWidth={1.75} /> Mehr{/if}</button>
+          {@const moreOpen = !rail && settings.moreOpen.includes(a.id)}
+          <!-- Wartet im ausgeblendeten Postausgang eine Mail oder ist er geöffnet, steht er an seinem Platz
+               bei den anderen Ordnern. Ist „Mehr“ aufgeklappt, bleibt er dort. -->
+          {@const peek = !moreOpen && (outboxOf(a.id).length > 0 || (current?.account === a.id && current.folder === api.OUTBOX))}
+          {@const away = (v: FolderView) => viewHidden(a.id, v) && !(peek && v.folder.path === api.OUTBOX)}
+          {@const shown = collapseTree(all.filter((v) => !away(v)), isClosed)}
+          {@const hidden = collapseTree(all.filter(away), isClosed)}
+          {#each shown.filter((v) => !rail || v.depth === 0) as v (v.folder.path)}{@render folderRow(a.id, v, false)}{/each}
+          {#if hidden.length && !rail}
+            <button class="more-toggle" class:drop={folderDropAt === "more" && folderDrag?.account === a.id} data-more={a.id} aria-expanded={moreOpen} onclick={() => toggleMore(a.id)}
+              title={moreOpen ? undefined : hidden.map((v) => v.label).join(", ")}>
+              {#if moreOpen}<ChevronUp size={18} strokeWidth={1.75} />{:else}<ChevronDown size={18} strokeWidth={1.75} />{/if} Mehr</button>
+            {#if moreOpen}{#each hidden as v (v.folder.path)}{@render folderRow(a.id, v, true)}{/each}{/if}
           {/if}
         {:else}
           {#if !rail}<div class="empty">Noch kein Konto eingerichtet.</div>{/if}
@@ -2663,12 +2783,10 @@
         <button class="ib" aria-pressed={view === "mail" && !settingsTab} onclick={() => showView("mail")} title="E-Mail" aria-label="E-Mail"><Mail size={20} /></button>
         <button class="ib" aria-pressed={view === "calendar" && !settingsTab} onclick={() => showView("calendar")} title="Kalender" aria-label="Kalender"><CalendarIcon size={20} /></button>
         <button class="ib" aria-pressed={view === "contacts" && !settingsTab} onclick={() => showView("contacts")} title="Kontakte" aria-label="Kontakte"><ContactsIcon size={20} /></button>
-        {#if !rail}<span class="gap"></span>{/if}
-        <button class="ib" aria-pressed={!!settingsTab} onclick={() => (settingsTab = settingsTab ? null : "general")} title="Einstellungen" aria-label="Einstellungen"><SlidersHorizontal size={20} /></button>
       </div>
       </div>
       <!-- Schmaler als etwa 130 Pixel gezogen, klappt die Leiste ein; aus der schmalen Leiste breiter gezogen, wieder aus. -->
-      <Splitter label="Breite der Ordnerleiste" size={rail ? RAIL : settings.folderWidth} min={rail ? RAIL : 180} max={420}
+      <Splitter label="Breite der Ordnerleiste" size={rail ? RAIL : settings.folderWidth} min={rail ? RAIL : 190} max={420}
         collapseAt={rail ? undefined : 130} oncollapse={() => setRail(true)}
         onchange={(v) => { if (!rail) settings.folderWidth = v; else if (v >= 180) { setRail(false); settings.folderWidth = v; } }} ondone={save} />
 
@@ -2826,7 +2944,7 @@
             <SettingsView bind:tab={settingsTab} {accounts} {folders} onclose={() => (settingsTab = null)}
               onremoved={async () => { current = null; open = null; messages = []; await reloadAll(); }}
               onedit={(a) => (editAccount = a)} onchanged={reloadAll}
-              onadd={() => (showDialog = true)} onpst={() => (pstDialog = {})} onquit={() => void requestQuit()} />
+              onadd={() => (showDialog = true)} onpst={() => (pstDialog = {})} />
           </div>
         {:else if view === "contacts"}
           <div class="over"><ContactsView onwrite={writeTo} /></div>

@@ -1188,7 +1188,7 @@ impl Engine {
         result
     }
 
-    fn drafts_path(&self, account_id: &str) -> R<String> {
+    pub fn drafts_path(&self, account_id: &str) -> R<String> {
         let db = self.db(account_id)?;
         let store = db.lock().unwrap();
         let folders = store.folders(account_id).map_err(err)?;
@@ -1226,8 +1226,30 @@ impl Engine {
         Ok(path)
     }
 
-    /// Entfernt alle Fassungen eines Entwurfs (nach dem Senden oder beim Verwerfen).
+    /// Zählt einen Entwurf sofort ab, bevor er auf dem Server gelöscht ist: Das Löschen dort
+    /// kann Sekunden dauern, der Zähler soll aber gleich stimmen.
+    pub fn draft_leaving(&self, account_id: &str) {
+        self.adjust_drafts(account_id, -1);
+    }
+
+    fn adjust_drafts(&self, account_id: &str, delta: i64) {
+        if let (Ok(path), Ok(db)) = (self.drafts_path(account_id), self.db(account_id)) {
+            let _ = db.lock().unwrap().adjust_total(account_id, &path, delta);
+        }
+    }
+
+    /// Entfernt alle Fassungen eines Entwurfs (nach dem Senden oder beim Verwerfen). Vorher
+    /// muss `draft_leaving` ihn abgezählt haben; das wird hier durch die echte Zahl ersetzt.
     pub async fn discard_draft(&self, account_id: &str, draft_id: &str, replace_id: Option<String>) -> R<()> {
+        let result = self.discard_draft_on_server(account_id, draft_id, replace_id).await;
+        if result.is_err() {
+            // Der Entwurf liegt noch da.
+            self.adjust_drafts(account_id, 1);
+        }
+        result
+    }
+
+    async fn discard_draft_on_server(&self, account_id: &str, draft_id: &str, replace_id: Option<String>) -> R<()> {
         let Ok(path) = self.drafts_path(account_id) else { return Ok(()) };
         let (p, id) = (path.clone(), draft_id.to_string());
         let ids = self
@@ -1254,7 +1276,8 @@ impl Engine {
                 uncached += 1;
             }
         }
-        let _ = store.adjust_total(account_id, &path, -uncached);
+        // Eine Fassung hat `draft_leaving` schon abgezählt.
+        let _ = store.adjust_total(account_id, &path, 1 - uncached);
         Ok(())
     }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Select from "./Select.svelte";
   import { addAccount, addOauthAccount, cancelOauth, oauthProviders, on, openLink, suggestServers, updateAccount } from "./api";
   import type { Account, NewAccount, Security } from "./types";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -20,6 +21,7 @@
     };
   }
 
+  const SECURITY = [{ value: "tls" as const, label: "SSL/TLS" }, { value: "start_tls" as const, label: "STARTTLS" }];
   // svelte-ignore state_referenced_locally
   let form = $state<NewAccount>(edit ? fromAccount(edit) : {
     display_name: "", email: "", username: "", password: "",
@@ -206,10 +208,7 @@
         <div class="row3">
           <input bind:value={form.imap_host} placeholder="imap.beispiel.de" aria-label="IMAP-Server" required />
           <input type="number" bind:value={form.imap_port} min="1" max="65535" aria-label="IMAP-Port" />
-          <select bind:value={form.imap_security} onchange={() => setPort("imap", form.imap_security)} aria-label="IMAP-Verschlüsselung">
-            <option value="tls">SSL/TLS</option>
-            <option value="start_tls">STARTTLS</option>
-          </select>
+          <Select bind:value={form.imap_security} options={SECURITY} onchange={() => setPort("imap", form.imap_security)} label="IMAP-Verschlüsselung" />
         </div>
       </fieldset>
       <fieldset>
@@ -217,10 +216,7 @@
         <div class="row3">
           <input bind:value={form.smtp_host} placeholder="smtp.beispiel.de" aria-label="SMTP-Server" />
           <input type="number" bind:value={form.smtp_port} min="1" max="65535" aria-label="SMTP-Port" />
-          <select bind:value={form.smtp_security} onchange={() => setPort("smtp", form.smtp_security)} aria-label="SMTP-Verschlüsselung">
-            <option value="tls">SSL/TLS</option>
-            <option value="start_tls">STARTTLS</option>
-          </select>
+          <Select bind:value={form.smtp_security} options={SECURITY} onchange={() => setPort("smtp", form.smtp_security)} label="SMTP-Verschlüsselung" />
         </div>
       </fieldset>
       <label>Benutzername <input bind:value={form.username} autocomplete="username" /></label>
@@ -248,14 +244,14 @@
   }
   h2 { margin: 0 0 6px; font-size: var(--fs-lg); font-weight: 600; }
   label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-md); color: var(--muted); }
-  input, select {
+  input {
     font: inherit; color: var(--text); background: var(--bg); padding: 6px 8px;
     border: 1px solid var(--border); border-radius: var(--r-sm); min-width: 0;
   }
-  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   fieldset { border: 1px solid var(--border); border-radius: var(--r-md); padding: 8px 10px 10px; margin: 0; }
   legend { font-size: var(--fs-sm); color: var(--muted); padding: 0 4px; }
-  .row3 { display: grid; grid-template-columns: 1fr 80px 110px; gap: 6px; }
+  .row3 { display: grid; grid-template-columns: 1fr 80px 124px; gap: 6px; }
   .providers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .provider {
     display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 10px;

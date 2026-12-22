@@ -1,7 +1,7 @@
 {
   "name": "briefkarsten-ui",
   "private": true,
-  "version": "0.4.0-neu1",
+  "version": "0.4.0-neu2",
   "type": "module",
   "scripts": {
     "dev": "vite",

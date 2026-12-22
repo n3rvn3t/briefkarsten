@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { accountOptions } from "./accounts";
+  import Select from "./Select.svelte";
   import { discardDraft, frequentAddresses, holdOutbox, listContacts, openFile, removeOutbox, saveDraft, sentAddresses, saveFile, sendMessage, systemFonts } from "./api";
   import { onDestroy, type Snippet } from "svelte";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
@@ -505,7 +507,7 @@
   <div class="bar">
     <h1 class="el">{title}</h1>
     <span class="state" role="status">{#if saving}Speichert …{:else if savedAt}<span title="Wird beim Schreiben automatisch gespeichert">Entwurf gespeichert {savedAt.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</span>{/if}</span>
-    <button class="btn ghost" onclick={discard} disabled={busy} title="Entwurf verwerfen und aus „Entwürfe“ löschen">Verwerfen</button>
+    <button class="btn ghost" onclick={discard} disabled={busy} title="Entwurf verwerfen und aus „Entwürfe“ löschen"><Trash2 size={16} /> Verwerfen</button>
     <span class="popwrap">
       <span class="btnsplit">
         <button class="btn primary" onclick={() => { later = null; send(); }} disabled={busy} title="Senden (Strg+Enter)"><SendIcon size={17} /> {busy ? "Wird gesendet …" : "Senden"}</button>
@@ -547,9 +549,7 @@
   <div class="fields">
     {#if accounts.length > 1}
       <label for="compose-from">Von</label>
-      <select id="compose-from" bind:value={accountId}>
-        {#each accounts as a (a.id)}<option value={a.id}>{a.display_name} &lt;{a.email}&gt;</option>{/each}
-      </select>
+      <Select id="compose-from" class="plain" bind:value={accountId} options={accountOptions(accounts)} />
     {/if}
     <button class="who" onclick={() => (picking = "to")} title="Kontakte auswählen">An</button>
     <div class="with-toggle">
@@ -610,14 +610,9 @@
     <button onclick={() => cmd("underline")} title="Unterstrichen (Strg+U)" aria-label="Unterstrichen"><Underline size={16} /></button>
     <button onclick={() => cmd("insertUnorderedList")} title="Aufzählung" aria-label="Aufzählung"><List size={16} /></button>
     <button onclick={() => cmd("insertOrderedList")} title="Nummerierung" aria-label="Nummerierung"><ListOrdered size={16} /></button>
-    <select class="fontsel" title="Schriftart" aria-label="Schriftart" onchange={(e) => { styled("fontName", e.currentTarget.value); e.currentTarget.selectedIndex = 0; }}>
-      <option value="" disabled selected hidden>Schriftart</option>
-      {#each FONTS as f (f.value)}<option value={f.value} style:font-family={f.value}>{f.label}</option>{/each}
-    </select>
-    <select class="sizesel" title="Schriftgröße (pt)" aria-label="Schriftgröße" onchange={(e) => { styled("fontSize", e.currentTarget.value); e.currentTarget.selectedIndex = 0; }}>
-      <option value="" disabled selected hidden>Größe</option>
-      {#each SIZES as z (z.value)}<option value={z.value}>{z.label}</option>{/each}
-    </select>
+    <Select class="fontsel plain" title="Schriftart" label="Schriftart" placeholder="Schriftart" action onchange={(v) => styled("fontName", v)}
+      options={FONTS.map((f) => ({ ...f, font: f.value }))} />
+    <Select class="sizesel plain" title="Schriftgröße (pt)" label="Schriftgröße" placeholder="Größe" action onchange={(v) => styled("fontSize", v)} options={SIZES} />
     <span class="popwrap">
       <span class="split">
         <button onclick={() => applyColor(textColor)} title="Schriftfarbe" aria-label="Schriftfarbe {textColor}">
@@ -694,12 +689,8 @@
   .fmt { display: flex; align-items: center; gap: 2px; margin: 0 14px 14px; padding: 5px 8px; border-radius: 14px; background: var(--soft); flex-wrap: wrap; }
   .fmt button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 8px; border-radius: var(--r-md); }
   .fmt button:hover { background: var(--hover); }
-  .fmt select {
-    font: inherit; font-size: var(--fs-md); color: var(--text); background: transparent; border: 1px solid transparent;
-    border-radius: var(--r-md); padding: 5px 6px; cursor: pointer;
-  }
-  .fmt .fontsel { width: 118px; }
-  .fmt .sizesel { width: 80px; }
+  .fmt :global(.fontsel) { width: 118px; }
+  .fmt :global(.sizesel) { width: 92px; }
   .popwrap { position: relative; display: inline-flex; }
   .split { display: inline-flex; align-items: center; }
   .fmt .split button:first-child { padding-right: 3px; border-radius: 6px 0 0 6px; }
@@ -771,11 +762,11 @@
   .fields label { color: var(--muted); font-size: var(--fs-md); }
   .fields label, .fields .who { display: flex; align-items: center; align-self: stretch; padding: 0; font-size: var(--fs-md); color: var(--muted); }
   .fields .who:hover { color: var(--accent); text-decoration: underline; }
-  .fields input, .fields select {
+  .fields input {
     font: inherit; color: var(--text); background: transparent; padding: 5px 2px; border: 0; min-width: 0; width: 100%;
   }
-  .fields select { border-bottom: 1px solid var(--border); border-radius: 0; }
-  .fields input:focus, .fields select:focus { outline: none; }
+  .fields :global(.select) { min-height: 42px; padding-left: 2px; border-radius: 0; border-bottom-color: var(--border); }
+  .fields input:focus { outline: none; }
   .linkform { display: flex; gap: 4px; }
   .linkform input { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 3px 6px; width: 220px; }
   .with-toggle > :global(:first-child) { flex: 1; min-width: 0; }

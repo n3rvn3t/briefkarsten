@@ -1,6 +1,7 @@
 <script lang="ts">
   // Losgelöster Mail-Editor in einem eigenen Fenster.
   import Composer from "./Composer.svelte";
+  import TitleBar from "./TitleBar.svelte";
   import { inTauri, listAccounts, takeComposeInit } from "./api";
   import type { ComposeInit } from "./compose";
   import { applyAppearance } from "./settings.svelte";
@@ -50,6 +51,7 @@
 </script>
 
 <div class="cw">
+  <TitleBar title={init?.subject?.trim() || "Neue Nachricht"} />
   {#if init}
     <Composer {init} {accounts} onclose={closeWindow} onsent={sent} ondiscarded={() => {}} />
   {:else if note}

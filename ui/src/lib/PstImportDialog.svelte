@@ -1,6 +1,8 @@
 <script lang="ts">
   // PST-Import: Datei wählen (Rust-Seite), Ordner ansehen, Zielkonto wählen.
   // Der Import selbst läuft danach im Hintergrund; Fortschritt in der Statusleiste.
+  import { accountOptions } from "./accounts";
+  import Select from "./Select.svelte";
   import FileUp from "@lucide/svelte/icons/file-up";
   import FolderIcon from "@lucide/svelte/icons/folder";
   import { choosePstFile, type PstChosen } from "./api";
@@ -84,9 +86,7 @@
       {/if}
 
       <label>Zielkonto
-        <select bind:value={target}>
-          {#each imap as a (a.id)}<option value={a.id}>{a.display_name ? `${a.display_name} (${a.email})` : a.email}</option>{/each}
-        </select></label>
+        <Select bind:value={target} options={accountOptions(imap)} /></label>
     {/if}
 
     {#if error}<div class="error" role="alert">{error}</div>{/if}
@@ -121,10 +121,6 @@
   .count { font-variant-numeric: tabular-nums; color: var(--muted); }
   .sum { margin: 0; font-size: var(--fs-md); }
   label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-md); color: var(--muted); }
-  select {
-    font: inherit; color: var(--text); background: var(--bg); padding: 6px 8px;
-    border: 1px solid var(--border); border-radius: var(--r-sm);
-  }
   .error { background: var(--error-bg); color: var(--error-text); padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); }
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
   .actions button { padding: 6px 14px; border-radius: var(--r-sm); border: 1px solid var(--border); }

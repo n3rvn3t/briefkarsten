@@ -113,6 +113,12 @@ export interface Settings {
   animFolders: boolean;
   /** Ausgeblendete Ordner je Konto; sie stehen unter „Mehr“. */
   hiddenFolders: Record<string, string[]>;
+  /** Eigene Reihenfolge der Ordner je Konto (Pfade); leer = Standard. Siehe orderFolders. */
+  folderOrder: Record<string, string[]>;
+  /** Konten, bei denen der Postausgang dauerhaft bei den anderen Ordnern steht statt unter „Mehr“. */
+  outboxShown: string[];
+  /** Fensterleiste: eigene in der Farbe der App oder die des Betriebssystems. */
+  titlebar: "own" | "system";
   /** Eingeklappte Ordner (Unterordner ausgeblendet) je Konto. */
   closedFolders: Record<string, string[]>;
   /** Konten, deren „Mehr“ aufgeklappt ist. */
@@ -188,6 +194,9 @@ export const DEFAULTS: Settings = {
   calView: "month",
   font: "figtree",
   hiddenFolders: {},
+  folderOrder: {},
+  outboxShown: [],
+  titlebar: "own",
   closedFolders: {},
   moreOpen: [],
   accountColors: {},
@@ -237,9 +246,9 @@ function load(): Settings {
     if (!UNDO_SEND.includes(raw.undoSend)) delete raw.undoSend;
     if (!raw.menus || typeof raw.menus !== "object" || Array.isArray(raw.menus)) raw.menus = {};
     return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) }, replySignature: { ...(raw.replySignature ?? {}) },
-      hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, folderColors: { ...(raw.folderColors ?? {}) }, folderCounts: cleanFolderCounts(raw.folderCounts), moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], columns: cleanColumns(raw.columns), trustedImages, phishTrusted, mailLight, categories: cleanCategories(raw.categories) };
+      hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, folderOrder: { ...(raw.folderOrder ?? {}) }, outboxShown: Array.isArray(raw.outboxShown) ? raw.outboxShown : [], titlebar: raw.titlebar === "system" ? "system" : "own", closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, folderColors: { ...(raw.folderColors ?? {}) }, folderCounts: cleanFolderCounts(raw.folderCounts), moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], columns: cleanColumns(raw.columns), trustedImages, phishTrusted, mailLight, categories: cleanCategories(raw.categories) };
   } catch {
-    return { ...DEFAULTS, menus: {}, rootFolder: {}, signatures: {}, replySignature: {}, hiddenFolders: {}, closedFolders: {}, accountColors: {}, folderColors: {}, folderCounts: {}, moreOpen: [], columns: defaultColumns(), trustedImages: [], categories: cleanCategories(undefined) };
+    return { ...DEFAULTS, menus: {}, rootFolder: {}, signatures: {}, replySignature: {}, hiddenFolders: {}, folderOrder: {}, outboxShown: [], closedFolders: {}, accountColors: {}, folderColors: {}, folderCounts: {}, moreOpen: [], columns: defaultColumns(), trustedImages: [], categories: cleanCategories(undefined) };
   }
 }
 
@@ -258,6 +267,7 @@ export function applyAppearance(s: Settings = settings) {
   // „Wie System“ gleich auflösen: So braucht das CSS jede Farbe nur einmal je Modus.
   root.dataset.theme = s.theme === "system" ? (darkQuery?.matches ? "dark" : "light") : s.theme;
   root.dataset.style = s.style === "classic" ? "classic" : "modern";
+  root.dataset.titlebar = s.titlebar === "system" ? "system" : "own";
   root.dataset.font = s.font;
   root.dataset.density = s.density === "compact" || s.density === "wide" ? s.density : "normal";
   root.dataset.motionMail = s.animMail === false ? "off" : "on";
@@ -337,6 +347,7 @@ export function moveFolderSettings(account: string, from: string, to: string, de
   const counts = settings.folderCounts?.[account];
   if (counts) settings.folderCounts[account] = Object.fromEntries(Object.entries(counts).map(([p, c]) => [moved(p), c]));
   if (settings.hiddenFolders[account]) settings.hiddenFolders[account] = settings.hiddenFolders[account].map(moved);
+  if (settings.folderOrder[account]) settings.folderOrder[account] = settings.folderOrder[account].map(moved);
   if (settings.closedFolders?.[account]) settings.closedFolders[account] = settings.closedFolders[account].map(moved);
   save();
 }
@@ -389,6 +400,20 @@ export function setFolderHidden(account: string, path: string, hidden: boolean) 
   const list = (settings.hiddenFolders[account] ?? []).filter((p) => p !== path);
   if (hidden) list.push(path);
   settings.hiddenFolders[account] = list;
+  save();
+}
+
+/** Der Postausgang gehört keinem Server; ob er unter „Mehr“ steht, merkt sich eine eigene Liste. */
+export function setOutboxHidden(account: string, hidden: boolean) {
+  settings.outboxShown = settings.outboxShown.filter((a) => a !== account);
+  if (!hidden) settings.outboxShown.push(account);
+  save();
+}
+
+/** Reihenfolge der Ordner eines Kontos merken; `null` stellt den Standard wieder her. */
+export function setFolderOrder(account: string, order: string[] | null) {
+  if (order) settings.folderOrder[account] = order;
+  else delete settings.folderOrder[account];
   save();
 }
 

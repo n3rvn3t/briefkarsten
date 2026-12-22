@@ -295,6 +295,7 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "test_notification":
     case "set_hardware_acceleration":
     case "set_background":
+    case "set_own_titlebar":
     case "set_unread":
     case "watch_folder":
     case "set_seen":
