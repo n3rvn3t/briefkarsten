@@ -3,10 +3,12 @@ mod cache;
 mod engine;
 mod favicons;
 mod fonts;
+mod mailnotify;
 mod memory;
 mod netwatch;
 mod notify_avatar;
 mod paths;
+mod takeover;
 mod titlebar;
 mod tray;
 mod update;
@@ -60,32 +62,6 @@ impl AppState {
 
 struct Events(AppHandle);
 
-fn show_notification(app: &AppHandle, title: &str, body: &str) -> Result<(), String> {
-    use tauri_plugin_notification::NotificationExt;
-    app.notification().builder().title(title).body(body).show().map_err(|e| e.to_string())
-}
-
-/// Benachrichtigung mit Absenderbild (PNG-Datei). Unter Windows über einen eigenen Toast,
-/// weil das Plugin dort kein Symbol weitergibt; geht das schief, ohne Bild.
-fn show_notification_with_image(app: &AppHandle, title: &str, body: &str, image: &std::path::Path) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        use tauri_winrt_notification::{IconCrop, Toast};
-        // Gleiche App-ID wie das Plugin: im installierten Programm der Identifier.
-        let exe_dir = tauri::utils::platform::current_exe().ok().and_then(|e| e.parent().map(|p| p.display().to_string())).unwrap_or_default();
-        let dev = exe_dir.ends_with(r"\target\debug") || exe_dir.ends_with(r"\target\release");
-        let identifier = app.config().identifier.clone();
-        let app_id = if dev { Toast::POWERSHELL_APP_ID } else { identifier.as_str() };
-        let shown = Toast::new(app_id).title(title).text1(body).icon(image, IconCrop::Circular, "").show();
-        if shown.is_ok() { Ok(()) } else { show_notification(app, title, body) }
-    }
-    #[cfg(not(windows))]
-    {
-        use tauri_plugin_notification::NotificationExt;
-        app.notification().builder().title(title).body(body).icon(image.display().to_string()).show().map_err(|e| e.to_string())
-    }
-}
-
 /// Avatar des Absenders als PNG im Cache-Ordner ablegen: Logo der Domain, wenn „Logos“
 /// eingestellt ist, der Absender per DMARC bestätigt ist und es eines gibt, sonst Initialen.
 async fn notification_avatar(app: &AppHandle, from: &Address, verified: bool) -> Option<std::path::PathBuf> {
@@ -120,7 +96,7 @@ async fn notification_avatar(app: &AppHandle, from: &Address, verified: bool) ->
 /// Für die Einstellungen: eine Probe-Benachrichtigung, auch im Vordergrund.
 #[tauri::command]
 fn test_notification(app: AppHandle) -> Result<(), String> {
-    show_notification(&app, "Briefkarsten Neu", "So sehen Benachrichtigungen bei neuer Mail aus.")
+    mailnotify::show(&app, "Briefkarsten Neu", "So sehen Benachrichtigungen bei neuer Mail aus.", None, None)
 }
 
 impl Notify for Events {
@@ -146,11 +122,10 @@ impl Notify for Events {
                 let app = self.0.clone();
                 let from = m.from.clone();
                 let verified = m.verified == Some(true);
+                let target = mailnotify::Target::from(m);
                 tauri::async_runtime::spawn(async move {
-                    match notification_avatar(&app, &from, verified).await {
-                        Some(path) => { let _ = show_notification_with_image(&app, &title, &body, &path); }
-                        None => { let _ = show_notification(&app, &title, &body); }
-                    }
+                    let image = notification_avatar(&app, &from, verified).await;
+                    let _ = mailnotify::show(&app, &title, &body, image.as_deref(), Some(&target));
                 });
                 return;
             }
@@ -161,7 +136,7 @@ impl Notify for Events {
                 (format!("{} neue Nachrichten", many.len()), if names.len() > 3 { format!("{shown} …") } else { shown })
             }
         };
-        let _ = show_notification(&self.0, &title, &body);
+        let _ = mailnotify::show(&self.0, &title, &body, None, None);
     }
     fn changed(&self, c: Changed) {
         let _ = self.0.emit("mail://changed", c);
@@ -308,6 +283,13 @@ fn data_location(app: AppHandle) -> Result<DataLocation, String> {
 async fn choose_data_dir(app: AppHandle) -> Option<String> {
     use tauri_plugin_dialog::DialogExt;
     app.dialog().file().set_title("Datenordner wählen").blocking_pick_folder().map(|p| p.to_string())
+}
+
+/// Ordnerauswahl für die Übernahme aus dem bisherigen Briefkarsten.
+#[tauri::command]
+async fn choose_old_dir(app: AppHandle) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+    app.dialog().file().set_title("Ordner des bisherigen Briefkarsten wählen").blocking_pick_folder().map(|p| p.to_string())
 }
 
 #[derive(Serialize)]
@@ -693,6 +675,9 @@ async fn add_account(app: AppHandle, state: State<'_, AppState>, input: NewAccou
         outgoing: ServerConfig { host: input.smtp_host.trim().into(), port: input.smtp_port, security: input.smtp_security },
         auth: AuthMethod::Password { username: input.username.trim().into() },
         offline_months: mail_core::DEFAULT_OFFLINE_MONTHS,
+        aliases: Vec::new(),
+        trash_days: 0,
+        junk_days: 0,
     };
     let account = engine.add_account(account, password).await?;
     let id = account.id.clone();
@@ -717,13 +702,12 @@ async fn update_account(state: State<'_, AppState>, account_id: String, input: N
                 return Err("E-Mail-Adresse und IMAP-Server sind Pflichtfelder".into());
             }
             Account {
-                id: account_id,
                 display_name: name,
                 email: input.email.trim().into(),
                 incoming: IncomingConfig::Imap(ServerConfig { host: input.imap_host.trim().into(), port: input.imap_port, security: input.imap_security }),
                 outgoing: ServerConfig { host: input.smtp_host.trim().into(), port: input.smtp_port, security: input.smtp_security },
                 auth: AuthMethod::Password { username: input.username.trim().into() },
-                offline_months: old.offline_months,
+                ..old
             }
         }
     };
@@ -770,6 +754,24 @@ fn take_quit_request() -> bool {
 #[tauri::command]
 fn set_display_name(state: State<'_, AppState>, account_id: String, name: String) -> Result<Account, String> {
     state.engine()?.set_display_name(&account_id, &name)
+}
+
+/// Weitere Absenderadressen eines Kontos (Auswahl im Feld „Von“).
+#[tauri::command]
+fn set_aliases(state: State<'_, AppState>, account_id: String, aliases: Vec<Address>) -> Result<Account, String> {
+    state.engine()?.set_aliases(&account_id, &aliases)
+}
+
+/// Papierkorb und Junk nach so vielen Tagen automatisch leeren (0 = nie).
+#[tauri::command]
+fn set_auto_empty(app: AppHandle, state: State<'_, AppState>, account_id: String, trash_days: u32, junk_days: u32) -> Result<Account, String> {
+    let engine = state.engine()?;
+    let account = engine.set_auto_empty(&account_id, trash_days, junk_days)?;
+    // Gleich abgleichen: Ab jetzt zählt die Liegezeit.
+    tauri::async_runtime::spawn(async move {
+        let _ = engine.sync_account(&account_id, &Events(app)).await;
+    });
+    Ok(account)
 }
 
 #[tauri::command(async)]
@@ -1814,6 +1816,7 @@ pub fn run() {
             memory::init(&handle);
             open_main(&handle)?;
             paths::clear_temp(&handle);
+            mailnotify::setup(&handle);
             if let Ok(dir) = paths::data_dir(&handle) {
                 let _ = winnotify::register(&handle.config().identifier, &dir);
                 mail_auth::oauth::set_override_file(dir.join("oauth.json"));
@@ -1849,8 +1852,11 @@ pub fn run() {
             update::check_update,
             update::download_update,
             update::apply_update,
+            takeover::take_over,
+            takeover::take_over_done,
             data_location,
             choose_data_dir,
+            choose_old_dir,
             set_data_dir,
             choose_pst_file,
             list_outbox,
@@ -1926,6 +1932,8 @@ pub fn run() {
             load_older,
             set_offline_months,
             set_display_name,
+            set_aliases,
+            set_auto_empty,
             quit_app,
             take_quit_request,
             get_message,

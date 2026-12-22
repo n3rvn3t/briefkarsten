@@ -73,6 +73,19 @@ pub struct Account {
     /// So viele Monate werden offline vorgehalten; 0 = alles. Ältere Mails lädt die Liste bei Bedarf nach.
     #[serde(default = "default_offline_months")]
     pub offline_months: u32,
+    /// Weitere Absenderadressen; ohne Namen gilt der Anzeigename des Kontos.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<Address>,
+    /// Papierkorb nach so vielen Tagen automatisch leeren; 0 = nie.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub trash_days: u32,
+    /// Junk nach so vielen Tagen automatisch leeren; 0 = nie.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub junk_days: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// 0 = alles: Beim Update verschwindet nichts aus dem Cache, kürzere Zeiträume wählt man selbst.
@@ -82,6 +95,23 @@ fn default_offline_months() -> u32 {
 }
 
 impl Account {
+    /// Alle eigenen Adressen, klein geschrieben: die des Kontos und die weiteren Absender.
+    pub fn own_addresses(&self) -> impl Iterator<Item = String> + '_ {
+        std::iter::once(&self.email).chain(self.aliases.iter().map(|a| &a.email)).map(|e| e.trim().to_lowercase())
+    }
+
+    /// Absender für eine Mail. `None` oder die Kontoadresse ergibt den Hauptabsender; sonst muss
+    /// `email` als weitere Absenderadresse eingetragen sein.
+    pub fn sender(&self, email: Option<&str>) -> Option<Address> {
+        let wanted = email.unwrap_or(&self.email).trim();
+        let same = |a: &str| a.trim().eq_ignore_ascii_case(wanted);
+        let (own, address) = if same(&self.email) { (None, &self.email) } else {
+            self.aliases.iter().find(|a| same(&a.email)).map(|a| (a.name.clone(), &a.email))?
+        };
+        let name = own.filter(|n| !n.trim().is_empty()).or_else(|| Some(self.display_name.clone()).filter(|n| *n != self.email));
+        Some(Address { name, email: address.clone() })
+    }
+
     /// Ältestes Datum, das offline vorgehalten wird; `None` = alles.
     pub fn offline_since(&self, now: DateTime<Utc>) -> Option<chrono::NaiveDate> {
         (self.offline_months > 0)
@@ -249,6 +279,9 @@ pub struct Attachment {
 /// Eine zu sendende Nachricht.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Draft {
+    /// Absenderadresse, wenn es nicht die des Kontos ist (siehe [`Account::sender`]).
+    #[serde(default)]
+    pub from: Option<String>,
     pub to: Vec<Address>,
     #[serde(default)]
     pub cc: Vec<Address>,

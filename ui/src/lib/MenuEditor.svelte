@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Einträge eines Menüs ein-/ausblenden, sortieren und (wo möglich) mit Text anzeigen.
-  import ChevronUp from "@lucide/svelte/icons/chevron-up";
-  import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  // Einträge eines Menüs ein- und ausschalten, am Griff in die gewünschte Reihenfolge ziehen
+  // (oder mit Pfeil hoch/runter auf dem Griff) und, wo möglich, mit Text anzeigen.
+  import GripVertical from "@lucide/svelte/icons/grip-vertical";
+  import { arrowTarget, dragRow, moveBefore } from "./reorder";
   import Fold from "./Fold.svelte";
 
   let { title, hint, all, items, text, open = true, ontoggle, onchange, ondefault }: {
@@ -25,10 +26,23 @@
   function toggle(id: string) {
     onchange(items.includes(id) ? items.filter((x) => x !== id) : [...items, id], t());
   }
-  function move(i: number, by: number) {
-    const r = [...items];
-    [r[i], r[i + by]] = [r[i + by], r[i]];
-    onchange(r, t());
+  let list = $state<HTMLUListElement>();
+  let drag = $state<{ id: string; before: string | null } | null>(null);
+  const place = (id: string, before: string | null) => onchange(moveBefore(items, id, before, (x) => x), t());
+  function down(e: PointerEvent, id: string) {
+    if (e.button !== 0) return;
+    drag = { id, before: id };
+    dragRow(e, list, (before) => (drag = { id, before }), (before) => {
+      drag = null;
+      if (before !== undefined && before !== id) place(id, before);
+    });
+  }
+  function keys(e: KeyboardEvent, i: number) {
+    const to = arrowTarget(e.key, items, i);
+    if (to === undefined) return;
+    place(items[i], to);
+    e.preventDefault();
+    e.stopPropagation();
   }
   function setText(id: string, on: boolean) {
     const cur = t().filter((x) => x !== id);
@@ -37,22 +51,24 @@
 </script>
 
 <Fold {title} {hint} count="{items.length} von {all.length}" {open} {ontoggle}>
-  <ul class="items">
+  <ul class="items" bind:this={list}>
     {#each items as id, i (id)}
-      <li>
-        <label class="check"><input type="checkbox" checked onchange={() => toggle(id)} /> {labelOf(id)}</label>
+      <li data-id={id} class:moving={drag?.id === id} class:before={drag && drag.before === id && drag.id !== id}
+        class:after={drag && drag.before === null && i === items.length - 1 && drag.id !== id}>
+        <button type="button" class="grab" aria-label="{labelOf(id)} verschieben, Platz {i + 1} von {items.length} (Pfeil hoch und runter)" title="Ziehen zum Verschieben"
+          onpointerdown={(e) => down(e, id)} onkeydown={(e) => keys(e, i)}><GripVertical size={16} /></button>
+        <span class="name">{labelOf(id)}</span>
         {#if text}
           <span class="pair" role="group" aria-label="Darstellung von {labelOf(id)}">
-            <button class:on={!text.includes(id)} onclick={() => setText(id, false)} title="Nur Symbol">Symbol</button>
-            <button class:on={text.includes(id)} onclick={() => setText(id, true)} title="Symbol und Text">+ Text</button>
+            <button class:on={!text.includes(id)} aria-pressed={!text.includes(id)} onclick={() => setText(id, false)} title="Nur Symbol">Symbol</button>
+            <button class:on={text.includes(id)} aria-pressed={text.includes(id)} onclick={() => setText(id, true)} title="Symbol und Text">+ Text</button>
           </span>
         {/if}
-        <button class="icon" disabled={i === 0} onclick={() => move(i, -1)} aria-label="{labelOf(id)} nach oben"><ChevronUp size={16} /></button>
-        <button class="icon" disabled={i === items.length - 1} onclick={() => move(i, 1)} aria-label="{labelOf(id)} nach unten"><ChevronDown size={16} /></button>
+        <input type="checkbox" class="switch" checked aria-label="{labelOf(id)} anzeigen" onchange={() => toggle(id)} />
       </li>
     {/each}
     {#each hidden as id (id)}
-      <li class="off"><label class="check"><input type="checkbox" onchange={() => toggle(id)} /> {labelOf(id)}</label></li>
+      <li class="off"><span class="name">{labelOf(id)}</span><input type="checkbox" class="switch" aria-label="{labelOf(id)} anzeigen" onchange={() => toggle(id)} /></li>
     {/each}
   </ul>
   <button class="link" onclick={ondefault}>Standard wiederherstellen</button>
@@ -60,14 +76,18 @@
 
 <style>
   .items { list-style: none; margin: 0 0 6px; padding: 0; }
-  .items li { display: flex; align-items: center; gap: 4px; padding: 4px 0; border-bottom: 1px solid var(--border); }
-  .items li.off { color: var(--muted); }
-  .check { flex: 1; display: flex; flex-direction: row; align-items: center; gap: 8px; color: inherit; font-size: var(--fs-md); }
+  li { position: relative; display: flex; align-items: center; gap: 8px; min-height: 36px; padding-right: 10px; border-radius: var(--r-md); }
+  li:hover { background: var(--hover); }
+  li.moving { opacity: 0.45; }
+  li.before::before, li.after::after { content: ""; position: absolute; left: 6px; right: 6px; height: 2px; border-radius: 1px; background: var(--accent); }
+  li.before::before { top: -1px; }
+  li.after::after { bottom: -1px; }
+  li.off { color: var(--muted); padding-left: 38px; }
+  .grab { flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 32px; padding: 0; border-radius: var(--r-sm); color: var(--muted); cursor: grab; touch-action: none; }
+  .name { flex: 1; min-width: 0; font-size: var(--fs-base); font-weight: 500; }
   .pair { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; margin-right: 6px; }
   .pair button { padding: 2px 8px; font-size: var(--fs-sm); color: var(--muted); }
   .pair button + button { border-left: 1px solid var(--border); }
   .pair button.on { background: var(--sel-bg); color: var(--accent); font-weight: 600; }
-  .icon { padding: 6px; border-radius: var(--r-md); display: flex; color: var(--muted); }
-  .icon:disabled { opacity: 0.35; }
   .link { color: var(--accent); font-size: var(--fs-md); font-weight: 600; }
 </style>

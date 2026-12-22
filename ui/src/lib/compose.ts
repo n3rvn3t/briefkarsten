@@ -1,10 +1,13 @@
 // Hilfsfunktionen für den Editor: Adressen lesen, Antworten und Weiterleitungen vorbereiten.
+import { ownAddresses, replySender } from "./accounts";
 import type { Account, Address, Draft, Importance, Message, OutgoingAttachment } from "./types";
 
 export type ComposeMode = "new" | "reply" | "reply_all" | "forward";
 
 export interface ComposeInit {
   accountId: string;
+  /** Weitere Absenderadresse des Kontos; fehlt = die Kontoadresse. */
+  from?: string | null;
   to: string;
   cc: string;
   subject: string;
@@ -34,6 +37,7 @@ export function initFromDraft(m: Message): ComposeInit {
   const text = escapeHtml(m.text_body ?? "").replace(/\n/g, "<br>");
   return {
     accountId: m.summary.account_id,
+    from: m.summary.from?.email,
     to: list(m.to),
     cc: list(m.cc),
     bcc: list(m.draft?.bcc ?? []),
@@ -146,10 +150,11 @@ export function initCompose(mode: ComposeMode, accounts: Account[], accountId: s
 }
 
 function composeBase(mode: ComposeMode, accounts: Account[], accountId: string, m: Message | null, original: string | null): ComposeInit {
-  const base: ComposeInit = { accountId, to: "", cc: "", subject: "", bodyHtml: "<p><br></p>", inReplyTo: null, references: [] };
+  const from = mode === "new" || !m ? null : replySender(accounts.find((a) => a.id === accountId), [...m.to, ...m.cc]);
+  const base: ComposeInit = { accountId, from, to: "", cc: "", subject: "", bodyHtml: "<p><br></p>", inReplyTo: null, references: [] };
   if (mode === "new" || !m) return base;
 
-  const own = new Set(accounts.map((a) => a.email.toLowerCase()));
+  const own = new Set(accounts.flatMap(ownAddresses));
   const notOwn = (a: Address) => !own.has(a.email.toLowerCase());
   const unique = (l: Address[]) => l.filter((a, i) => l.findIndex((b) => b.email.toLowerCase() === a.email.toLowerCase()) === i);
 
@@ -206,12 +211,12 @@ export function htmlToText(root: Node): string {
 }
 
 export function buildDraft(init: ComposeInit, to: string, cc: string, bcc: string, subject: string, editor: HTMLElement,
-  attachments: OutgoingAttachment[] = [], importance: Importance = "normal"): { draft: Draft; bad: string[] } {
+  attachments: OutgoingAttachment[] = [], importance: Importance = "normal", from: string | null = null): { draft: Draft; bad: string[] } {
   const t = parseAddresses(to), c = parseAddresses(cc), b = parseAddresses(bcc);
   const html = `<!doctype html><html><body style="font-family: Segoe UI, Arial, sans-serif; font-size: 11pt">${restoreImages(editor.innerHTML)}</body></html>`;
   return {
     draft: {
-      to: t.ok, cc: c.ok, bcc: b.ok, subject, text: htmlToText(editor), html,
+      from, to: t.ok, cc: c.ok, bcc: b.ok, subject, text: htmlToText(editor), html,
       in_reply_to: init.inReplyTo, references: init.references, attachments, importance,
     },
     bad: [...t.bad, ...c.bad, ...b.bad],

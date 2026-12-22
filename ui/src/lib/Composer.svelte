@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { accountOptions } from "./accounts";
+  import { aliasOf, readSender, senderKey, senderOptions } from "./accounts";
   import Select from "./Select.svelte";
   import { spellSuggest, discardDraft, frequentAddresses, holdOutbox, listContacts, openFile, removeOutbox, saveDraft, sentAddresses, saveFile, sendMessage, systemFonts } from "./api";
   import { onDestroy, type Snippet } from "svelte";
@@ -34,10 +34,13 @@
   import ContactPicker from "./ContactPicker.svelte";
   import RecipientInput from "./RecipientInput.svelte";
   import type { Suggestion } from "./compose";
-  import { save as saveSettings, settings } from "./settings.svelte";
+  import PanelTop from "@lucide/svelte/icons/panel-top";
+  import PanelBottom from "@lucide/svelte/icons/panel-bottom";
+  import TextSelect from "@lucide/svelte/icons/text-select";
+  import { FORMAT_BARS, save as saveSettings, settings, type FormatBar } from "./settings.svelte";
   import ColorPicker from "./ColorPicker.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
-  import { inFloating, portal } from "./portal";
+  import { inFloating, placeAbove, portal } from "./portal";
   import SchedulePicker from "./SchedulePicker.svelte";
   import { canHighlight, SpellChecker } from "./spell";
   import type { Account, Importance, OutgoingAttachment } from "./types";
@@ -66,7 +69,7 @@
   /** Aktueller Stand, um im eigenen Fenster genau hier weiterzuschreiben. */
   function snapshot(): ComposeInit {
     return {
-      ...start, accountId, to, cc, bcc, subject, bodyHtml: editor.innerHTML,
+      ...start, accountId, from, to, cc, bcc, subject, bodyHtml: editor.innerHTML,
       draftId: savedOnce ? draftId : null, replaceId, importance, unsaved: dirty,
       files: files.map(({ name, mime, data }) => ({ name, mime, data })),
     };
@@ -81,7 +84,11 @@
   // Startwerte einmalig aus `init` übernehmen; danach gehört der Inhalt dem Formular.
   // svelte-ignore state_referenced_locally
   const start = $state.snapshot(init);
-  let accountId = $state(start.accountId);
+  // svelte-ignore state_referenced_locally
+  let sender = $state(senderKey(start.accountId, aliasOf(accounts.find((a) => a.id === start.accountId), start.from)));
+  const accountId = $derived(readSender(sender).accountId);
+  const from = $derived(readSender(sender).from);
+  const senders = $derived(senderOptions(accounts));
   let to = $state(start.to);
   let cc = $state(start.cc);
   let bcc = $state(start.bcc ?? "");
@@ -202,6 +209,7 @@
   // letzte Markierung im Editor merken und vor dem Formatieren wiederherstellen.
   let lastRange: Range | null = null;
   function rememberRange() {
+    trackMarked();
     const sel = getSelection();
     if (sel?.rangeCount && editor?.contains(sel.anchorNode)) lastRange = sel.getRangeAt(0).cloneRange();
   }
@@ -226,7 +234,7 @@
   // Schriftfarbe: Knopf färbt mit der zuletzt gewählten Farbe, der Pfeil öffnet die Auswahl
   // mit 16 Standardfarben und einem Farbwähler für eigene Farben.
   let textColor = $state(TEXT_COLORS[4]);
-  let pop = $state<"color" | "emoji" | "later" | "more" | null>(null);
+  let pop = $state<"color" | "emoji" | "later" | "more" | "place" | null>(null);
   /** Vorbelegter Zeitpunkt für „Später senden“: der bisher geplante, sonst in einer Stunde. */
   const laterStart = () => new Date(Math.max(start.plannedFor ?? 0, Date.now() + 3600_000));
   function applyColor(c: string) {
@@ -236,6 +244,51 @@
   }
   function closePops(e: MouseEvent) {
     if (pop && !(e.target as Element | null)?.closest?.(".popwrap") && !inFloating(e.target)) pop = null;
+  }
+
+  // Formatierungsleiste: über dem Text, darunter oder schwebend an der Markierung.
+  const PLACE_ICONS = { top: PanelTop, bottom: PanelBottom, float: TextSelect };
+  const PLACE_LABELS: Record<FormatBar, string> = { top: "Über dem Text", bottom: "Unter dem Text", float: "Schwebend am markierten Text" };
+  function setPlace(p: FormatBar) {
+    settings.formatBar = p;
+    saveSettings();
+    pop = null;
+  }
+  let floatBar = $state<HTMLDivElement>();
+  /** Die markierte Stelle im Fenster; `null` = keine schwebende Leiste. */
+  let marked = $state<{ left: number; right: number; top: number; bottom: number } | null>(null);
+  let floatPos = $state<{ left: number; top: number } | null>(null);
+  let selecting = false;
+  /** Nach jeder Änderung der Markierung. Während des Ziehens mit der Maus bleibt die Leiste weg. */
+  function trackMarked() {
+    if (settings.formatBar !== "float" || selecting) return;
+    const sel = getSelection();
+    // Der Fokus steht gerade in der Leiste selbst (Link-Adresse, Farbe): stehen lassen.
+    if (!sel?.rangeCount || !editor?.contains(sel.anchorNode)) return;
+    if (pop === "color" || linkUrl !== null) return;
+    if (sel.isCollapsed || !sel.toString().trim()) { marked = null; return; }
+    const r = sel.getRangeAt(0).getBoundingClientRect(), box = editor.getBoundingClientRect();
+    marked = r.bottom < box.top || r.top > box.bottom ? null
+      : { left: Math.max(r.left, box.left), right: Math.min(r.right, box.right), top: Math.max(r.top, box.top), bottom: Math.min(r.bottom, box.bottom) };
+  }
+  $effect(() => {
+    if (settings.formatBar !== "float") { marked = null; return; }
+    if (!marked || !floatBar) { floatPos = null; return; }
+    void linkUrl;
+    floatPos = placeAbove(marked, floatBar.offsetWidth, floatBar.offsetHeight);
+  });
+  function floatOutside(e: MouseEvent) {
+    const t = e.target as Element | null;
+    if (marked && !editor.contains(t) && !inFloating(t)) { marked = null; linkUrl = null; }
+  }
+  function floatKeys(e: KeyboardEvent) {
+    e.stopPropagation();
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    if (pop) pop = null;
+    else if (linkUrl !== null) linkUrl = null;
+    else marked = null;
+    restoreRange();
   }
 
   // Emojis: Gruppen und die zuletzt benutzten (lokal gemerkt).
@@ -366,6 +419,11 @@
     linkUrl = "https://";
   }
 
+  function focusEnd(el: HTMLInputElement) {
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }
+
   function applyLink(e: Event) {
     e.preventDefault();
     const url = (linkUrl ?? "").trim();
@@ -412,7 +470,7 @@
     return pendingSave;
   }
   async function saveNow(quiet: boolean): Promise<void> {
-    const { draft } = buildDraft(start, to, cc, bcc, subject, editor, files.map(({ name, mime, data }) => ({ name, mime, data })), importance);
+    const { draft } = buildDraft(start, to, cc, bcc, subject, editor, files.map(({ name, mime, data }) => ({ name, mime, data })), importance, from);
     saving = true;
     dirty = false;
     try {
@@ -506,7 +564,7 @@
       error = `Die Anhänge sind zusammen ${formatSize(total)} groß. Viele Server nehmen höchstens 25 MB an.`;
       return;
     }
-    const { draft, bad } = buildDraft(start, to, cc, bcc, subject, editor, files.map(({ name, mime, data }) => ({ name, mime, data })), importance);
+    const { draft, bad } = buildDraft(start, to, cc, bcc, subject, editor, files.map(({ name, mime, data }) => ({ name, mime, data })), importance, from);
     if (bad.length) {
       error = `Diese Adressen sind ungültig: ${bad.join(", ")}`;
       return;
@@ -546,7 +604,87 @@
   }
 </script>
 
-<svelte:window onmousedown={closePops} onkeydown={(e) => { if (e.key === "Escape" && pop) { e.stopPropagation(); pop = null; } }} />
+<svelte:window onmousedown={(e) => { closePops(e); floatOutside(e); }} onmouseup={() => { if (selecting) { selecting = false; setTimeout(trackMarked); } }} onresize={trackMarked} onkeydown={(e) => { if (e.key === "Escape" && pop) { e.stopPropagation(); pop = null; } }} />
+
+{#snippet textTools()}
+    <button onclick={() => cmd("bold")} title="Fett (Strg+B)" aria-label="Fett"><Bold size={16} /></button>
+    <button onclick={() => cmd("italic")} title="Kursiv (Strg+I)" aria-label="Kursiv"><Italic size={16} /></button>
+    <button onclick={() => cmd("underline")} title="Unterstrichen (Strg+U)" aria-label="Unterstrichen"><Underline size={16} /></button>
+    <button onclick={() => cmd("insertUnorderedList")} title="Aufzählung" aria-label="Aufzählung"><List size={16} /></button>
+    <button onclick={() => cmd("insertOrderedList")} title="Nummerierung" aria-label="Nummerierung"><ListOrdered size={16} /></button>
+    <Select class="fontsel plain" title="Schriftart" label="Schriftart" placeholder="Schriftart" action onchange={(v) => styled("fontName", v)}
+      options={FONTS.map((f) => ({ ...f, font: f.value }))} />
+    <Select class="sizesel plain" title="Schriftgröße (pt)" label="Schriftgröße" placeholder="Größe" action onchange={(v) => styled("fontSize", v)} options={SIZES} />
+    <span class="popwrap">
+      <span class="split">
+        <button onclick={() => applyColor(textColor)} title="Schriftfarbe" aria-label="Schriftfarbe {textColor}">
+          <span class="colorbtn"><Baseline size={16} /><span class="colorbar" style:background={textColor}></span></span></button>
+        <button class="caret" class:on={pop === "color"} onclick={() => (pop = pop === "color" ? null : "color")} title="Farbe wählen" aria-label="Farbe wählen" aria-expanded={pop === "color"}><ChevronDown size={12} /></button>
+      </span>
+      {#if pop === "color"}
+        <div class="pop colors" role="dialog" aria-label="Schriftfarbe">
+          <div class="poptitle">Schriftfarbe</div>
+          <div class="swatches">
+            {#each TEXT_COLORS as c (c)}
+              <button class="sw" class:on={c === textColor} style:background={c} title={c} aria-label="Farbe {c}" onmousedown={(e) => e.preventDefault()} onclick={() => applyColor(c)}></button>
+            {/each}
+          </div>
+          <div class="custom">
+            <span class="rainbow"></span> Eigene Farbe …
+            <ColorPicker label="Eigene Schriftfarbe" value={textColor} onchange={applyColor} />
+            <span class="hex">{textColor.toUpperCase()}</span>
+          </div>
+        </div>
+      {/if}
+    </span>
+    {#if linkUrl === null}
+      <button onclick={startLink} title="Link einfügen" aria-label="Link einfügen"><Link size={16} /></button>
+    {:else}
+      <form class="linkform" onsubmit={applyLink}>
+        <input bind:value={linkUrl} use:focusEnd aria-label="Link-Adresse" />
+        <button type="submit">OK</button>
+        <button type="button" onclick={() => (linkUrl = null)} aria-label="Abbrechen"><X size={14} /></button>
+      </form>
+    {/if}
+    <button onclick={() => cmd("removeFormat")} title="Formatierung entfernen" aria-label="Formatierung entfernen"><RemoveFormatting size={16} /></button>
+{/snippet}
+{#snippet insertTools()}
+    <button onclick={() => imagePicker.click()} title="Bild in die Mail einfügen" aria-label="Bild einfügen"><ImageIcon size={16} /></button>
+    <span class="popwrap end">
+      <button class:on={pop === "emoji"} onclick={() => (pop = pop === "emoji" ? null : "emoji")} title="Emoji einfügen" aria-label="Emoji einfügen" aria-expanded={pop === "emoji"}><Smile size={16} /></button>
+      {#if pop === "emoji"}
+        <div class="pop emojis" role="dialog" aria-label="Emoji einfügen">
+          <div class="tabs" role="tablist">
+            <button role="tab" class:on={emojiGroup === "recent"} aria-selected={emojiGroup === "recent"} title="Zuletzt benutzt" onclick={() => (emojiGroup = "recent")}><Clock size={15} /></button>
+            {#each EMOJI_GROUPS as g (g.id)}
+              <button role="tab" class:on={emojiGroup === g.id} aria-selected={emojiGroup === g.id} title={g.label} onclick={() => (emojiGroup = g.id)}>{g.icon}</button>
+            {/each}
+          </div>
+          <div class="poptitle">{emojiGroup === "recent" ? "Zuletzt benutzt" : EMOJI_GROUPS.find((g) => g.id === emojiGroup)?.label}</div>
+          <div class="emojigrid">
+            {#each emojiList as e, i (i + e)}
+              <button onmousedown={(ev) => ev.preventDefault()} onclick={() => insertEmoji(e)} aria-label={e}>{e}</button>
+            {:else}
+              <p class="none">Noch keine benutzt.</p>
+            {/each}
+          </div>
+        </div>
+      {/if}
+    </span>
+    <button onclick={() => picker.click()} title="Datei anhängen" aria-label="Datei anhängen"><Paperclip size={16} /></button>
+    <span class="popwrap end">
+      {#snippet placeIcon(p: FormatBar)}{@const Icon = PLACE_ICONS[p]}<Icon size={16} />{/snippet}
+      <button class:on={pop === "place"} onclick={() => (pop = pop === "place" ? null : "place")} title="Platz der Formatierungsleiste" aria-label="Platz der Formatierungsleiste" aria-haspopup="menu" aria-expanded={pop === "place"}>{@render placeIcon(settings.formatBar)}</button>
+      {#if pop === "place"}
+        <div class="pop more place" role="menu" aria-label="Platz der Formatierungsleiste">
+          <div class="poptitle">Formatierungsleiste</div>
+          {#each FORMAT_BARS as b (b.id)}
+            <button role="menuitemradio" aria-checked={settings.formatBar === b.id} onclick={() => setPlace(b.id)}>{@render placeIcon(b.id)}<span>{PLACE_LABELS[b.id]}</span>{#if settings.formatBar === b.id}<Check size={16} />{/if}</button>
+          {/each}
+        </div>
+      {/if}
+    </span>
+{/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section class="composer" aria-label="Neue Nachricht" onkeydown={keys} oninput={() => { dirty = true; checkAttach(); speller?.later(); }}>
@@ -586,9 +724,9 @@
   {#if error}<div class="error" role="alert">{error}</div>{/if}
 
   <div class="fields">
-    {#if accounts.length > 1}
+    {#if senders.length > 1}
       <label for="compose-from">Von</label>
-      <Select id="compose-from" class="plain" bind:value={accountId} options={accountOptions(accounts)} />
+      <Select id="compose-from" class="plain" bind:value={sender} onchange={() => (dirty = true)} options={senders} />
     {/if}
     <button class="who" onclick={() => (picking = "to")} title="Kontakte auswählen">An</button>
     <div class="with-toggle">
@@ -607,6 +745,10 @@
       {#if importance !== "normal"}<button class="impchip" class:high={importance === "high"} title="Wichtigkeit wieder normal" onclick={() => setImportance(importance as "high" | "low")}>{importance === "high" ? "Wichtig" : "Unwichtig"} <X size={12} /></button>{/if}
     </div>
   </div>
+
+  {#if settings.formatBar === "top"}
+    <div class="fmt top" role="toolbar" aria-label="Formatierung">{@render textTools()}<span class="fmtsep"></span>{@render insertTools()}</div>
+  {/if}
 
   {#if attachMissing && (askAttach || !attachHintOff)}
     <div class="attachhint" class:ask={askAttach} role={askAttach ? "alertdialog" : "status"} aria-label="Anhang-Erinnerung">
@@ -636,7 +778,7 @@
   {/if}
 
   <div class="editor" ondragover={(e) => e.dataTransfer?.types.includes("Files") && e.preventDefault()} ondrop={drop} bind:this={editor} contenteditable="true" role="textbox" aria-multiline="true"
-    aria-label="Nachrichtentext" tabindex="0" onpaste={paste} oncontextmenu={editorMenu} onblur={() => speller?.later()}
+    aria-label="Nachrichtentext" tabindex="0" onscroll={trackMarked} onmousedown={(e) => { if (e.button === 0) { selecting = true; marked = null; } }} onpaste={paste} oncontextmenu={editorMenu} onblur={() => speller?.later()}
     spellcheck={!ownSpell && settings.spellcheck}></div>
 
   {#if files.length}
@@ -652,75 +794,25 @@
     </div>
   {/if}
 
-  <div class="fmt" role="toolbar" aria-label="Formatierung">
-    <button onclick={() => cmd("bold")} title="Fett (Strg+B)" aria-label="Fett"><Bold size={16} /></button>
-    <button onclick={() => cmd("italic")} title="Kursiv (Strg+I)" aria-label="Kursiv"><Italic size={16} /></button>
-    <button onclick={() => cmd("underline")} title="Unterstrichen (Strg+U)" aria-label="Unterstrichen"><Underline size={16} /></button>
-    <button onclick={() => cmd("insertUnorderedList")} title="Aufzählung" aria-label="Aufzählung"><List size={16} /></button>
-    <button onclick={() => cmd("insertOrderedList")} title="Nummerierung" aria-label="Nummerierung"><ListOrdered size={16} /></button>
-    <Select class="fontsel plain" title="Schriftart" label="Schriftart" placeholder="Schriftart" action onchange={(v) => styled("fontName", v)}
-      options={FONTS.map((f) => ({ ...f, font: f.value }))} />
-    <Select class="sizesel plain" title="Schriftgröße (pt)" label="Schriftgröße" placeholder="Größe" action onchange={(v) => styled("fontSize", v)} options={SIZES} />
-    <span class="popwrap">
-      <span class="split">
-        <button onclick={() => applyColor(textColor)} title="Schriftfarbe" aria-label="Schriftfarbe {textColor}">
-          <span class="colorbtn"><Baseline size={16} /><span class="colorbar" style:background={textColor}></span></span></button>
-        <button class="caret" class:on={pop === "color"} onclick={() => (pop = pop === "color" ? null : "color")} title="Farbe wählen" aria-label="Farbe wählen" aria-expanded={pop === "color"}><ChevronDown size={12} /></button>
-      </span>
-      {#if pop === "color"}
-        <div class="pop colors" role="dialog" aria-label="Schriftfarbe">
-          <div class="poptitle">Schriftfarbe</div>
-          <div class="swatches">
-            {#each TEXT_COLORS as c (c)}
-              <button class="sw" class:on={c === textColor} style:background={c} title={c} aria-label="Farbe {c}" onmousedown={(e) => e.preventDefault()} onclick={() => applyColor(c)}></button>
-            {/each}
-          </div>
-          <div class="custom">
-            <span class="rainbow"></span> Eigene Farbe …
-            <ColorPicker label="Eigene Schriftfarbe" value={textColor} onchange={applyColor} />
-            <span class="hex">{textColor.toUpperCase()}</span>
-          </div>
-        </div>
-      {/if}
-    </span>
-    {#if linkUrl === null}
-      <button onclick={startLink} title="Link einfügen" aria-label="Link einfügen"><Link size={16} /></button>
-    {:else}
-      <form class="linkform" onsubmit={applyLink}>
-        <!-- svelte-ignore a11y_autofocus -->
-        <input bind:value={linkUrl} autofocus aria-label="Link-Adresse" />
-        <button type="submit">OK</button>
-        <button type="button" onclick={() => (linkUrl = null)} aria-label="Abbrechen"><X size={14} /></button>
-      </form>
-    {/if}
-    <button onclick={() => imagePicker.click()} title="Bild in die Mail einfügen" aria-label="Bild einfügen"><ImageIcon size={16} /></button>
-    <input bind:this={imagePicker} type="file" accept="image/*" multiple hidden onchange={(e) => insertImages(Array.from(e.currentTarget.files ?? []))} />
-    <span class="popwrap">
-      <button class:on={pop === "emoji"} onclick={() => (pop = pop === "emoji" ? null : "emoji")} title="Emoji einfügen" aria-label="Emoji einfügen" aria-expanded={pop === "emoji"}><Smile size={16} /></button>
-      {#if pop === "emoji"}
-        <div class="pop emojis" role="dialog" aria-label="Emoji einfügen">
-          <div class="tabs" role="tablist">
-            <button role="tab" class:on={emojiGroup === "recent"} aria-selected={emojiGroup === "recent"} title="Zuletzt benutzt" onclick={() => (emojiGroup = "recent")}><Clock size={15} /></button>
-            {#each EMOJI_GROUPS as g (g.id)}
-              <button role="tab" class:on={emojiGroup === g.id} aria-selected={emojiGroup === g.id} title={g.label} onclick={() => (emojiGroup = g.id)}>{g.icon}</button>
-            {/each}
-          </div>
-          <div class="poptitle">{emojiGroup === "recent" ? "Zuletzt benutzt" : EMOJI_GROUPS.find((g) => g.id === emojiGroup)?.label}</div>
-          <div class="emojigrid">
-            {#each emojiList as e, i (i + e)}
-              <button onmousedown={(ev) => ev.preventDefault()} onclick={() => insertEmoji(e)} aria-label={e}>{e}</button>
-            {:else}
-              <p class="none">Noch keine benutzt.</p>
-            {/each}
-          </div>
-        </div>
-      {/if}
-    </span>
-    <button onclick={() => picker.click()} title="Datei anhängen" aria-label="Datei anhängen"><Paperclip size={16} /></button>
-    <input bind:this={picker} type="file" multiple hidden onchange={(e) => addFiles(e.currentTarget.files)} />
-    <button onclick={() => cmd("removeFormat")} title="Formatierung entfernen" aria-label="Formatierung entfernen"><RemoveFormatting size={16} /></button>
-  </div>
+  {#if settings.formatBar !== "top"}
+    <div class="fmt" class:small={settings.formatBar === "float"} role="toolbar" aria-label={settings.formatBar === "float" ? "Einfügen" : "Formatierung"}>
+      {#if settings.formatBar === "bottom"}{@render textTools()}<span class="fmtsep"></span>{/if}
+      {@render insertTools()}
+    </div>
+  {/if}
+  <input bind:this={imagePicker} type="file" accept="image/*" multiple hidden onchange={(e) => insertImages(Array.from(e.currentTarget.files ?? []))} />
+  <input bind:this={picker} type="file" multiple hidden onchange={(e) => addFiles(e.currentTarget.files)} />
 </section>
+
+{#if marked}
+  <!-- Ein Klick auf einen Knopf darf dem Text die Markierung nicht nehmen. -->
+  <!-- svelte-ignore a11y_interactive_supports_focus -->
+  <div class="fmt fmtfloat" class:down={(floatPos?.top ?? 0) < 250} role="toolbar" aria-label="Formatierung" bind:this={floatBar} use:portal onkeydown={floatKeys}
+    onmousedown={(e) => { if (!(e.target as Element).closest("input")) e.preventDefault(); }}
+    style:left="{floatPos?.left ?? 0}px" style:top="{floatPos?.top ?? 0}px" style:visibility={floatPos ? null : "hidden"}>
+    {@render textTools()}
+  </div>
+{/if}
 
 {#if spellMenu}
   <!-- Ans Ende der Seite: Der Lesebereich ist ein eigener Bezugsrahmen und schnitte das Menü ab. -->
@@ -739,10 +831,13 @@
   .file button:hover { background: var(--hover); color: var(--text); }
   .file .fname { display: inline-flex; align-items: center; gap: 6px; color: var(--text); border-radius: var(--r-sm); padding: 1px 4px; }
   .savedfile { color: var(--muted); font-size: var(--fs-md); align-self: center; }
-  .fmt { display: flex; align-items: center; gap: 2px; margin: 0 14px 14px; padding: 5px 8px; border-radius: 14px; background: var(--soft); flex-wrap: wrap; }
-  .fmt button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 8px; border-radius: var(--r-md); }
+  .fmt { position: relative; display: flex; align-items: center; gap: 2px; margin: 0 14px 14px; padding: 5px 8px; border-radius: 14px; background: var(--soft); flex-wrap: wrap; }
+  .fmt.top { margin: 10px 14px 0; }
+  .fmtsep { width: 1px; height: 20px; margin: 0 4px; background: var(--border); }
+  .fmt.fmtfloat { position: fixed; z-index: 60; width: max-content; max-width: calc(100vw - 16px); margin: 0; background: var(--pane); box-shadow: var(--shadow-pop); }
+  .fmt button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 6px; border-radius: var(--r-md); }
   .fmt button:hover { background: var(--hover); }
-  .fmt :global(.fontsel) { width: 118px; }
+  .fmt :global(.fontsel) { width: 106px; }
   .fmt :global(.sizesel) { width: 92px; }
   .popwrap { position: relative; display: inline-flex; }
   .split { display: inline-flex; align-items: center; }
@@ -755,11 +850,15 @@
     position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; padding: 10px;
     background: var(--pane); border-radius: var(--r-xl); box-shadow: var(--shadow-pop);
   }
-  /* Die Formatleiste steht unten, ihre Fenster öffnen sich nach oben. */
+  /* Unter dem Text öffnen sich die Fenster der Leiste nach oben, darüber nach unten. */
   .fmt .pop { top: auto; bottom: calc(100% + 8px); right: auto; left: 50%; transform: translateX(-50%); animation: none; }
+  /* Fenster der hinteren Knöpfe schließen mit der Leiste ab, sonst ragten sie über den Rand. */
+  .fmt .end { position: static; }
+  .fmt .end .pop { left: auto; right: 0; transform: none; }
+  .fmt.small .end .pop { left: 0; right: auto; }
+  .fmt.top .pop, .fmtfloat.down .pop { bottom: auto; top: calc(100% + 8px); }
   @container (max-width: 620px) {
     /* Wenig Platz: Fenster mittig über der Leiste statt über ihrem Knopf, damit nichts abgeschnitten wird. */
-    .fmt { position: relative; }
     .fmt .popwrap { position: static; }
   }
   .poptitle { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); margin: 0 0 8px; }
@@ -798,6 +897,9 @@
   .lo { display: flex; color: var(--info); }
   .impchip { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: var(--r-pill); background: var(--soft); font-size: var(--fs-sm); font-weight: 600; color: var(--info); }
   .impchip.high { color: var(--danger); }
+  .pop.place { width: 300px; }
+  .place .poptitle { margin: 6px 10px; }
+  .fmt .more button { gap: 10px; padding: 8px 10px; }
   .pop.later { width: 300px; }
   .bar .state { color: var(--muted); font-size: var(--fs-sm); margin: 0 6px; white-space: nowrap; }
   button:disabled { opacity: 0.6; cursor: default; }

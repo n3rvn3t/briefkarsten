@@ -5,7 +5,7 @@ use super::{err, Engine, R};
 use mail_core::rules::{evaluate, Rule};
 use mail_core::{FolderRole, MessageSummary};
 
-const KEY: &str = "rules";
+pub(super) const KEY: &str = "rules";
 
 impl Engine {
     pub fn rules(&self, account_id: &str) -> R<Vec<Rule>> {

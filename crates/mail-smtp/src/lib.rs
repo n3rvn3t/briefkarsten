@@ -359,6 +359,7 @@ mod tests {
     #[test]
     fn builds_reply_with_bcc_only_in_envelope() {
         let draft = Draft {
+            from: None,
             to: vec![addr(Some("Anna Müller"), "anna@firma.de")],
             cc: vec![addr(None, "chef@firma.de")],
             bcc: vec![addr(None, "geheim@example.org")],

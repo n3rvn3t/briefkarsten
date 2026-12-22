@@ -16,4 +16,13 @@ export function placeNear(anchor: DOMRect, width: number, height: number, vw = w
 
 /** Liegt das Ziel in einer schwebenden Auswahl (Datum, Farbe, Liste)? Die hängt am Ende der Seite,
  *  gehört aber zu dem Fenster, aus dem sie geöffnet wurde. */
-export const inFloating = (t: EventTarget | null) => !!(t as Element | null)?.closest?.(".floatpop, .selectlist");
+export const inFloating = (t: EventTarget | null) => !!(t as Element | null)?.closest?.(".floatpop, .selectlist, .fmtfloat");
+
+/** Lage der schwebenden Formatierungsleiste: über der Markierung, ohne Platz darüber darunter. */
+export function placeAbove(sel: { left: number; right: number; top: number; bottom: number }, width: number, height: number, vw = window.innerWidth, vh = window.innerHeight) {
+  const above = sel.top - height - 8;
+  return {
+    left: Math.max(8, Math.min((sel.left + sel.right) / 2 - width / 2, vw - width - 8)),
+    top: above >= 8 ? above : Math.max(8, Math.min(sel.bottom + 8, vh - height - 8)),
+  };
+}

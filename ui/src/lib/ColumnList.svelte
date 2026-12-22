@@ -3,6 +3,7 @@
   // ziehen oder mit Pfeil hoch/runter auf dem Griff. Steht im Ansicht-Menü und in den Einstellungen.
   import GripVertical from "@lucide/svelte/icons/grip-vertical";
   import { columnDef, defaultColumns, moveColumn, toggleColumn, type ColumnId } from "./columns";
+  import { arrowTarget, dragRow } from "./reorder";
   import { save, settings } from "./settings.svelte";
 
   let { hints = false }: { hints?: boolean } = $props();
@@ -17,33 +18,18 @@
 
   function down(e: PointerEvent, id: ColumnId) {
     if (e.button !== 0) return;
-    e.preventDefault();
-    (e.currentTarget as HTMLElement).focus();
-    const i = settings.columns.findIndex((c) => c.id === id);
-    drag = { id, before: settings.columns[i + 1]?.id ?? null };
-    const move = (m: PointerEvent) => {
-      const rows = [...(list?.querySelectorAll<HTMLElement>("li") ?? [])];
-      const row = rows.find((r) => { const b = r.getBoundingClientRect(); return m.clientY < b.top + b.height / 2; });
-      drag = { id, before: (row?.dataset.id as ColumnId | undefined) ?? null };
-    };
-    const done = (ok: boolean) => () => {
-      removeEventListener("pointermove", move);
-      removeEventListener("pointerup", up);
-      removeEventListener("pointercancel", cancel);
-      if (ok && drag) set(moveColumn(settings.columns, drag.id, drag.before));
+    drag = { id, before: id };
+    dragRow(e, list, (before) => (drag = { id, before: before as ColumnId | null }), (before) => {
       drag = null;
-    };
-    const up = done(true), cancel = done(false);
-    addEventListener("pointermove", move);
-    addEventListener("pointerup", up);
-    addEventListener("pointercancel", cancel);
+      if (before !== undefined) set(moveColumn(settings.columns, id, before as ColumnId | null));
+    });
   }
 
   function keys(e: KeyboardEvent, i: number) {
-    const cols = settings.columns;
-    if (e.key === "ArrowUp" && i > 0) set(moveColumn(cols, cols[i].id, cols[i - 1].id));
-    else if (e.key === "ArrowDown" && i < cols.length - 1) set(moveColumn(cols, cols[i].id, cols[i + 2]?.id ?? null));
-    else return;
+    const ids = settings.columns.map((c) => c.id);
+    const to = arrowTarget(e.key, ids, i);
+    if (to === undefined) return;
+    set(moveColumn(settings.columns, ids[i], to as ColumnId | null));
     e.preventDefault();
     e.stopPropagation();
   }

@@ -116,6 +116,18 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return { ready: true, error: null, portable: false, secrets: "keyring", pending: null };
     case "data_location":
       return { path: "D:\\Briefkarsten\\data", custom: false, movable: true, error: null };
+    case "take_over": {
+      // ?uebernahme zeigt das Ergebnis, ?uebernahme=tresor fragt vorher nach dem Master-Passwort.
+      const wanted = new URLSearchParams(location.search).get("uebernahme");
+      if (wanted === null && !args.again) return null;
+      const report = { path: "D:\\Briefkarsten\\data", locked: false, accounts: [account], signed_out: [], contacts: 12, events: 3, outbox: 0, ids: { alt: account.id }, settings: "{}" };
+      if (wanted !== "tresor" || args.password) return report;
+      return { ...report, locked: true, accounts: [] };
+    }
+    case "take_over_done":
+      return null;
+    case "choose_old_dir":
+      return "D:\\Briefkarsten";
     case "choose_data_dir":
       return "E:\\Mails\\Briefkarsten";
     case "set_data_dir":
@@ -361,6 +373,10 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       a.display_name = String(args.name).trim() || a.email;
       return a;
     }
+    case "set_aliases":
+      return Object.assign([account, work].find((x) => x.id === args.accountId)!, { aliases: args.aliases });
+    case "set_auto_empty":
+      return Object.assign([account, work].find((x) => x.id === args.accountId)!, { trash_days: args.trashDays, junk_days: args.junkDays });
     case "undo_move":
       return null;
     case "gpu_active":

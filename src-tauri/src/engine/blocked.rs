@@ -5,7 +5,7 @@
 use super::{err, Engine, R};
 use mail_core::{FolderRole, MessageSummary};
 
-const KEY: &str = "blocked_senders";
+pub(super) const KEY: &str = "blocked_senders";
 
 /// Eintrag vereinheitlichen: Adresse oder `@domain`, klein geschrieben. `None` bei Unsinn.
 pub fn normalize(entry: &str) -> Option<String> {

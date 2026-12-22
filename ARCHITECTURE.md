@@ -66,7 +66,31 @@ folgen Datenordner und WebView-Profil), Programmname (`briefkarsten-neu`), Diens
 Schlüsselbund (`SERVICE` in `crates/mail-auth/src/secrets.rs`), AppUserModelID, Tray-Kennung und
 Arch-Paket. Die Update-Suche ist aus (`ENABLED` in `src-tauri/src/update.rs`, keine Adressen in
 `tauri.conf.json`), sonst würde das Auto-Update die Testausgabe durch das bisherige Programm
-ersetzen.
+ersetzen. Liegt die portable EXE im selben Ordner wie die alte `Briefkarsten.exe`, heißen
+Datenordner und Zeiger `data-neu…` statt `data…` (`own` in `paths.rs`).
+
+**Übernahme aus dem bisherigen Briefkarsten:** Die Oberfläche ruft beim Start `take_over`
+(`src-tauri/src/takeover.rs`). `find` sucht den alten Datenordner: unter Windows über das Symbol,
+das der bisherige Briefkarsten unter `AppUserModelId\org.briefkarsten.app` einträgt (das liegt in
+seinem Datenordner, auch bei einer portablen Kopie), dann im Benutzerprofil und in Ordnern neben der
+EXE. `Engine::take_over` (`engine/takeover.rs`) übernimmt, was fehlt:
+
+- Konten, die es hier noch nicht gibt (gleiche Adresse oder gleiche Anmeldung am gleichen Server
+  gilt als vorhanden), mit ihrer bisherigen ID, Passwort oder Refresh-Token und der ganzen
+  verschlüsselten Kontodatei samt Schlüssel. Regeln, Wiedervorlagen und lokale Tags stecken darin.
+  Den Postausgang leert sie in der Kopie, damit wartende Mails nicht zweimal hinausgehen.
+- Bei vorhandenen Konten nur die Regeln, und nur, wenn es noch keine gibt.
+- Kontakte, Termine, blockierte Absender, den Safe-Browsing-Schlüssel und die eigene Microsoft-App.
+- Einstellungen der Oberfläche aus dem `localStorage` der alten WebView (WebKitGTK: SQLite, WebView2:
+  LevelDB). `mergeOldSettings` (`ui/src/lib/takeover.ts`) ordnet die Konten-IDs zu und ändert nur,
+  was hier noch auf dem Standard steht.
+
+Am alten Bestand ändert sich nichts: `mail_store::snapshot` liest die Datenbank mit `mode=ro` (bei
+leerem Journal zusätzlich `immutable=1`) und kopiert sie über die Backup-Schnittstelle von SQLite,
+auch während das alte Programm läuft; die LevelDB wird vor dem Öffnen kopiert, `OldKeyring` kann
+nicht schreiben. Hat der alte Datenordner einen Tresor, fragt die Oberfläche einmal nach dessen
+Master-Passwort. Danach legt `take_over_done` die Datei `takeover.done` an; ein Abbruch vorher
+wiederholt die Übernahme beim nächsten Start, ohne etwas zu verdoppeln.
 
 ## Portable Windows-Version
 
@@ -138,6 +162,10 @@ Farbe nutzen `Float.svelte`: Die Auswahl hängt am Ende der Seite, `placeNear` l
 `inFloating` sorgt dafür, dass ein Klick darin das Fenster darunter offen lässt.
 `SchedulePicker.svelte` (Vorschläge und eigene Zeit) dient dem Editor und dem Postausgang.
 
+**Formatierungsleiste:** `settings.formatBar` legt fest, ob sie im Editor unter dem Text, darüber oder
+schwebend erscheint. Schwebend steht sie als `.fmtfloat` am Ende der Seite, `placeAbove` (`portal.ts`)
+legt sie über die Markierung. Einfügen (Bild, Emoji, Anhang) bleibt dann in einer kleinen Leiste unten.
+
 **Platzhalter:** Solange eine leere Liste oder eine Mail lädt, erscheinen graue Balken (`.skel`),
 bei Listen nach 120, bei Mails nach 150 Millisekunden. Sie pulsieren nur, wenn Bewegungen erlaubt
 sind. `selectMessage` verwirft Antworten zu einer Mail, die inzwischen nicht mehr gewählt ist.
@@ -179,7 +207,7 @@ Der Zähler neben einem Ordner zeigt Ungelesene oder, wie in Outlook, die Gesamt
 eckigen Klammern (`folderCounts` in den Einstellungen, je Konto und Ordner; Standard aus
 `defaultFolderCount`: „Entwürfe“ alle, sonst ungelesene). Die Gesamtzahl ist `Folder.total`
 vom Server; `save_draft` und `discard_draft` passen sie in `mail-store` gleich an
-(`adjust_total`), damit „[n]“ nicht bis zum nächsten Abgleich veraltet. Seit 0.3.7 senkt
+(`adjust_total`), damit „[n]“ nicht bis zum nächsten Abgleich veraltet. Seit 0.4 senkt
 auch `delete_message` die Gesamtzahl, wenn die Mail im Cache lag, und Löschen und
 Verschieben erhöhen sie im Zielordner; der nächste Abgleich setzt wieder die Werte vom
 Server. Beim Senden wartet der Editor auf ein laufendes automatisches Speichern, bevor
@@ -221,11 +249,11 @@ Schriftgrößen `--fs-xs` bis `--fs-xl` (12, 13, 14, 15, 17 und 24 Pixel), Ecken
 `--r-xs` bis `--r-xl` (3, 8, 10, 12 und 16 Pixel) und `--r-pill`, dazu `--radius` und `--gap` für die Tafeln (20 und 12 Pixel,
 im Stil „Klassisch“ 0), Schatten `--shadow-pop` für Menüs und `--shadow-dialog` für Dialoge, Dauern `--dur-fast` (120 ms) und `--dur-slow`
 (200 ms). Menüs und Aufklapplisten (`[role=menu]`, `[role=listbox]` ohne Klasse `static`)
-blenden mit der Animation `bk-pop` ein, Hover-Zustände gehen weich über. Seit 0.3.7
+blenden mit der Animation `bk-pop` ein, Hover-Zustände gehen weich über. Seit 0.4
 sind auch Rot, Blau und Gelb für Hinweise Variablen mit eigenen Werten für Hell und Dunkel
 (`--danger`, `--info`, `--warn`, `--error-bg`, `--error-text`), Kalender und Kontakte nutzen
 dieselben Tafeln wie die Mailansicht, und ein gemeinsamer `:focus-visible`-Rahmen
-zeigt bei Bedienung mit der Tastatur die aktuelle Stelle. Ebenfalls seit 0.3.7 sehen gewählte
+zeigt bei Bedienung mit der Tastatur die aktuelle Stelle. Ebenfalls seit 0.4 sehen gewählte
 Knöpfe in Knopfgruppen (Lesebereich, Schnellfilter, Kategorien, Kalender-Ansicht, Wichtigkeit,
 Menü-Editor, Kontaktauswahl) überall gleich aus (Klasse `.seg`: helle Fläche mit Akzentschrift).
 In „Alle Posteingänge“ trägt der Avatar auf Karten einen Punkt in der Kontofarbe. Logos haben ganzzahlige Größen, damit sie bei Windows-Skalierung mittig und
@@ -241,7 +269,7 @@ damit der Rechnername hervorgehoben wird; zu lange Adressen kürzt CSS hinten mi
 eingeschalteter Linkprüfung färbt sich die Leiste nach der Einstufung von `checkLink`
 (unauffällig, unklar, gefährlich) und nennt die Gründe in einer zweiten Zeile.
 
-Online-Linkprüfung (seit 0.3.7, Einstellungen › Datenschutz, standardmäßig aus): Ist sie
+Online-Linkprüfung (seit 0.4, Einstellungen › Datenschutz, standardmäßig aus): Ist sie
 an, fragt die Linkleiste schon beim Überfahren über `verdict` (`ui/src/lib/safebrowsing.ts`)
 nach. Bis die Antwort da ist, zeigt sie ein Ladesymbol und „Wird geprüft …“, danach die
 Einstufung mit „Google: keine Meldung“ oder rot mit „Gemeldet“ und der Art der Bedrohung.
@@ -363,7 +391,10 @@ Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
   StatusNotifierWatcher, bleibt es beim Tauri-Symbol. `ksni` läuft mit der Variante `async-io`, nicht mit
   der Standard-Variante `tokio`: Diese schaltet zbus für alle Nutzer (auch Schlüsselbund und
   Benachrichtigungen) auf eine eigene Tokio-Laufzeit um, und blockierende D-Bus-Aufrufe
-  brechen dann auf Tokio-Workern ab. Ein Test in `tray.rs` prüft das.
+  brechen dann auf Tokio-Workern ab. Ein Test in `tray.rs` prüft das. Bei neuer Mail zeichnet
+  `with_dot` einen türkisen Punkt mit dunklem Rand auf das Symbol. Am Taskleisten-Symbol steht unter
+  Windows die Zahl ungelesener Mails (`notify_avatar::counter`, ab 100 „99+“), unter Linux geht sie
+  über das LauncherEntry-Signal an KDE Plasma, Dash to Dock und Plank.
 - **Rust-Teil** (Linux mit glibc): höchstens zwei malloc-Arenen (`mallopt`) und alle
   30 Sekunden `malloc_trim`, damit Abgleiche mit tausenden Flag-Zeilen keinen
   Speicher dauerhaft belegen.
@@ -381,16 +412,18 @@ Task-Manager oben.
 
 ## Menüs
 
-- **Kein Hauptmenü und keine Menüleiste:** „Neue Mail“ und daneben ein kleines Menü mit
-  „Einstellungen“ und „Beenden“ stehen oben in der Ordnerleiste, der Wechsel zu Kalender und
+- **Kein Hauptmenü und keine Menüleiste:** „Neue Mail“ und daneben ein Menü mit
+  „Ordnerleiste einklappen“, „Konto hinzufügen“, „PST-Datei importieren …“, „Einstellungen“,
+  „Darstellung“ und „Beenden“ stehen oben in der Ordnerleiste, der Wechsel zu Kalender und
   Kontakten unten, Aktionen für eine Mail im Lesebereich. „Mehr“ (…) dort
   zeigt über `mailItems` alle Befehle des Kontextmenüs, die nicht als Knopf in der Leiste stehen.
-  PST-Import liegt in Einstellungen › Konten. „Beenden“ fragt nach, wenn Editoren offen sind oder
+  PST-Import liegt auch in Einstellungen › Konten. „Beenden“ fragt nach, wenn Editoren offen sind oder
   Mails im Postausgang liegen.
 - **Ansicht, Filter und Spalten** öffnen sich als kleine Fenster am Knopf (`ui/src/lib/Popover.svelte`).
 - **Anpassbar** unter Einstellungen › Ansicht (`ui/src/lib/menus.ts`): Symbolleiste im
   Lesebereich, Schnellaktionen der Mailliste, Mehrfachauswahl und Kontextmenü.
-  Einträge ein- und ausblenden, sortieren, mit oder ohne Text.
+  Einträge ein- und ausblenden, mit oder ohne Text. Sortiert wird durch Ziehen oder mit den
+  Pfeiltasten; `reorder.ts` teilt sich `MenuEditor.svelte` mit der Spaltenliste.
 - **Mail hell/dunkel** (unter „Mehr“ oder als Knopf, nur im dunklen Modus):
   `HtmlView` bekommt `light` und lässt die Abdunkelung weg. Gemerkt werden die
   Mails in `settings.mailLight` (localStorage) über die Message-ID, sonst Konto,
@@ -435,7 +468,7 @@ wenn es im deutschen oder im englischen Wörterbuch steht. Eigene Wörter liegen
    „Jetzt senden“) reservieren den Eintrag vorher mit `claim`, damit ihn nur einer sendet und
    „Rückgängig“ nicht dazwischengerät. `submit` entfernt ihn direkt nach der Übergabe an den
    Postausgangsserver; erst danach legt `file_sent` die Mail in „Gesendete Elemente“ ab
-   (0.3.7). Danach gleicht `sync_sent` nur diesen Ordner ab.
+   (0.4). Danach gleicht `sync_sent` nur diesen Ordner ab.
    Seit 0.3.6 trägt jeder Eintrag `send_at` (Spalte im Postausgang, 0 = sofort). Für
    „Senden rückgängig“ setzt `send_message` ihn einige Sekunden in die Zukunft und wartet
    selbst; `undo_send` hält den Eintrag fest (`held`), danach holt die Oberfläche ihn mit
@@ -448,7 +481,7 @@ wenn es im deutschen oder im englischen Wörterbuch steht. Eigene Wörter liegen
 2. Die Engine in `src-tauri` gleicht jedes Konto ab (IMAP IDLE für den
    Posteingang, sonst alle fünf Minuten und beim Öffnen eines Ordners). Je Konto
    gibt es eine Verbindung für Benutzeraktionen und eine für den Hintergrund. `sync_all`
-   gleicht seit 0.3.7 alle Konten gleichzeitig ab. Ein Folgeabgleich nennt in `fill_ids`
+   gleicht seit 0.4 alle Konten gleichzeitig ab. Ein Folgeabgleich nennt in `fill_ids`
    alle Mails im Offline-Zeitraum (`SINCE` und `SENTSINCE`), `fill_gaps` holt davon, was
    lokal fehlt, außer gerade Verschobenem oder Gelöschtem (`gone`). `apply_sync` meldet, ob
    sich etwas geändert hat; nur dann lädt die Oberfläche ihre Liste neu.
@@ -476,6 +509,8 @@ wenn es im deutschen oder im englischen Wörterbuch steht. Eigene Wörter liegen
    die Mailliste bekommt je Mail `suspicious` (nur Namensprüfung).
 7. HTML-Mails werden bereinigt und in einem abgeschotteten Rahmen ohne Skripte
    angezeigt, externe Bilder erst nach Freigabe.
+   Absender: `Account.aliases` hält weitere Adressen. `Account::sender` lässt nur eingetragene zu;
+   `replySender` (`accounts.ts`) wählt beim Antworten die Adresse, an die die Mail ging.
 8. Adressvorschläge im Editor: `frequent_addresses` zählt Absender und
    Gesendet-Empfänger aller Konten, `sent_addresses` liefert den
    Empfänger-Verlauf des gewählten Absenderkontos (nur dessen Gesendet-Ordner).
@@ -515,6 +550,9 @@ wenn es im deutschen oder im englischen Wörterbuch steht. Eigene Wörter liegen
     Regeln: Treffer werden als gelesen markiert, in den Junk-Ordner verschoben und lösen
     keine Benachrichtigung aus. `block_sender` verschiebt auch vorhandene Mails aus allen
     Posteingängen.
+    Papierkorb und Junk leeren sich nach `Account.trash_days` und `junk_days` (0 = nie): `auto_empty`
+    läuft am Ende eines Abgleichs. Die Tabelle `lying` in `mail-store` merkt sich, seit wann eine Mail
+    im Ordner liegt; gezählt wird ab dem Einschalten oder dem ersten Sehen. Nur IMAP.
 15. Offline-Warteschlange (`engine/offline.rs`): Gelesen, Markieren, „Ordner als gelesen“,
     Verschieben und Löschen wirken zuerst im lokalen Cache. Scheitert danach der
     Server-Befehl, weil keine Verbindung zustande kommt (Fehler „Verbindung
@@ -524,8 +562,8 @@ wenn es im deutschen oder im englischen Wörterbuch steht. Eigene Wörter liegen
     derselben Reihenfolge. Eine Aktion verlässt die Liste erst, wenn der Server sie ausgeführt
     oder abgelehnt hat; ohne Verbindung oder bei abgelehnter Anmeldung bleibt sie liegen.
     Lehnt der Server ein Verschieben oder Löschen ab, setzt `settle_local` die Mail samt Text
-    wieder ein, bei nachgeholten Aktionen holt `bring_back` sie vom Server (0.3.7).
-    Seit 0.3.7 steht neben jeder Aktion die UIDVALIDITY, unter der ihre Nachrichten-ID galt.
+    wieder ein, bei nachgeholten Aktionen holt `bring_back` sie vom Server (0.4).
+    Seit 0.4 steht neben jeder Aktion die UIDVALIDITY, unter der ihre Nachrichten-ID galt.
     Meldet der Server beim Nachholen eine andere (Ordner neu angelegt oder neu nummeriert),
     wird die Aktion verworfen, weil sie sonst eine fremde Mail träfe. Eine Anzeige der wartenden Aktionen gibt es noch nicht.
 17. Fehlende Sonderordner (0.3.6): Neue Postfächer (etwa bei Mittwald) haben oft nur Posteingang
@@ -614,6 +652,10 @@ wenn es im deutschen oder im englischen Wörterbuch steht. Eigene Wörter liegen
   als Symbol an den Benachrichtigungsdienst, unter Windows baut die App den Toast selbst
   (tauri-winrt-notification, rund zugeschnitten), weil das Plugin dort kein Bild
   weitergibt. „Nur Initialen“ gilt auch hier.
+- Diese Meldung trägt die Knöpfe „Gelesen“, „Archivieren“ und „Löschen“
+  (`src-tauri/src/mailnotify.rs`); die Engine führt sie aus, auch ohne Fenster. Ein Klick auf die
+  Meldung öffnet Briefkarsten. Linux meldet Klicks über D-Bus, solange die Meldung besteht. Windows
+  meldet sie nur, solange sie auf dem Bildschirm steht; im Info-Center bräuchte es eine COM-Klasse.
 - BIMI-Logos sind geplant.
 - Unter Einstellungen › Darstellung lässt sich „nur Initialen“ wählen (Datenschutz:
   der Abruf verrät, dass man Mails einer Domain hat). Kein Dritt-Dienst wie die
@@ -626,7 +668,7 @@ wenn es im deutschen oder im englischen Wörterbuch steht. Eigene Wörter liegen
   Service wie GNOME Keyring/KWallet) oder im Tresor mit Master-Passwort (siehe
   oben). Nie in Konfigurationsdateien. Windows nimmt je Eintrag höchstens 2560 Byte an, manche
   Tokens von Microsoft sind länger. `secrets.rs` verteilt lange Werte deshalb auf mehrere Einträge
-  (`set_chunked`, höchstens 1000 UTF-16-Zeichen je Teil, im Format von 0.3.7); Einträge aus
+  (`set_chunked`, höchstens 1000 UTF-16-Zeichen je Teil); Einträge aus
   0.4.0-neu2 bleiben lesbar.
 - **Lokaler Cache** (Mailliste, Mailinhalte, Ordner, Postausgang, Regeln) liegt je
   Konto in einer mit **SQLCipher** komplett verschlüsselten SQLite-Datei

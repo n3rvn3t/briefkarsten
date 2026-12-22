@@ -27,6 +27,7 @@ pub use offline::Pending;
 mod rules;
 pub mod snooze;
 pub mod status;
+pub mod takeover;
 
 pub type Shared<T> = Arc<Mutex<T>>;
 
@@ -408,11 +409,47 @@ impl Engine {
     /// des Kontos wird beim nächsten Abgleich im neuen Zeitraum neu aufgebaut.
     /// Ändert nur den Anzeigenamen (ohne Server-Prüfung). Leer heißt: die Mailadresse.
     pub fn set_display_name(&self, account_id: &str, name: &str) -> R<Account> {
+        let name = name.trim().to_string();
+        self.edit_account(account_id, |a| a.display_name = if name.is_empty() { a.email.clone() } else { name })
+    }
+
+    /// Weitere Absenderadressen setzen. Leere Zeilen, Doppelte und die Kontoadresse fallen weg.
+    pub fn set_aliases(&self, account_id: &str, aliases: &[Address]) -> R<Account> {
+        let mut known: Vec<String> = vec![self.account(account_id)?.email.trim().to_lowercase()];
+        let mut list = Vec::new();
+        for a in aliases {
+            let email = a.email.trim();
+            if email.is_empty() || known.contains(&email.to_lowercase()) {
+                continue;
+            }
+            let ok = email.split_once('@').is_some_and(|(user, domain)| !user.is_empty() && domain.contains('.') && !domain.contains('@'));
+            if !ok || email.chars().any(|c| c.is_whitespace() || c.is_control() || "<>,;\"".contains(c)) {
+                return Err(format!("„{email}“ ist keine gültige Mailadresse"));
+            }
+            known.push(email.to_lowercase());
+            let name = a.name.as_deref().map(|n| n.trim().replace(|c: char| c.is_control(), " ")).filter(|n| !n.is_empty());
+            list.push(Address { name, email: email.to_string() });
+        }
+        self.edit_account(account_id, |a| a.aliases = list)
+    }
+
+    /// Papierkorb und Junk nach so vielen Tagen automatisch leeren (0 = nie).
+    pub fn set_auto_empty(&self, account_id: &str, trash_days: u32, junk_days: u32) -> R<Account> {
+        if [trash_days, junk_days].iter().any(|d| ![0, 7, 14, 30, 90].contains(d)) {
+            return Err("Ungültiger Zeitraum".into());
+        }
+        self.edit_account(account_id, |a| {
+            a.trash_days = trash_days;
+            a.junk_days = junk_days;
+        })
+    }
+
+    /// Angaben eines Kontos ändern und speichern; scheitert das Speichern, bleibt alles beim Alten.
+    fn edit_account(&self, account_id: &str, change: impl FnOnce(&mut Account)) -> R<Account> {
         let mut list = self.accounts.write().unwrap();
         let before = list.clone();
         let slot = list.iter_mut().find(|a| a.id == account_id).ok_or("Konto unbekannt")?;
-        let name = name.trim();
-        slot.display_name = if name.is_empty() { slot.email.clone() } else { name.to_string() };
+        change(slot);
         let account = slot.clone();
         if let Err(e) = self.account_file.save(&list) {
             *list = before;
@@ -499,7 +536,7 @@ impl Engine {
 
     /// Häufig verwendete Adressen ohne die eigenen Konten.
     pub fn frequent_addresses(&self, limit: usize) -> R<Vec<mail_core::FrequentAddress>> {
-        let own: Vec<String> = self.accounts().iter().map(|a| a.email.to_lowercase()).collect();
+        let own: Vec<String> = self.accounts().iter().flat_map(|a| a.own_addresses().collect::<Vec<_>>()).collect();
         // Je Konto zählen und zusammenführen.
         let mut merged: HashMap<String, mail_core::FrequentAddress> = HashMap::new();
         for a in self.accounts() {
@@ -535,7 +572,7 @@ impl Engine {
 
     /// Empfänger-Verlauf eines Kontos: Adressen, an die es schon geschrieben hat.
     pub fn sent_addresses(&self, account_id: &str, limit: usize) -> R<Vec<mail_core::FrequentAddress>> {
-        let own: Vec<String> = self.accounts().iter().map(|a| a.email.to_lowercase()).collect();
+        let own: Vec<String> = self.accounts().iter().flat_map(|a| a.own_addresses().collect::<Vec<_>>()).collect();
         self.db(account_id)?.lock().unwrap().sent_addresses(account_id, &own, limit).map_err(err)
     }
 
@@ -1220,7 +1257,7 @@ impl Engine {
     pub async fn save_draft(&self, account_id: &str, draft: Draft, draft_id: &str, replace_id: Option<String>) -> R<String> {
         let account = self.account(account_id)?;
         let path = self.drafts_path(account_id)?;
-        let from = Address { name: Some(account.display_name.clone()).filter(|n| n != &account.email), email: account.email.clone() };
+        let from = sender(&account, &draft)?;
         let raw = mail_smtp::build_draft(&from, &draft, draft_id).map_err(err)?;
         let (p, id) = (path.clone(), draft_id.to_string());
         let replaced = self
@@ -1305,7 +1342,7 @@ impl Engine {
         if account.outgoing.host.trim().is_empty() {
             return Err("Für dieses Konto ist kein Postausgangsserver eingetragen".into());
         }
-        let from = Address { name: Some(account.display_name.clone()).filter(|n| n != &account.email), email: account.email.clone() };
+        let from = sender(&account, draft)?;
         let built = mail_smtp::build_message(&from, draft).map_err(err)?;
         self.db(account_id)?
             .lock()
@@ -1601,6 +1638,10 @@ impl Engine {
             }
         }
 
+        if let Err(e) = self.auto_empty(account_id, &folders, notify, chrono::Utc::now().timestamp()).await {
+            notify.error(account_id, &format!("Automatisches Leeren: {e}"));
+        }
+
         // Vorschau-Texte für die neuesten Nachrichten im Posteingang laden.
         if let Some(inbox) = folders.iter().find(|f| f.role == FolderRole::Inbox) {
             let missing = self.db(account_id)?.lock().unwrap().missing_bodies(account_id, &inbox.path, PREFETCH_BODIES).map_err(err)?;
@@ -1612,6 +1653,47 @@ impl Engine {
             }
             if !missing.is_empty() {
                 notify.changed(Changed { account_id: account_id.into(), folder: Some(inbox.path.clone()) });
+            }
+        }
+        Ok(())
+    }
+
+    /// Löscht in Papierkorb und Junk endgültig, was dort länger als eingestellt liegt. Gezählt wird
+    /// ab dem Abgleich, bei dem die Mail dort zum ersten Mal auftaucht, frühestens ab dem
+    /// Einschalten. Nur IMAP; bei POP3 gibt es diese Ordner nicht auf dem Server.
+    async fn auto_empty(&self, account_id: &str, folders: &[Folder], notify: &dyn Notify, now: i64) -> R<()> {
+        let account = self.account(account_id)?;
+        if !matches!(account.incoming, IncomingConfig::Imap(_)) {
+            return Ok(());
+        }
+        for folder in folders {
+            let days = match folder.role {
+                FolderRole::Trash => account.trash_days,
+                FolderRole::Junk => account.junk_days,
+                _ => continue,
+            };
+            let db = self.db(account_id)?;
+            if days == 0 {
+                db.lock().unwrap().forget_lying(account_id, &folder.path, None).map_err(err)?;
+                continue;
+            }
+            let due = db.lock().unwrap().lying_since(account_id, &folder.path, days, now).map_err(err)?;
+            for ids in due.chunks(200) {
+                self.with_backend_on(account_id, Lane::Background, Some(SYNC_TIMEOUT), |b| {
+                    let (p, ids) = (folder.path.clone(), ids.to_vec());
+                    Box::pin(async move { b.expunge(&p, &ids).await })
+                })
+                .await?;
+                self.gone.lock().unwrap().extend(ids.iter().map(|i| (account_id.to_string(), folder.path.clone(), i.clone())));
+                let mut store = db.lock().unwrap();
+                for id in ids {
+                    store.delete_message(account_id, &folder.path, id).map_err(err)?;
+                }
+                store.forget_lying(account_id, &folder.path, Some(ids)).map_err(err)?;
+            }
+            if !due.is_empty() {
+                notify.changed(Changed { account_id: account_id.into(), folder: Some(folder.path.clone()) });
+                notify.changed(Changed { account_id: account_id.into(), folder: None });
             }
         }
         Ok(())
@@ -1872,6 +1954,13 @@ impl Engine {
     }
 }
 
+/// Absender einer Mail; eine Adresse, die nicht (mehr) zum Konto gehört, wird abgelehnt.
+fn sender(account: &Account, draft: &Draft) -> R<Address> {
+    account.sender(draft.from.as_deref()).ok_or_else(|| {
+        format!("Die Absenderadresse „{}“ ist bei diesem Konto nicht eingetragen", draft.from.as_deref().unwrap_or_default())
+    })
+}
+
 /// Hinweis am Postausgang-Eintrag, wenn unklar ist, ob die Mail angekommen ist.
 fn maybe_sent_note(e: &str) -> String {
     format!(
@@ -1904,6 +1993,9 @@ fn oauth_account(provider: OAuthProvider, email: &str, name: Option<&str>) -> Ac
         outgoing: smtp,
         auth: AuthMethod::OAuth2 { provider, username: email.to_string() },
         offline_months: mail_core::DEFAULT_OFFLINE_MONTHS,
+        aliases: Vec::new(),
+        trash_days: 0,
+        junk_days: 0,
     }
 }
 
@@ -1942,12 +2034,15 @@ mod tests {
         validity: Arc<AtomicUsize>,
         /// Nachgeladene IDs (`fetch_summaries`).
         fetched: Arc<StdMutex<Vec<String>>>,
+        /// Endgültig gelöscht (`expunge`): Ordner und IDs.
+        expunged: Arc<StdMutex<Vec<(String, Vec<String>)>>>,
     }
 
     impl Stalling {
         fn twin(&self) -> Self {
             Self {
                 appends: self.appends.clone(),
+                expunged: self.expunged.clone(),
                 pings: self.pings.clone(),
                 connects: self.connects.clone(),
                 offline: self.offline.clone(),
@@ -2023,7 +2118,10 @@ mod tests {
         }
         async fn find_by_header(&mut self, _: &str, _: &str, _: &str) -> Result<Vec<String>> { unimplemented!() }
         async fn store_draft(&mut self, _: &str, _: &[u8], _: &[String]) -> Result<()> { unimplemented!() }
-        async fn expunge(&mut self, _: &str, _: &[String]) -> Result<()> { unimplemented!() }
+        async fn expunge(&mut self, folder: &str, ids: &[String]) -> Result<()> {
+            self.expunged.lock().unwrap().push((folder.into(), ids.to_vec()));
+            Ok(())
+        }
     }
 
     fn summary(folder: &str, id: &str) -> MessageSummary {
@@ -2219,12 +2317,73 @@ mod tests {
             outgoing: server,
             auth: AuthMethod::Password { username: "t".into() },
             offline_months: 0,
+            aliases: Vec::new(),
+            trash_days: 0,
+            junk_days: 0,
         });
         let bg: Box<dyn MailBackend> = Box::new(backend.twin());
         engine.connections.lock().unwrap().insert(("a1".into(), Lane::Background), Arc::new(Mutex::new(bg)));
         let b: Box<dyn MailBackend> = Box::new(backend);
         engine.connections.lock().unwrap().insert(("a1".into(), Lane::User), Arc::new(Mutex::new(b)));
         engine
+    }
+
+    #[test]
+    fn papierkorb_leert_sich_erst_nach_der_liegezeit() {
+        let b = Stalling::default();
+        let expunged = b.expunged.clone();
+        let engine = engine_with(b);
+        let folders = [folder("INBOX", FolderRole::Inbox, 1), folder("Trash", FolderRole::Trash, 2), folder("Junk", FolderRole::Junk, 1)];
+        let db = engine.db("a1").unwrap();
+        {
+            let mut s = db.lock().unwrap();
+            s.replace_folders("a1", &folders).unwrap();
+            for f in ["INBOX", "Trash", "Junk"] {
+                let state = Some(FolderSyncState { uid_validity: 9, last_uid: 5 });
+                s.apply_sync("a1", f, &FolderSync { state, new_messages: vec![summary(f, "1")], ..Default::default() }).unwrap();
+            }
+        }
+        let run = |now: i64| block(engine.auto_empty("a1", &folders, &Quiet, now)).unwrap();
+        let day = 86_400;
+        // Aus: auch nach Jahren passiert nichts.
+        run(1000 * day);
+        // Eingeschaltet: Ab jetzt zählt die Liegezeit, eine alte Mail geht nicht sofort.
+        engine.set_auto_empty("a1", 30, 0).unwrap();
+        run(1000 * day);
+        run(1029 * day);
+        assert!(expunged.lock().unwrap().is_empty());
+        // Später dazugekommen: bleibt länger.
+        db.lock().unwrap().upsert(&[summary("Trash", "2")]).unwrap();
+        run(1029 * day);
+        run(1030 * day);
+        assert_eq!(*expunged.lock().unwrap(), [("Trash".to_string(), vec!["1".to_string()])], "nur die alte, nur im Papierkorb");
+        let left = |f: &str| engine.messages("a1", f, 0, 10).unwrap().len();
+        assert_eq!((left("INBOX"), left("Trash"), left("Junk")), (1, 1, 1));
+        // Aus und wieder an: Die Zeit beginnt von vorn.
+        engine.set_auto_empty("a1", 0, 0).unwrap();
+        run(2000 * day);
+        engine.set_auto_empty("a1", 30, 0).unwrap();
+        run(2000 * day);
+        assert_eq!(expunged.lock().unwrap().len(), 1);
+        assert!(engine.set_auto_empty("a1", 1, 0).is_err());
+    }
+
+    #[test]
+    fn nur_eingetragene_absenderadressen() {
+        let engine = engine_with(Stalling::default());
+        let addr = |n: Option<&str>, e: &str| Address { name: n.map(Into::into), email: e.into() };
+        let a = engine
+            .set_aliases("a1", &[addr(Some(" Info "), " info@example.org "), addr(None, "INFO@example.org"), addr(None, "T@example.org"), addr(None, "")])
+            .unwrap();
+        assert_eq!(a.aliases, [addr(Some("Info"), "info@example.org")], "ohne Doppelte, Kontoadresse und Leeres");
+        for bad in ["ohne", "a@b", "a b@example.org", "a@example.org, b@example.org", "x@y@example.org"] {
+            assert!(engine.set_aliases("a1", &[addr(None, bad)]).is_err(), "{bad}");
+        }
+        let draft = |from: Option<&str>| Draft { from: from.map(Into::into), to: vec![addr(None, "x@example.org")], subject: "S".into(), ..Default::default() };
+        let raw = |d: &Draft| String::from_utf8(engine.outbox_raw("a1", engine.queue("a1", d, i64::MAX).unwrap()).unwrap()).unwrap();
+        assert!(raw(&draft(Some("Info@example.org"))).contains("From: Info <info@example.org>"));
+        assert!(raw(&draft(None)).contains("From: T <t@example.org>"));
+        assert!(engine.queue("a1", &draft(Some("fremd@example.org")), 0).is_err());
     }
 
     #[test]

@@ -2,6 +2,7 @@
 //! Logo der Absender-Domain (Favicon) oder die Initialen, je nach Einstellung „Avatare“.
 //! Das Bild wird als kleines PNG gezeichnet und im Cache-Ordner der App abgelegt, weil die
 //! Benachrichtigungsdienste (Linux: freedesktop, Windows: Toasts) eine Bilddatei erwarten.
+//! Dieselbe Zeichenroutine liefert den Zähler auf dem Taskleistensymbol unter Windows.
 
 use ab_glyph::{Font, FontVec, PxScale, ScaleFont};
 use image::{imageops, Rgba, RgbaImage};
@@ -52,9 +53,29 @@ fn circle(fill: Rgba<u8>) -> RgbaImage {
 
 /// Initialen weiß auf farbigem Kreis, wie in der Mailliste.
 pub fn initials(text: &str, color: &str) -> RgbaImage {
-    let mut img = circle(hex(color));
+    text_on_circle(text, 0.4, hex("#ffffff"), hex(color))
+}
+
+/// Zähler für das Taskleistensymbol: dunkle Zahl auf hellem Kreis, ab 100 „99+“.
+/// `None` ohne passende Schrift; ein leerer Kreis wäre als Zähler irreführend.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn counter(n: u32, size: u32) -> Option<RgbaImage> {
+    font()?;
+    let text = counter_text(n);
+    let height = match text.len() { 1 => 0.92, 2 => 0.78, _ => 0.56 };
+    let img = text_on_circle(&text, height, hex("#2a1f7a"), hex("#ded9ff"));
+    Some(imageops::resize(&img, size, size, imageops::FilterType::Lanczos3))
+}
+
+fn counter_text(n: u32) -> String {
+    if n > 99 { "99+".into() } else { n.to_string() }
+}
+
+/// Text mittig auf einem farbigen Kreis; `height` ist die Schrifthöhe als Anteil der Kantenlänge.
+fn text_on_circle(text: &str, height: f32, ink: Rgba<u8>, fill: Rgba<u8>) -> RgbaImage {
+    let mut img = circle(fill);
     let Some(font) = font() else { return img };
-    let scaled = font.as_scaled(PxScale::from(SIZE as f32 * 0.4));
+    let scaled = font.as_scaled(PxScale::from(SIZE as f32 * height));
     // Breite und Höhe der Zeichenkette bestimmen, dann mittig setzen.
     let mut glyphs = Vec::new();
     let mut x = 0.0;
@@ -81,7 +102,7 @@ pub fn initials(text: &str, color: &str) -> RgbaImage {
             if px < 0 || py < 0 || px >= SIZE as i32 || py >= SIZE as i32 { return; }
             let p = img.get_pixel_mut(px as u32, py as u32);
             let c = cov.clamp(0.0, 1.0);
-            for i in 0..3 { p[i] = (p[i] as f32 * (1.0 - c) + 255.0 * c) as u8; }
+            for i in 0..3 { p[i] = (p[i] as f32 * (1.0 - c) + ink[i] as f32 * c) as u8; }
         });
     }
     img
@@ -122,6 +143,16 @@ mod tests {
             assert!(bright);
         }
         assert!(png(&img).is_some_and(|b| b.starts_with(b"\x89PNG")));
+    }
+
+    #[test]
+    fn zaehler_bis_99_dann_plus() {
+        assert_eq!((counter_text(1), counter_text(99), counter_text(100)), ("1".into(), "99".into(), "99+".into()));
+        if let Some(img) = counter(12, 32) {
+            assert_eq!(img.dimensions(), (32, 32));
+            assert_eq!(img.get_pixel(0, 0)[3], 0);
+            assert!(img.pixels().any(|p| p[3] == 255 && p[0] < 90), "Zahl ist zu sehen");
+        }
     }
 
     #[test]

@@ -1,4 +1,4 @@
-import type { UpdateInfo, Account, CalEvent, Draft, Folder, Message, MessageSummary, NewAccount, OutgoingAttachment, Status, UnsubscribeResult } from "./types";
+import type { UpdateInfo, Account, Address, CalEvent, Draft, Folder, Message, MessageSummary, NewAccount, OutgoingAttachment, Status, UnsubscribeResult } from "./types";
 
 // Im Tauri-Fenster gehen Aufrufe ans Rust-Backend. Im normalen Browser
 // (`npm run dev` ohne Tauri) liefert ein kleiner Mock Daten für UI-Arbeit.
@@ -93,6 +93,10 @@ export const quitApp = () => call<void>("quit_app");
 export const takeQuitRequest = () => call<boolean>("take_quit_request");
 /** Anzeigename des Kontos, den Empfänger sehen (leer: die Mailadresse). */
 export const setDisplayName = (accountId: string, name: string) => call<Account>("set_display_name", { accountId, name });
+/** Weitere Absenderadressen eines Kontos. */
+export const setAliases = (accountId: string, aliases: Address[]) => call<Account>("set_aliases", { accountId, aliases });
+/** Papierkorb und Junk nach so vielen Tagen automatisch leeren (0 = nie). */
+export const setAutoEmpty = (accountId: string, trashDays: number, junkDays: number) => call<Account>("set_auto_empty", { accountId, trashDays, junkDays });
 export const setOfflineMonths = (accountId: string, months: number) =>
   call<void>("set_offline_months", { accountId, months });
 /** Mit Konto und Ordner: Volltextsuche auf dem Server. Ohne: lokal in allen Ordnern aller Konten. */
@@ -198,6 +202,24 @@ export const setMicrosoftApp = (app: MicrosoftApp) => call<void>("set_microsoft_
 export const setNotifications = (enabled: boolean, logos: boolean) => call<void>("set_notifications", { enabled, logos });
 export type DataLocation = { path: string; custom: boolean; movable: boolean; error: string | null };
 export const dataLocation = () => call<DataLocation>("data_location");
+/** Ergebnis der Übernahme aus dem bisherigen Briefkarsten (siehe takeover.ts). */
+export interface TakeOverReport {
+  path: string;
+  /** Erst das Master-Passwort des alten Tresors angeben. */
+  locked: boolean;
+  accounts: Account[];
+  signed_out: string[];
+  contacts: number;
+  events: number;
+  outbox: number;
+  ids: Record<string, string>;
+  settings: string | null;
+}
+/** Bisherigen Briefkarsten suchen und übernehmen; `null`, wenn es nichts zu tun gibt. */
+export const takeOver = (again: boolean, dir: string | null, password: string | null) =>
+  call<TakeOverReport | null>("take_over", { again, dir, password });
+export const takeOverDone = () => call<void>("take_over_done");
+export const chooseOldDir = () => call<string | null>("choose_old_dir");
 export const chooseDataDir = () => call<string | null>("choose_data_dir");
 /** Merkt den Umzug vor und startet die App neu (`null`: zurück zum Standard). */
 export const setDataDir = (path: string | null) => call<void>("set_data_dir", { path });

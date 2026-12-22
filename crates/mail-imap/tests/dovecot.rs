@@ -25,6 +25,9 @@ fn setup() -> Option<(Account, Credentials, Security)> {
         outgoing: server,
         auth: AuthMethod::Password { username: user.into() },
         offline_months: 0,
+        aliases: Vec::new(),
+        trash_days: 0,
+        junk_days: 0,
     };
     Some((account, Credentials::Password { username: user.into(), password: pass.into() }, security))
 }
@@ -109,6 +112,9 @@ async fn xoauth2_login() {
         outgoing: server,
         auth: AuthMethod::OAuth2 { provider: OAuthProvider::Google, username: user.to_string() },
         offline_months: 0,
+        aliases: Vec::new(),
+        trash_days: 0,
+        junk_days: 0,
     };
     let creds = |t: &str| Credentials::OAuth2 { username: user.to_string(), access_token: t.to_string() };
 

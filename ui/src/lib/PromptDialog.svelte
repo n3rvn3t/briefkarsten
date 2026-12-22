@@ -1,7 +1,7 @@
 <script lang="ts">
   // Kleiner Dialog: Name eingeben (mit `value`) oder nur bestätigen (ohne).
   let {
-    title, text = "", label = "Name", value, action, danger = false, onsubmit, onclose, alt, note,
+    title, text = "", label = "Name", value, action, danger = false, secret = false, onsubmit, onclose, alt, note,
   }: {
     /** Kleine Zeile mit Link unter dem Text, etwa eine Quellenangabe. */
     note?: { text: string; onclick: () => void };
@@ -13,6 +13,8 @@
     value?: string;
     action: string;
     danger?: boolean;
+    /** Passwortfeld: verdeckte Eingabe, Leerzeichen bleiben erhalten. */
+    secret?: boolean;
     /** Darf werfen; die Meldung erscheint dann im Dialog. */
     onsubmit: (value: string) => Promise<void>;
     onclose: () => void;
@@ -45,7 +47,7 @@
     busy = true;
     error = null;
     try {
-      await onsubmit(input.trim());
+      await onsubmit(secret ? input : input.trim());
       onclose();
     } catch (err) {
       error = String(err);
@@ -65,7 +67,7 @@
     {#if withInput}
       <label>{label}
         <!-- svelte-ignore a11y_autofocus -->
-        <input bind:value={input} autofocus onfocus={(e) => e.currentTarget.select()} /></label>
+        <input type={secret ? "password" : "text"} bind:value={input} autofocus onfocus={(e) => e.currentTarget.select()} /></label>
     {/if}
     {#if error}<div class="error" role="alert">{error}</div>{/if}
     <div class="actions">

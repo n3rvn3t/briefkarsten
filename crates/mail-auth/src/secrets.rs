@@ -7,6 +7,8 @@ use std::sync::Mutex;
 /// Eigener Eintrag im Schlüsselbund, getrennt vom bisherigen Briefkarsten: Beide Programme
 /// laufen nebeneinander und dürfen sich weder Zugangsdaten noch Cache-Schlüssel teilen.
 const SERVICE: &str = "Briefkarsten Neu";
+/// Eintrag des bisherigen Briefkarsten. Er wird bei der Übernahme nur gelesen.
+const OLD_SERVICE: &str = "Briefkarsten";
 pub const CACHE_KEY_LEN: usize = 32;
 
 /// Abstraktion, damit Tests ohne echten Schlüsselbund laufen.
@@ -22,28 +24,43 @@ pub struct OsKeyring;
 
 impl SecretStore for OsKeyring {
     fn get(&self, name: &str) -> Result<Option<String>, AuthError> {
-        get_chunked(&RawKeyring, name)
+        get_chunked(&RawKeyring(SERVICE), name)
     }
     fn set(&self, name: &str, value: &str) -> Result<(), AuthError> {
-        set_chunked(&RawKeyring, name, value)
+        set_chunked(&RawKeyring(SERVICE), name, value)
     }
     fn delete(&self, name: &str) -> Result<(), AuthError> {
-        delete_chunked(&RawKeyring, name)
+        delete_chunked(&RawKeyring(SERVICE), name)
+    }
+}
+
+/// Schlüsselbund des bisherigen Briefkarsten, nur zum Lesen.
+pub struct OldKeyring;
+
+impl SecretStore for OldKeyring {
+    fn get(&self, name: &str) -> Result<Option<String>, AuthError> {
+        get_chunked(&RawKeyring(OLD_SERVICE), name)
+    }
+    fn set(&self, _: &str, _: &str) -> Result<(), AuthError> {
+        Err(AuthError::Keyring("Einträge des bisherigen Briefkarsten werden nicht verändert".into()))
+    }
+    fn delete(&self, name: &str) -> Result<(), AuthError> {
+        self.set(name, "")
     }
 }
 
 /// Ein Wert, ein Eintrag: so, wie das Betriebssystem ihn ablegt.
-struct RawKeyring;
+struct RawKeyring(&'static str);
 
 impl RawKeyring {
-    fn entry(name: &str) -> Result<keyring::Entry, AuthError> {
-        keyring::Entry::new(SERVICE, name).map_err(|e| AuthError::Keyring(e.to_string()))
+    fn entry(&self, name: &str) -> Result<keyring::Entry, AuthError> {
+        keyring::Entry::new(self.0, name).map_err(|e| AuthError::Keyring(e.to_string()))
     }
 }
 
 impl SecretStore for RawKeyring {
     fn get(&self, name: &str) -> Result<Option<String>, AuthError> {
-        match Self::entry(name)?.get_password() {
+        match self.entry(name)?.get_password() {
             Ok(v) => Ok(Some(v)),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(e) => Err(AuthError::Keyring(e.to_string())),
@@ -51,11 +68,11 @@ impl SecretStore for RawKeyring {
     }
 
     fn set(&self, name: &str, value: &str) -> Result<(), AuthError> {
-        Self::entry(name)?.set_password(value).map_err(|e| AuthError::Keyring(e.to_string()))
+        self.entry(name)?.set_password(value).map_err(|e| AuthError::Keyring(e.to_string()))
     }
 
     fn delete(&self, name: &str) -> Result<(), AuthError> {
-        match Self::entry(name)?.delete_credential() {
+        match self.entry(name)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(e) => Err(AuthError::Keyring(e.to_string())),
         }
@@ -67,7 +84,7 @@ impl SecretStore for RawKeyring {
 /// Anmeldung mit Passkey) sind länger. 1000 Einheiten (2000 Byte) bleiben sicher darunter.
 const CHUNK_UNITS: usize = 1000;
 /// Inhalt des Haupteintrags, wenn der Wert in Teilen liegt: `bk-chunks:<Anzahl>`. Die Teile heißen
-/// `name#part0`, `name#part1` … Dasselbe Format nutzt der bisherige Briefkarsten ab 0.3.7.
+/// `name#part0`, `name#part1` …
 const CHUNK_MARK: &str = "bk-chunks:";
 /// Format von 0.4.0-neu2: Kennung, Satz („a“ oder „b“) und Anzahl; Teile `name#a1`, `name#a2` …
 /// Wird nur noch gelesen und beim nächsten Speichern ersetzt.
@@ -198,10 +215,9 @@ pub fn cache_key(s: &dyn SecretStore, profile: &str) -> Result<[u8; CACHE_KEY_LE
     if let Some(key) = existing_cache_key(s, profile)? {
         return Ok(key);
     }
-    let name = format!("cache-key:{profile}");
     let mut key = [0u8; CACHE_KEY_LEN];
     getrandom::fill(&mut key).map_err(|e| AuthError::Keyring(format!("Zufallsgenerator: {e}")))?;
-    s.set(&name, &key.iter().map(|b| format!("{b:02x}")).collect::<String>())?;
+    store_cache_key(s, profile, &key)?;
     Ok(key)
 }
 
@@ -211,6 +227,11 @@ pub fn existing_cache_key(s: &dyn SecretStore, profile: &str) -> Result<Option<[
         Some(hex) => parse_hex(&hex).map(Some).ok_or_else(|| AuthError::Keyring("Cache-Schlüssel im Schlüsselbund ist beschädigt".into())),
         None => Ok(None),
     }
+}
+
+/// Legt einen mitgebrachten Cache-Schlüssel ab (Übernahme einer vorhandenen Datei).
+pub fn store_cache_key(s: &dyn SecretStore, profile: &str, key: &[u8; CACHE_KEY_LEN]) -> Result<(), AuthError> {
+    s.set(&format!("cache-key:{profile}"), &key.iter().map(|b| format!("{b:02x}")).collect::<String>())
 }
 
 /// Entfernt einen Cache-Schlüssel (die zugehörige Datei ist danach nicht mehr lesbar).

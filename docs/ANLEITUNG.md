@@ -5,9 +5,23 @@ Ausführliche Beschreibung der Funktionen. Kurzüberblick: [README](../README.md
 ## Briefkarsten Neu
 
 Diese Anleitung beschreibt die Testausgabe „Briefkarsten Neu“ mit dem neuen Design. Sie ist
-eine eigene App: Du kannst sie neben dem bisherigen Briefkarsten installieren und starten. Konten,
-Einstellungen, Kalender und Kontakte werden nicht übernommen, du richtest sie neu ein. Sind
-dieselben Konten in beiden Apps eingerichtet und laufen beide gleichzeitig, wenden auch beide
+eine eigene App: Du kannst sie neben dem bisherigen Briefkarsten installieren und starten.
+
+**Übernahme aus dem bisherigen Briefkarsten:** Beim ersten Start sucht die App nach dem bisherigen
+Briefkarsten und übernimmt Konten mit Anmeldung und gespeicherten Mails, Regeln, Kontakte, Termine,
+blockierte Absender und deine Einstellungen. Eine kurze Meldung sagt, was dazugekommen ist. Konten,
+die du hier schon eingerichtet hast, bleiben, wie sie sind, und werden nicht doppelt angelegt; auch
+schon geänderte Einstellungen gelten weiter. Im bisherigen Briefkarsten ändert sich nichts. Mails,
+die dort im Postausgang warten, bleiben dort und werden auch von dort gesendet.
+
+- Liegen die Zugangsdaten im alten Programm in einem Tresor, fragt die App einmal nach dessen
+  Master-Passwort.
+- Die portable Version für Windows findet die App, sobald der bisherige Briefkarsten auf diesem Rechner
+  einmal gestartet wurde und sein Ordner noch an derselben Stelle liegt.
+- Unter Einstellungen › Konten holt „Aus dem bisherigen Briefkarsten übernehmen …“ später Dazugekommenes
+  nach. Findet die App nichts, wählst du dort den Ordner selbst.
+
+Sind dieselben Konten in beiden Apps eingerichtet und laufen beide gleichzeitig, wenden auch beide
 ihre Regeln an und melden neue Mails.
 
 ## Ansicht
@@ -67,13 +81,15 @@ Rechtsklick auf einen Ordner: Unterordner anlegen, umbenennen, verschieben,
 löschen. Externe Bilder lassen sich je Absender oder Domain immer erlauben
 (Einstellungen › Datenschutz).
 
-„Neue Mail“ steht oben links, daneben ein Menü mit „Einstellungen“ und „Beenden“. Über der offenen Mail stehen „Antworten“ (der Pfeil daneben
+„Neue Mail“ steht oben links, daneben ein Menü mit „Ordnerleiste einklappen“, „Konto hinzufügen“,
+„PST-Datei importieren …“, „Einstellungen“, „Darstellung“ und „Beenden“. Über der offenen Mail stehen „Antworten“ (der Pfeil daneben
 bietet auch „Allen antworten“ und „Weiterleiten“), „Weiterleiten“ und als Symbole Archivieren,
 Wiedervorlage, Markieren, Tag und Löschen. „Mehr“ (…) enthält alles, was dort nicht als Knopf
 steht, etwa Verschieben, Kopieren, Drucken, Quellcode und Junk. Unter Einstellungen › Ansicht
 lassen sich die Symbolleiste im Lesebereich, die Schnellaktionen in der Mailliste, die Leiste der
-Mehrfachauswahl und das Kontextmenü anpassen: Einträge ein- oder ausblenden, umsortieren und, wo
-es passt, nur als Symbol oder mit Text zeigen.
+Mehrfachauswahl und das Kontextmenü anpassen: Einträge ein- oder ausblenden, am Griff an die
+gewünschte Stelle ziehen (oder mit den Pfeiltasten verschieben) und, wo es passt, nur als Symbol oder
+mit Text zeigen.
 
 Unten in der Ordnerleiste wechselst du zwischen E-Mail, Kalender und Kontakten.
 „Beenden“ im Menü neben „Neue Mail“ schließt die App ganz, auch im
@@ -116,7 +132,7 @@ erscheinen ausgeblendete Ordner darunter in schwächerer Schrift. Per Rechtsklic
 Ordner aus oder ein, ebenso durch Ziehen auf „Mehr“ oder von dort nach oben. Wartet im
 ausgeblendeten Postausgang eine Mail, zeigt er sich bei zugeklapptem „Mehr“ von selbst.
 
-Der zweite Knopf neben „Neue Mail“ klappt die Leiste zu Symbolen ein und wieder aus, ebenso das Ziehen am Rand (schmaler als
+„Ordnerleiste einklappen“ im Menü neben „Neue Mail“ klappt die Leiste zu Symbolen ein und wieder aus, ebenso das Ziehen am Rand (schmaler als
 etwa 130 Pixel). Eingeklappt steht für jedes Konto sein Buchstabe in der Kontofarbe; ein Klick
 öffnet dessen Posteingang. Ordner zeigt die schmale Leiste nur für das gerade gewählte Konto, ohne
 Unterordner. Passen nicht alle Symbole hin, zeigen kleine Pfeile, dass es weitergeht.
@@ -202,7 +218,7 @@ das Passwort erneuern musst. Lehnt der Server eine Aktion ab (etwa weil die Mail
 schon gelöscht ist), entfällt sie; lässt sich eine Mail nicht verschieben oder löschen,
 liegt sie danach wieder in ihrem alten Ordner. Hat der Server einen Ordner in der
 Zwischenzeit neu angelegt oder neu nummeriert, verfallen die gemerkten Aktionen für dessen
-Mails (ab 0.3.7), damit sie keine falsche Mail treffen; du siehst dann den Stand des Servers.
+Mails (ab 0.4), damit sie keine falsche Mail treffen; du siehst dann den Stand des Servers.
 
 **Absender blockieren:** Rechtsklick auf eine Mail › „Absender blockieren …“ oder der
 Knopf im Phishing- bzw. Spam-Hinweis. Wähle die Adresse oder die ganze Domain. Neue
@@ -250,7 +266,7 @@ Linkprüfung an (Einstellungen › Datenschutz), färbt sich die Leiste bei unkl
 gelb und bei gefährlichen rot und nennt die Gründe. Gefährliche Links öffnen sich erst
 nach einer Rückfrage.
 
-**Links online prüfen (ab 0.3.7):** Unter Einstellungen › Datenschutz lässt sich unter
+**Links online prüfen (ab 0.4):** Unter Einstellungen › Datenschutz lässt sich unter
 „Links prüfen“ zusätzlich „Zusätzlich online prüfen (Google Safe Browsing)“ einschalten.
 Dafür brauchst du einen eigenen, kostenlosen API-Schlüssel: In der Google Cloud Console
 ein Projekt anlegen, die „Safe Browsing API“ aktivieren und unter „Anmeldedaten“ einen
@@ -262,7 +278,16 @@ An Google geht nur der Anfang einer Prüfsumme der Adresse, nie die Adresse selb
 Schutz ist lückenlos: Google kann nicht garantieren, dass die Daten vollständig und
 fehlerfrei sind. Ohne Schlüssel oder ohne Verbindung gilt nur die lokale Prüfung.
 
-**Schreiben:** Die Leiste unten im Editor enthält Schriftart (alle installierten Systemschriften),
+**Formatierungsleiste:** Sie steht unter dem Text, darüber oder schwebt am markierten Text. Den Platz
+wählst du im Editor mit dem letzten Knopf der Leiste oder unter Einstellungen › Allgemein. Schwebend
+erscheint sie erst, wenn du Text markierst; Bild, Emoji und Anhang bleiben dann unten erreichbar.
+
+**Papierkorb und Junk automatisch leeren:** Unter Einstellungen › Konten legst du je Konto fest, nach
+wie vielen Tagen (7, 14, 30 oder 90) Mails aus Papierkorb und Junk endgültig verschwinden, auch auf dem
+Server. Anfangs ist das aus. Gezählt wird ab dem Einschalten oder ab dem Tag, an dem Briefkarsten die
+Mail zuerst in dem Ordner sieht, nicht ab ihrem Datum.
+
+**Schreiben:** Die Formatierungsleiste im Editor enthält Schriftart (alle installierten Systemschriften),
 -größe und Formatierung, Bilder, Emojis und Anhänge. Unter „Mehr“ (…) oben stehen Wichtigkeit,
 „Als Entwurf speichern“, Maximieren (die Liste wird ausgeblendet) und ein eigenes Fenster für die Mail. Angehängte Dateien
 lassen sich vor dem Senden mit einem Klick öffnen oder speichern.
@@ -317,7 +342,10 @@ gespeichert wird. Das gilt auch für einen Entwurf, den du aus „Entwürfe“ z
 geöffnet hast.
 
 **Absender wählen:** Hast du mehrere Konten, wählst du es unter „Von“. Haben zwei Konten dieselbe
-Adresse, steht der Anbieter dahinter.
+Adresse, steht der Anbieter dahinter. Weitere Absenderadressen eines Kontos (etwa info@ und
+rechnung@) trägst du unter Einstellungen › Konten ein, auf Wunsch mit eigenem Namen; sie stehen dann
+ebenfalls unter „Von“. Antworten gehen von der Adresse raus, an die die Mail kam. Dein Mailserver muss
+das Senden mit der Adresse erlauben.
 
 **Andere Mail lesen, während du schreibst:** Klickst du bei offenem Editor im Lesebereich
 auf eine Mail in der Liste, öffnet sie sich wie gewohnt. Der Editor schließt sich dabei und
@@ -559,7 +587,7 @@ anderer Datenordner wählen; Briefkarsten kopiert die Daten beim Neustart dorthi
 (funktioniert auf jedem Rechner) und dem Windows-Schlüsselbund. Voraussetzung ist
 die WebView2-Laufzeit, die bei Windows 10 und 11 dabei ist.
 
-## Benachrichtigungen unter Windows
+## Benachrichtigungen
 
 Windows zeigt Benachrichtigungen nur für Apps mit registrierter AppUserModelID.
 Briefkarsten trägt sie beim Start unter
@@ -568,7 +596,17 @@ keine Administratorrechte). Unter Einstellungen › Allgemein lässt sich eine
 Probe-Benachrichtigung senden.
 
 Kommt genau eine neue Mail, zeigt die Benachrichtigung (unter Windows und Linux) das
-Absenderbild: das Logo der Domain oder die Initialen, je nach Einstellung „Avatare“.
+Absenderbild: das Logo der Domain oder die Initialen, je nach Einstellung „Avatare“. Darunter stehen
+die Knöpfe „Gelesen“, „Archivieren“ und „Löschen“, ein Klick auf die Meldung selbst öffnet
+Briefkarsten. Meldungen über mehrere neue Mails haben keine Knöpfe.
+
+- Windows: Knöpfe und Klick wirken, solange die Meldung auf dem Bildschirm steht. Im Info-Center
+  bewirken sie nichts mehr.
+- Linux: Ob Knöpfe erscheinen, entscheidet die Arbeitsumgebung.
+- Ist Briefkarsten beendet, bewirken die Knöpfe nichts.
+
+Am Taskleisten-Symbol steht unter Windows die Zahl ungelesener Mails (ab 100 „99+“), unter Linux in KDE
+Plasma, Dash to Dock und Plank.
 
 ## Arbeitsspeicher
 
@@ -577,7 +615,7 @@ Zeilen, die gerade zu sehen sind, auch bei tausenden Mails im Ordner.
 
 **Im Hintergrund weiterlaufen** (Einstellungen › Allgemein): Schließt du das
 Fenster, entfernt Briefkarsten die Oberfläche ganz aus dem Speicher. Abruf,
-Benachrichtigungen und der rote Punkt am Symbol im Infobereich laufen weiter.
+Benachrichtigungen und der türkise Punkt am Symbol im Infobereich laufen weiter.
 Ein Linksklick auf das Symbol öffnet Briefkarsten, ein Rechtsklick zeigt das Menü
 mit „Briefkarsten öffnen“ und „Beenden“, auch unter Linux (KDE Plasma, GNOME mit
 AppIndicator-Erweiterung, Xfce, Cinnamon). Das Öffnen baut das Fenster in etwa einer Sekunde wieder auf; dabei

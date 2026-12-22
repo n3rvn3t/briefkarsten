@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
+  import { mergeOldSettings, takeOverText } from "./lib/takeover";
   import SearchBox from "./lib/SearchBox.svelte";
   import { isSearchKey } from "./lib/shortcuts";
   import { BLOCK, averageItemHeight, blockOffset, chunk, visibleWindow } from "./lib/vlist";
@@ -35,7 +36,7 @@
   import { onSync, onError as onSyncError, onOnline, noticeFor, type AcctSync, type LoadProgress, type SyncError } from "./lib/syncstatus";
   import Splitter from "./lib/Splitter.svelte";
   import { arrange, autoRoot, collapseTree, decodeUtf7, moveFolder, orderFolders, ROLE_NAMES, siblingAt, siblings, withOutbox, type FolderView, type TreeRow } from "./lib/folders";
-  import {
+  import { replaceSettings,
     accountTint, ACCENTS, ACTIONS, applyAppearance, folderColor, folderCountMode, folderHidden, initHiddenFolders, moveFolderSettings, save,
     setActiveAccount, setFolderColor, setFolderCountMode, setFolderHidden, settings, type Accent, type ActionId, type ReadingPane,
     setFolderOrder, setOutboxHidden,
@@ -109,6 +110,8 @@
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import Check from "@lucide/svelte/icons/check";
   import FolderPlus from "@lucide/svelte/icons/folder-plus";
+  import Palette from "@lucide/svelte/icons/palette";
+  import UserPlus from "@lucide/svelte/icons/user-plus";
   import FileUp from "@lucide/svelte/icons/file-up";
   import FolderPen from "@lucide/svelte/icons/folder-pen";
   import FolderTree from "@lucide/svelte/icons/folder-tree";
@@ -1468,7 +1471,7 @@
   let sourceOf = $state<MessageSummary | null>(null);
 
   let prompt = $state<{
-    title: string; text?: string; value?: string; action: string; danger?: boolean; onsubmit: (v: string) => Promise<void>;
+    title: string; text?: string; value?: string; action: string; danger?: boolean; label?: string; secret?: boolean; onsubmit: (v: string) => Promise<void>;
     alt?: { label: string; onclick: () => Promise<void> };
     /** Kleine Zeile mit Link unter dem Text (z. B. Quellenangabe). */
     note?: { text: string; onclick: () => void };
@@ -2377,16 +2380,60 @@
     await reloadAll();
   }
 
-  async function init() {
-    status = await api.appStatus();
+  /** Einstellungen, die das Backend kennen muss. */
+  function pushSettings() {
     api.setNotifications(settings.notifications, settings.avatars !== "initials").catch(() => {});
     api.setBackground(settings.background).catch(() => {});
+  }
+
+  /** Kopieren großer Zwischenspeicher dauert; so lange steht unten ein Hinweis. */
+  let takingOver = $state(false);
+
+  /** Konten und Einstellungen aus dem bisherigen Briefkarsten. Beim Start (`again` falsch) still,
+   *  wenn es nichts zu tun gibt; aus den Einstellungen heraus mit Ordnerauswahl, falls nichts zu finden ist. */
+  async function takeOver(again = false, dir: string | null = null, password: string | null = null): Promise<void> {
+    if (takingOver) return;
+    takingOver = true;
+    let r: api.TakeOverReport | null;
+    try {
+      r = await api.takeOver(again, dir, password);
+    } finally {
+      takingOver = false;
+    }
+    if (!r) {
+      if (!again) return;
+      const picked = await api.chooseOldDir();
+      return picked ? takeOver(true, picked) : undefined;
+    }
+    if (r.locked) {
+      prompt = {
+        title: "Konten aus dem bisherigen Briefkarsten übernehmen",
+        text: "Seine Zugangsdaten liegen in einem Tresor. Mit dem Master-Passwort von dort holt Briefkarsten Konten und Einstellungen herüber. Später geht das unter Einstellungen › Konten.",
+        label: "Master-Passwort des bisherigen Briefkarsten", value: "", secret: true, action: "Übernehmen",
+        onsubmit: (p) => takeOver(true, r.path, p),
+      };
+      if (!again) await api.takeOverDone();
+      return;
+    }
+    if (r.settings) replaceSettings(mergeOldSettings(settings, r.settings, r.ids));
+    pushSettings();
+    await api.takeOverDone();
+    await reloadAll();
+    const text = takeOverText(r);
+    if (text) show(text);
+    else if (again) show("Es ist schon alles aus dem bisherigen Briefkarsten übernommen.");
+  }
+
+  async function init() {
+    status = await api.appStatus();
+    pushSettings();
     api.setOwnTitlebar(settings.titlebar !== "system").catch(() => {});
     // „Beenden“ im Infobereich hat die Oberfläche geöffnet, damit sie nachfragt.
     if (await api.takeQuitRequest().catch(() => false)) void requestQuit();
     if (!status.ready) return;
     await reloadAll();
-    if (accounts.length === 0) showDialog = true;
+    await takeOver().catch(show);
+    if (accounts.length === 0 && !prompt) showDialog = true;
   }
 
   // Statusanzeige neben der Suche: Ordner, deren Mails gerade in Paketen nachgeladen werden,
@@ -2550,16 +2597,17 @@
         <span class="space"></span>
         {:else if openCur}{@const cur = openCur}
         {#each readerMenu.items.filter((id) => MAIN_ACTIONS.includes(id)) as id (id)}
+          {@const txt = readerMenu.text.includes(id)}
           {#if id === "reply"}
             <span class="btnsplit">
-              <button class="btn primary" onclick={() => startCompose("reply")} title="Antworten"><Reply size={17} />Antworten</button>
+              <button class="btn primary" onclick={() => startCompose("reply")} title="Antworten" aria-label="Antworten"><Reply size={17} />{#if txt}Antworten{/if}</button>
               <button class="btn primary" title="Mehr Antworten" aria-label="Allen antworten oder weiterleiten" aria-haspopup="menu" onclick={(e) => menuBelow(e, [
                 { label: "Antworten", icon: Reply, action: () => startCompose("reply") },
                 { label: "Allen antworten", icon: ReplyAll, action: () => startCompose("reply_all") },
                 { label: "Weiterleiten", icon: Forward, action: () => startCompose("forward") }])}><ChevronDown size={15} /></button>
             </span>
-          {:else if id === "replyAll"}<button class="btn wideonly" onclick={() => startCompose("reply_all")}><ReplyAll size={17} />Allen antworten</button>
-          {:else}<button class="btn wideonly" onclick={() => startCompose("forward")}><Forward size={17} />Weiterleiten</button>{/if}
+          {:else if id === "replyAll"}<button class="btn" class:wideonly={txt} onclick={() => startCompose("reply_all")} title="Allen antworten" aria-label="Allen antworten"><ReplyAll size={17} />{#if txt}Allen antworten{/if}</button>
+          {:else}<button class="btn" class:wideonly={txt} onclick={() => startCompose("forward")} title="Weiterleiten" aria-label="Weiterleiten"><Forward size={17} />{#if txt}Weiterleiten{/if}</button>{/if}
         {/each}
         <span class="space"></span>
         {#each readerMenu.items.filter((id) => !MAIN_ACTIONS.includes(id)) as id (id)}
@@ -2847,10 +2895,13 @@
       <div class="sidetop">
         <button class="btn primary" onclick={() => startCompose("new")} disabled={!accounts.length} title="Neue Mail" aria-label="Neue Mail"><Pencil size={rail ? 19 : 17} />{#if !rail}Neue Mail{/if}</button>
         <button class="ib menu" class:on={!!settingsTab} onclick={(e) => menuBelow(e, [
+          { label: rail ? "Ordnerleiste ausklappen" : "Ordnerleiste einklappen", icon: PanelLeft, action: () => setRail(!rail) },
+          { label: "Konto hinzufügen", icon: UserPlus, disabled: !status?.ready, action: () => (showDialog = true) },
+          { label: "PST-Datei importieren …", icon: FileUp, disabled: !status?.ready, action: () => (pstDialog = {}) },
           { label: "Einstellungen", icon: SettingsIcon, action: () => (settingsTab = "general") },
+          { label: "Darstellung", icon: Palette, action: () => (settingsTab = "appearance") },
           "sep",
-          { label: "Beenden", icon: Power, action: () => void requestQuit() }])} title="Einstellungen und Beenden" aria-label="Menü" aria-haspopup="menu"><MenuIcon size={19} /></button>
-        <button class="ib" onclick={() => setRail(!rail)} title={rail ? "Ordnerleiste ausklappen" : "Ordnerleiste einklappen"} aria-label={rail ? "Ordnerleiste ausklappen" : "Ordnerleiste einklappen"} aria-expanded={!rail}><PanelLeft size={18} /></button>
+          { label: "Beenden", icon: Power, action: () => void requestQuit() }])} title="Menü" aria-label="Menü" aria-haspopup="menu"><MenuIcon size={19} /></button>
       </div>
       {#if rail && railUp}<button class="rail-hint" onclick={() => folderNav?.scrollBy({ top: -160, behavior: "smooth" })} aria-label="Weitere Ordner oben" title="Weitere Ordner oben"><ChevronUp size={14} /></button>{/if}
       <nav class="folders" class:marked={marker !== null && !rail} aria-label="Ordner" bind:this={folderNav} onscroll={railScroll}
@@ -3078,7 +3129,7 @@
             <SettingsView bind:tab={settingsTab} {accounts} {folders} onclose={() => (settingsTab = null)}
               onremoved={async () => { current = null; open = null; messages = []; await reloadAll(); }}
               onedit={(a) => (editAccount = a)} onchanged={reloadAll}
-              onadd={() => (showDialog = true)} onpst={() => (pstDialog = {})} />
+              onadd={() => (showDialog = true)} onpst={() => (pstDialog = {})} ontakeover={() => takeOver(true).catch(show)} />
           </div>
         {:else if view === "contacts"}
           <div class="over"><ContactsView onwrite={writeTo} /></div>
@@ -3193,7 +3244,7 @@
 {/if}
 
 {#if prompt}
-  <PromptDialog title={prompt.title} text={prompt.text} value={prompt.value} action={prompt.action} danger={prompt.danger}
+  <PromptDialog title={prompt.title} text={prompt.text} value={prompt.value} action={prompt.action} danger={prompt.danger} label={prompt.label} secret={prompt.secret}
     alt={prompt.alt} note={prompt.note} onsubmit={prompt.onsubmit} onclose={() => (prompt = null)} />
 {/if}
 
@@ -3223,6 +3274,10 @@
       <span>{notice}</span><button onclick={() => (notice = null)} aria-label="Schließen"><X size={14} /></button>
     </div>
   {/key}
+{/if}
+
+{#if takingOver}
+  <div class="toast" role="status"><span>Konten und Einstellungen aus dem bisherigen Briefkarsten werden übernommen …</span></div>
 {/if}
 
 {#if toast}

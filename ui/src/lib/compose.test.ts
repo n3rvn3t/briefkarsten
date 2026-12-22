@@ -43,6 +43,18 @@ describe("initCompose", () => {
     expect(c.bodyHtml).toContain("Hallo &lt;Tobi&gt;,<br>");
   });
 
+  it("Weitere eigene Adressen zählen als eigene und werden zum Absender", () => {
+    const alias = { ...me, aliases: [{ name: null, email: "bernd@firma.de" }] };
+    const direct = { ...msg, to: [{ name: null, email: "Bernd@firma.de" }], cc: [] };
+    const c = initCompose("reply_all", [alias], "a1", direct);
+    expect(c.to).toBe("Anna <anna@firma.de>");
+    expect(c.from).toBe("bernd@firma.de");
+    expect(initCompose("new", [alias], "a1", direct).from).toBeNull();
+    const editor = document.createElement("div");
+    expect(buildDraft(c, c.to, "", "", "S", editor, [], "normal", c.from).draft.from).toBe("bernd@firma.de");
+    expect(buildDraft(c, c.to, "", "", "S", editor).draft.from).toBeNull();
+  });
+
   it("Weiterleiten ohne Empfänger und mit WG", () => {
     const c = initCompose("forward", [me], "a1", msg);
     expect(c.to).toBe("");

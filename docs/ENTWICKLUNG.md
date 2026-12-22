@@ -155,7 +155,7 @@ mit einem Backend, das ohne Netz nicht verbindet), Postausgang mit Sendezeitpunk
 `crates/mail-store/src/lib.rs` und die Desktop-Dateien für den Taskleisten-Zähler in
 `src-tauri/src/tray.rs`, die Fehlerarten für die Statusanzeige in
 `src-tauri/src/engine/status.rs` und „möglicherweise gesendet“ (`outbox_stop`) in
-`crates/mail-store/src/lib.rs`. Seit 0.3.7 prüft `engine.rs` mit nachgestelltem Server, dass
+`crates/mail-store/src/lib.rs`. Seit 0.4 prüft `engine.rs` mit nachgestelltem Server, dass
 eine Mail auf allen Sendewegen zugleich nur einmal rausgeht, dass abgelehntes Verschieben die
 Mail zurückbringt, der Abgleich Fehlendes nachholt und gemerkte Aktionen nach einer neuen
 UIDVALIDITY verfallen; `cache.rs` prüft das Beiseitelegen
@@ -172,11 +172,18 @@ statt rot, Ordnerfehler ohne roten Ring, Fehler bis zur nächsten Antwort des Se
 jede Meldung nur einmal. `folders.test.ts` prüft auch die eigene Reihenfolge der Ordner,
 `tooltip.test.ts` Lage und Wegfall der Kurzhinweise, `accounts.test.ts` die Kontenauswahl. Das
 Aufteilen langer Werte im Schlüsselbund prüft `crates/mail-auth/src/secrets.rs` mit einem Speicher,
-der wie Windows höchstens 2560 Byte annimmt.
+der wie Windows höchstens 2560 Byte annimmt. Die Übernahme aus dem bisherigen Briefkarsten prüfen
+`src-tauri/src/engine/takeover.rs` (nichts doppelt, alter Ordner Byte für Byte gleich),
+`src-tauri/src/takeover.rs` (LevelDB, Suche nach dem alten Programm), `crates/mail-store/src/lib.rs`
+(Kopie einer geöffneten Datenbank) und `takeover.test.ts` (Einstellungen zusammenführen);
+`reorder.test.ts` prüft das Sortieren per Ziehen, `portal.test.ts` die Lage der schwebenden Leiste.
 
 Die Mock-Daten im Browser-Modus enthalten eine Mail mit hoher und eine mit niedriger
 Wichtigkeit; „Beenden“ im Menü neben „Neue Mail“ zeigt dort die Rückfrage, weil der Mock-Postausgang
 zwei Mails hat.
+
+Die Adresse `http://localhost:5173/?uebernahme` zeigt die Meldung nach der Übernahme aus dem bisherigen
+Briefkarsten, `?uebernahme=tresor` die Frage nach dessen Master-Passwort.
 
 Im Browser-Modus (`npm --prefix ui run dev`) lassen sich Ereignisse nachstellen,
 etwa für die Statusanzeige:

@@ -52,6 +52,12 @@ export type ActionId = (typeof ACTIONS)[number]["id"];
 
 export type Style = "modern" | "classic";
 
+/** Platz der Formatierungsleiste im Editor. */
+export type FormatBar = "top" | "bottom" | "float";
+export const FORMAT_BARS: readonly { id: FormatBar; label: string }[] = [
+  { id: "top", label: "Oben" }, { id: "bottom", label: "Unten" }, { id: "float", label: "Schwebend" },
+];
+
 export interface Settings {
   theme: Theme;
   /** Modern: runde Tafeln mit Abstand auf getöntem Grund; klassisch: Flächen bis zum Rand mit Linien. */
@@ -91,6 +97,8 @@ export interface Settings {
   conversations: boolean;
   /** Mailliste bei Sortierung nach Datum in Tage gliedern (Heute, Gestern …). */
   groupByDay: boolean;
+  /** Formatierungsleiste im Editor: über dem Text, darunter oder schwebend am markierten Text. */
+  formatBar: FormatBar;
   /** Rechtschreibprüfung im Editor. */
   spellcheck: boolean;
   /** Eigene Wörter, die die Rechtschreibprüfung annimmt. */
@@ -187,6 +195,7 @@ export const DEFAULTS: Settings = {
   mailLight: [],
   conversations: false,
   groupByDay: true,
+  formatBar: "bottom",
   spellcheck: true,
   dictionary: [],
   trustedImages: [],
@@ -251,6 +260,7 @@ function load(): Settings {
     raw.textScale = clampPercent(raw.textScale, 50, 200);
     raw.mailZoom = clampPercent(raw.mailZoom, MAIL_ZOOM.min, MAIL_ZOOM.max);
     if (!["auto", "cards", "table"].includes(raw.listMode)) delete raw.listMode;
+    if (!FORMAT_BARS.some((b) => b.id === raw.formatBar)) delete raw.formatBar;
     if (!["figtree", "inter", "system"].includes(raw.font)) delete raw.font;
     if (!UNDO_SEND.includes(raw.undoSend)) delete raw.undoSend;
     if (!raw.menus || typeof raw.menus !== "object" || Array.isArray(raw.menus)) raw.menus = {};
@@ -265,6 +275,13 @@ export const settings = $state<Settings>(load());
 
 export function save() {
   localStorage.setItem(KEY, JSON.stringify(settings));
+}
+
+/** Ersetzt alle Einstellungen, geprüft wie beim Start. */
+export function replaceSettings(next: Settings) {
+  localStorage.setItem(KEY, JSON.stringify(next));
+  Object.assign(settings, load());
+  applyAppearance();
 }
 
 const darkQuery = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;

@@ -26,7 +26,9 @@
   import Table from "@lucide/svelte/icons/table-2";
   import WandSparkles from "@lucide/svelte/icons/wand-sparkles";
   import Archive from "@lucide/svelte/icons/archive";
+  import History from "@lucide/svelte/icons/history";
   import AppWindow from "@lucide/svelte/icons/app-window";
+  import AliasList from "./AliasList.svelte";
   import EntryList from "./EntryList.svelte";
   import ColumnList from "./ColumnList.svelte";
   import Users from "@lucide/svelte/icons/users";
@@ -41,6 +43,7 @@
   import {
     ACCENTS, accentColor, accountTint, isHexColor, TEXT_SCALES, applyAppearance, save, settings, signsReplies, trustImages, UNDO_SEND,
     type ReadingPane, type Style, type Theme,
+    FORMAT_BARS,
   } from "./settings.svelte";
   import type { ListMode } from "./columns";
   import { autoRoot, decodeUtf7, rootCandidates } from "./folders";
@@ -51,7 +54,7 @@
   import { blockedSenders, setBlockedSenders } from "./api";
   import { formatBytes } from "./format";
   import { clearSafeBrowsingKey, openLink, safeBrowsingKeySet, testSafeBrowsingKey } from "./api";
-  import { getMicrosoftApp, removeAccount, setDisplayName, reorderAccounts, setMicrosoftApp, setOfflineMonths, setNotifications, setBackground, testNotification } from "./api";
+  import { getMicrosoftApp, removeAccount, setDisplayName, reorderAccounts, setMicrosoftApp, setAliases, setAutoEmpty, setOfflineMonths, setNotifications, setBackground, testNotification } from "./api";
   import type { Account, Folder } from "./types";
 
   let {
@@ -64,6 +67,7 @@
     onchanged,
     onadd,
     onpst,
+    ontakeover,
   }: {
     tab?: "general" | "appearance" | "menus" | "privacy" | "accounts" | "rules" | "categories";
     accounts: Account[];
@@ -74,6 +78,8 @@
     onadd: () => void;
     /** Outlook-Datendatei (PST) importieren. */
     onpst: () => void;
+    /** Konten und Einstellungen aus dem bisherigen Briefkarsten holen. */
+    ontakeover: () => void;
     /** Konto bearbeiten (öffnet den Kontodialog). */
     onedit: (a: Account) => void;
     /** Reihenfolge geändert. */
@@ -139,6 +145,12 @@
       error = String(e);
     }
   }
+
+  const AUTO_EMPTY = [
+    { value: 0, label: "Nie" }, { value: 7, label: "Nach 7 Tagen" }, { value: 14, label: "Nach 14 Tagen" },
+    { value: 30, label: "Nach 30 Tagen" }, { value: 90, label: "Nach 90 Tagen" },
+  ];
+  const stored = (p: Promise<unknown>) => p.then(onchanged).catch((e) => (error = String(e)));
 
   async function setOffline(a: Account, months: number) {
     try {
@@ -324,6 +336,15 @@
         <p class="hint">So lange bleibt eine Mail nach „Senden“ im Postausgang. In dieser Zeit holt „Rückgängig“ sie zurück in den Editor.</p>
       </section>
       <section>
+        <h4>Formatierungsleiste</h4>
+        <div class="seg" role="group" aria-label="Platz der Formatierungsleiste">
+          {#each FORMAT_BARS as b (b.id)}
+            <button aria-pressed={settings.formatBar === b.id} onclick={() => { settings.formatBar = b.id; save(); }}>{b.label}</button>
+          {/each}
+        </div>
+        <p class="hint">Wo Schriftart, Farbe und die anderen Textwerkzeuge beim Schreiben stehen: über dem Text, darunter oder schwebend am markierten Text. Umschalten geht auch direkt in der Leiste.</p>
+      </section>
+      <section>
         <label class="toggle"><span><strong>Rechtschreibprüfung</strong>
           <small>Unterstreicht beim Schreiben unbekannte Wörter, Deutsch und Englisch zugleich. Ein Rechtsklick zeigt Vorschläge. Geprüft wird nur auf deinem Rechner mit den Wörterbüchern des Systems, es geht nichts ins Internet.</small></span>
           <input type="checkbox" class="switch" bind:checked={settings.spellcheck} onchange={save} /></label>
@@ -345,14 +366,14 @@
       </section>
       <section>
         <label class="toggle"><span><strong>Im Hintergrund weiterlaufen</strong>
-          <small>Briefkarsten bleibt als Symbol im Infobereich der Taskleiste. Nach dem Schließen ruft es neue Mails weiter ab, meldet sie und zeigt am Symbol einen roten Punkt. Das Fenster gibt dabei seinen Arbeitsspeicher frei und ist nach einem Klick auf das Symbol in etwa einer Sekunde wieder da. Ganz beenden lässt sich Briefkarsten über „Beenden“ im Menü des Symbols.</small></span>
+          <small>Briefkarsten bleibt als Symbol im Infobereich der Taskleiste. Nach dem Schließen ruft es neue Mails weiter ab, meldet sie und zeigt am Symbol einen Punkt. Das Fenster gibt dabei seinen Arbeitsspeicher frei und ist nach einem Klick auf das Symbol in etwa einer Sekunde wieder da. Ganz beenden lässt sich Briefkarsten über „Beenden“ im Menü des Symbols.</small></span>
           <input type="checkbox" class="switch" bind:checked={settings.background}
             onchange={() => { save(); setBackground(settings.background).catch(() => {}); }} /></label>
       </section>
       <section>
         <h4>Version</h4>
         <p class="version">Installiert ist <strong>{__APP_VERSION__}</strong>.</p>
-        <p class="hint">Das ist eine eigenständige Testausgabe des neuen Designs. Sie sucht nicht selbst nach Updates und läuft unabhängig vom bisherigen Briefkarsten, mit eigenen Konten, Einstellungen und Daten.</p>
+        <p class="hint">Das ist eine eigenständige Testausgabe des neuen Designs. Sie sucht nicht selbst nach Updates und läuft neben dem bisherigen Briefkarsten. Dessen Konten und Einstellungen übernimmt sie beim ersten Start, danach hat jedes Programm seine eigenen.</p>
       </section>
     {:else if tab === "appearance"}
       <section class="grid">
@@ -611,6 +632,7 @@
                   onchange={(e) => saveName(a, e.currentTarget.value)} />
               </label>
               <p class="hint">So sehen Empfänger dich als Absender, z. B. „Vorname Nachname &lt;{a.email}&gt;“. Bleibt das Feld leer, steht dort nur die Mailadresse.</p>
+              <AliasList account={a} onsave={(list) => stored(setAliases(a.id, list))} />
               <div class="acc-color">
                 <span>Farbe</span>
                 <div class="swatches small" role="radiogroup" aria-label="Farbe für {a.display_name}">
@@ -643,6 +665,17 @@
                 {/if}
               </div>
               <p class="hint">Unterordner des Stammordners erscheinen direkt oben in der Ordnerliste. Offline gespeicherte Mails liegen verschlüsselt auf diesem Gerät. Ältere Mails lassen sich bei Bedarf nachladen.</p>
+              {#if a.incoming.protocol === "imap"}
+                <div class="two">
+                  <label>Papierkorb automatisch leeren
+                    <Select value={a.trash_days ?? 0} onchange={(v) => stored(setAutoEmpty(a.id, v, a.junk_days ?? 0))} options={AUTO_EMPTY} />
+                  </label>
+                  <label>Junk automatisch leeren
+                    <Select value={a.junk_days ?? 0} onchange={(v) => stored(setAutoEmpty(a.id, a.trash_days ?? 0, v))} options={AUTO_EMPTY} />
+                  </label>
+                </div>
+                <p class="hint">Mails, die länger in diesem Ordner liegen, löscht Briefkarsten beim Abgleich endgültig, auch auf dem Server. Gezählt wird ab dem Einschalten oder ab dem Tag, an dem die Mail dort auftaucht, nicht ab ihrem Datum.</p>
+              {/if}
               <div class="cache" aria-label="Lokaler Cache">
                 <div class="cache-head">
                   <span>Lokaler Cache</span>
@@ -701,8 +734,11 @@
         <li class="hint">Noch kein Konto eingerichtet.</li>
       {/each}
       </ul>
+      <div class="adds">
       <button class="add" onclick={onadd}><Plus size={16} /> Konto hinzufügen …</button>
       <button class="add" onclick={onpst} disabled={!accounts.length}><Archive size={16} /> Outlook-Datendatei (PST) importieren …</button>
+      <button class="add" onclick={ontakeover}><History size={16} /> Aus dem bisherigen Briefkarsten übernehmen …</button>
+      </div>
       <details class="msapp">
         <summary>Eigene Microsoft-App (Outlook.com, Hotmail, Live)</summary>
         <p class="hint top">Für die Anmeldung mit Microsoft braucht Briefkarsten die Client-ID einer registrierten App.
@@ -783,11 +819,11 @@
   .sig { margin-top: 10px; }
   .name { margin-top: 10px; }
   .name input { width: 100%; }
+  .adds { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
   .add {
-    display: inline-flex; align-items: center; gap: 6px; margin: 12px 0 4px; padding: 7px 12px;
+    display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px;
     border-radius: var(--r-lg); background: var(--soft); font-size: var(--fs-md); font-weight: 600;
   }
-  .add + .add { margin-left: 8px; }
   .add:hover:not(:disabled) { background: var(--accent-soft); }
   .add:disabled { opacity: 0.5; }
   textarea, .name input {

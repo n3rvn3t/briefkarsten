@@ -1,6 +1,7 @@
 // Spalten der Tabellenansicht: welche es gibt, in welcher Reihenfolge sie stehen, welche
 // sichtbar und wie breit sie sind. Gespeichert wird immer die ganze Liste, auch mit den
 // ausgeblendeten Spalten, damit eine wieder eingeschaltete Spalte an ihren alten Platz kommt.
+import { moveBefore } from "./reorder";
 import type { SortBy } from "./sort";
 
 export type ColumnId = "unread" | "from" | "subject" | "preview" | "tags" | "flag" | "importance" | "attachment" | "account" | "folder" | "date";
@@ -71,13 +72,7 @@ export function toggleColumn(list: ColumnState[], id: ColumnId): ColumnState[] {
 
 /** Spalte vor `before` einordnen (`null` = ganz nach hinten). */
 export function moveColumn(list: ColumnState[], id: ColumnId, before: ColumnId | null): ColumnState[] {
-  const col = list.find((c) => c.id === id);
-  if (!col || id === before) return list;
-  const rest = list.filter((c) => c.id !== id);
-  const at = before === null ? rest.length : rest.findIndex((c) => c.id === before);
-  if (at < 0) return list;
-  rest.splice(at, 0, col);
-  return rest;
+  return moveBefore(list, id, before, (c) => c.id);
 }
 
 /** Spalte in der sichtbaren Reihenfolge um einen Platz nach links oder rechts schieben. */

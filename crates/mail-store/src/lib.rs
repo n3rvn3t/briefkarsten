@@ -134,6 +134,13 @@ CREATE TRIGGER IF NOT EXISTS bodies_gone AFTER DELETE ON bodies BEGIN
     DELETE FROM texts WHERE account_id=old.account_id AND folder=old.folder AND id=old.id;
 END;";
 
+/// Seit wann eine Mail in Papierkorb oder Junk liegt, für das automatische Leeren. Das Datum der
+/// Mail selbst taugt dafür nicht: Eine alte Mail, die gerade gelöscht wurde, wäre sofort weg.
+/// `validity` ist die UIDVALIDITY des Ordners; ändert sie sich, zählt alles von vorn. Rein additiv.
+const LYING: &str = "CREATE TABLE IF NOT EXISTS lying (
+    account_id TEXT NOT NULL, folder TEXT NOT NULL, id TEXT NOT NULL, validity INTEGER NOT NULL, since INTEGER NOT NULL,
+    PRIMARY KEY (account_id, folder, id));";
+
 /// Trägt den Text einer Mail in den Volltextindex ein (ersetzt einen früheren Eintrag).
 fn index_text(tx: &Connection, account_id: &str, folder: &str, id: &str, raw: &[u8]) -> Result<()> {
     tx.execute("INSERT OR IGNORE INTO texts (account_id, folder, id) VALUES (?1,?2,?3)", params![account_id, folder, id])?;
@@ -292,6 +299,62 @@ fn openssl_no_atexit() {
     });
 }
 
+/// Pfad als SQLite-URI, damit sich Öffnungsoptionen anhängen lassen.
+fn file_uri(path: &Path, options: &str) -> String {
+    let mut p = path.to_string_lossy().replace('\\', "/");
+    if !p.starts_with('/') {
+        p.insert(0, '/');
+    }
+    let safe: String = p.replace('%', "%25").replace('?', "%3f").replace('#', "%23");
+    format!("file://{safe}?{options}")
+}
+
+/// Öffnet eine fremde Datei nur zum Lesen, ohne sie oder ihr Journal zu verändern. Gibt es ein
+/// gefülltes Journal, ist das andere Programm wohl offen: Dann liest SQLite unter den üblichen
+/// Sperren mit. Sonst gilt die Datei als unveränderlich, und es entstehen keine Hilfsdateien.
+fn open_foreign(path: &Path) -> Result<Connection> {
+    use rusqlite::OpenFlags;
+    openssl_no_atexit();
+    let wal = std::fs::metadata(format!("{}-wal", path.display())).is_ok_and(|m| m.len() > 0);
+    let options = if wal { "mode=ro" } else { "mode=ro&immutable=1" };
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let conn = Connection::open_with_flags(file_uri(path, options), flags)?;
+    conn.busy_timeout(std::time::Duration::from_secs(5))?;
+    Ok(conn)
+}
+
+/// Kopiert eine verschlüsselte Datei samt Journal nach `dest` (gleicher Schlüssel). Die Quelle
+/// wird nur gelesen und darf gerade in Benutzung sein.
+pub fn snapshot(source: &Path, key: &[u8; KEY_LEN], dest: &Path) -> Result<()> {
+    let from = open_foreign(source)?;
+    let mut to = Connection::open(dest)?;
+    for c in [&from, &to] {
+        c.execute_batch(&format!("PRAGMA key = \"x'{}'\";", hex(key)))?;
+    }
+    if from.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0)).is_err() {
+        return Err(StoreError::WrongKey);
+    }
+    let copy = rusqlite::backup::Backup::new(&from, &mut to)?;
+    copy.run_to_completion(2000, std::time::Duration::ZERO, None)?;
+    Ok(())
+}
+
+/// Einzelner Wert aus der Tabelle `kv` einer fremden Datei, ohne sie zu kopieren.
+pub fn foreign_value(source: &Path, key: &[u8; KEY_LEN], name: &str) -> Result<Option<String>> {
+    let conn = open_foreign(source)?;
+    conn.execute_batch(&format!("PRAGMA key = \"x'{}'\";", hex(key)))?;
+    Ok(conn.query_row("SELECT value FROM kv WHERE key=?1", [name], |r| r.get(0)).optional()?)
+}
+
+/// Liest einen Wert aus dem `localStorage` einer WebKitGTK-Ansicht (SQLite, Werte in UTF-16).
+/// Auch hier wird nur gelesen.
+pub fn web_storage_value(path: &Path, key: &str) -> Result<Option<String>> {
+    let raw: Option<Vec<u8>> = open_foreign(path)?
+        .query_row("SELECT CAST(value AS BLOB) FROM ItemTable WHERE key = ?1", [key], |r| r.get(0))
+        .optional()?;
+    Ok(raw.map(|b| String::from_utf16_lossy(&b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>())))
+}
+
 impl Store {
     /// Öffnet (oder erstellt) den verschlüsselten Cache.
     pub fn open(path: &Path, key: &[u8; KEY_LEN]) -> Result<Self> {
@@ -369,6 +432,7 @@ impl Store {
         conn.execute_batch(FAVICONS)?;
         conn.execute_batch(UNREAD_INDEX)?;
         conn.execute_batch(FULLTEXT)?;
+        conn.execute_batch(LYING)?;
         if version < SCHEMA_VERSION {
             conn.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
         }
@@ -875,6 +939,38 @@ impl Store {
         Ok(())
     }
 
+    /// Mails, die seit mindestens `days` Tagen in diesem Ordner liegen. Merkt sich dabei neu
+    /// hinzugekommene mit dem Zeitpunkt `now`; beim ersten Aufruf ist deshalb nie etwas fällig.
+    pub fn lying_since(&mut self, account_id: &str, folder: &str, days: u32, now: i64) -> Result<Vec<String>> {
+        let Some(validity) = self.sync_state(account_id, folder)?.map(|s| s.uid_validity) else { return Ok(Vec::new()) };
+        let tx = self.conn.transaction()?;
+        tx.execute("DELETE FROM lying WHERE account_id=?1 AND folder=?2 AND validity<>?3", params![account_id, folder, validity])?;
+        tx.execute(
+            "INSERT OR IGNORE INTO lying (account_id, folder, id, validity, since) SELECT account_id, folder, id, ?3, ?4 FROM messages WHERE account_id=?1 AND folder=?2",
+            params![account_id, folder, validity, now],
+        )?;
+        let due = tx
+            .prepare("SELECT id FROM lying WHERE account_id=?1 AND folder=?2 AND since<=?3")?
+            .query_map(params![account_id, folder, now - i64::from(days) * 86_400], |r| r.get(0))?
+            .collect::<std::result::Result<_, _>>()?;
+        tx.commit()?;
+        Ok(due)
+    }
+
+    /// Gemerkte Liegezeiten vergessen: die von `ids` oder (`None`) des ganzen Ordners.
+    pub fn forget_lying(&mut self, account_id: &str, folder: &str, ids: Option<&[String]>) -> Result<()> {
+        let Some(ids) = ids else {
+            self.conn.execute("DELETE FROM lying WHERE account_id=?1 AND folder=?2", params![account_id, folder])?;
+            return Ok(());
+        };
+        let tx = self.conn.transaction()?;
+        for id in ids {
+            tx.execute("DELETE FROM lying WHERE account_id=?1 AND folder=?2 AND id=?3", params![account_id, folder, id])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Gesamtzahl eines Ordners sofort anpassen (Entwurf gespeichert oder verworfen), damit
     /// der Zähler „[n]“ nicht bis zum nächsten Abgleich mit dem Server veraltet ist.
     pub fn adjust_total(&mut self, account_id: &str, folder: &str, delta: i64) -> Result<()> {
@@ -975,7 +1071,6 @@ impl Store {
         Ok(())
     }
 
-    /// Entfernt alle Daten eines Kontos.
     /// Übernimmt Kontakte und Termine aus einer anderen verschlüsselten Datei
     /// (früherer gemeinsamer Cache). Nur wenn hier noch keine vorhanden sind,
     /// damit ein zweiter Aufruf nichts verdoppelt.
@@ -1009,6 +1104,32 @@ impl Store {
         })();
         let _ = self.conn.execute_batch("DETACH DATABASE old;");
         res
+    }
+
+    /// Übernimmt Kontakte und Termine aus `other`, die es hier noch nicht gibt: Kontakte nach
+    /// Adresse, Termine nach Kennung oder, ohne Kennung, nach Titel und Zeit. Vorhandenes bleibt,
+    /// wie es ist. Gibt die Zahl neuer Kontakte und Termine zurück.
+    pub fn merge_local(&mut self, other: &Store) -> Result<(usize, usize)> {
+        let mail = |c: &Contact| c.email.trim().to_lowercase();
+        let mut known: std::collections::HashSet<String> = self.contacts()?.iter().map(mail).collect();
+        let (mut contacts, mut events) = (0, 0);
+        for c in other.contacts()? {
+            if known.insert(mail(&c)) {
+                self.save_contact(&Contact { id: 0, ..c })?;
+                contacts += 1;
+            }
+        }
+        let same = |a: &CalEvent, b: &CalEvent| {
+            if a.uid.is_empty() || b.uid.is_empty() { (&a.title, a.start, a.end) == (&b.title, b.start, b.end) } else { a.uid == b.uid }
+        };
+        let have = self.events(i64::MIN, i64::MAX)?;
+        for e in other.events(i64::MIN, i64::MAX)? {
+            if !have.iter().any(|h| same(h, &e)) {
+                self.save_event(&CalEvent { id: 0, ..e })?;
+                events += 1;
+            }
+        }
+        Ok((contacts, events))
     }
 
     /// Inhalt des Caches für ein Konto: Mails, gespeicherte Mailtexte und deren Größe,
@@ -1461,6 +1582,58 @@ mod tests {
         assert!(s.apply_sync(&m.account_id, &m.folder, &sync(true)).unwrap());
         assert!(!s.apply_sync(&m.account_id, &m.folder, &sync(true)).unwrap());
         assert!(s.apply_sync(&m.account_id, &m.folder, &FolderSync::default()).unwrap(), "auf dem Server gelöscht");
+    }
+
+    #[test]
+    fn kopie_laesst_die_quelle_unveraendert() {
+        let dir = std::env::temp_dir().join(format!("bk-kopie #% {}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (src, dest) = (dir.join("alt.db"), dir.join("neu.db"));
+        let contact = |email: &str| Contact { id: 0, name: String::new(), email: email.into(), phone: String::new(), note: String::new() };
+        let mut old = Store::open(&src, &[1; KEY_LEN]).unwrap();
+        old.save_contact(&contact("a@x.de")).unwrap();
+        // Das andere Programm ist offen, der Inhalt steckt noch im Journal.
+        let wal = dir.join("alt.db-wal");
+        let before = (std::fs::read(&src).unwrap(), std::fs::read(&wal).unwrap());
+        assert!(!before.1.is_empty());
+        snapshot(&src, &[1; KEY_LEN], &dest).unwrap();
+        assert_eq!(before, (std::fs::read(&src).unwrap(), std::fs::read(&wal).unwrap()));
+        // Danach geschlossen: Es entsteht auch keine Hilfsdatei.
+        drop(old);
+        let before = std::fs::read(&src).unwrap();
+        assert!(matches!(snapshot(&src, &[2; KEY_LEN], &dir.join("falsch.db")), Err(StoreError::WrongKey)));
+        let second = dir.join("neu2.db");
+        snapshot(&src, &[1; KEY_LEN], &second).unwrap();
+        assert_eq!(std::fs::read(&src).unwrap(), before);
+        assert!(!wal.exists() && !dir.join("alt.db-shm").exists());
+        for copy in [&dest, &second] {
+            assert_eq!(Store::open(copy, &[1; KEY_LEN]).unwrap().contacts().unwrap()[0].email, "a@x.de");
+        }
+        assert!(Connection::open(&dest).unwrap().query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0)).is_err(), "Kopie ist verschlüsselt");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn zusammenfuehren_ohne_doppelte() {
+        let (mut old, mut new) = (Store::in_memory().unwrap(), Store::in_memory().unwrap());
+        let contact = |email: &str, name: &str| Contact { id: 0, name: name.into(), email: email.into(), phone: String::new(), note: String::new() };
+        let event = |uid: &str, title: &str| CalEvent {
+            id: 0, uid: uid.into(), title: title.into(), start: 10, end: 20, all_day: false, location: String::new(),
+            description: String::new(), organizer: String::new(), recurring: false, cancelled: false,
+        };
+        old.save_contact(&contact("A@x.de", "Alt")).unwrap();
+        old.save_contact(&contact("b@x.de", "Berta")).unwrap();
+        for e in [event("u1", "Eins"), event("", "Zwei"), event("", "Drei")] {
+            old.save_event(&e).unwrap();
+        }
+        new.save_contact(&contact("a@x.de", "Neu")).unwrap();
+        new.save_event(&event("u1", "Geändert")).unwrap();
+        new.save_event(&event("", "Zwei")).unwrap();
+        assert_eq!(new.merge_local(&old).unwrap(), (1, 1));
+        assert_eq!(new.merge_local(&old).unwrap(), (0, 0));
+        assert!(new.contacts().unwrap().iter().any(|c| c.name == "Neu"));
+        assert_eq!(new.events(0, 100).unwrap().len(), 3);
     }
 
     #[test]
