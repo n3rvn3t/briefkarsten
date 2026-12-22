@@ -14,16 +14,21 @@ pub trait SecretStore: Send + Sync {
     fn delete(&self, name: &str) -> Result<(), AuthError>;
 }
 
-/// Echter Schlüsselbund über das Crate `keyring`.
+/// Echter Schlüsselbund über das Crate `keyring`. Lange Werte werden in Teile zerlegt
+/// (siehe [`set_chunked`]), weil die Windows-Anmeldeinformationsverwaltung nur 2560 Bytes
+/// je Eintrag annimmt und Refresh-Tokens von Microsoft länger sein können.
 pub struct OsKeyring;
 
-impl OsKeyring {
+/// Einzelne Einträge im Schlüsselbund, ohne Zerlegen.
+struct RawKeyring;
+
+impl RawKeyring {
     fn entry(name: &str) -> Result<keyring::Entry, AuthError> {
         keyring::Entry::new(SERVICE, name).map_err(|e| AuthError::Keyring(e.to_string()))
     }
 }
 
-impl SecretStore for OsKeyring {
+impl SecretStore for RawKeyring {
     fn get(&self, name: &str) -> Result<Option<String>, AuthError> {
         match Self::entry(name)?.get_password() {
             Ok(v) => Ok(Some(v)),
@@ -42,6 +47,81 @@ impl SecretStore for OsKeyring {
             Err(e) => Err(AuthError::Keyring(e.to_string())),
         }
     }
+}
+
+impl SecretStore for OsKeyring {
+    fn get(&self, name: &str) -> Result<Option<String>, AuthError> {
+        get_chunked(&RawKeyring, name)
+    }
+    fn set(&self, name: &str, value: &str) -> Result<(), AuthError> {
+        set_chunked(&RawKeyring, name, value)
+    }
+    fn delete(&self, name: &str) -> Result<(), AuthError> {
+        delete_chunked(&RawKeyring, name)
+    }
+}
+
+/// Höchstzahl Zeichen je Eintrag. Windows speichert UTF-16 und erlaubt 2560 Bytes, also
+/// 1280 Zeichen; mit Abstand darunter bleiben auch Werte mit Sonderzeichen sicher.
+const CHUNK_CHARS: usize = 1000;
+/// Inhalt des Haupteintrags, wenn der Wert in Teilen liegt: `bk-chunks:<Anzahl>`.
+const CHUNK_MARK: &str = "bk-chunks:";
+
+fn chunk_name(name: &str, i: usize) -> String {
+    format!("{name}#part{i}")
+}
+
+fn chunk_count(main: Option<&str>) -> usize {
+    main.and_then(|v| v.strip_prefix(CHUNK_MARK)).and_then(|n| n.parse().ok()).unwrap_or(0)
+}
+
+/// Speichert einen Wert; ist er länger als [`CHUNK_CHARS`], in mehreren Einträgen
+/// `name#part0`, `name#part1` … und im Haupteintrag nur die Anzahl der Teile.
+fn set_chunked(raw: &dyn SecretStore, name: &str, value: &str) -> Result<(), AuthError> {
+    let old = chunk_count(raw.get(name).ok().flatten().as_deref());
+    let chars: Vec<char> = value.chars().collect();
+    let parts: Vec<String> = if chars.len() > CHUNK_CHARS && !value.starts_with(CHUNK_MARK) {
+        chars.chunks(CHUNK_CHARS).map(|c| c.iter().collect()).collect()
+    } else {
+        Vec::new()
+    };
+    for (i, part) in parts.iter().enumerate() {
+        raw.set(&chunk_name(name, i), part)?;
+    }
+    if parts.is_empty() {
+        raw.set(name, value)?;
+    } else {
+        raw.set(name, &format!("{CHUNK_MARK}{}", parts.len()))?;
+    }
+    // Übrige Teile eines früheren, längeren Werts aufräumen.
+    for i in parts.len()..old {
+        raw.delete(&chunk_name(name, i))?;
+    }
+    Ok(())
+}
+
+fn get_chunked(raw: &dyn SecretStore, name: &str) -> Result<Option<String>, AuthError> {
+    let Some(main) = raw.get(name)? else { return Ok(None) };
+    let n = chunk_count(Some(&main));
+    if n == 0 {
+        return Ok(Some(main));
+    }
+    let mut value = String::new();
+    for i in 0..n {
+        match raw.get(&chunk_name(name, i))? {
+            Some(part) => value.push_str(&part),
+            None => return Err(AuthError::Keyring(format!("Teil {} von {n} fehlt im Schlüsselbund", i + 1))),
+        }
+    }
+    Ok(Some(value))
+}
+
+fn delete_chunked(raw: &dyn SecretStore, name: &str) -> Result<(), AuthError> {
+    let n = chunk_count(raw.get(name).ok().flatten().as_deref());
+    for i in 0..n {
+        raw.delete(&chunk_name(name, i))?;
+    }
+    raw.delete(name)
 }
 
 /// Flüchtiger Speicher für Tests.
@@ -149,5 +229,51 @@ mod tests {
         assert_eq!(load_password(&s, "a1").unwrap().as_deref(), Some("geheim"));
         forget_account(&s, "a1").unwrap();
         assert_eq!(load_password(&s, "a1").unwrap(), None);
+    }
+
+    /// Speicher, der wie Windows zu lange Einträge ablehnt.
+    #[derive(Default)]
+    struct Limited(MemoryStore);
+    impl SecretStore for Limited {
+        fn get(&self, name: &str) -> Result<Option<String>, AuthError> {
+            self.0.get(name)
+        }
+        fn set(&self, name: &str, value: &str) -> Result<(), AuthError> {
+            if value.encode_utf16().count() * 2 > 2560 {
+                return Err(AuthError::Keyring("zu lang".into()));
+            }
+            self.0.set(name, value)
+        }
+        fn delete(&self, name: &str) -> Result<(), AuthError> {
+            self.0.delete(name)
+        }
+    }
+
+    #[test]
+    fn long_values_are_split_and_cleaned_up() {
+        let raw = Limited::default();
+        let long: String = (0..3500).map(|i| char::from(b'a' + (i % 26) as u8)).collect();
+        set_chunked(&raw, "t", &long).unwrap();
+        assert_eq!(raw.get("t").unwrap().as_deref(), Some("bk-chunks:4"));
+        assert_eq!(get_chunked(&raw, "t").unwrap().as_deref(), Some(long.as_str()));
+
+        // Kürzerer Wert danach: alte Teile verschwinden.
+        set_chunked(&raw, "t", "kurz").unwrap();
+        assert_eq!(get_chunked(&raw, "t").unwrap().as_deref(), Some("kurz"));
+        assert_eq!(raw.get("t#part0").unwrap(), None);
+        assert_eq!(raw.get("t#part3").unwrap(), None);
+
+        set_chunked(&raw, "t", &long).unwrap();
+        delete_chunked(&raw, "t").unwrap();
+        assert_eq!(get_chunked(&raw, "t").unwrap(), None);
+        assert_eq!(raw.get("t#part1").unwrap(), None);
+    }
+
+    #[test]
+    fn short_values_stay_in_one_entry() {
+        let raw = Limited::default();
+        set_chunked(&raw, "p", "geheim").unwrap();
+        assert_eq!(raw.get("p").unwrap().as_deref(), Some("geheim"));
+        assert_eq!(raw.get("p#part0").unwrap(), None);
     }
 }

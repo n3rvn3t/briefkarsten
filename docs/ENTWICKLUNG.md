@@ -129,6 +129,8 @@ Die Online-Linkprüfung testet Normalisierung, Varianten (Beispiele aus Googles 
 Auswerten der Antwort in `crates/mail-auth/src/safebrowsing.rs`, den Zwischenspeicher der
 Oberfläche in `ui/src/lib/safebrowsing.test.ts`; eine echte Abfrage an Google läuft in den
 Tests nicht.
+Das Zerlegen langer Werte im Schlüsselbund prüft `crates/mail-auth/src/secrets.rs` mit einem
+Speicher, der wie Windows Einträge über 2560 Bytes ablehnt.
 
 Die Phishing-Prüfung hat eigene Tests in `crates/mail-core/src/phishing.rs`,
 der Favicon-Cache in `src-tauri/src/favicons.rs`, das Absenderbild der

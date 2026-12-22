@@ -279,6 +279,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 .rowpick[aria-checked="true"] { color: var(--accent); }
 .row:hover .rowpick, .row.picking .rowpick { display: flex; }
+/* Avatar unter dem Kästchen ausblenden: Zwei gleich große Kreise übereinander lassen an der
+   geglätteten Kante die Farbe des unteren durchscheinen, das wirkt pixelig. */
+.row:hover .pickwrap > .avatar, .row.picking .pickwrap > .avatar { visibility: hidden; }
 .rowpick:hover { color: var(--accent); }
 .bulk { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: clamp(16px, 12vh, 160px); padding: 0 24px; color: var(--muted); text-align: center; }
 .bulk h2 { margin: 0; font-size: var(--fs-xl); font-weight: 600; color: var(--text); }

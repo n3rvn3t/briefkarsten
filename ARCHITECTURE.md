@@ -158,7 +158,8 @@ Knöpfe in Knopfgruppen (Lesebereich, Schnellfilter, Kategorien, Kalender-Ansich
 Menü-Editor, Kontaktauswahl) überall gleich aus: zarte Akzentfläche `--sel-bg` mit Akzentschrift.
 Der gewählte Reiter der Einstellungen gleicht dem gewählten Ordner (Karte mit kurzem
 Akzentbalken). Der Ring in der Kontofarbe um Avatare in „Alle Posteingänge“ ist 2 Pixel breit
-und deckend, Logos haben ganzzahlige Größen, damit sie bei Windows-Skalierung mittig und
+und deckend. Beim Überfahren verschwindet der Avatar unter dem Auswahlkästchen ganz, statt
+am Rand durchzuscheinen. Logos haben ganzzahlige Größen, damit sie bei Windows-Skalierung mittig und
 scharf bleiben. Meldet der
 Command `gpu_active`, dass die Hardwarebeschleunigung aus ist, setzt `main.ts`
 `data-motion="off"` am Wurzelelement; dann sind alle Animationen und Übergänge aus, weil
@@ -536,7 +537,9 @@ Task-Manager oben.
 - **Zugangsdaten** (Passwörter, OAuth-Refresh-Tokens) liegen im Schlüsselbund
   des Betriebssystems (Windows-Anmeldeinformationsverwaltung, unter Linux Secret
   Service wie GNOME Keyring/KWallet) oder im Tresor mit Master-Passwort (siehe
-  oben). Nie in Konfigurationsdateien.
+  oben). Nie in Konfigurationsdateien. Seit 0.3.7 zerlegt `OsKeyring` Werte über 1000
+  Zeichen in Teile (`<name>#part0` …, Haupteintrag `bk-chunks:<Anzahl>`), weil Windows nur
+  2560 Bytes je Eintrag annimmt und Refresh-Tokens von Microsoft länger sein können.
 - **Lokaler Cache** (Mailliste, Mailinhalte, Ordner, Postausgang, Regeln) liegt je
   Konto in einer mit **SQLCipher** komplett verschlüsselten SQLite-Datei
   (AES-256-CBC mit HMAC-SHA512 je Seite), Kontakte und Kalender in `local.db`.
