@@ -279,6 +279,6 @@
   .row-buttons { display: flex; gap: 8px; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
   .actions button { padding: 6px 14px; border-radius: var(--r-sm); border: 1px solid var(--border); }
-  .actions .primary { background: var(--accent-base); color: #fff; border-color: var(--accent-base); }
+  .actions .primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
   button:disabled { opacity: 0.6; cursor: default; }
 </style>

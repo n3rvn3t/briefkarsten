@@ -77,10 +77,13 @@
 ></div>
 
 <style>
+  /* Liegt im Abstand zwischen zwei Tafeln; beim Zeigen erscheint in der Mitte eine feine Linie. */
   .splitter {
-    position: relative; z-index: 2; width: 5px; margin: 0 -2px; cursor: col-resize;
-    background: transparent; touch-action: none; flex: none;
+    position: relative; z-index: 2; flex: none; width: var(--split); margin: 0 var(--split-m); cursor: col-resize;
+    touch-action: none; outline: none;
   }
-  .splitter.vertical { width: auto; height: 5px; margin: -2px 0; cursor: row-resize; }
-  .splitter:hover, .splitter:focus-visible, .splitter:active { background: var(--accent); outline: none; }
+  .splitter::after { content: ""; position: absolute; left: calc(50% - 1.5px); top: 24px; bottom: 24px; width: 3px; border-radius: 2px; background: transparent; }
+  .splitter.vertical { width: auto; height: var(--split); margin: var(--split-m) 0; cursor: row-resize; }
+  .splitter.vertical::after { left: 24px; right: 24px; top: calc(50% - 1.5px); bottom: auto; width: auto; height: 3px; }
+  .splitter:hover::after, .splitter:focus-visible::after, .splitter:active::after { background: var(--accent); }
 </style>

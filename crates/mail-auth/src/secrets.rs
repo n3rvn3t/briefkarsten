@@ -4,7 +4,9 @@ use crate::AuthError;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-const SERVICE: &str = "Briefkarsten";
+/// Eigener Eintrag im Schlüsselbund, getrennt vom bisherigen Briefkarsten: Beide Programme
+/// laufen nebeneinander und dürfen sich weder Zugangsdaten noch Cache-Schlüssel teilen.
+const SERVICE: &str = "Briefkarsten Neu";
 pub const CACHE_KEY_LEN: usize = 32;
 
 /// Abstraktion, damit Tests ohne echten Schlüsselbund laufen.

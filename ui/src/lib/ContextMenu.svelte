@@ -149,8 +149,8 @@
 
 <style>
   .ctx {
-    position: fixed; z-index: 30; min-width: 230px; padding: 4px;
-    background: var(--pane); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-lg);
+    position: fixed; z-index: 30; min-width: 230px; width: max-content; max-width: calc(100vw - 8px); padding: 5px; white-space: nowrap;
+    background: var(--pane); color: var(--text); border-radius: var(--r-lg);
     box-shadow: var(--shadow-pop); display: flex; flex-direction: column; outline: none;
   }
   button {
@@ -168,7 +168,7 @@
   .swatch { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
   .flyout {
     position: absolute; left: calc(100% + 2px); top: -5px; min-width: 170px; padding: 4px; white-space: nowrap;
-    background: var(--pane); border: 1px solid var(--border); border-radius: var(--r-lg);
+    background: var(--pane); border-radius: var(--r-lg);
     box-shadow: var(--shadow-pop); display: flex; flex-direction: column;
   }
   .flyout.flip { left: auto; right: calc(100% + 2px); }

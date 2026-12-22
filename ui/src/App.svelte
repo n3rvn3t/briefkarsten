@@ -10,9 +10,20 @@
   import SecretsDialog from "./lib/SecretsDialog.svelte";
   import Avatar from "./lib/Avatar.svelte";
   import Composer from "./lib/Composer.svelte";
-  import { initCompose, initFromDraft, type ComposeInit, type ComposeMode } from "./lib/compose";
+  import { initCompose, initFromDraft, parseAddresses, type ComposeInit, type ComposeMode } from "./lib/compose";
   import { isRisky } from "./lib/attachments";
-  import SettingsDialog from "./lib/SettingsDialog.svelte";
+  import SettingsView from "./lib/SettingsView.svelte";
+  import Popover from "./lib/Popover.svelte";
+  import ColumnList from "./lib/ColumnList.svelte";
+  import TableHead from "./lib/TableHead.svelte";
+  import DayColumn from "./lib/DayColumn.svelte";
+  import { gridTemplate, minTableWidth, showsTable, visibleColumns, type ColumnId } from "./lib/columns";
+  import Pencil from "@lucide/svelte/icons/pencil";
+  import PanelLeft from "@lucide/svelte/icons/panel-left";
+  import PanelRight from "@lucide/svelte/icons/panel-right";
+  import LayoutPanelLeft from "@lucide/svelte/icons/layout-panel-left";
+  import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
+  import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import QuitDialog from "./lib/QuitDialog.svelte";
   import { detachedComposers, openComposerCount, quitQuestion, saveDetached, saveOpenComposers } from "./lib/quit";
   import UpdateBar from "./lib/UpdateBar.svelte";
@@ -21,25 +32,16 @@
   import Splitter from "./lib/Splitter.svelte";
   import { arrange, autoRoot, collapseEnd, collapseTree, decodeUtf7, ROLE_NAMES } from "./lib/folders";
   import {
-    accountColor, accountTint, ACCENTS, applyAppearance, folderColor, folderCountMode, folderHidden, moveFolderSettings, RIBBON_ITEMS, save,
-    setActiveAccount, setFolderColor, setFolderCountMode, setFolderHidden, settings, type Accent, type RibbonId,
+    accountTint, ACCENTS, ACTIONS, applyAppearance, folderColor, folderCountMode, folderHidden, initHiddenFolders, moveFolderSettings, save,
+    setActiveAccount, setFolderColor, setFolderCountMode, setFolderHidden, settings, type Accent, type ActionId, type ReadingPane,
   } from "./lib/settings.svelte";
   import * as api from "./lib/api";
-  import MenuIcon from "@lucide/svelte/icons/menu";
-  import UserPlus from "@lucide/svelte/icons/user-plus";
   import UserX from "@lucide/svelte/icons/user-x";
   import MailX from "@lucide/svelte/icons/mail-x";
-  import SettingsIcon from "@lucide/svelte/icons/settings";
-  import Palette from "@lucide/svelte/icons/palette";
-  import Power from "@lucide/svelte/icons/power";
-  import MailPlus from "@lucide/svelte/icons/mail-plus";
   import Reply from "@lucide/svelte/icons/reply";
   import ReplyAll from "@lucide/svelte/icons/reply-all";
   import Forward from "@lucide/svelte/icons/forward";
-  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Search from "@lucide/svelte/icons/search";
-  import ArrowDownWideNarrow from "@lucide/svelte/icons/arrow-down-wide-narrow";
-  import ArrowUpNarrowWide from "@lucide/svelte/icons/arrow-up-narrow-wide";
   import { SeenOnLeave } from "./lib/seen";
   import { SORT_OPTIONS, defaultAsc, directionLabels, groupMessages, sortMessages, threadMessages, type SortBy, QUICK_FILTERS, quickFilter, categoryFilter, type QuickFilter } from "./lib/sort";
   import Inbox from "@lucide/svelte/icons/inbox";
@@ -56,7 +58,6 @@
   import X from "@lucide/svelte/icons/x";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import Mail from "@lucide/svelte/icons/mail";
-  import Mails from "@lucide/svelte/icons/mails";
   import Download from "@lucide/svelte/icons/download";
   import FolderOpen from "@lucide/svelte/icons/folder-open";
   import ImageIcon from "@lucide/svelte/icons/image";
@@ -81,11 +82,12 @@
   import { replyReminderOptions, snoozeOptions } from "./lib/snooze";
   import { matches, parseQuery } from "./lib/search";
   import { imagesTrusted, MAIL_ZOOM, signsReplies, trustImages } from "./lib/settings.svelte";
-  import { groupOf, menuConf, type MenuId } from "./lib/menus";
+  import { groupOf, menuConf, menuDef, type MenuId } from "./lib/menus";
   import Minus from "@lucide/svelte/icons/minus";
   import ZoomIn from "@lucide/svelte/icons/zoom-in";
   import { fly } from "svelte/transition";
   import Plus from "@lucide/svelte/icons/plus";
+  import FlagOff from "@lucide/svelte/icons/flag-off";
   import FolderInput from "@lucide/svelte/icons/folder-input";
   import Copy from "@lucide/svelte/icons/copy";
   import ContactsIcon from "@lucide/svelte/icons/contact-round";
@@ -107,10 +109,7 @@
   import FolderTree from "@lucide/svelte/icons/folder-tree";
   import FolderX from "@lucide/svelte/icons/folder-x";
   import RotateCw from "@lucide/svelte/icons/rotate-cw";
-  import GripVertical from "@lucide/svelte/icons/grip-vertical";
   import ShieldAlert from "@lucide/svelte/icons/shield-alert";
-  import ChevronsLeft from "@lucide/svelte/icons/chevrons-left";
-  import ChevronsRight from "@lucide/svelte/icons/chevrons-right";
   import Printer from "@lucide/svelte/icons/printer";
   import Sun from "@lucide/svelte/icons/sun";
   import Moon from "@lucide/svelte/icons/moon";
@@ -184,7 +183,6 @@
   let searchField: HTMLInputElement | undefined = $state();
   let syncing = $state(false);
   let compose = $state<ComposeInit | null>(null);
-  let menuOpen = $state(false);
   // PST-Import: Dialog offen (mit vorgewähltem Konto) und laufende Importe.
   let pstDialog = $state<{ account?: string } | null>(null);
   let pstRunning = $state(0);
@@ -192,7 +190,7 @@
   async function startPstImport(accountId: string, file: api.PstChosen) {
     pstDialog = null;
     pstRunning++;
-    notice = `Import von „${file.name}“ läuft. Den Fortschritt zeigt der Kringel oben rechts neben der Suche.`;
+    notice = `Import von „${file.name}“ läuft. Den Fortschritt zeigt die Statuszeile unten in der Ordnerleiste.`;
     try {
       const r = await api.importPst(accountId);
       const where = folderName(accountId, r.folder);
@@ -209,15 +207,41 @@
   let game = $state(false);
   const secret = secretWatcher(() => (game = true));
   let composeKey = $state(0);
-  let settingsTab = $state<"general" | "appearance" | "ribbon" | "privacy" | "accounts" | "rules" | "categories" | null>(null);
+  let settingsTab = $state<"general" | "appearance" | "menus" | "privacy" | "accounts" | "rules" | "categories" | null>(null);
   // Vollansicht: Nachricht oder Editor über Liste und Lesebereich.
   let fullView = $state(false);
 
   applyAppearance();
-  const paneOff = $derived(settings.readingPane === "off");
+  // Rechts neben der Liste braucht der Lesebereich Platz. In schmalen Fenstern öffnet sich die
+  // Mail stattdessen über der Liste, ohne die Einstellung zu ändern.
+  let stageW = $state(1200);
+  let winW = $state(window.innerWidth);
+  const NARROW = 1020;
+  const pane = $derived<ReadingPane>(settings.readingPane === "right" && stageW < 720 ? "off" : settings.readingPane);
+  const paneOff = $derived(pane === "off");
+  // Wird das Fenster beim Lesen oder Schreiben zu schmal, bleibt die Mail offen im Vordergrund.
+  // Wird es wieder breiter, kehrt sie in den Lesebereich zurück.
+  $effect(() => { const off = paneOff; untrack(() => { if (!off) fullView = false; else if (compose || (open && settings.readingPane !== "off")) fullView = true; }); });
+  /** Breite der Liste neben dem Lesebereich; lässt ihm immer mindestens 400 Pixel. */
+  const listW = $derived(Math.max(260, Math.min(settings.listWidth, stageW - 400)));
 
   // Bereich: Mail oder Kontakte (unten in der Ordnerleiste umschaltbar).
   let view = $state<"mail" | "contacts" | "calendar">("mail");
+
+  /** Kalender, Kontakte oder Einstellungen liegen über der Mailansicht. */
+  const covered = $derived(view !== "mail" || !!settingsTab);
+  function showView(v: typeof view) {
+    settingsTab = null;
+    view = v;
+  }
+
+  /** Überschrift des Editors: „Antwort an Anna Müller“ statt nur „Neue Mail“. */
+  function composeTitle(c: ComposeInit): string {
+    if (/^\s*(wg|fwd?):/i.test(c.subject)) return "Weiterleitung";
+    if (!c.inReplyTo) return "Neue Mail";
+    const { ok } = parseAddresses(c.to);
+    return ok.length ? `Antwort an ${ok[0].name ?? ok[0].email}${ok.length > 1 ? ` und ${ok.length - 1} weitere` : ""}` : "Antwort";
+  }
 
   /** Termin aus einer Einladung in den Kalender übernehmen. */
   async function takeInvite(ev: CalEvent) {
@@ -231,13 +255,13 @@
 
   /** Neue Mail an `to` (aus den Kontakten). */
   function writeTo(to: string) {
-    view = "mail";
+    showView("mail");
     startCompose("new");
     if (compose) compose = { ...compose, to };
   }
 
   async function startCompose(mode: ComposeMode) {
-    view = "mail";
+    showView("mail");
     const accountId = (mode === "new" ? current?.account : open?.summary.account_id) ?? accounts[0]?.id;
     if (!accountId) return;
     const signature = mode === "new" || signsReplies(settings, accountId) ? settings.signatures[accountId] ?? null : null;
@@ -491,7 +515,7 @@
   }
   $effect(() => {
     // Abhängigkeiten: alles, was die Position des aktiven Ordners ändern kann.
-    void [current?.account, current?.folder, unified, rail, accounts.length, settings.collapsed.length, settings.folderWidth, JSON.stringify(settings.hiddenFolders), settings.moreOpen.length, JSON.stringify(settings.closedFolders), ...Object.values(folders).map((l) => l?.length)];
+    void [current?.account, current?.folder, unified, rail, accounts.length, settings.collapsed.length, settings.folderWidth, JSON.stringify(settings.hiddenFolders), settings.moreOpen.length, settings.density, JSON.stringify(settings.closedFolders), ...Object.values(folders).map((l) => l?.length)];
     placeMarker();
   });
   $effect(() => {
@@ -519,9 +543,7 @@
   }
 
   let quick = $state<QuickFilter>("all");
-  let sortMenu = $state(false);
   let catFilter = $state<string[]>([]);
-  let catMenu = $state(false);
   // Gelöschte oder umbenannte Tags fallen aus der Auswahl heraus.
   const activeCats = $derived(catFilter.filter((k) => settings.categories.some((c) => c.keyword === k)));
   const filtered = $derived(categoryFilter(quickFilter(visible, quick), activeCats));
@@ -547,6 +569,11 @@
   let rowsEl = $state<HTMLElement | null>(null);
   let listScrollTop = $state(0);
   let listView = $state(900);
+  let rowsW = $state(0);
+  // Tabelle oder Karten: fest eingestellt oder nach der Breite der Liste.
+  const table = $derived(showsTable(settings.listMode, rowsW));
+  const cols = $derived(visibleColumns(settings.columns, { unified, results: !!results, accounts: accounts.length }));
+  $effect(() => { void table; untrack(() => (blockHeights = {})); });
   /** Abstand der ersten Zeile vom Anfang des scrollbaren Bereichs (Suchleiste, Sortierung …). */
   let rowsTop = $state(0);
   let blockHeights = $state<Record<number, number>>({});
@@ -564,6 +591,7 @@
     if (!listEl) return;
     listScrollTop = listEl.scrollTop;
     listView = listEl.clientHeight;
+    rowsW = listEl.clientWidth;
     if (rowsEl) rowsTop = rowsEl.getBoundingClientRect().top - listEl.getBoundingClientRect().top + listEl.scrollTop;
   }
   $effect(() => {
@@ -588,7 +616,7 @@
   }
   /** Zeile zu einer Mail sichtbar machen, auch wenn ihr Block gerade nicht gerendert ist. */
   async function revealRow(key: string): Promise<HTMLElement | null> {
-    const find = () => document.querySelector<HTMLElement>(`.list .row[data-key="${CSS.escape(key)}"]`);
+    const find = () => document.querySelector<HTMLElement>(`.rows .row[data-key="${CSS.escape(key)}"]`);
     let row = find();
     if (!row && listEl) {
       const i = flat.findIndex((x) => x.key === key);
@@ -619,6 +647,14 @@
     if (by === settings.sortBy) return;
     settings.sortBy = by;
     settings.sortAsc = defaultAsc(by);
+    save();
+  }
+
+  /** Klick auf einen Spaltenkopf: danach sortieren, beim zweiten Klick andersherum. */
+  function sortColumn(by: SortBy) {
+    if (by !== settings.sortBy) return setSort(by);
+    settings.sortAsc = !settings.sortAsc;
+    save();
   }
 
   function shortDate(iso: string): string {
@@ -634,6 +670,7 @@
     const list = await api.listFolders(accountId);
     if (seq !== folderSeq[accountId]) return;
     folders[accountId] = list;
+    if (list.length) initHiddenFolders(accountId, list.filter((f) => f.role === "junk" || f.role === "trash" || (f.role === "other" && f.name === SNOOZE_FOLDER)).map((f) => f.path));
     if (!current && !unified) {
       const inbox = folders[accountId].find((f) => f.role === "inbox");
       if (inbox) await selectFolder(accountId, inbox.path);
@@ -767,7 +804,7 @@
   };
   const recipientLine = (m: MessageSummary) => {
     const names = (m.to ?? []).map((a) => a.name ?? a.email);
-    return `An: ${names.slice(0, 2).join(", ")}${names.length > 2 ? ` +${names.length - 2}` : ""}`;
+    return `${names.slice(0, 2).join(", ")}${names.length > 2 ? ` +${names.length - 2}` : ""}`;
   };
 
   const folderName = (account: string, path: string) => {
@@ -810,7 +847,7 @@
   }
 
   async function selectUnified() {
-    view = "mail";
+    showView("mail");
     clearChecked();
     results = null;
     listLimit = 200;
@@ -858,7 +895,8 @@
   $effect(() => { api.setUnread(freshMail).catch(() => {}); });
 
   async function selectFolder(account: string, folder: string) {
-    view = "mail";
+    // Nicht beim ersten Laden im Hintergrund die Einstellungen schließen.
+    if (current || unified) showView("mail");
     clearChecked();
     results = null;
     listLimit = 200;
@@ -1329,7 +1367,7 @@
   }
 
   // ----- Kontextmenüs, Ordnerauswahl, Eingabedialoge -----
-  let ctx = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  let ctx = $state<{ x: number; y: number; items: (MenuItem | "sep")[] } | null>(null);
   let picker = $state<{
     title: string; account: string; exclude: string[]; allowTop: boolean; action: string; onpick: (p: string | null) => void;
   } | null>(null);
@@ -1363,19 +1401,14 @@
     if (open && keyOf(open.summary) === keyOf(m)) await printMessage(open).catch(show);
   }
 
-  async function mailMenu(e: MouseEvent, m: MessageSummary) {
-    e.preventDefault();
-    if (isOutbox(m)) return;
-    const at = { x: e.clientX, y: e.clientY };
-    if (multi && checkedSet.has(keyOf(m))) return bulkMenu(at, checkedMsgs);
-    clearChecked();
-    if (selectedId !== keyOf(m)) selectMessage(m);
+  /** Alle Befehle für eine Mail, für das Rechtsklickmenü und „Mehr“ im Lesebereich. */
+  function mailItems(m: MessageSummary): Record<string, MenuItem> {
     const isJunk = m.folder === junkPath(m.account_id);
     const reply = (mode: ComposeMode) => async () => {
       await selectMessage(m);
       startCompose(mode);
     };
-    const defs: Record<string, MenuItem> = {
+    return {
       reply: { label: "Antworten", icon: Reply, action: reply("reply") },
       replyAll: { label: "Allen antworten", icon: ReplyAll, action: reply("reply_all") },
       forward: { label: "Weiterleiten", icon: Forward, action: reply("forward") },
@@ -1396,9 +1429,37 @@
       block: { label: "Absender blockieren …", icon: UserX, action: () => blockSender(m), disabled: isOutbox(m) || !m.from.email },
       delete: { label: "Löschen", icon: Trash2, action: () => remove(m), danger: true, hint: "Entf" },
     };
+  }
+
+  async function mailMenu(e: MouseEvent, m: MessageSummary) {
+    e.preventDefault();
+    if (isOutbox(m)) return;
+    const at = { x: e.clientX, y: e.clientY };
+    if (multi && checkedSet.has(keyOf(m))) return bulkMenu(at, checkedMsgs);
+    clearChecked();
+    if (selectedId !== keyOf(m)) selectMessage(m);
+    const defs = mailItems(m);
     const order = menuConf(settings.menus, "context").items;
     if (!order.length) return;
     ctx = { ...at, items: order.flatMap((id, i): (MenuItem | "sep")[] => (sepBefore("context", order, i) ? ["sep", defs[id]] : [defs[id]])) };
+  }
+
+  /** „Mehr“ im Lesebereich: alles, was dort nicht schon als Knopf steht. */
+  function moreMenu(e: MouseEvent, m: MessageSummary) {
+    const defs = mailItems(m);
+    const shown = new Set(readerMenu.items);
+    // Der Knopf „Antworten“ hat die beiden anderen Antworten schon in seinem Pfeil.
+    if (shown.has("reply")) { shown.add("replyAll"); shown.add("forward"); }
+    const items: (MenuItem | "sep")[] = [];
+    let last = 0;
+    for (const { id, group } of menuDef("context").items) {
+      if (shown.has(id)) continue;
+      if (items.length && group !== last) items.push("sep");
+      last = group;
+      items.push(defs[id]);
+    }
+    if (showMailTheme && !shown.has("mailTheme")) items.push("sep", { label: openLight ? "Mail dunkel anzeigen" : "Mail hell anzeigen", icon: openLight ? Moon : Sun, action: toggleMailLight });
+    menuBelow(e, items);
   }
 
   const parentOf = (f: Folder) => {
@@ -1560,19 +1621,6 @@
     if (unified || (current?.account === account && current.folder === path)) await loadMessages().catch(show);
   }
 
-  function quickMenu(e: MouseEvent) {
-    e.preventDefault();
-    const set = (icons: boolean) => { settings.quickIcons = icons; save(); };
-    ctx = {
-      x: e.clientX,
-      y: e.clientY,
-      items: [
-        { label: "Filter als Text", icon: settings.quickIcons ? undefined : Check, action: () => set(false), checked: !settings.quickIcons },
-        { label: "Filter als Symbole", icon: settings.quickIcons ? Check : undefined, action: () => set(true), checked: settings.quickIcons },
-      ],
-    };
-  }
-
   function accountMenu(e: MouseEvent, a: Account) {
     e.preventDefault();
     // Oberste Ebene, nicht im Stammordner: Gmail erlaubt unter [Gmail] keine eigenen Ordner.
@@ -1622,13 +1670,27 @@
   }
 
   // ----- Ordnerleiste einklappen: schmale Leiste mit Ordner-Symbolen -----
-  const RAIL = 56;
-  const rail = $derived(settings.foldersCollapsed);
+  const RAIL = 48;
+  // In schmalen Fenstern klappt die Leiste von selbst ein; aufklappen geht dort nur vorübergehend.
+  let railOpen = $state(false);
+  const narrow = $derived(winW < NARROW);
+  const rail = $derived(settings.foldersCollapsed || (narrow && !railOpen));
+  $effect(() => { if (!narrow) railOpen = false; });
   function setRail(on: boolean) {
+    railOpen = !on;
+    if (narrow && !settings.foldersCollapsed) return;
     settings.foldersCollapsed = on;
-    if (!on && settings.folderWidth < 150) settings.folderWidth = 230;
+    if (!on && settings.folderWidth < 180) settings.folderWidth = 220;
     save();
   }
+  /** Klick auf ein Konto: breit klappt es auf und zu, schmal öffnet es den Posteingang. */
+  function openAccount(id: string) {
+    if (!rail) return toggleAccount(id);
+    const inbox = folders[id]?.find((f) => f.role === "inbox")?.path;
+    if (inbox) selectFolder(id, inbox);
+  }
+  /** Schmal stehen nur die Ordner des angezeigten Kontos in der Leiste. */
+  const railAccount = $derived(unified ? null : (current?.account ?? null));
   // Hinweis-Pfeile, wenn in der schmalen Leiste oben oder unten noch Symbole versteckt sind.
   let railUp = $state(false);
   let railDown = $state(false);
@@ -1638,7 +1700,7 @@
     railDown = folderNav.scrollTop + folderNav.clientHeight < folderNav.scrollHeight - 2;
   }
   $effect(() => {
-    void [rail, accounts.length, ...Object.values(folders).map((l) => l?.length)];
+    void [rail, covered, railAccount, accounts.length, ...Object.values(folders).map((l) => l?.length)];
     if (!folderNav) return;
     const nav = folderNav;
     const ro = new ResizeObserver(() => railScroll());
@@ -1717,10 +1779,10 @@
   // Befehle für das Suchfeld (Strg+F, Strg+K), jedes Mal frisch aus dem aktuellen Zustand gebaut.
   function paletteCommands(): Command[] {
     const cmds: Command[] = [];
-    const shortcuts: Partial<Record<RibbonId, string>> = { delete: "Entf", archive: "Rücktaste", print: "Strg+P" };
-    for (const item of RIBBON_ITEMS) {
+    const shortcuts: Partial<Record<ActionId, string>> = { delete: "Entf", archive: "Rücktaste", print: "Strg+P" };
+    for (const item of ACTIONS) {
       cmds.push({ id: `do:${item.id}`, label: item.label, group: "Befehle", shortcut: shortcuts[item.id],
-        disabled: ribbonDisabled(item.id), run: () => ribbonAction(item.id) });
+        disabled: actionDisabled(item.id), run: () => runAction(item.id) });
     }
     cmds.push({ id: "go:calendar", label: "Kalender", group: "Gehe zu", keywords: "termine", run: () => (view = "calendar") });
     cmds.push({ id: "go:contacts", label: "Kontakte", group: "Gehe zu", keywords: "adressbuch personen", run: () => (view = "contacts") });
@@ -1760,9 +1822,14 @@
       { id: "set:light", label: "Heller Modus", group: "Darstellung", keywords: "hell tag theme", run: theme("light") },
       { id: "set:dark", label: "Dunkler Modus", group: "Darstellung", keywords: "dunkel nacht theme", run: theme("dark") },
       { id: "set:system", label: "Modus wie System", group: "Darstellung", keywords: "theme automatisch", run: theme("system") },
-      { id: "set:general", label: "Allgemeine Einstellungen", group: "Einstellungen", keywords: "benachrichtigungen lesebereich signatur", run: () => (settingsTab = "general") },
-      { id: "set:appearance", label: "Darstellung anpassen", group: "Einstellungen", keywords: "farbe akzent schrift avatare", run: () => (settingsTab = "appearance") },
-      { id: "set:ribbon", label: "Menüs anpassen", group: "Einstellungen", run: () => (settingsTab = "ribbon") },
+      { id: "set:day", label: settings.dayColumn ? "Tagesspalte ausblenden" : "Tagesspalte einblenden", group: "Darstellung", keywords: "kalender termine kontakt spalte", run: toggleDay },
+      { id: "set:auto", label: "Mailliste automatisch", group: "Darstellung", keywords: "ansicht karten tabelle", run: () => setListMode("auto") },
+      { id: "set:cards", label: "Mailliste als Karten", group: "Darstellung", keywords: "ansicht", run: () => setListMode("cards") },
+      { id: "set:table", label: "Mailliste als Tabelle", group: "Darstellung", keywords: "ansicht spalten", run: () => setListMode("table") },
+      { id: "do:quit", label: "Briefkarsten beenden", group: "Befehle", keywords: "schließen ende", run: () => void requestQuit() },
+      { id: "set:general", label: "Allgemeine Einstellungen", group: "Einstellungen", keywords: "benachrichtigungen senden rückgängig updates", run: () => (settingsTab = "general") },
+      { id: "set:appearance", label: "Darstellung anpassen", group: "Einstellungen", keywords: "farbe akzent schrift avatare spalten tabelle karten lesebereich", run: () => (settingsTab = "appearance") },
+      { id: "set:menus", label: "Menüs anpassen", group: "Einstellungen", run: () => (settingsTab = "menus") },
       { id: "set:privacy", label: "Datenschutz", group: "Einstellungen", keywords: "bilder links prüfen safe browsing phishing", run: () => (settingsTab = "privacy") },
       { id: "set:accounts", label: "Konten verwalten", group: "Einstellungen", run: () => (settingsTab = "accounts") },
       { id: "set:categories", label: "Tags verwalten", group: "Einstellungen", keywords: "farbe markierung label schlagwort", run: () => (settingsTab = "categories") },
@@ -1785,9 +1852,12 @@
     if (game) return;
     if (isSearchKey(e)) {
       e.preventDefault();
-      if (!compose && !showDialog && !editAccount && !prompt && !picker && !settingsTab) {
-        searchField?.focus();
-        searchField?.select();
+      if (!compose && !showDialog && !editAccount && !prompt && !picker) {
+        view = "mail";
+        settingsTab = null;
+        fullView = false;
+        clearChecked();
+        void tick().then(() => { searchField?.focus(); searchField?.select(); });
       }
       return;
     }
@@ -1803,7 +1873,7 @@
       return;
     }
     if (!(e.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) secret(e);
-    const busy = compose || settingsTab || showDialog || editAccount || ctx || picker || prompt || view !== "mail";
+    const busy = compose || pop || settingsTab || showDialog || editAccount || ctx || picker || prompt || view !== "mail";
     const inField = (e.target as HTMLElement).closest("input, textarea, select, [contenteditable]");
     if (!busy && !inField && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && visible.length && !fullView) {
       e.preventDefault();
@@ -1837,7 +1907,7 @@
   function arrowNav(e: KeyboardEvent): boolean {
     if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;
     const t = e.target as HTMLElement;
-    if (t.closest(".reader, .menu, .searchmenu, [role=dialog]")) return false;
+    if (t.closest(".reader, .searchmenu, .day-column, [role=dialog]")) return false;
     const dir = e.key === "ArrowDown" ? 1 : -1;
     if (t.closest(".folders")) {
       const items = [...(folderNav?.querySelectorAll<HTMLButtonElement>(".folder") ?? [])];
@@ -1861,7 +1931,7 @@
     return true;
   }
 
-  const ribbonDisabled = (id: RibbonId) =>
+  const actionDisabled = (id: ActionId) =>
     selected && isOutbox(selected) && id !== "new" && id !== "sync" ? id !== "delete"
     : multi && (id === "delete" || id === "flag" || id === "unread") ? false
     : multi && id === "archive" ? checkedMsgs.every((m) => m.folder === archivePath(m.account_id))
@@ -1878,6 +1948,8 @@
 
   // Knöpfe mit Auswahlliste öffnen ein Menü unter dem Knopf.
   // Anpassbare Menüs (Einstellungen → Menüs).
+  /** Beschriftete Knöpfe links im Lesebereich; alle anderen stehen als Symbole rechts. */
+  const MAIN_ACTIONS = ["reply", "replyAll", "forward"];
   const readerMenu = $derived(menuConf(settings.menus, "reader"));
 
   // Dunkler Modus der App (für den Sonne/Mond-Knopf über HTML-Mails).
@@ -1889,6 +1961,32 @@
     darkMedia.addEventListener("change", on);
     return () => darkMedia.removeEventListener("change", on);
   });
+  // Kleine Fenster an Knöpfen: Ansicht, Filter und Sortierung, Spalten.
+  let pop = $state<{ kind: "view" | "filter" | "columns"; at: { left: number; right: number; top: number; bottom: number } } | null>(null);
+  function openPop(kind: "view" | "filter", e: MouseEvent) {
+    e.preventDefault();
+    pop = pop?.kind === kind ? null : { kind, at: (e.currentTarget as HTMLElement).getBoundingClientRect() };
+  }
+  const popKeep = (e: MouseEvent) => { if (pop) e.stopPropagation(); };
+  function setListMode(m: typeof settings.listMode) { settings.listMode = m; save(); }
+  function setPane(p: ReadingPane) {
+    settings.readingPane = p;
+    save();
+    // Eine offene Mail wandert in den Lesebereich zurück, statt über der Liste zu bleiben.
+    if (p !== "off") fullView = false;
+  }
+  function toggleDay() { settings.dayColumn = !settings.dayColumn; save(); }
+  const PANES: { id: ReadingPane; label: string }[] = [{ id: "right", label: "Rechts" }, { id: "bottom", label: "Unten" }, { id: "off", label: "Aus" }];
+  const LIST_MODES: { id: typeof settings.listMode; label: string }[] = [{ id: "auto", label: "Automatisch" }, { id: "cards", label: "Karten" }, { id: "table", label: "Tabelle" }];
+  /** Gesendet, Entwürfe und Postausgang zeigen Empfänger statt Absender. */
+  const listRecipients = $derived(!results && !!current && (current.folder === api.OUTBOX || ["sent", "drafts"].includes(currentFolderInfo?.role ?? "")));
+  const listTitle = $derived(results ? "Suchergebnisse" : unified ? "Alle Posteingänge" : current ? folderName(current.account, current.folder) : "Posteingang");
+  const unreadShown = $derived(visible.filter((m) => !m.seen).length);
+  /** Ungelesene des ganzen Ordners, nicht nur der schon geladenen Mails. */
+  const unreadCount = $derived(results || filter.trim() ? unreadShown : unified ? unifiedUnread : (currentFolderInfo?.unread ?? unreadShown));
+  // Die Tagesspalte weicht, wenn sonst für Liste und Mail kein Platz bleibt.
+  const showDay = $derived(settings.dayColumn && winW >= 900);
+
   const appDark = $derived(settings.theme === "dark" || (settings.theme === "system" && sysDark));
   /** Die geöffnete Mail wird gerade abgedunkelt bzw. auf Wunsch hell gezeigt. */
   const openLight = $derived(!!open && settings.mailLight.includes(mailKey(open)));
@@ -1902,29 +2000,30 @@
   const bulkMenuConf = $derived(menuConf(settings.menus, "bulk"));
   const sepBefore = (id: MenuId, items: string[], i: number) => i > 0 && groupOf(id, items[i]) !== groupOf(id, items[i - 1]);
   function snoozeMenuFor(e: MouseEvent, m: MessageSummary) {
-    ribbonMenu(e, snoozeOptions().map((o) => ({ label: o.label, hint: o.hint, icon: AlarmClock, action: () => snooze(m, o.at) })));
+    menuBelow(e, snoozeOptions().map((o) => ({ label: o.label, hint: o.hint, icon: AlarmClock, action: () => snooze(m, o.at) })));
   }
   function categoryMenuFor(e: MouseEvent, m: MessageSummary) {
-    ribbonMenu(e, categoryMenu(m).map((s) => ("color" in s
+    menuBelow(e, categoryMenu(m).map((s) => ("color" in s
       ? { label: s.label, color: s.color, checked: s.checked, action: s.action }
       : { label: s.label, icon: Tag, action: s.action })));
   }
 
-  function ribbonMenu(e: MouseEvent | undefined, items: MenuItem[]) {
+  function menuBelow(e: MouseEvent | undefined, items: (MenuItem | "sep")[]) {
     const r = (e?.currentTarget as HTMLElement | undefined)?.getBoundingClientRect();
     ctx = { x: r ? r.left : window.innerWidth / 2 - 100, y: r ? r.bottom + 4 : 80, items };
+    e?.stopPropagation();
   }
 
-  function ribbonAction(id: RibbonId, e?: MouseEvent) {
+  function runAction(id: ActionId, e?: MouseEvent) {
     if (id === "category" && selected) {
       const m = selected;
-      return ribbonMenu(e, categoryMenu(m).map((s) => ("color" in s
+      return menuBelow(e, categoryMenu(m).map((s) => ("color" in s
         ? { label: s.label, color: s.color, checked: s.checked, action: s.action }
         : { label: s.label, icon: Tag, action: s.action })));
     }
     if (id === "snooze" && selected) {
       const m = selected;
-      return ribbonMenu(e, snoozeOptions().map((o) => ({ label: o.label, hint: o.hint, icon: AlarmClock, action: () => snooze(m, o.at) })));
+      return menuBelow(e, snoozeOptions().map((o) => ({ label: o.label, hint: o.hint, icon: AlarmClock, action: () => snooze(m, o.at) })));
     }
     if (id === "print") {
       if (selected) printMail(selected);
@@ -2136,205 +2235,201 @@
   });
 </script>
 
-<svelte:window ondragovercapture={dragMove} ondrop={() => (ghost = null)} onfocus={() => refreshCurrent()} onclick={(e) => menuOpen && !(e.target as Element).closest(".menu") && (menuOpen = false)}
+<svelte:window ondragovercapture={dragMove} ondrop={() => (ghost = null)} onfocus={() => refreshCurrent()} bind:innerWidth={winW}
   onkeydown={(e) => {
     globalKeys(e);
     if (e.key !== "Escape") return;
     if (game) return;
-    if (menuOpen) menuOpen = false;
+    if (ctx || picker || prompt || showDialog || editAccount || pstDialog || sourceOf || quitAsk) return;
+    if (settingsTab) settingsTab = null;
     else if (fullView && !compose && !settingsTab && !showDialog && !ctx && !picker && !prompt) closeFull();
   }} />
 
 <!-- Postausgang je Konto, direkt unter „Gesendet“: Mails, die noch auf eine Verbindung warten. -->
 {#snippet outboxFolder(id: string)}
   {@const n = outboxOf(id).length}
-  {@const tint = accountTint(id, accounts.findIndex((a) => a.id === id))}
-  <button class="folder" class:active={current?.account === id && current.folder === api.OUTBOX} onclick={() => selectFolder(id, api.OUTBOX)}
-    style:padding-left="17px" style:--acct={tint} title={n ? "Wartende Nachrichten ansehen oder jetzt senden" : "Hier landen Mails, die ohne Verbindung noch nicht gesendet wurden"}>
-    <span class="icon" style:color={rail ? tint : null}><OutboxIcon size={16} strokeWidth={1.75} /></span>
-    <span class="name">Postausgang</span>
+  <button class="folder" class:active={!covered && current?.account === id && current.folder === api.OUTBOX} onclick={() => selectFolder(id, api.OUTBOX)}
+    title={rail ? "Postausgang" : n ? "Wartende Nachrichten ansehen oder jetzt senden" : "Hier landen Mails, die ohne Verbindung noch nicht gesendet wurden"}>
+    <span class="icon"><OutboxIcon size={18} strokeWidth={1.75} /></span>
+    {#if !rail}<span class="name">Postausgang</span>{/if}
     {#if n}<span class="count">{n}</span>{/if}
   </button>
 {/snippet}
 
 {#snippet reader()}
-  <article class="reader" class:composing={compose} class:viewing={!compose && !multi && !!open}>
+  <article class="reader panel" aria-label={compose ? "Editor" : "Lesebereich"}>
     {#if compose}
       {#key composeKey}
-        <Composer init={compose} {accounts} onclose={closeCompose} onsent={sent} ondiscarded={draftGone} onsaved={draftStored}
+        <Composer init={compose} {accounts} title={composeTitle(compose)} extra={dayToggle} onclose={closeCompose} onsent={sent} ondiscarded={draftGone} onsaved={draftStored}
           maximized={composeMax} onmaximize={paneOff ? undefined : () => (composeMax = !composeMax)} ondetach={detachCompose} />
       {/key}
     {:else if multi}
-      {@const ms = checkedMsgs}
-      <div class="bulk" aria-live="polite">
+      <div class="bulk">
         <SquareCheck size={40} strokeWidth={1.5} />
-        <h2>{plural(ms.length)} ausgewählt</h2>
-        <div class="bulk-actions">
-          {#each bulkMenuConf.items as id (id)}
-            {@const txt = bulkMenuConf.text.includes(id)}
-            {#if id === "read"}<button onclick={() => bulkSeen(ms, true)} disabled={ms.every((m) => m.seen)} title="Gelesen"><MailOpen size={16} />{#if txt} Gelesen{/if}</button>
-            {:else if id === "unread"}<button onclick={() => bulkSeen(ms, false)} disabled={ms.every((m) => !m.seen)} title="Ungelesen"><Mail size={16} />{#if txt} Ungelesen{/if}</button>
-            {:else if id === "flag"}<button onclick={() => bulkFlag(ms, true)} disabled={ms.every((m) => m.flagged)} title="Markieren"><Flag size={16} />{#if txt} Markieren{/if}</button>
-            {:else if id === "unflag"}<button onclick={() => bulkFlag(ms, false)} disabled={ms.every((m) => !m.flagged)} title="Markierung entfernen"><Flag size={16} />{#if txt} Markierung entfernen{/if}</button>
-            {:else if id === "archive"}<button onclick={() => bulkArchive(ms)} disabled={ms.every((m) => m.folder === archivePath(m.account_id))} title="Archivieren"><Archive size={16} />{#if txt} Archivieren{/if}</button>
-            {:else if id === "move"}<button onclick={() => bulkPick(ms, false)} title="Verschieben"><FolderInput size={16} />{#if txt} Verschieben …{/if}</button>
-            {:else if id === "copy"}<button onclick={() => bulkPick(ms, true)} title="Kopieren"><Copy size={16} />{#if txt} Kopieren …{/if}</button>
-            {:else if id === "junk"}<button onclick={() => bulkJunk(ms)} disabled={ms.every((m) => !junkPath(m.account_id))} title="Junk"><Ban size={16} />
-              {#if txt}{ms.every((m) => m.folder === junkPath(m.account_id)) ? "Kein Junk" : "Junk"}{/if}</button>
-            {:else if id === "delete"}<button class="danger" onclick={() => bulkDelete(ms)} title="Löschen"><Trash2 size={16} />{#if txt} Löschen{/if}</button>
-            {/if}
-          {/each}
-        </div>
-        <button class="link" onclick={clearChecked}>Auswahl aufheben (Esc)</button>
-        <p class="hint">Strg+Klick wählt einzelne Nachrichten, Umschalt+Klick einen Bereich, Strg+A alle.</p>
+        <h2>{plural(checkedMsgs.length)} ausgewählt</h2>
+        <p class="hint">Die Aktionen für die Auswahl stehen über der Liste. Strg+Klick wählt einzelne Nachrichten, Umschalt+Klick einen Bereich, Strg+A alle.</p>
+        <button class="btn" onclick={clearChecked}>Auswahl aufheben</button>
       </div>
     {:else if open}
       {#key keyOf(open.summary)}
       <div class="enter">
-      <!-- Kopfbereich bleibt stehen, nur der Mailtext darunter scrollt. -->
-      <div class="mailhead">
-      <div class="quick" role="toolbar" aria-label="Schnellaktionen">
+      <div class="readbar" role="toolbar" aria-label="Aktionen für diese Mail">
+        {#if fullView}<button class="ib back" onclick={closeFull} title="Zurück zur Liste (Esc)" aria-label="Zurück zur Liste"><ArrowLeft size={19} /></button>{/if}
         {#if openCur && isOutbox(openCur)}{@const cur = openCur}
-        <button onclick={() => sendOutboxNow(cur)} disabled={outboxBusy} title="Jetzt senden"><Send size={15} /><span>Jetzt senden</span></button>
-        <button onclick={editOutbox} disabled={outboxBusy} title="Im Editor bearbeiten"><FilePen size={15} /><span>Bearbeiten</span></button>
-        <button class="danger" onclick={() => cancelOutbox(cur)} disabled={outboxBusy} title="Nicht senden und aus dem Postausgang entfernen">
-          <X size={15} /><span>Senden abbrechen</span></button>
+        <button class="btn primary" onclick={() => sendOutboxNow(cur)} disabled={outboxBusy}><Send size={17} />Jetzt senden</button>
+        <button class="btn" onclick={editOutbox} disabled={outboxBusy} title="Im Editor bearbeiten">Bearbeiten</button>
+        <button class="btn ghost" onclick={() => cancelOutbox(cur)} disabled={outboxBusy} title="Nicht senden und aus dem Postausgang entfernen">Senden abbrechen</button>
+        <span class="space"></span>
         {:else if openCur}{@const cur = openCur}
-        {#each readerMenu.items as id, i (id)}
+        {#each readerMenu.items.filter((id) => MAIN_ACTIONS.includes(id)) as id (id)}
+          {#if id === "reply"}
+            <span class="btnsplit">
+              <button class="btn primary" onclick={() => startCompose("reply")} title="Antworten"><Reply size={17} />Antworten</button>
+              <button class="btn primary" title="Allen antworten oder weiterleiten" aria-label="Allen antworten oder weiterleiten" aria-haspopup="menu" onclick={(e) => menuBelow(e, [
+                { label: "Antworten", icon: Reply, action: () => startCompose("reply") },
+                { label: "Allen antworten", icon: ReplyAll, action: () => startCompose("reply_all") },
+                { label: "Weiterleiten", icon: Forward, action: () => startCompose("forward") }])}><ChevronDown size={15} /></button>
+            </span>
+          {:else if id === "replyAll"}<button class="btn wideonly" onclick={() => startCompose("reply_all")}>Allen antworten</button>
+          {:else}<button class="btn wideonly" onclick={() => startCompose("forward")}>Weiterleiten</button>{/if}
+        {/each}
+        <span class="space"></span>
+        {#each readerMenu.items.filter((id) => !MAIN_ACTIONS.includes(id)) as id (id)}
           {@const txt = readerMenu.text.includes(id)}
-          {#if sepBefore("reader", readerMenu.items, i) && (id !== "mailTheme" || showMailTheme)}<span class="sep"></span>{/if}
-          {#if id === "reply"}<button onclick={() => startCompose("reply")} title="Antworten" aria-label="Antworten"><Reply size={15} />{#if txt}<span>Antworten</span>{/if}</button>
-          {:else if id === "replyAll"}<button onclick={() => startCompose("reply_all")} title="Allen antworten" aria-label="Allen antworten"><ReplyAll size={15} />{#if txt}<span>Allen antworten</span>{/if}</button>
-          {:else if id === "forward"}<button onclick={() => startCompose("forward")} title="Weiterleiten" aria-label="Weiterleiten"><Forward size={15} />{#if txt}<span>Weiterleiten</span>{/if}</button>
-          {:else if id === "archive"}{#if cur.folder !== archivePath(cur.account_id)}<button onclick={() => archive(cur)} title="Archivieren" aria-label="Archivieren"><Archive size={15} />{#if txt}<span>Archivieren</span>{/if}</button>{/if}
-          {:else if id === "delete"}<button class="danger" onclick={() => remove(cur)} title="Löschen" aria-label="Löschen"><Trash2 size={15} />{#if txt}<span>Löschen</span>{/if}</button>
-          {:else if id === "flag"}<button class:on={cur.flagged} onclick={() => toggleFlag(cur)} title={cur.flagged ? "Markierung entfernen" : "Markieren"}
-            aria-label={cur.flagged ? "Markierung entfernen" : "Markieren"} aria-pressed={cur.flagged}><Flag size={15} />{#if txt}<span>{cur.flagged ? "Markiert" : "Markieren"}</span>{/if}</button>
-          {:else if id === "unread"}<button onclick={() => toggleSeen(cur)} title={cur.seen ? "Als ungelesen markieren" : "Als gelesen markieren"} aria-label={cur.seen ? "Als ungelesen markieren" : "Als gelesen markieren"}>
-            {#if cur.seen}<Mail size={15} />{#if txt}<span>Ungelesen</span>{/if}{:else}<MailOpen size={15} />{#if txt}<span>Gelesen</span>{/if}{/if}</button>
-          {:else if id === "category"}<button onclick={(e) => categoryMenuFor(e, cur)} disabled={!isImap(cur.account_id)} title="Tag" aria-label="Tag"><Tag size={15} />{#if txt}<span>Tag</span>{/if}</button>
-          {:else if id === "snooze"}<button onclick={(e) => snoozeMenuFor(e, cur)} disabled={!isImap(cur.account_id) || isSnoozeFolder(cur.account_id, cur.folder)} title="Wiedervorlage" aria-label="Wiedervorlage"><AlarmClock size={15} />{#if txt}<span>Wiedervorlage</span>{/if}</button>
-          {:else if id === "print"}<button onclick={() => printMail(cur)} title="Drucken / als PDF speichern (Strg+P)" aria-label="Drucken"><Printer size={15} />{#if txt}<span>Drucken</span>{/if}</button>
+          {#if id === "archive"}{#if cur.folder !== archivePath(cur.account_id)}<button class="ib" class:txt onclick={() => archive(cur)} title="Archivieren (Rücktaste)" aria-label="Archivieren"><Archive size={18} />{#if txt}Archivieren{/if}</button>{/if}
+          {:else if id === "delete"}<button class="ib danger" class:txt onclick={() => remove(cur)} title="Löschen (Entf)" aria-label="Löschen"><Trash2 size={18} />{#if txt}Löschen{/if}</button>
+          {:else if id === "flag"}<button class="ib flag" class:txt class:set={cur.flagged} onclick={() => toggleFlag(cur)} title={cur.flagged ? "Markierung entfernen" : "Markieren"}
+            aria-label={cur.flagged ? "Markierung entfernen" : "Markieren"} aria-pressed={cur.flagged}><Flag size={18} />{#if txt}{cur.flagged ? "Markiert" : "Markieren"}{/if}</button>
+          {:else if id === "unread"}<button class="ib" class:txt onclick={() => toggleSeen(cur)} title={cur.seen ? "Als ungelesen markieren" : "Als gelesen markieren"} aria-label={cur.seen ? "Als ungelesen markieren" : "Als gelesen markieren"}>
+            {#if cur.seen}<Mail size={18} />{#if txt}Ungelesen{/if}{:else}<MailOpen size={18} />{#if txt}Gelesen{/if}{/if}</button>
+          {:else if id === "category"}<button class="ib" class:txt onclick={(e) => categoryMenuFor(e, cur)} disabled={!isImap(cur.account_id)} title="Tag" aria-label="Tag" aria-haspopup="menu"><Tag size={18} />{#if txt}Tag{/if}</button>
+          {:else if id === "snooze"}<button class="ib" class:txt onclick={(e) => snoozeMenuFor(e, cur)} disabled={!isImap(cur.account_id) || isSnoozeFolder(cur.account_id, cur.folder)} title="Wiedervorlage" aria-label="Wiedervorlage" aria-haspopup="menu"><AlarmClock size={18} />{#if txt}Wiedervorlage{/if}</button>
+          {:else if id === "print"}<button class="ib" class:txt onclick={() => printMail(cur)} title="Drucken / als PDF speichern (Strg+P)" aria-label="Drucken"><Printer size={18} />{#if txt}Drucken{/if}</button>
           {:else if id === "mailTheme"}{#if showMailTheme}
-            <button onclick={toggleMailLight} aria-pressed={openLight}
+            <button class="ib" class:txt onclick={toggleMailLight} aria-pressed={openLight}
               title={openLight ? "Mail wieder dunkel anzeigen" : "Diese Mail hell anzeigen"} aria-label={openLight ? "Mail wieder dunkel anzeigen" : "Diese Mail hell anzeigen"}>
-              {#if openLight}<Moon size={15} />{#if txt}<span>Dunkel</span>{/if}{:else}<Sun size={15} />{#if txt}<span>Hell</span>{/if}{/if}</button>{/if}
+              {#if openLight}<Moon size={18} />{#if txt}Dunkel{/if}{:else}<Sun size={18} />{#if txt}Hell{/if}{/if}</button>{/if}
           {/if}
         {/each}
+        <button class="ib" onclick={(e) => moreMenu(e, cur)} title="Mehr" aria-label="Mehr" aria-haspopup="menu"><Ellipsis size={18} /></button>
         {/if}
+        {@render dayToggle()}
       </div>
+      <!-- Kopfbereich bleibt stehen, nur der Mailtext darunter scrollt. -->
+      <div class="mailhead">
       <h1>{open.summary.subject || "(kein Betreff)"}</h1>
-      {#if openCur}{@const cats = categoriesOf(open.summary.keywords, settings.categories)}
-        {#if cats.length}
-          <div class="catchips" aria-label="Tags">
-            {#each cats as c (c.keyword)}
-              <button class="catchip" style:--cat={c.color} title="Tag „{c.name}“ entfernen" onclick={() => openCur && toggleCategory(openCur, c)}>
-                <span class="dot"></span>{c.name}<X size={12} /></button>
-            {/each}
-          </div>
-        {/if}
-      {/if}
       <div class="sender">
         <Avatar avatar={open.summary.avatar} size={44} offline={isJunk(open.summary)} />
-        <div>
+        <div class="who">
           <div class="from">{open.summary.from.name ?? open.summary.from.email}
-            <span class="addr" class:phish={!!open.phishing?.length && !phishTrusted(open.summary.from.email)}>&lt;{open.summary.from.email}&gt;</span></div>
-          <div class="addr">An: {open.to.map((a) => a.name ?? a.email).join(", ")}</div>
-          {#if open.cc.length}<div class="addr">Cc: {open.cc.map((a) => a.name ?? a.email).join(", ")}</div>{/if}
+            {#if open.summary.from.name || open.phishing?.length}<span class="addr" class:phish={!!open.phishing?.length && !phishTrusted(open.summary.from.email)}>{open.summary.from.email}</span>{/if}</div>
+          <div class="addr"><span title={new Date(open.summary.date).toLocaleString("de-DE", { dateStyle: "full", timeStyle: "medium" })}>An {open.to.map((a) => a.name ?? a.email).join(", ") || "unbekannt"} · {mailDate(open.summary.date)}</span></div>
+          {#if open.cc.length}<div class="addr">Cc {open.cc.map((a) => a.name ?? a.email).join(", ")}</div>{/if}
         </div>
-        <div class="when" title={new Date(open.summary.date).toLocaleString("de-DE", { dateStyle: "full", timeStyle: "medium" })}>{mailDate(open.summary.date)}</div>
+        {#if openCur}{@const cats = categoriesOf(open.summary.keywords, settings.categories)}
+          {#if cats.length}
+            <div class="catchips" aria-label="Tags">
+              {#each cats as c (c.keyword)}
+                <button class="catchip" style:--cat={c.color} title="Tag „{c.name}“ entfernen" onclick={() => openCur && toggleCategory(openCur, c)}>{c.name}<X size={12} /></button>
+              {/each}
+            </div>
+          {/if}
+        {/if}
       </div>
       {#if open.phishing?.length && !phishTrusted(open.summary.from.email)}
         {@const o = open}
-        <div class="phish-box" role="alert">
-          <span class="ic"><ShieldAlert size={20} /></span>
-          <strong>Vorsicht, diese Nachricht könnte gefälscht sein (Phishing)</strong>
-          <ul>{#each o.phishing ?? [] as r (r)}<li>{r}</li>{/each}</ul>
-          {#if phishDetails}
-            <div class="phish-details">
-              <div>Absender: {o.summary.from.name ? `${o.summary.from.name} ` : ""}&lt;{o.summary.from.email}&gt;</div>
-              <div>Prüfung des eigenen Servers: {o.auth_results ?? "keine Angabe in der Mail"}</div>
-            </div>
-          {/if}
+        <div class="note bad" role="alert">
+          <ShieldAlert size={20} />
+          <div class="what"><strong>Vorsicht, diese Nachricht könnte gefälscht sein (Phishing)</strong>
+            <ul>{#each o.phishing ?? [] as t (t)}<li>{t}</li>{/each}</ul>
+            {#if phishDetails}
+              <div class="details">
+                <div>Absender: {o.summary.from.name ? `${o.summary.from.name} ` : ""}&lt;{o.summary.from.email}&gt;</div>
+                <div>Prüfung des eigenen Servers: {o.auth_results ?? "keine Angabe in der Mail"}</div>
+              </div>
+            {/if}</div>
           <div class="acts">
             {#if junkPath(o.summary.account_id) && o.summary.folder !== junkPath(o.summary.account_id)}
-              <button class="danger" onclick={() => junk(o.summary)}>In Junk verschieben</button>{/if}
-            <button onclick={() => blockSender(o.summary)}>Absender blockieren</button>
+              <button onclick={() => junk(o.summary)}>In Junk verschieben</button>{/if}
+            <button onclick={() => blockSender(o.summary)}>Blockieren</button>
             <button onclick={() => trustPhish(o.summary.from.email)}>Absender vertrauen</button>
-            <button onclick={() => (phishDetails = !phishDetails)} aria-expanded={phishDetails}>{phishDetails ? "Details ausblenden" : "Details"}</button>
+            <button onclick={() => (phishDetails = !phishDetails)} aria-expanded={phishDetails}>{phishDetails ? "Weniger" : "Details"}</button>
           </div>
         </div>
       {/if}
       {#if !open.phishing?.length && open.spam?.length && !phishTrusted(open.summary.from.email) && !openIsSpam}
         {@const o = open}
-        <div class="phish-box spam-box" role="alert">
-          <span class="ic"><ShieldAlert size={20} /></span>
-          <strong>Diese Nachricht sieht nach Spam aus</strong>
-          <ul>{#each o.spam ?? [] as r (r)}<li>{r}</li>{/each}</ul>
+        <div class="note caution" role="alert">
+          <ShieldAlert size={20} />
+          <div class="what"><strong>Diese Nachricht sieht nach Spam aus</strong>
+            <ul>{#each o.spam ?? [] as t (t)}<li>{t}</li>{/each}</ul></div>
           <div class="acts">
             {#if junkPath(o.summary.account_id) && o.summary.folder !== junkPath(o.summary.account_id)}
-              <button class="danger" onclick={() => junk(o.summary)}>In Junk verschieben</button>{/if}
-            <button onclick={() => blockSender(o.summary)}>Absender blockieren</button>
+              <button onclick={() => junk(o.summary)}>In Junk verschieben</button>{/if}
+            <button onclick={() => blockSender(o.summary)}>Blockieren</button>
             <button onclick={() => trustPhish(o.summary.from.email)}>Absender vertrauen</button>
           </div>
         </div>
       {/if}
-      {#if open.unsubscribe && !open.phishing?.length && !unsubscribed.includes(unsubKey(open.summary))}
-        {@const o = open}{@const u = open.unsubscribe}
-        <div class="remote-bar unsub-bar">
-          <MailX size={15} /> <span class="remote-text">Diese Mail kommt über einen Verteiler.</span>
-          <button onclick={() => unsubscribe(o.summary, u)}>Abbestellen</button>
-        </div>
-      {/if}
       {#each open.invites ?? [] as ev (ev.uid || ev.start)}
-        <div class="invite" class:cancelled={ev.cancelled}>
+        <div class="note" class:bad={ev.cancelled}>
           <CalendarIcon size={20} />
           <div class="what">
             <strong>{ev.cancelled ? "Abgesagt: " : ""}{ev.title}</strong>
-            <span>{describeEvent(ev)}{ev.location ? ` · ${ev.location}` : ""}{ev.recurring ? " · Serie (nur erster Termin)" : ""}</span>
+            <span class="sub">{describeEvent(ev)}{ev.location ? ` · ${ev.location}` : ""}{ev.recurring ? " · Serie (nur erster Termin)" : ""}</span>
           </div>
           {#if ev.id}
-            <button onclick={() => (view = "calendar")}><CalendarCheck size={15} /> Im Kalender</button>
+            <button onclick={() => showView("calendar")}><CalendarCheck size={15} /> Im Kalender</button>
           {:else if !ev.cancelled}
-            <button class="take" onclick={() => takeInvite(ev)}>In Kalender übernehmen</button>
+            <button onclick={() => takeInvite(ev)}>In Kalender übernehmen</button>
           {/if}
         </div>
       {/each}
+      {#if open.unsubscribe && !open.phishing?.length && !unsubscribed.includes(unsubKey(open.summary))}
+        {@const o = open}{@const u = open.unsubscribe}
+        <div class="note">
+          <MailX size={20} /> <span class="what">Diese Mail kommt über einen Verteiler.</span>
+          <button onclick={() => unsubscribe(o.summary, u)}>Abbestellen</button>
+        </div>
+      {/if}
       {#if open.attachments.length}
         <div class="attachments" aria-label="Anhänge">
           {#each open.attachments as a (a.part)}
             <span class="att">
               <button class="att-open" onclick={() => askAtt(a)} title="Öffnen oder speichern …">
-                <Paperclip size={14} /><span class="att-name">{a.name}</span><span class="att-size">{formatSize(a.size)}</span>
+                <Paperclip size={18} /><span class="att-txt"><span class="att-name">{a.name}</span><span class="att-size">{formatSize(a.size)}</span></span>
               </button>
-              <button class="att-save" onclick={() => saveAtt(a.part)} title="Speichern unter …" aria-label="{a.name} speichern"><Download size={14} /></button>
+              <button class="att-save" onclick={() => saveAtt(a.part)} title="Speichern unter …" aria-label="{a.name} speichern"><Download size={17} /></button>
             </span>
           {/each}
         </div>
         {#if saved}
-          <div class="saved" role="status">
-            Gespeichert unter {saved.path}
-            {#if saved.risky}<strong>Vorsicht: Diese Datei kann ein Programm sein.</strong>{/if}
+          <div class="note" role="status">
+            <Check size={20} /><span class="what">Gespeichert unter {saved.path}
+            {#if saved.risky}<strong>Vorsicht: Diese Datei kann ein Programm sein.</strong>{/if}</span>
             <button onclick={() => saved && api.revealFile(saved.path).catch(show)}><FolderOpen size={14} /> Im Ordner zeigen</button>
           </div>
         {/if}
       {/if}
       {#if isOutbox(open.summary)}
-        <div class="remote-bar">
-          <OutboxIcon size={15} /> <span class="remote-text">Diese Nachricht wartet im Postausgang und wird automatisch gesendet, sobald die Verbindung steht.</span>
+        <div class="note">
+          <OutboxIcon size={20} /> <span class="what">Diese Nachricht wartet im Postausgang und wird automatisch gesendet, sobald die Verbindung steht.</span>
         </div>
       {:else if open.draft}
-        <div class="remote-bar">
-          <FilePen size={15} /> <span class="remote-text">Das ist ein Entwurf.</span>
+        <div class="note">
+          <FilePen size={20} /> <span class="what">Das ist ein Entwurf.</span>
           <button onclick={editDraft}>Weiter bearbeiten</button>
         </div>
       {/if}
       {#if open.blocked_remote}
-        <div class="remote-bar">
-          <ImageIcon size={15} /> <span class="remote-text">Externe Bilder wurden zum Schutz deiner Privatsphäre nicht geladen.</span>
-          <button onclick={loadRemote}>Bilder laden</button>
-          <button onclick={() => trustSender(open!.summary.from.email)}>Immer für {open.summary.from.email}</button>
-          <button onclick={() => trustSender(domainOf(open!.summary.from.email))}>Immer für {domainOf(open.summary.from.email)}</button>
+        <div class="note">
+          <ImageIcon size={20} /> <span class="what">Externe Bilder wurden zum Schutz deiner Privatsphäre nicht geladen.</span>
+          <div class="acts">
+            <button onclick={loadRemote}>Bilder laden</button>
+            <button title="Bilder dieses Absenders oder seiner Domain ab jetzt immer laden" aria-haspopup="menu" onclick={(e) => { const from = open!.summary.from.email; menuBelow(e, [
+              { label: `Immer für ${from}`, action: () => trustSender(from) },
+              { label: `Immer für ${domainOf(from)}`, action: () => trustSender(domainOf(from)) }]); }}>Immer laden<ChevronDown size={14} /></button>
+          </div>
         </div>
       {/if}
       </div>
@@ -2367,61 +2462,104 @@
     {:else if loadingMessage}
       <div class="placeholder">Nachricht wird geladen …</div>
     {:else}
+      <div class="readbar"><span class="space"></span>{@render dayToggle()}</div>
       <div class="placeholder"><MailOpen size={44} strokeWidth={1.25} />Wähle eine Nachricht aus, um sie zu lesen.</div>
     {/if}
   </article>
 {/snippet}
 
-<div class="shell">
-  <header class="ribbon">
-    <div class="menu">
-      <button class="menu-button" onclick={() => (menuOpen = !menuOpen)} aria-haspopup="menu" aria-expanded={menuOpen}
-        title="Hauptmenü" aria-label="Hauptmenü"><MenuIcon size={18} /></button>
-      {#if menuOpen}
-        <div class="menu-list" role="menu">
-          <button role="menuitem" disabled={!status?.ready} onclick={() => { menuOpen = false; showDialog = true; }}>
-            <UserPlus size={16} /> Konto hinzufügen</button>
-          <button role="menuitem" disabled={!status?.ready} onclick={() => { menuOpen = false; pstDialog = {}; }}>
-            <FileUp size={16} /> PST-Datei importieren …</button>
-          <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "general"; }}>
-            <SettingsIcon size={16} /> Einstellungen</button>
-          <button role="menuitem" onclick={() => { menuOpen = false; settingsTab = "appearance"; }}>
-            <Palette size={16} /> Darstellung</button>
-          <hr class="menu-sep" />
-          <button role="menuitem" title="Briefkarsten ganz beenden, auch im Infobereich (Tray)" onclick={() => { menuOpen = false; void requestQuit(); }}>
-            <Power size={16} /> Beenden</button>
-        </div>
+<!-- Tagesspalte ein- und ausblenden; steht rechts oben im Lesebereich oder im Kopf der Liste. -->
+{#snippet dayToggle()}
+  <button class="ib" class:on={showDay} onclick={toggleDay} disabled={winW < 900} aria-pressed={showDay}
+    title={winW < 900 ? "Für die Tagesspalte ist das Fenster zu schmal" : showDay ? "Tagesspalte ausblenden" : "Tagesspalte einblenden"} aria-label="Tagesspalte"><PanelRight size={18} /></button>
+{/snippet}
+
+{#snippet bulkBar()}
+  {@const ms = checkedMsgs}
+  <div class="pickbar" role="toolbar" aria-label="Aktionen für die Auswahl">
+    <h1 aria-live="polite">{ms.length} ausgewählt</h1>
+    {#each bulkMenuConf.items as id (id)}
+      {@const txt = rowsW >= 1000 && bulkMenuConf.text.includes(id)}
+      {#if id === "read"}<button class="ib" class:txt onclick={() => bulkSeen(ms, true)} disabled={ms.every((m) => m.seen)} title="Als gelesen markieren" aria-label="Als gelesen markieren"><MailOpen size={18} />{#if txt}Gelesen{/if}</button>
+      {:else if id === "unread"}<button class="ib" class:txt onclick={() => bulkSeen(ms, false)} disabled={ms.every((m) => !m.seen)} title="Als ungelesen markieren" aria-label="Als ungelesen markieren"><Mail size={18} />{#if txt}Ungelesen{/if}</button>
+      {:else if id === "flag"}<button class="ib" class:txt onclick={() => bulkFlag(ms, true)} disabled={ms.every((m) => m.flagged)} title="Markieren" aria-label="Markieren"><Flag size={18} />{#if txt}Markieren{/if}</button>
+      {:else if id === "unflag"}{#if ms.some((m) => m.flagged)}<button class="ib" class:txt onclick={() => bulkFlag(ms, false)} title="Markierung entfernen" aria-label="Markierung entfernen"><FlagOff size={18} />{#if txt}Markierung entfernen{/if}</button>{/if}
+      {:else if id === "archive"}<button class="ib" class:txt onclick={() => bulkArchive(ms)} disabled={ms.every((m) => m.folder === archivePath(m.account_id))} title="Archivieren" aria-label="Archivieren"><Archive size={18} />{#if txt}Archivieren{/if}</button>
+      {:else if id === "move"}<button class="ib" class:txt onclick={() => bulkPick(ms, false)} title="Verschieben" aria-label="Verschieben"><FolderInput size={18} />{#if txt}Verschieben{/if}</button>
+      {:else if id === "copy"}<button class="ib" class:txt onclick={() => bulkPick(ms, true)} title="Kopieren" aria-label="Kopieren"><Copy size={18} />{#if txt}Kopieren{/if}</button>
+      {:else if id === "junk"}{@const back = ms.every((m) => m.folder === junkPath(m.account_id))}<button class="ib" class:txt onclick={() => bulkJunk(ms)} disabled={ms.every((m) => !junkPath(m.account_id))} title={back ? "Kein Junk" : "Junk"} aria-label={back ? "Kein Junk" : "Junk"}><Ban size={18} />{#if txt}{back ? "Kein Junk" : "Junk"}{/if}</button>
+      {:else if id === "delete"}<button class="ib danger" class:txt onclick={() => bulkDelete(ms)} title="Löschen" aria-label="Löschen"><Trash2 size={18} />{#if txt}Löschen{/if}</button>
       {/if}
-    </div>
-    {#each settings.ribbon as id, i (id)}
-      {@const item = RIBBON_ITEMS.find((x) => x.id === id)!}
-      {@const prev = RIBBON_ITEMS.find((x) => x.id === settings.ribbon[i - 1])}
-      {#if prev && prev.group !== item.group && id !== "new" && prev.id !== "new"}<span class="sep"></span>{/if}
-      <button class:primary={id === "new"} class:icononly={!settings.ribbonText.includes(id)}
-        disabled={ribbonDisabled(id)} onclick={(e) => ribbonAction(id, e)}
-        title={id === "delete" ? "Löschen (Entf)" : id === "archive" ? "Archivieren (Rücktaste)" : id === "print" ? "Drucken / als PDF speichern (Strg+P)" : item.label} aria-label={item.label}>
-        {#if id === "new"}<MailPlus size={16} /><span class="lbl">Neue E-Mail</span>
-        {:else if id === "reply"}<Reply size={16} /><span class="lbl">Antworten</span>
-        {:else if id === "replyAll"}<ReplyAll size={16} /><span class="lbl">Allen antworten</span>
-        {:else if id === "forward"}<Forward size={16} /><span class="lbl">Weiterleiten</span>
-        {:else if id === "delete"}<Trash2 size={16} /><span class="lbl">Löschen</span>
-        {:else if id === "archive"}<Archive size={16} /><span class="lbl">Archivieren</span>
-        {:else if id === "flag"}<Flag size={16} /><span class="lbl">{selected?.flagged ? "Markierung entfernen" : "Markieren"}</span>
-        {:else if id === "category"}<Tag size={16} /><span class="lbl">Tag</span>
-        {:else if id === "snooze"}<AlarmClock size={16} /><span class="lbl">Wiedervorlage</span>
-        {:else if id === "print"}<Printer size={16} /><span class="lbl">Drucken / PDF</span>
-        {:else if id === "unread"}{#if selected && !selected.seen}<MailOpen size={16} /><span class="lbl">Gelesen</span>{:else}<Mail size={16} /><span class="lbl">Ungelesen</span>{/if}
-        {:else}<RefreshCw size={16} class={syncing ? "spin" : ""} /><span class="lbl">Senden/Empfangen</span>{/if}
-      </button>
     {/each}
-    <button class="customize" onclick={() => (settingsTab = "ribbon")} title="Menüleiste anpassen" aria-label="Menüleiste anpassen"><SettingsIcon size={15} /></button>
+    <button class="ib" onclick={clearChecked} title="Auswahl aufheben (Esc)" aria-label="Auswahl aufheben"><X size={18} /></button>
+  </div>
+{/snippet}
+
+{#snippet avatarPick(m: MessageSummary, size: number, lit: boolean, isChecked: boolean, ai: number, dot: boolean)}
+  <span class="pickwrap" style:--ring={ai >= 0 ? accountTint(m.account_id, ai) : null} title={ai >= 0 ? accounts[ai].email : undefined}>
+    <Avatar avatar={showsRecipients(m) ? (m.to_avatar ?? m.avatar) : m.avatar} {size} offline={isJunk(m)} />
+    {#if dot && ai >= 0}<span class="acctdot"></span>{/if}
+    <span class="rowpick" role="checkbox" aria-checked={isChecked} aria-label="Auswählen" tabindex="-1"
+      onclick={(e) => { e.stopPropagation(); toggleChecked(m); }}
+      onkeydown={(e) => { if (e.key === " ") { e.preventDefault(); e.stopPropagation(); toggleChecked(m); } }}
+      ondblclick={(e) => e.stopPropagation()}>
+      {#if isChecked}<SquareCheck size={20} />{:else if lit || checked.length}<Square size={20} />{/if}
+    </span>
+  </span>
+{/snippet}
+
+{#snippet threadToggle(ti: { thread: string; count: number } | undefined, open_: boolean)}
+  {#if ti && ti.count > 1}
+    <span class="threadtoggle" role="button" tabindex="-1" aria-expanded={open_}
+      aria-label={open_ ? "Unterhaltung zuklappen" : `Unterhaltung mit ${ti.count} Mails aufklappen`}
+      onclick={(e) => { e.stopPropagation(); toggleThread(ti.thread); }}
+      onkeydown={(e) => { if (e.key === " ") { e.preventDefault(); e.stopPropagation(); toggleThread(ti.thread); } }}
+      ondblclick={(e) => e.stopPropagation()}>
+      {#if open_}<ChevronDown size={13} />{:else}<ChevronRight size={13} />{/if}{ti.count}</span>
+  {/if}
+{/snippet}
+
+{#snippet senderName(m: MessageSummary)}{#if showsRecipients(m)}{recipientLine(m)}{:else}{#if suspicious(m)}<span class="phish-tag" title="Möglicher Phishing-Versuch"><ShieldAlert size={14} /></span>{/if}{m.from.name ?? m.from.email}{/if}{/snippet}
+
+{#snippet importanceMark(m: MessageSummary)}
+  {#if m.importance === "high"}<span class="imp-high" role="img" title="Wichtigkeit: hoch" aria-label="Wichtigkeit hoch">!</span>
+  {:else if m.importance === "low"}<span class="imp-low" title="Wichtigkeit: niedrig"><ArrowDown size={14} aria-label="Wichtigkeit niedrig" /></span>{/if}
+{/snippet}
+
+<!-- Eine Zeile der Tabelle: jede Angabe steht nur in ihrer eigenen Spalte. -->
+{#snippet tableCell(id: ColumnId, m: MessageSummary, unread: boolean, ti: { thread: string; count: number } | undefined, open_: boolean)}
+  {#if id === "unread"}<span class="cell mid">{#if unread}<span class="unreaddot" role="img" title="Ungelesen" aria-label="Ungelesen"></span>{/if}</span>
+  {:else if id === "from"}<span class="cell from" title={showsRecipients(m) ? recipientLine(m) : m.from.email}>{@render senderName(m)}</span>
+  {:else if id === "subject"}<span class="cell subject">{@render threadToggle(ti, open_)}<span class="el" title={m.subject}>{m.subject || "(kein Betreff)"}</span></span>
+  {:else if id === "preview"}<span class="cell preview">{m.preview}</span>
+  {:else if id === "tags"}<span class="cell tags">{#each categoriesOf(m.keywords, settings.categories) as c (c.keyword)}<span class="tagpill" style:--cat={c.color} title={c.name}>{c.name}</span>{/each}</span>
+  {:else if id === "flag"}<span class="cell mid">{#if m.flagged}<span class="flagged" title="Markiert"><Flag size={15} aria-label="Markiert" /></span>{/if}</span>
+  {:else if id === "importance"}<span class="cell mid">{@render importanceMark(m)}</span>
+  {:else if id === "attachment"}<span class="cell mid">{#if m.has_attachments}<Paperclip size={15} aria-label="Mit Anhang" />{/if}</span>
+  {:else if id === "account"}{@const ai = accounts.findIndex((a) => a.id === m.account_id)}<span class="cell account" title={accounts[ai]?.email} style:--ring={accountTint(m.account_id, Math.max(0, ai))}><span class="dot"></span>{accounts[ai]?.display_name ?? ""}</span>
+  {:else if id === "folder"}<span class="cell folder">{folderName(m.account_id, m.folder)}</span>
+  {:else}<span class="cell date">{#if snoozeAt[m.id] && current && m.folder === current.folder}<span class="snoozechip" title="Kommt am {new Date(snoozeAt[m.id]).toLocaleString('de-DE')} zurück"><AlarmClock size={13} />{snoozeLabel(snoozeAt[m.id])}</span>{:else}<span title={mailDate(m.date)}>{shortDate(m.date)}</span>{/if}</span>
+  {/if}
+{/snippet}
+
+{#snippet searchTools()}
+  <div class="listtools">
     <SearchBox bind:value={filter} bind:field={searchField} commands={paletteCommands}
       where={current ? folderName(current.account, current.folder) : null} keep={results?.query ?? ""}
-      onsearch={(server) => { view = "mail"; search(server); }} oninput={searchInput}
-      onescape={() => { if (!results) return false; filter = ""; endSearch(); return true; }} />
-    <SyncStatus {accounts} info={syncInfo} {loading} {folderName} onretry={sync} />
-  </header>
+      onsearch={search} oninput={searchInput}
+      onescape={() => { if (!results) return false; filter = ""; endSearch(); return true; }}>
+      {#snippet extra()}
+        <button type="button" class="ib" class:on={quick !== "all" || activeCats.length > 0 || pop?.kind === "filter"} title="Filtern und sortieren" aria-label="Filtern und sortieren"
+          aria-haspopup="dialog" onmousedown={popKeep} onclick={(e) => openPop("filter", e)}><ListFilterIcon size={18} /></button>
+      {/snippet}
+    </SearchBox>
+    <button class="ib boxed" class:on={pop?.kind === "view"} title="Ansicht ändern" aria-label="Ansicht ändern" aria-haspopup="dialog"
+      onmousedown={popKeep} onclick={(e) => openPop("view", e)}><LayoutPanelLeft size={19} /></button>
+    {#if paneOff || (pane === "bottom")}{@render dayToggle()}{/if}
+  </div>
+{/snippet}
 
+<div class="shell">
   <UpdateBar busy={!!compose} />
 
   {#if status?.pending}
@@ -2436,209 +2574,152 @@
   {:else}
     <div class="workspace">
       <div class="sidebar" class:rail style:width="{rail ? RAIL : settings.folderWidth}px">
-      {#if rail}<button class="rail-toggle" onclick={() => setRail(false)} title="Ordnerleiste ausklappen" aria-label="Ordnerleiste ausklappen"><ChevronsRight size={16} /></button>{/if}
-      {#if rail && railUp}<button class="rail-hint up" onclick={() => folderNav?.scrollBy({ top: -160, behavior: "smooth" })} aria-label="Weitere Ordner oben" title="Weitere Ordner oben"><ChevronUp size={14} /></button>{/if}
+      <div class="sidetop">
+        <button class="btn primary" onclick={() => startCompose("new")} disabled={!accounts.length} title="Neue Mail" aria-label="Neue Mail"><Pencil size={rail ? 19 : 17} />{#if !rail}Neue Mail{/if}</button>
+        <button class="ib" onclick={() => setRail(!rail)} title={rail ? "Ordnerleiste ausklappen" : "Ordnerleiste einklappen"} aria-label={rail ? "Ordnerleiste ausklappen" : "Ordnerleiste einklappen"} aria-expanded={!rail}><PanelLeft size={18} /></button>
+      </div>
+      {#if rail && railUp}<button class="rail-hint" onclick={() => folderNav?.scrollBy({ top: -160, behavior: "smooth" })} aria-label="Weitere Ordner oben" title="Weitere Ordner oben"><ChevronUp size={14} /></button>{/if}
       <nav class="folders" class:marked={marker !== null && !rail} aria-label="Ordner" bind:this={folderNav} onscroll={railScroll}
         ondragover={acctDragOver} ondrop={acctDrop} ondragleave={(e) => { if (!folderNav?.contains(e.relatedTarget as Node)) acctDropAt = null; }}>
         {#if marker && !rail}<div class="marker" class:ready={markerReady} style:top="{marker.top}px" style:height="{marker.height}px" aria-hidden="true"></div>{/if}
-        {#if rail}
-          <!-- Schmale Leiste: oben immer der Pfeil zum Ausklappen, darunter „Alle Posteingänge“. -->
-          {#if accounts.length > 1}
-            <button class="folder" class:active={unified} onclick={selectUnified} title="Alle Posteingänge">
-              <span class="icon"><Layers size={16} strokeWidth={1.75} /></span>
-              {#if unifiedUnread > 0}<span class="count">{unifiedUnread}</span>{/if}
-            </button>
-          {/if}
-        {:else if accounts.length > 1}
-          <button class="folder unified" class:active={unified} onclick={selectUnified} title="Posteingänge aller Konten">
-            <span class="icon"><Layers size={16} strokeWidth={1.75} /></span>
-            <span class="name">Alle Posteingänge</span>
+        {#if accounts.length > 1}
+          <button class="folder" class:active={unified && !covered} onclick={selectUnified} title="Alle Posteingänge">
+            <span class="icon"><Layers size={18} strokeWidth={1.75} /></span>
+            {#if !rail}<span class="name">Alle Posteingänge</span>{/if}
             {#if unifiedUnread > 0}<span class="count">{unifiedUnread}</span>{/if}
-            <!-- Beim Überfahren der Ordnerleiste erscheint rechts der Pfeil zum Einklappen, die Zahl rückt nach links. -->
-            <span class="collapse" role="button" tabindex="-1" title="Ordnerleiste einklappen" aria-label="Ordnerleiste einklappen"
-              onclick={(e) => { e.stopPropagation(); setRail(true); }} onkeydown={() => {}}><ChevronsLeft size={15} /></span>
           </button>
         {/if}
         {#each accounts as a, ai (a.id)}
-          {@const closed = !rail && settings.collapsed.includes(a.id)}
+          {@const closed = rail ? railAccount !== a.id : settings.collapsed.includes(a.id)}
           {#if acctDrag && acctDropAt === ai}<div class="acct-ins" aria-hidden="true"></div>{/if}
-          <button class="acct" title={accounts.length > 1 ? `${a.email} (zum Umsortieren ziehen)` : a.email} aria-expanded={!closed} onclick={() => toggleAccount(a.id)}
-            style:--acct={accountTint(a.id, ai)} class:colored={accounts.length > 1 || !!accountColor(a.id)} class:dragging={acctDrag === a.id}
+          <button class="acct" title={rail ? `${a.display_name} (${a.email})` : accounts.length > 1 ? `${a.email} (zum Umsortieren ziehen)` : a.email} aria-expanded={!closed} onclick={() => openAccount(a.id)}
+            aria-label={a.display_name}
+            style:--acct={accountTint(a.id, ai)} class:dragging={acctDrag === a.id}
             draggable={accounts.length > 1} ondragstart={(e) => acctDragStart(e, a.id)} ondragend={() => { acctDrag = null; acctDropAt = null; }}
             oncontextmenu={(e) => accountMenu(e, a)}>
-            {#if closed}<ChevronRight size={14} />{:else}<ChevronDown size={14} />{/if}<span class="acct-name">{a.email}</span>
-            {#if accounts.length > 1}<span class="grip" aria-hidden="true"><GripVertical size={14} /></span>
-            {:else}<span class="collapse" role="button" tabindex="-1" title="Ordnerleiste einklappen" aria-label="Ordnerleiste einklappen"
-              onclick={(e) => { e.stopPropagation(); setRail(true); }} onkeydown={() => {}}><ChevronsLeft size={15} /></span>{/if}</button>
+            {#if rail}
+              {@const n = folders[a.id]?.find((f) => f.role === "inbox")?.unread ?? 0}
+              <span class="letter">{(a.display_name || a.email).slice(0, 1).toUpperCase()}</span>
+              {#if closed && n}<span class="count">{n}</span>{/if}
+            {:else}
+              <span class="dot"></span><span class="acct-name">{a.display_name}</span>
+              <span class="chev">{#if closed}<ChevronRight size={15} />{:else}<ChevronDown size={15} />{/if}</span>
+            {/if}</button>
           {@const all = closed ? [] : arrange(folders[a.id] ?? [], rootOf(a.id))}
           {@const isClosed = (p: string) => folderClosed(a.id, p)}
           {@const shown = collapseTree(all.filter((v) => !folderHidden(a.id, v.folder.path, v.folder.delimiter)), isClosed)}
           {@const hidden = collapseTree(all.filter((v) => folderHidden(a.id, v.folder.path, v.folder.delimiter)), isClosed)}
           {@const moreOpen = settings.moreOpen.includes(a.id)}
           {@const sentAt = shown.findIndex((v) => v.depth === 0 && v.folder.role === "sent")}
-          {#each moreOpen && !rail ? [...shown, ...hidden] : shown as v (v.folder.path)}
+          <!-- Der leere Postausgang steht unter „Mehr“; wartet dort eine Mail, erscheint er bei den anderen Ordnern. -->
+          {@const outboxUp = outboxOf(a.id).length > 0 || (current?.account === a.id && current.folder === api.OUTBOX)}
+          {#each (moreOpen && !rail ? [...shown, ...hidden] : shown).filter((v) => !rail || v.depth === 0) as v (v.folder.path)}
             {@const Icon = v.folder.name === SNOOZE_FOLDER && v.folder.role === "other" ? AlarmClock : icons[v.folder.role]}
-            {#if moreOpen && hidden.length && v === hidden[0]}
-              <button class="more-toggle" aria-expanded="true" onclick={() => toggleMore(a.id)}><ChevronDown size={14} /> Weniger</button>
-            {/if}
-            <button class="folder" class:active={current?.account === a.id && current.folder === v.folder.path} class:sub={v.depth > 0}
-              style:--acct={accountTint(a.id, ai)}
+            <button class="folder" class:active={!covered && current?.account === a.id && current.folder === v.folder.path}
               class:drop={dropTarget === `${a.id}\u0000${v.folder.path}`}
               oncontextmenu={(e) => folderMenu(e, a.id, v.folder)}
               ondragover={(e) => dragOver(e, a.id, v.folder.path)}
               ondragleave={() => (dropTarget = null)}
               ondrop={(e) => drop(e, v.folder.path)}
-              style:padding-left="{17 + v.depth * 16}px" onclick={() => selectFolder(a.id, v.folder.path)} title={decodeUtf7(v.folder.path)}
+              style:padding-left={rail ? null : `${12 + v.depth * 20}px`} onclick={() => selectFolder(a.id, v.folder.path)} title={rail ? v.label : decodeUtf7(v.folder.path)}
               aria-expanded={v.parent ? !v.closed : undefined}
               onkeydown={(e) => {
                 if (!v.parent || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
                 e.preventDefault();
                 toggleFolderOpen(a.id, v.folder.path, e.key === "ArrowRight");
               }}>
-              {#if v.parent}
+              {#if v.parent && !rail}
                 <!-- Tastatur: Pfeil links/rechts auf dem Ordner klappt ein und aus. -->
                 <!-- svelte-ignore a11y_click_events_have_key_events -->
-                <span class="twisty" style:left="{3 + v.depth * 16}px" role="button" tabindex="-1"
+                <span class="twisty" style:left="{v.depth * 20 - 2}px" role="button" tabindex="-1"
                   aria-label={v.closed ? "Unterordner einblenden" : "Unterordner ausblenden"}
                   onclick={(e) => { e.stopPropagation(); toggleFolderOpen(a.id, v.folder.path); }}
 >
                   {#if v.closed}<ChevronRight size={12} />{:else}<ChevronDown size={12} />{/if}
                 </span>
               {/if}
-              <span class="icon" style:color={folderColor(a.id, v.folder.path) ?? (rail ? accountTint(a.id, ai) : null)}><Icon size={16} strokeWidth={1.75} /></span>
-              <span class="name">{v.label}</span>
+              <span class="icon" style:color={folderColor(a.id, v.folder.path)}><Icon size={18} strokeWidth={1.75} /></span>
+              {#if !rail}<span class="name">{v.label}</span>{/if}
               {#if folderCountMode(a.id, v.folder.path, v.folder.role) === "total"}
-                {#if v.folder.total > 0}<span class="count total" title="Anzahl aller Elemente">[{v.folder.total}]</span>{/if}
+                {#if v.folder.total > 0}<span class="count total" title="Anzahl aller Elemente">{v.folder.total}</span>{/if}
               {:else if v.folder.unread + v.childUnread > 0}<span class="count" title={v.childUnread ? "Mit eingeklappten Unterordnern" : undefined}>{v.folder.unread + v.childUnread}</span>{/if}
             </button>
-            {#if sentAt >= 0 && v === shown[collapseEnd(shown, sentAt)]}{@render outboxFolder(a.id)}{/if}
+            {#if outboxUp && sentAt >= 0 && v === shown[collapseEnd(shown, sentAt)]}{@render outboxFolder(a.id)}{/if}
           {/each}
-          {#if !closed && sentAt < 0}{@render outboxFolder(a.id)}{/if}
-          {#if !moreOpen && hidden.length && !rail}
-            <button class="more-toggle" aria-expanded="false" onclick={() => toggleMore(a.id)}
-              title={hidden.map((v) => v.label).join(", ")}><ChevronRight size={14} /> Mehr ({hidden.length})</button>
+          {#if !closed && ((outboxUp && sentAt < 0) || (!outboxUp && moreOpen && !rail))}{@render outboxFolder(a.id)}{/if}
+          {#if !closed && !rail}
+            <button class="more-toggle" aria-expanded={moreOpen} onclick={() => toggleMore(a.id)}
+              title={moreOpen ? undefined : [...hidden.map((v) => v.label), ...(outboxUp ? [] : ["Postausgang"])].join(", ")}>
+              {#if moreOpen}<ChevronUp size={18} strokeWidth={1.75} /> Weniger{:else}<ChevronDown size={18} strokeWidth={1.75} /> Mehr{/if}</button>
           {/if}
         {:else}
-          <div class="empty">Noch kein Konto eingerichtet.</div>
+          {#if !rail}<div class="empty">Noch kein Konto eingerichtet.</div>{/if}
         {/each}
         {#if acctDrag && acctDropAt === accounts.length}<div class="acct-ins" aria-hidden="true"></div>{/if}
       </nav>
-      {#if rail && railDown}<button class="rail-hint down" onclick={() => folderNav?.scrollBy({ top: 160, behavior: "smooth" })} aria-label="Weitere Ordner unten" title="Weitere Ordner unten"><ChevronDown size={14} /></button>{/if}
-      <div class="modules" role="tablist" aria-label="Bereich">
-        <button role="tab" aria-selected={view === "mail"} onclick={() => (view = "mail")} title="E-Mail"><Mail size={18} /><span>E-Mail</span></button>
-        <button role="tab" aria-selected={view === "calendar"} onclick={() => (view = "calendar")} title="Kalender"><CalendarIcon size={18} /><span>Kalender</span></button>
-        <button role="tab" aria-selected={view === "contacts"} onclick={() => (view = "contacts")} title="Kontakte"><ContactsIcon size={18} /><span>Kontakte</span></button>
+      {#if rail && railDown}<button class="rail-hint" onclick={() => folderNav?.scrollBy({ top: 160, behavior: "smooth" })} aria-label="Weitere Ordner unten" title="Weitere Ordner unten"><ChevronDown size={14} /></button>{/if}
+      <SyncStatus {accounts} info={syncInfo} {loading} {folderName} onretry={sync} compact={rail} />
+      <div class="modules">
+        <button class="ib" aria-pressed={view === "mail" && !settingsTab} onclick={() => showView("mail")} title="E-Mail" aria-label="E-Mail"><Mail size={20} /></button>
+        <button class="ib" aria-pressed={view === "calendar" && !settingsTab} onclick={() => showView("calendar")} title="Kalender" aria-label="Kalender"><CalendarIcon size={20} /></button>
+        <button class="ib" aria-pressed={view === "contacts" && !settingsTab} onclick={() => showView("contacts")} title="Kontakte" aria-label="Kontakte"><ContactsIcon size={20} /></button>
+        {#if !rail}<span class="gap"></span>{/if}
+        <button class="ib" aria-pressed={!!settingsTab} onclick={() => (settingsTab = settingsTab ? null : "general")} title="Einstellungen" aria-label="Einstellungen"><SlidersHorizontal size={20} /></button>
       </div>
       </div>
-      <!-- Schmaler als etwa 110 Pixel gezogen, klappt die Leiste ein; aus der schmalen Leiste breiter gezogen, wieder aus. -->
-      <Splitter label="Breite der Ordnerleiste" size={rail ? RAIL : settings.folderWidth} min={rail ? RAIL : 150} max={420}
-        collapseAt={rail ? undefined : 110} oncollapse={() => setRail(true)}
-        onchange={(v) => { if (!rail) settings.folderWidth = v; else if (v >= 150) { settings.foldersCollapsed = false; settings.folderWidth = v; } }} ondone={save} />
+      <!-- Schmaler als etwa 130 Pixel gezogen, klappt die Leiste ein; aus der schmalen Leiste breiter gezogen, wieder aus. -->
+      <Splitter label="Breite der Ordnerleiste" size={rail ? RAIL : settings.folderWidth} min={rail ? RAIL : 180} max={420}
+        collapseAt={rail ? undefined : 130} oncollapse={() => setRail(true)}
+        onchange={(v) => { if (!rail) settings.folderWidth = v; else if (v >= 180) { setRail(false); settings.folderWidth = v; } }} ondone={save} />
 
-      {#if view === "contacts"}
-        <ContactsView onwrite={writeTo} />
-      {:else if view === "calendar"}
-        <CalendarView />
-      {:else if fullView}
-        <div class="full">
-          <button class="back" onclick={closeFull}><ArrowLeft size={16} /> Zurück zur Liste</button>
-          {@render reader()}
-        </div>
-      {:else}
-        <div class="main {settings.readingPane}" class:composemax={composeMax && !!compose}>
-          <section class="list" class:fresh={listFresh} aria-label="Nachrichten" onscroll={listScroll} bind:this={listEl}
-            style:width={settings.readingPane === "right" ? `${settings.listWidth}px` : null}
-            style:height={settings.readingPane === "bottom" ? `${settings.listHeight}px` : null}>
+      <div class="stage" bind:clientWidth={stageW}>
+        <div class="main {pane}" class:full={fullView || (composeMax && !!compose)} class:covered inert={covered}>
+          <section class="list panel" aria-label="Nachrichten"
+            style:width={pane === "right" ? `${listW}px` : null}
+            style:height={pane === "bottom" ? `${Math.min(settings.listHeight, 900)}px` : null}>
+            {#if checkedMsgs.length}
+              {@render bulkBar()}
+            {:else}
+              {@const wide = rowsW >= 680}
+              <div class="listhead" class:wide>
+                {#if !wide}{@render searchTools()}{/if}
+                <div class="listtitle">
+                  <h1 class="el" title={listTitle}>{listTitle}</h1>
+                  {#each settings.categories.filter((c) => activeCats.includes(c.keyword)) as c (c.keyword)}
+                    <button class="chip on" title="Filter entfernen" onclick={() => toggleCat(c.keyword)}><span class="dot" style:background={c.color}></span>{c.name}<X size={13} /></button>
+                  {/each}
+                  {#if quick === "flagged"}<button class="chip on" title="Filter entfernen" onclick={() => (quick = "all")}>Markiert<X size={13} /></button>{/if}
+                  {#if quick === "unread"}<button class="chip on" title="Filter entfernen" onclick={() => (quick = "all")}>Ungelesen<X size={13} /></button>
+                  {:else if unreadCount && !results}<button class="chip" title="Nur ungelesene Mails zeigen" onclick={() => (quick = "unread")}>{unreadCount} ungelesen</button>{/if}
+                </div>
+                {#if wide}{@render searchTools()}{/if}
+              </div>
+            {/if}
             {#if results}
               <div class="searchbar" role="status">
-                <Search size={14} />
+                <Search size={16} />
                 <span>{messages.length} Treffer für „{results.query}“ {results.where}</span>
                 <button onclick={() => { filter = ""; endSearch(); }}><X size={14} /> Suche beenden</button>
               </div>
             {:else if filter.trim()}
               <div class="searchbar">
-                <Search size={14} />
                 <button disabled={!current || searching} onclick={() => search(true)}>
                   {searching ? "Suche läuft …" : `Auf dem Server in „${current ? folderName(current.account, current.folder) : ""}“ suchen`}</button>
                 <button disabled={searching} onclick={() => search(false)}>In allen Ordnern suchen</button>
               </div>
             {/if}
-            {#if messages.length}
-              {@const dl = directionLabels(settings.sortBy)}
-              <div class="sortbar">
-                <div class="quick" class:icons={settings.quickIcons} role="radiogroup" tabindex="-1" aria-label="Schnellfilter" oncontextmenu={quickMenu}>
-                  {#each QUICK_FILTERS as q (q.id)}
-                    {@const QIcon = q.id === "unread" ? Mail : q.id === "flagged" ? Flag : Mails}
-                    <button role="radio" aria-checked={quick === q.id} class:on={quick === q.id} onclick={() => (quick = q.id)}
-                      title={settings.quickIcons ? q.label : null} aria-label={q.label}>
-                      {#if settings.quickIcons}<QIcon size={15} />{:else}{q.label}{/if}</button>
-                  {/each}
-                </div>
-                {#if settings.categories.length}
-                  <div class="catfilter">
-                    <button class="catbtn" class:on={activeCats.length > 0} aria-haspopup="menu" aria-expanded={catMenu}
-                      onclick={() => (catMenu = !catMenu)} title="Nach Tags filtern" aria-label="Nach Tags filtern">
-                      <Tag size={14} />
-                      {#if activeCats.length}
-                        {#each settings.categories.filter((c) => activeCats.includes(c.keyword)).slice(0, 3) as c (c.keyword)}<span class="dot" style:background={c.color}></span>{/each}
-                      {/if}
-                      <ChevronDown size={12} />
-                    </button>
-                    {#if catMenu}
-                      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-                      <div class="sortmenu-backdrop" onclick={() => (catMenu = false)}></div>
-                      <div class="sortmenu-list catlist" role="menu">
-                        <div class="head">Tags</div>
-                        {#each settings.categories as c (c.keyword)}
-                          <button role="menuitemcheckbox" aria-checked={activeCats.includes(c.keyword)} onclick={() => toggleCat(c.keyword)}>
-                            <span class="tick">{#if activeCats.includes(c.keyword)}<Check size={14} />{/if}</span>
-                            <span class="dot" style:background={c.color}></span>{c.name}</button>
-                        {/each}
-                        <button class="clear" disabled={!activeCats.length} onclick={() => { catFilter = []; catMenu = false; }}>
-                          <span class="tick"></span>Alle Tags zeigen</button>
-                      </div>
-                    {/if}
-                  </div>
-                {/if}
-                <div class="sortmenu">
-                  <button class="sortbtn" aria-haspopup="menu" aria-expanded={sortMenu} onclick={() => (sortMenu = !sortMenu)}
-                    title="Anordnen und sortieren">
-                    {SORT_OPTIONS.find((o) => o.id === settings.sortBy)?.label}
-                    {#if settings.sortAsc}<ArrowUpNarrowWide size={14} />{:else}<ArrowDownWideNarrow size={14} />{/if}
-                    <ChevronDown size={12} />
-                  </button>
-                  {#if sortMenu}
-                    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-                    <div class="sortmenu-backdrop" onclick={() => (sortMenu = false)}></div>
-                    <div class="sortmenu-list" role="menu">
-                      <div class="head">Anordnen nach</div>
-                      {#each SORT_OPTIONS as o (o.id)}
-                        <button role="menuitemradio" aria-checked={settings.sortBy === o.id} onclick={() => { setSort(o.id); sortMenu = false; }}>
-                          <span class="tick">{#if settings.sortBy === o.id}<Check size={14} />{/if}</span>{o.label}</button>
-                      {/each}
-                      <div class="head">Sortieren</div>
-                      {#each [false, true] as asc (asc)}
-                        <button role="menuitemradio" aria-checked={settings.sortAsc === asc} onclick={() => { settings.sortAsc = asc; sortMenu = false; }}>
-                          <span class="tick">{#if settings.sortAsc === asc}<Check size={14} />{/if}</span>{dl[asc ? 1 : 0]}</button>
-                      {/each}
-                      {#if settings.sortBy === "date"}
-                        <div class="head">Ansicht</div>
-                        <button role="menuitemcheckbox" aria-checked={settings.conversations}
-                          title="Mails mit gleichem Betreff zusammenfassen"
-                          onclick={() => { settings.conversations = !settings.conversations; save(); sortMenu = false; }}>
-                          <span class="tick">{#if settings.conversations}<Check size={14} />{/if}</span>Als Unterhaltungen anzeigen</button>
-                      {/if}
-                    </div>
-                  {/if}
-                </div>
-              </div>
-            {/if}
+            <div class="rows" class:table class:fresh={listFresh} onscroll={listScroll} bind:this={listEl}>
             {#if messages.length && !shown.length && (quick !== "all" || activeCats.length)}
-              <p class="hint emptyfilter">Keine Mails für diesen Filter.
-                <button onclick={() => { quick = "all"; catFilter = []; }}>Filter zurücksetzen</button></p>
+              <div class="hint emptyfilter">Keine Mails für diesen Filter.
+                <button class="btn" onclick={() => { quick = "all"; catFilter = []; }}>Alle Mails zeigen</button></div>
             {/if}
             {#key listKey}
             {#if flat.length}
+            <div style:--cols={table ? gridTemplate(cols) : null} style:min-width={table ? `${minTableWidth(cols) + 28 + 22 + 16}px` : null}>
+            {#if table}
+              <TableHead {cols} recipients={listRecipients} onsort={sortColumn}
+                onmenu={(e) => (pop = { kind: "columns", at: { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY } })} />
+            {/if}
             <div class="vrows" bind:this={rowsEl} style:padding-top="{vwin.top}px" style:padding-bottom="{vwin.bottom}px">
             {#each blockList.slice(vwin.first, vwin.last + 1) as blk (blk.i)}
               <div class="vblock" {@attach measureBlock(blk.i)}>
@@ -2647,79 +2728,66 @@
                 {@const m = it.m}
                 {@const k = it.key}
                 {@const lit = hoverKey === k || focusKey === k}
-                {@const rcpt = showsRecipients(m)}
                 {@const isChecked = checkedSet.has(keyOf(m))}
-                {@const ai = unified && !results ? accounts.findIndex((x) => x.id === m.account_id) : -1}
+                {@const ai = unified || results ? accounts.findIndex((x) => x.id === m.account_id) : -1}
                 {@const ti = threaded?.info.get(keyOf(m))}
                 {@const open_ = ti ? expandedThreads.has(ti.thread) : false}
+                {@const unread = !m.seen || (!!ti && !open_ && ti.unread > 0)}
                 <div class="rowwrap" class:threadchild={ti?.child} role="presentation"
                   onmouseenter={() => (hoverKey = k)} onmouseleave={() => { if (hoverKey === k) hoverKey = null; }}
                   onfocusin={() => (focusKey = k)} onfocusout={() => { if (focusKey === k) focusKey = null; }}>
-                  <button class="row" data-key={keyOf(m)} class:unread={!m.seen || (!!ti && !open_ && ti.unread > 0)} class:selected={multi ? isChecked : keyOf(m) === selectedId}
+                  <button class="row" class:card={!table} class:trow={table} data-key={keyOf(m)} class:unread class:selected={checked.length ? isChecked : keyOf(m) === selectedId}
                     class:picking={checked.length > 0}
                     draggable="true" ondragstart={(e) => dragStart(e, m)} ondragend={() => { dragged = null; draggedMany = []; dropTarget = null; ghost = null; }}
                     oncontextmenu={(e) => mailMenu(e, m)}
                     onclick={(e) => rowClick(e, m)} ondblclick={(e) => !e.ctrlKey && !e.shiftKey && !e.metaKey && selectMessage(m, true)}
                     onkeydown={(e) => e.key === "Enter" && selectMessage(m, true)}>
-                    <span class="pickwrap" class:ring={ai >= 0} style:--ring={ai >= 0 ? accountTint(m.account_id, ai) : null}
-                      title={ai >= 0 ? accounts[ai].email : undefined}>
-                      <Avatar avatar={rcpt ? (m.to_avatar ?? m.avatar) : m.avatar} offline={isJunk(m)} />
-                      <span class="rowpick" role="checkbox" aria-checked={isChecked} aria-label="Auswählen" tabindex="-1"
-                        onclick={(e) => { e.stopPropagation(); toggleChecked(m); }}
-                        onkeydown={(e) => { if (e.key === " ") { e.preventDefault(); e.stopPropagation(); toggleChecked(m); } }}
-                        ondblclick={(e) => e.stopPropagation()}>
-                        {#if isChecked}<SquareCheck size={20} />{:else if lit || checked.length}<Square size={20} />{/if}
+                    {#if table}
+                      {@render avatarPick(m, 26, lit, isChecked, ai, false)}
+                      {#each cols as c (c.id)}{@render tableCell(c.id, m, unread, ti, open_)}{/each}
+                    {:else}
+                      {@render avatarPick(m, 40, lit, isChecked, accounts.length > 1 ? ai : -1, true)}
+                      <span class="text">
+                        <span class="line"><span class="from">{@render senderName(m)}</span>
+                          {#if unread}<span class="unreaddot" title="Ungelesen"></span>{/if}
+                          <span class="when">{shortDate(m.date)}</span></span>
+                        <span class="line"><span class="subject">{m.subject || "(kein Betreff)"}</span>
+                          <span class="meta">
+                            {@render threadToggle(ti, open_)}
+                            {@render importanceMark(m)}
+                            {#if m.has_attachments}<Paperclip size={14} aria-label="Anhang" />{/if}
+                            {#if m.flagged}<span class="flagged"><Flag size={14} aria-label="Markiert" /></span>{/if}
+                            {#if m.keywords?.length}{@const cats = categoriesOf(m.keywords, settings.categories)}
+                              {#if cats.length}<span class="catdots" role="img" title={cats.map((c) => c.name).join(", ")} aria-label="Tags: {cats.map((c) => c.name).join(', ')}">
+                                {#each cats as c (c.keyword)}<span style:background={c.color}></span>{/each}</span>{/if}
+                            {/if}
+                          </span></span>
+                        {#if results}<span class="where">{accounts.length > 1 ? `${accounts.find((a) => a.id === m.account_id)?.display_name ?? ""} · ` : ""}{folderName(m.account_id, m.folder)}</span>{/if}
+                        <span class="preview">{m.preview}</span>
+                        {#if snoozeAt[m.id] && current && m.folder === current.folder}
+                          <span class="snoozechip" title="Kommt am {new Date(snoozeAt[m.id]).toLocaleString('de-DE')} zurück">
+                            <AlarmClock size={13} /> {snoozeLabel(snoozeAt[m.id])}</span>
+                        {/if}
                       </span>
-                    </span>
-                    <span class="text">
-                      <span class="line">
-                        <span class="from">{#if !rcpt && suspicious(m)}<span class="phish-tag" title="Möglicher Phishing-Versuch"><ShieldAlert size={13} /></span>{/if}{rcpt ? recipientLine(m) : (m.from.name ?? m.from.email)}</span>
-                        <span class="meta">
-                          {#if m.importance === "high"}<span class="imp-high" title="Wichtigkeit: hoch" aria-label="Wichtigkeit hoch">!</span>
-                          {:else if m.importance === "low"}<span class="imp-low" title="Wichtigkeit: niedrig"><ArrowDown size={13} aria-label="Wichtigkeit niedrig" /></span>{/if}
-                          {#if m.has_attachments}<Paperclip size={13} aria-label="Anhang" />{/if}
-                          {#if m.flagged}<span class="flag"><Flag size={13} aria-label="Markiert" /></span>{/if}
-                          {#if m.keywords?.length}{@const cats = categoriesOf(m.keywords, settings.categories)}
-                            {#if cats.length}<span class="catdots" title={cats.map((c) => c.name).join(", ")} aria-label="Tags: {cats.map((c) => c.name).join(', ')}">
-                              {#each cats as c (c.keyword)}<span style:background={c.color}></span>{/each}</span>{/if}
-                          {/if}
-                          {shortDate(m.date)}
-                        </span>
-                      </span>
-                      <span class="subject">
-                        {#if ti && ti.count > 1}
-                          <span class="threadtoggle" role="button" tabindex="-1" aria-expanded={open_}
-                            aria-label={open_ ? "Unterhaltung zuklappen" : `Unterhaltung mit ${ti.count} Mails aufklappen`}
-                            onclick={(e) => { e.stopPropagation(); toggleThread(ti.thread); }}
-                            onkeydown={(e) => { if (e.key === " ") { e.preventDefault(); e.stopPropagation(); toggleThread(ti.thread); } }}
-                            ondblclick={(e) => e.stopPropagation()}>
-                            {#if open_}<ChevronDown size={13} />{:else}<ChevronRight size={13} />{/if}{ti.count}</span>
-                        {/if}{m.subject || "(kein Betreff)"}</span>
-                      {#if results}<span class="where">{accounts.length > 1 ? `${accounts.find((a) => a.id === m.account_id)?.email ?? ""} · ` : ""}{folderName(m.account_id, m.folder)}</span>{/if}
-                      <span class="preview">{m.preview}</span>
-                      {#if snoozeAt[m.id] && current && m.folder === current.folder}
-                        <span class="snoozechip" title="Kommt am {new Date(snoozeAt[m.id]).toLocaleString('de-DE')} zurück">
-                          <AlarmClock size={12} /> {snoozeLabel(snoozeAt[m.id])}</span>
-                      {/if}
-                    </span>
+                    {/if}
                   </button>
-                  {#if lit}
+                  {#if lit && !checked.length}
                   <span class="actions">
                     {#if isOutbox(m)}
-                    <button onclick={() => sendOutboxNow(m)} disabled={outboxBusy} title="Jetzt senden" aria-label="Jetzt senden"><Send size={15} /></button>
-                    <button onclick={() => cancelOutbox(m)} disabled={outboxBusy} title="Senden abbrechen" aria-label="Senden abbrechen"><X size={15} /></button>
+                    <button onclick={() => sendOutboxNow(m)} disabled={outboxBusy} title="Jetzt senden" aria-label="Jetzt senden"><Send size={16} /></button>
+                    <button onclick={() => cancelOutbox(m)} disabled={outboxBusy} title="Senden abbrechen" aria-label="Senden abbrechen"><X size={16} /></button>
                     {:else}
                     {#each hoverMenu.items as id (id)}
                       {@const txt = hoverMenu.text.includes(id)}
                       {#if id === "unread"}<button onclick={() => toggleSeen(m)} title={m.seen ? "Als ungelesen markieren" : "Als gelesen markieren"}
                         aria-label={m.seen ? "Als ungelesen markieren" : "Als gelesen markieren"}>
-                        {#if m.seen}<Mail size={15} />{#if txt}<span>Ungelesen</span>{/if}{:else}<MailOpen size={15} />{#if txt}<span>Gelesen</span>{/if}{/if}</button>
+                        {#if m.seen}<Mail size={16} />{#if txt}<span>Ungelesen</span>{/if}{:else}<MailOpen size={16} />{#if txt}<span>Gelesen</span>{/if}{/if}</button>
                       {:else if id === "flag"}<button class:on={m.flagged} onclick={() => toggleFlag(m)} title={m.flagged ? "Markierung entfernen" : "Markieren"}
-                        aria-label={m.flagged ? "Markierung entfernen" : "Markieren"}><Flag size={15} />{#if txt}<span>Markieren</span>{/if}</button>
-                      {:else if id === "category"}{#if isImap(m.account_id)}<button class:on={settings.categories.some((c) => hasCategory(m.keywords, c))} onclick={(e) => categoryMenuFor(e, m)} title="Tag" aria-label="Tag" aria-haspopup="menu"><Tag size={15} />{#if txt}<span>Tag</span>{/if}</button>{/if}
-                      {:else if id === "snooze"}{#if isImap(m.account_id) && !isSnoozeFolder(m.account_id, m.folder)}<button onclick={(e) => snoozeMenuFor(e, m)} title="Wiedervorlage" aria-label="Wiedervorlage"><AlarmClock size={15} />{#if txt}<span>Wiedervorlage</span>{/if}</button>{/if}
-                      {:else if id === "archive"}{#if m.folder !== archivePath(m.account_id)}<button onclick={() => archive(m)} title="Archivieren (Rücktaste)" aria-label="Archivieren"><Archive size={15} />{#if txt}<span>Archivieren</span>{/if}</button>{/if}
-                      {:else if id === "delete"}<button onclick={() => remove(m)} title="Löschen (Entf)" aria-label="Löschen"><Trash2 size={15} />{#if txt}<span>Löschen</span>{/if}</button>
+                        aria-label={m.flagged ? "Markierung entfernen" : "Markieren"}><Flag size={16} />{#if txt}<span>Markieren</span>{/if}</button>
+                      {:else if id === "category"}{#if isImap(m.account_id)}<button onclick={(e) => categoryMenuFor(e, m)} title="Tag" aria-label="Tag" aria-haspopup="menu"><Tag size={16} />{#if txt}<span>Tag</span>{/if}</button>{/if}
+                      {:else if id === "snooze"}{#if isImap(m.account_id) && !isSnoozeFolder(m.account_id, m.folder)}<button onclick={(e) => snoozeMenuFor(e, m)} title="Wiedervorlage" aria-label="Wiedervorlage" aria-haspopup="menu"><AlarmClock size={16} />{#if txt}<span>Wiedervorlage</span>{/if}</button>{/if}
+                      {:else if id === "archive"}{#if m.folder !== archivePath(m.account_id)}<button onclick={() => archive(m)} title="Archivieren (Rücktaste)" aria-label="Archivieren"><Archive size={16} />{#if txt}<span>Archivieren</span>{/if}</button>{/if}
+                      {:else if id === "delete"}<button onclick={() => remove(m)} title="Löschen (Entf)" aria-label="Löschen"><Trash2 size={16} />{#if txt}<span>Löschen</span>{/if}</button>
                       {/if}
                     {/each}
                     {/if}
@@ -2731,8 +2799,9 @@
               </div>
             {/each}
             </div>
-            {:else}
-              <div class="empty">{results ? "Keine Treffer." : current?.folder === api.OUTBOX ? "Der Postausgang ist leer. Hier warten Mails, die ohne Verbindung noch nicht gesendet werden konnten." : current || unified ? "Keine Elemente in diesem Ordner." : ""}</div>
+            </div>
+            {:else if !messages.length || (quick === "all" && !activeCats.length)}
+              <div class="empty">{results || filter.trim() ? "Keine Treffer." : current?.folder === api.OUTBOX ? "Der Postausgang ist leer. Hier warten Mails, die ohne Verbindung noch nicht gesendet werden konnten." : current || unified ? "In diesem Ordner sind keine Mails." : ""}</div>
             {/if}
             {/key}
             {#if canLoadMore && messages.length}
@@ -2740,21 +2809,95 @@
                 {loadingMore ? "Wird geladen …" : `Ältere Nachrichten vom Server laden (${(currentFolderInfo?.total ?? 0) - messages.length} außerhalb des Offline-Zeitraums)`}
               </button>
             {/if}
+            </div>
           </section>
-          {#if settings.readingPane === "right"}
-            <Splitter label="Breite der Nachrichtenliste" size={settings.listWidth} min={260} max={900}
+          {#if pane === "right"}
+            <Splitter label="Breite der Nachrichtenliste" size={listW} min={260} max={Math.max(260, Math.min(900, stageW - 400))}
               onchange={(v) => (settings.listWidth = v)} ondone={save} />
-            {@render reader()}
-          {:else if settings.readingPane === "bottom"}
-            <Splitter vertical label="Höhe der Nachrichtenliste" size={settings.listHeight} min={140} max={900}
+          {:else if pane === "bottom"}
+            <Splitter vertical label="Höhe der Nachrichtenliste" size={settings.listHeight} min={180} max={900}
               onchange={(v) => (settings.listHeight = v)} ondone={save} />
-            {@render reader()}
           {/if}
+          <!-- Mit offenem Editor bleibt der Bereich immer bestehen, sonst ginge der Text beim Verkleinern des Fensters verloren. -->
+          {#if pane !== "off" || fullView || compose}{@render reader()}{/if}
         </div>
+        {#if settingsTab}
+          <div class="over">
+            <SettingsView bind:tab={settingsTab} {accounts} {folders} onclose={() => (settingsTab = null)}
+              onremoved={async () => { current = null; open = null; messages = []; await reloadAll(); }}
+              onedit={(a) => (editAccount = a)} onchanged={reloadAll}
+              onadd={() => (showDialog = true)} onpst={() => (pstDialog = {})} onquit={() => void requestQuit()} />
+          </div>
+        {:else if view === "contacts"}
+          <div class="over"><ContactsView onwrite={writeTo} /></div>
+        {:else if view === "calendar"}
+          <div class="over"><CalendarView /></div>
+        {/if}
+      </div>
+      {#if showDay}
+        <DayColumn person={open && !compose ? { name: open.summary.from.name, email: open.summary.from.email, avatar: open.summary.avatar } : null}
+          refresh={view} onwrite={writeTo} oncalendar={() => showView("calendar")} onerror={show} />
       {/if}
     </div>
   {/if}
 </div>
+
+{#if pop?.kind === "view"}
+  <Popover at={pop.at} label="Ansicht" width={320} onclose={() => (pop = null)}>
+    <div class="head">Mailliste</div>
+    <div class="block"><div class="seg fill" role="group" aria-label="Mailliste">
+      {#each LIST_MODES as o (o.id)}<button aria-pressed={settings.listMode === o.id} onclick={() => setListMode(o.id)}>{o.label}</button>{/each}
+    </div></div>
+    <div class="head">Lesebereich</div>
+    <div class="block"><div class="seg fill" role="group" aria-label="Lesebereich">
+      {#each PANES as o (o.id)}<button aria-pressed={settings.readingPane === o.id} onclick={() => setPane(o.id)}>{o.label}</button>{/each}
+    </div></div>
+    <label class="item"><span class="grow">Schmale Ordnerleiste</span><input type="checkbox" class="switch" checked={rail} onchange={(e) => setRail(e.currentTarget.checked)} /></label>
+    <label class="item"><span class="grow">Tagesspalte</span><input type="checkbox" class="switch" checked={settings.dayColumn} onchange={toggleDay} /></label>
+    <label class="item"><span class="grow">Dunkel</span><input type="checkbox" class="switch" checked={appDark}
+      onchange={(e) => { settings.theme = e.currentTarget.checked ? "dark" : "light"; applyAppearance(); save(); }} /></label>
+    {#if table}
+      <div class="rule"></div>
+      <div class="head">Spalten der Tabelle</div>
+      <ColumnList />
+    {/if}
+    <div class="rule"></div>
+    <button class="item" onclick={() => { pop = null; settingsTab = "appearance"; }}><span class="grow">Alle Einstellungen zur Darstellung</span><ChevronRight size={16} /></button>
+  </Popover>
+{:else if pop?.kind === "columns"}
+  <Popover at={pop.at} label="Spalten" width={280} onclose={() => (pop = null)}>
+    <div class="head">Spalten der Tabelle</div>
+    <ColumnList />
+  </Popover>
+{:else if pop?.kind === "filter"}
+  {@const dl = directionLabels(settings.sortBy)}
+  <Popover at={pop.at} label="Filtern und sortieren" width={300} onclose={() => (pop = null)}>
+    <div class="head">Zeigen</div>
+    <div class="block"><div class="seg fill" role="group" aria-label="Zeigen">
+      {#each QUICK_FILTERS as q (q.id)}<button aria-pressed={quick === q.id} onclick={() => (quick = q.id)}>{q.label}</button>{/each}
+    </div></div>
+    {#if settings.categories.length}
+      <div class="head">Mit Tag</div>
+      <div class="block tagpick">
+        {#each settings.categories as c (c.keyword)}
+          <button class="chip" class:on={activeCats.includes(c.keyword)} aria-pressed={activeCats.includes(c.keyword)} onclick={() => toggleCat(c.keyword)}><span class="dot" style:background={c.color}></span>{c.name}</button>
+        {/each}
+      </div>
+    {/if}
+    <div class="rule"></div>
+    <div class="head">Sortieren nach</div>
+    {#each SORT_OPTIONS as o (o.id)}
+      <button class="item" role="menuitemradio" aria-checked={settings.sortBy === o.id} onclick={() => setSort(o.id)}>
+        <span class="grow">{o.label}</span><span class="tick">{#if settings.sortBy === o.id}<Check size={16} />{/if}</span></button>
+    {/each}
+    <div class="block"><div class="seg fill" role="group" aria-label="Richtung">
+      {#each [false, true] as asc (asc)}<button aria-pressed={settings.sortAsc === asc} onclick={() => { settings.sortAsc = asc; save(); }}>{dl[asc ? 1 : 0]}</button>{/each}
+    </div></div>
+    <div class="rule"></div>
+    <label class="item" title="Mails mit gleichem Betreff zusammenfassen, bei Sortierung nach Datum"><span class="grow">Unterhaltungen zusammenfassen</span>
+      <input type="checkbox" class="switch" bind:checked={settings.conversations} onchange={save} disabled={settings.sortBy !== "date"} /></label>
+  </Popover>
+{/if}
 
 {#if showDialog}
   <AccountDialog vault={status?.secrets === "vault"} onclose={() => (showDialog = false)} onadded={added} />
@@ -2765,12 +2908,6 @@
     onadded={async (a) => { editAccount = null; notice = `Konto ${a.email} gespeichert.`; await reloadAll(); }} />
 {/if}
 
-{#if settingsTab}
-  <SettingsDialog tab={settingsTab} {accounts} {folders} onclose={() => (settingsTab = null)}
-    onremoved={async () => { current = null; open = null; messages = []; await reloadAll(); }}
-    onedit={(a) => { settingsTab = null; editAccount = a; }} onchanged={reloadAll}
-    onadd={() => { settingsTab = null; showDialog = true; }} />
-{/if}
 {#if quitAsk}
   <QuitDialog lines={quitAsk.lines} countdown={quitAsk.countdown} oncancel={() => (quitAsk = null)}
     onquit={() => { quitAsk = null; void api.quitApp(); }} />

@@ -236,9 +236,9 @@
 
 <style>
   .wrap { position: relative; margin-top: 16px; }
-  .mail-html { display: block; width: 100%; border: 0; background: #fff; color-scheme: light; border-radius: var(--r-lg); box-shadow: 0 0 0 1px var(--border); }
+  .mail-html { display: block; width: 100%; border: 0; background: #fff; color-scheme: light; border-radius: var(--r-lg); }
   /* Bis das Abdunkeln greift, nicht weiß aufblitzen. */
-  .mail-html.dark { background: transparent; color-scheme: dark; box-shadow: none; }
+  .mail-html.dark { background: transparent; color-scheme: dark; }
   .mail-html.pending { visibility: hidden; }
   .linkbar {
     position: fixed; z-index: 20; box-sizing: border-box; overflow: hidden; pointer-events: none;
@@ -259,11 +259,6 @@
   :global(:root[data-theme="dark"]) .linkbar.ok { --lv: #4cc38a; }
   :global(:root[data-theme="dark"]) .linkbar.unclear { --lv: #e0b400; }
   :global(:root[data-theme="dark"]) .linkbar.danger { --lv: #ff6b6b; }
-  @media (prefers-color-scheme: dark) {
-    :global(:root:not([data-theme="light"])) .linkbar.ok { --lv: #4cc38a; }
-    :global(:root:not([data-theme="light"])) .linkbar.unclear { --lv: #e0b400; }
-    :global(:root:not([data-theme="light"])) .linkbar.danger { --lv: #ff6b6b; }
-  }
   .line { display: flex; justify-content: flex-start; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
   .lv { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--lv); font-weight: 600; }
   .url { overflow: hidden; text-overflow: ellipsis; min-width: 0; color: var(--muted); font-family: ui-monospace, "Cascadia Mono", monospace; font-size: var(--fs-xs); }

@@ -149,6 +149,6 @@
   footer { display: flex; align-items: center; gap: 8px; padding: 10px 18px; border-top: 1px solid var(--border); }
   .count { flex: 1; font-size: var(--fs-md); color: var(--muted); }
   footer button { padding: 6px 14px; border: 1px solid var(--border); border-radius: var(--r-md); }
-  footer .primary { background: var(--accent-base); border-color: var(--accent-base); color: #fff; }
+  footer .primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
   footer button:disabled { opacity: 0.5; cursor: default; }
 </style>

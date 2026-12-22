@@ -76,17 +76,17 @@
   const label = (c: { name: string | null; email: string }) => (c.name ? `${c.name} <${c.email}>` : c.email);
 </script>
 
-<div class="contacts">
-  <section class="clist" aria-label="Kontakte">
+<section class="clist panel" aria-label="Kontakte">
     <div class="tools">
-      <label class="search"><Search size={15} />
+      <label class="field"><Search size={18} />
         <input bind:value={query} placeholder="Kontakte durchsuchen" aria-label="Kontakte durchsuchen" /></label>
-      <button class="new" onclick={() => startNew()}><Plus size={16} /> Neuer Kontakt</button>
+      <button class="ib boxed" onclick={() => startNew()} title="Neuer Kontakt" aria-label="Neuer Kontakt"><Plus size={19} /></button>
     </div>
-    <div class="group">Kontakte ({contacts.length})</div>
+    <h1>Kontakte</h1>
+    {#if contacts.length}<div class="group">{contacts.length} gespeichert</div>{/if}
     {#each shown as c (c.id)}
       <button class="crow" class:selected={edit?.id === c.id} onclick={() => { error = null; edit = { ...c }; }}>
-        <Avatar avatar={avatar(c.name || null, c.email)} size={32} />
+        <Avatar avatar={avatar(c.name || null, c.email)} size={36} />
         <span class="who"><span class="name">{c.name || c.email}</span>{#if c.name}<span class="mail">{c.email}</span>{/if}</span>
       </button>
     {:else}
@@ -96,7 +96,7 @@
       <div class="group">Häufig verwendet</div>
       {#each shownFrequent as f (f.email)}
         <div class="crow freq">
-          <Avatar avatar={avatar(f.name, f.email)} size={32} />
+          <Avatar avatar={avatar(f.name, f.email)} size={36} />
           <span class="who"><span class="name">{f.name ?? f.email}</span>{#if f.name}<span class="mail">{f.email}</span>{/if}</span>
           <button class="icon" onclick={() => startNew(f)} title="Als Kontakt speichern" aria-label="{f.email} als Kontakt speichern"><UserPlus size={16} /></button>
           <button class="icon" onclick={() => onwrite(label(f))} title="Mail schreiben" aria-label="Mail an {f.email} schreiben"><MailPlus size={16} /></button>
@@ -105,7 +105,7 @@
     {/if}
   </section>
 
-  <section class="detail" aria-label="Kontakt">
+<section class="detail panel" aria-label="Kontakt">
     {#if edit}
       {#key edit.id}
         <form class="enter" onsubmit={submit}>
@@ -119,10 +119,10 @@
           <label>Notiz<textarea bind:value={edit.note} rows="4"></textarea></label>
           {#if error}<div class="error" role="alert">{error}</div>{/if}
           <div class="actions">
-            <button type="submit" class="primary" disabled={saving}>{saving ? "Wird gespeichert …" : "Speichern"}</button>
+            <button type="submit" class="btn primary" disabled={saving}>{saving ? "Wird gespeichert …" : "Speichern"}</button>
             {#if edit.id}
-              <button type="button" onclick={() => edit && onwrite(label({ name: edit.name || null, email: edit.email }))}><MailPlus size={15} /> Mail schreiben</button>
-              <button type="button" class="danger" onclick={remove}><Trash2 size={15} /> Löschen</button>
+              <button type="button" class="btn" onclick={() => edit && onwrite(label({ name: edit.name || null, email: edit.email }))}><MailPlus size={15} /> Mail schreiben</button>
+              <button type="button" class="btn ghost danger" onclick={remove}><Trash2 size={15} /> Löschen</button>
             {/if}
           </div>
           <p class="hint">Kontakte liegen verschlüsselt auf diesem Rechner, zusammen mit dem Mail-Zwischenspeicher.</p>
@@ -132,21 +132,16 @@
       <div class="placeholder"><BookUser size={40} strokeWidth={1.25} />Wähle einen Kontakt aus oder lege einen neuen an.</div>
       {#if error}<div class="error" role="alert">{error}</div>{/if}
     {/if}
-  </section>
-</div>
+</section>
 
 <style>
-  .contacts { flex: 1; display: flex; min-width: 0; min-height: 0; }
-  .clist { width: 340px; flex: none; overflow-y: auto; border-right: 1px solid var(--border); }
-  .tools { display: flex; flex-direction: column; gap: 8px; padding: 12px 12px 4px; }
-  .search { display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--r-lg); color: var(--muted); }
-  .search input { border: 0; padding: 0; background: transparent; }
-  .search input { flex: 1; font: inherit; color: var(--text); background: transparent; border: 0; outline: none; min-width: 0; }
-  .new { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 6px 12px; border: 1px dashed var(--border); border-radius: var(--r-lg); color: var(--accent); }
-  .new:hover { background: var(--hover); border-color: var(--accent); }
-  .group { padding: 12px 14px 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
-  .crow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 14px; text-align: left; }
-  .crow:hover { background: var(--hover); }
+  .clist { width: 340px; flex: 0 1 340px; min-width: 220px; overflow-y: auto; padding-bottom: 12px; }
+  .tools { display: flex; align-items: center; gap: 8px; padding: 14px 14px 0; }
+  .tools .field { flex: 1; }
+  h1 { margin: 12px 20px 0; font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.01em; }
+  .group { padding: 10px 20px 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
+  .crow { display: flex; align-items: center; gap: 12px; width: calc(100% - 16px); margin: 0 8px; padding: 8px 12px; border-radius: 14px; text-align: left; }
+  .crow:hover { background: var(--soft); }
   .crow.selected { background: var(--accent-soft); }
   .who { flex: 1; display: flex; flex-direction: column; min-width: 0; }
   .name, .mail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -158,18 +153,14 @@
   .detail { flex: 1; overflow-y: auto; padding: 24px 32px; min-width: 0; }
   form { display: flex; flex-direction: column; gap: 12px; max-width: 520px; }
   .head { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
-  h2 { margin: 0; font-size: var(--fs-xl); font-weight: 600; }
-  label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-md); color: var(--muted); }
-  input, textarea {
-    font: inherit; color: var(--text); background: var(--bg); padding: 7px 9px;
-    border: 1px solid var(--border); border-radius: var(--r-md); resize: vertical;
+  h2 { margin: 0; font-size: var(--fs-xl); font-weight: 700; }
+  form label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-md); color: var(--muted); }
+  form input, textarea {
+    font: inherit; color: var(--text); background: var(--soft); padding: 9px 12px;
+    border: 1px solid transparent; border-radius: var(--r-md); resize: vertical;
   }
-  input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  form input:focus, textarea:focus { outline: none; border-color: var(--accent); }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
-  .actions button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 1px solid var(--border); border-radius: var(--r-md); }
-  .actions button:hover:not(:disabled) { background: var(--hover); }
-  .actions .primary { background: var(--accent-base); border-color: var(--accent-base); color: #fff; }
-  .actions .primary:hover:not(:disabled) { background: var(--accent-base); filter: brightness(1.1); }
   .actions .danger { color: var(--danger); }
   .hint { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--muted); }
   .error { background: var(--error-bg); color: var(--error-text); padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); }

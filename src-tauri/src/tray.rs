@@ -106,9 +106,9 @@ pub fn keep_running(app: &AppHandle) -> bool {
 
 fn tooltip(unread: u32) -> String {
     match unread {
-        0 => "Briefkarsten".into(),
-        1 => "Briefkarsten · 1 neue Mail".into(),
-        n => format!("Briefkarsten · {n} neue Mails"),
+        0 => "Briefkarsten Neu".into(),
+        1 => "Briefkarsten Neu · 1 neue Mail".into(),
+        n => format!("Briefkarsten Neu · {n} neue Mails"),
     }
 }
 
@@ -117,7 +117,7 @@ fn tray_image(unread: u32) -> Option<Image<'static>> {
 }
 
 fn build_tray(app: &AppHandle, unread: u32) -> tauri::Result<TrayIcon> {
-    let open = MenuItem::with_id(app, "open", "Briefkarsten öffnen", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Briefkarsten Neu öffnen", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &PredefinedMenuItem::separator(app)?, &quit])?;
     let mut b = TrayIconBuilder::with_id("main")
@@ -243,10 +243,10 @@ mod sni {
 
     impl ksni::Tray for Sni {
         fn id(&self) -> String {
-            "briefkarsten".into()
+            "briefkarsten-neu".into()
         }
         fn title(&self) -> String {
-            "Briefkarsten".into()
+            "Briefkarsten Neu".into()
         }
         fn icon_pixmap(&self) -> Vec<ksni::Icon> {
             vec![if self.unread > 0 { NEW.clone() } else { PLAIN.clone() }]
@@ -261,7 +261,7 @@ mod sni {
             use ksni::menu::StandardItem;
             vec![
                 StandardItem {
-                    label: "Briefkarsten öffnen".into(),
+                    label: "Briefkarsten Neu öffnen".into(),
                     activate: Box::new(|t: &mut Sni| on_main(&t.app, super::show_main)),
                     ..Default::default()
                 }
@@ -299,7 +299,7 @@ mod launcher {
     use zbus::zvariant::Value;
 
     /// Je nach Paket heißt die Desktop-Datei anders (Arch, .deb/AppImage, Flatpak-Stil).
-    const NAMES: [&str; 3] = ["briefkarsten.desktop", "Briefkarsten.desktop", "org.briefkarsten.app.desktop"];
+    const NAMES: [&str; 3] = ["briefkarsten-neu.desktop", "Briefkarsten Neu.desktop", "org.briefkarsten.neu.desktop"];
 
     /// Ordner mit Desktop-Dateien nach der XDG-Spezifikation (eigener zuerst).
     fn app_dirs() -> Vec<std::path::PathBuf> {
@@ -389,9 +389,9 @@ mod tests {
 
     #[test]
     fn tooltip_nennt_die_anzahl() {
-        assert_eq!(tooltip(0), "Briefkarsten");
-        assert_eq!(tooltip(1), "Briefkarsten · 1 neue Mail");
-        assert_eq!(tooltip(7), "Briefkarsten · 7 neue Mails");
+        assert_eq!(tooltip(0), "Briefkarsten Neu");
+        assert_eq!(tooltip(1), "Briefkarsten Neu · 1 neue Mail");
+        assert_eq!(tooltip(7), "Briefkarsten Neu · 7 neue Mails");
     }
 
     #[test]

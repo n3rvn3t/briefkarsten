@@ -1,9 +1,9 @@
-# Arch Linux / CachyOS: baut Briefkarsten aus diesem Repository.
+# Arch Linux / CachyOS: baut Briefkarsten Neu aus diesem Repository.
 #   cd packaging/arch && makepkg -si
 # Die OAuth-Clients kommen wie sonst aus oauth/*.json (nicht im Repo).
 
-pkgname=briefkarsten
-pkgver=0.3.6
+pkgname=briefkarsten-neu
+pkgver=0.4.0neu1
 pkgrel=1
 pkgdesc="Mailclient mit verschlüsseltem Offline-Cache (IMAP, POP3, Outlook, Gmail)"
 arch=('x86_64')
@@ -38,10 +38,10 @@ check() {
 
 package() {
   cd "$_root"
-  install -Dm755 target/release/briefkarsten "$pkgdir/usr/bin/briefkarsten"
-  install -Dm644 packaging/arch/briefkarsten.desktop "$pkgdir/usr/share/applications/briefkarsten.desktop"
-  install -Dm644 src-tauri/icons/32x32.png "$pkgdir/usr/share/icons/hicolor/32x32/apps/briefkarsten.png"
-  install -Dm644 src-tauri/icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/briefkarsten.png"
-  install -Dm644 src-tauri/icons/128x128@2x.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/briefkarsten.png"
-  install -Dm644 src-tauri/icons/icon-source.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/briefkarsten.svg"
+  install -Dm755 target/release/briefkarsten-neu "$pkgdir/usr/bin/briefkarsten-neu"
+  install -Dm644 packaging/arch/briefkarsten-neu.desktop "$pkgdir/usr/share/applications/briefkarsten-neu.desktop"
+  install -Dm644 src-tauri/icons/32x32.png "$pkgdir/usr/share/icons/hicolor/32x32/apps/briefkarsten-neu.png"
+  install -Dm644 src-tauri/icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/briefkarsten-neu.png"
+  install -Dm644 src-tauri/icons/128x128@2x.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/briefkarsten-neu.png"
+  install -Dm644 src-tauri/icons/icon-source.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/briefkarsten-neu.svg"
 }

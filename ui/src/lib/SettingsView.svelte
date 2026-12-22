@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { clampOffset, resizeBox, settingsBox, type Edge } from "./dialogbox";
   import Rows2 from "@lucide/svelte/icons/rows-2";
   import Rows4 from "@lucide/svelte/icons/rows-4";
   import LayoutDashboard from "@lucide/svelte/icons/layout-dashboard";
@@ -19,21 +18,27 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import Settings2 from "@lucide/svelte/icons/settings-2";
   import Palette from "@lucide/svelte/icons/palette";
-  import PanelTop from "@lucide/svelte/icons/panel-top";
+  import MenuIcon from "@lucide/svelte/icons/square-menu";
+  import LayoutList from "@lucide/svelte/icons/layout-list";
+  import Table from "@lucide/svelte/icons/table-2";
+  import WandSparkles from "@lucide/svelte/icons/wand-sparkles";
+  import Power from "@lucide/svelte/icons/power";
+  import Archive from "@lucide/svelte/icons/archive";
+  import ColumnList from "./ColumnList.svelte";
   import Users from "@lucide/svelte/icons/users";
   import Shield from "@lucide/svelte/icons/shield";
   import Cog from "@lucide/svelte/icons/settings";
   import ListFilter from "@lucide/svelte/icons/list-filter";
   import Tag from "@lucide/svelte/icons/tag";
   import CategoriesPane from "./CategoriesPane.svelte";
-  import { checkForUpdate, update as updater, UPDATE_MODES } from "./update.svelte";
   import RulesPane from "./RulesPane.svelte";
   import MenuEditor from "./MenuEditor.svelte";
   import { MENUS, menuConf, menuIds } from "./menus";
   import {
-    ACCENTS, DEFAULT_RIBBON, accentColor, accountTint, isHexColor, DEFAULT_RIBBON_TEXT, RIBBON_ITEMS, TEXT_SCALES, applyAppearance, save, settings, signsReplies, trustImages, UNDO_SEND,
-    type ReadingPane, type RibbonId, type Style, type Theme,
+    ACCENTS, accentColor, accountTint, isHexColor, TEXT_SCALES, applyAppearance, save, settings, signsReplies, trustImages, UNDO_SEND,
+    type ReadingPane, type Style, type Theme,
   } from "./settings.svelte";
+  import type { ListMode } from "./columns";
   import { autoRoot, rootCandidates } from "./folders";
   import { chooseDataDir, dataLocation, setDataDir, type DataLocation } from "./api";
   import { cacheInfo, clearCache, compactCache, type CacheInfo } from "./api";
@@ -53,14 +58,20 @@
     onedit,
     onchanged,
     onadd,
+    onpst,
+    onquit,
   }: {
-    tab?: "general" | "appearance" | "ribbon" | "privacy" | "accounts" | "rules" | "categories";
+    tab?: "general" | "appearance" | "menus" | "privacy" | "accounts" | "rules" | "categories";
     accounts: Account[];
     folders: Record<string, Folder[]>;
     onclose: () => void;
     onremoved: () => void;
     /** Neues Konto anlegen (öffnet den Kontodialog). */
     onadd: () => void;
+    /** Outlook-Datendatei (PST) importieren. */
+    onpst: () => void;
+    /** Briefkarsten ganz beenden. */
+    onquit: () => void;
     /** Konto bearbeiten (öffnet den Kontodialog). */
     onedit: (a: Account) => void;
     /** Reihenfolge geändert. */
@@ -87,7 +98,13 @@
     { id: "modern", label: "Modern", icon: LayoutDashboard },
     { id: "classic", label: "Klassisch", icon: Rows3 },
   ];
-  const fonts: { id: "inter" | "system"; label: string }[] = [
+  const listModes: { id: ListMode; label: string; icon: typeof Sun }[] = [
+    { id: "auto", label: "Automatisch", icon: WandSparkles },
+    { id: "cards", label: "Karten", icon: LayoutList },
+    { id: "table", label: "Tabelle", icon: Table },
+  ];
+  const fonts: { id: "figtree" | "inter" | "system"; label: string }[] = [
+    { id: "figtree", label: "Figtree" },
     { id: "inter", label: "Inter" },
     { id: "system", label: "Systemschrift" },
   ];
@@ -178,13 +195,13 @@
   const toggleMenu = (id: string) => (openMenu = openMenu === id ? null : id);
 
   const TABS = [
-    { id: "general", label: "Allgemein", icon: Settings2 },
-    { id: "appearance", label: "Darstellung", icon: Palette },
-    { id: "ribbon", label: "Menüs", icon: PanelTop },
-    { id: "accounts", label: "Konten", icon: Users },
-    { id: "rules", label: "Regeln", icon: ListFilter },
-    { id: "categories", label: "Tags", icon: Tag },
-    { id: "privacy", label: "Datenschutz", icon: Shield },
+    { id: "general", label: "Allgemein", sub: "Lesen, Senden, Meldungen", icon: Settings2 },
+    { id: "appearance", label: "Darstellung", sub: "Farben, Schrift, Spalten", icon: Palette },
+    { id: "menus", label: "Menüs", sub: "Knöpfe und Rechtsklick", icon: MenuIcon },
+    { id: "accounts", label: "Konten", sub: "Adressen, Signaturen, Import", icon: Users },
+    { id: "rules", label: "Regeln", sub: "Mails selbst sortieren lassen", icon: ListFilter },
+    { id: "categories", label: "Tags", sub: "Namen und Farben", icon: Tag },
+    { id: "privacy", label: "Datenschutz", sub: "Bilder, Links, Absender", icon: Shield },
   ] as const;
   let newTrusted = $state("");
   // Blockierte Absender (für alle Konten, im Backend gespeichert).
@@ -251,93 +268,25 @@
     }
   }
 
-  // Fenster verschieben (an der Kopfzeile ziehen) und in der Größe ändern (jeder Rand, jede Ecke).
-  // Lage und Größe bleiben bis zum Neustart erhalten (siehe dialogbox.ts).
-  let box = $state<HTMLDivElement>();
-  let pos = $state(settingsBox.pos);
-  let size = $state(settingsBox.size);
-  function clampPos(p: { x: number; y: number }) {
-    if (!box) return p;
-    const r = box.getBoundingClientRect();
-    return clampOffset(p, { w: r.width, h: r.height }, { w: innerWidth, h: innerHeight });
-  }
-  function startDrag(e: PointerEvent) {
-    if (e.button !== 0 || (e.target as Element).closest("button")) return;
-    e.preventDefault();
-    const sx = e.clientX - pos.x, sy = e.clientY - pos.y;
-    const move = (m: PointerEvent) => { pos = clampPos({ x: m.clientX - sx, y: m.clientY - sy }); };
-    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); settingsBox.pos = pos; };
-    addEventListener("pointermove", move);
-    addEventListener("pointerup", up);
-  }
-  // Größe ändern an jedem Rand und jeder Ecke wie bei einem normalen Fenster: Nur die gezogene
-  // Seite bewegt sich (siehe resizeBox).
-  const HANDLES: { edge: Edge; cls: string }[] = [
-    { edge: { x: 0, y: -1 }, cls: "n" }, { edge: { x: 0, y: 1 }, cls: "s" }, { edge: { x: -1, y: 0 }, cls: "w" }, { edge: { x: 1, y: 0 }, cls: "e" },
-    { edge: { x: -1, y: -1 }, cls: "nw" }, { edge: { x: 1, y: -1 }, cls: "ne" }, { edge: { x: -1, y: 1 }, cls: "sw" }, { edge: { x: 1, y: 1 }, cls: "se" },
-  ];
-  function startResize(e: PointerEvent, edge: Edge) {
-    if (e.button !== 0 || !box) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const r = box.getBoundingClientRect();
-    const start = { pos, size: { w: r.width, h: r.height } };
-    const sx = e.clientX, sy = e.clientY;
-    const move = (m: PointerEvent) => {
-      const next = resizeBox(start, edge, m.clientX - sx, m.clientY - sy, { w: 560, h: 360 },
-        { w: Math.floor(innerWidth * 0.98), h: Math.floor(innerHeight * 0.96) });
-      size = next.size;
-      pos = next.pos;
-    };
-    const up = () => {
-      removeEventListener("pointermove", move);
-      removeEventListener("pointerup", up);
-      settingsBox.size = size;
-      settingsBox.pos = pos = clampPos(pos);
-    };
-    addEventListener("pointermove", move);
-    addEventListener("pointerup", up);
-  }
 </script>
 
-<svelte:window onresize={() => (pos = clampPos(pos))} onkeydown={(e) => e.key === "Escape" && onclose()} />
-
-<!-- Ein Klick daneben schließt das Fenster nicht mehr; nur das X oder Esc. -->
-<div class="backdrop" role="presentation">
-  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" bind:this={box}
-    style:transform="translate({pos.x}px, {pos.y}px)" style:width={size ? `${size.w}px` : null} style:height={size ? `${size.h}px` : null}>
-    {#each HANDLES as h (h.cls)}
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="rs {h.cls}" onpointerdown={(e) => startResize(e, h.edge)}></div>
+<nav class="side panel" aria-labelledby="settings-title">
+  <h1 id="settings-title">Einstellungen</h1>
+  <div role="tablist" aria-orientation="vertical">
+    {#each TABS as t (t.id)}
+      <button role="tab" aria-selected={tab === t.id} title={t.label} onclick={() => (tab = t.id)}>
+        <span class="ico"><t.icon size={18} strokeWidth={1.75} /></span><span class="lbl"><strong>{t.label}</strong><small class="el">{t.sub}</small></span></button>
     {/each}
-    <nav class="side">
-      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-      <h2 id="settings-title" class="grab" onpointerdown={startDrag}>Einstellungen</h2>
-      <div role="tablist" aria-orientation="vertical">
-        {#each TABS as t (t.id)}
-          <button role="tab" aria-selected={tab === t.id} onclick={() => (tab = t.id)}><t.icon size={16} /> {t.label}</button>
-        {/each}
-      </div>
-    </nav>
-    <div class="pane">
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <header class="grab" onpointerdown={startDrag}>
-        <h3 class="title">{TABS.find((t) => t.id === tab)?.label}</h3>
-        <button class="icon" onclick={onclose} aria-label="Schließen"><X size={18} /></button>
-      </header>
-      <div class="content">
+  </div>
+  <button class="quit" onclick={onquit}><Power size={17} strokeWidth={1.75} /> Briefkarsten beenden</button>
+</nav>
+<section class="pane panel" aria-labelledby="settings-tab">
+  <header>
+    <h2 class="title" id="settings-tab">{TABS.find((t) => t.id === tab)?.label}</h2>
+    <button class="ib" onclick={onclose} title="Einstellungen schließen (Esc)" aria-label="Einstellungen schließen"><X size={19} /></button>
+  </header>
+  <div class="content"><div class="inner">
     {#if tab === "general"}
-      <section>
-        <h4>Lesebereich</h4>
-        <div class="seg-lg" role="group" aria-label="Lesebereich">
-          {#each panes as p (p.id)}
-            <button aria-pressed={settings.readingPane === p.id} onclick={() => { settings.readingPane = p.id; save(); }}>
-              <p.icon size={16} strokeWidth={1.75} />{p.label}
-            </button>
-          {/each}
-        </div>
-        <p class="hint">Bei „Aus“ öffnet ein Klick die Mail in der Vollansicht. Mit einem Doppelklick wird sie immer in der Vollansicht geöffnet.</p>
-      </section>
       <section>
         <label class="toggle"><span><strong>Unterhaltungen</strong>
           <small>Mails mit gleichem Betreff im selben Ordner werden zu einer aufklappbaren Zeile zusammengefasst. Vorsätze wie „AW:“ oder „WG:“ zählen dabei nicht mit. Gilt nur bei Sortierung nach Datum.</small></span>
@@ -345,7 +294,7 @@
       </section>
       <section>
         <h4>Senden rückgängig</h4>
-        <div class="seg-lg" role="group" aria-label="Senden rückgängig">
+        <div class="seg" role="group" aria-label="Senden rückgängig">
           {#each UNDO_SEND as sec (sec)}
             <button aria-pressed={settings.undoSend === sec} onclick={() => { settings.undoSend = sec; save(); }}>{sec ? `${sec} Sekunden` : "Aus"}</button>
           {/each}
@@ -368,25 +317,46 @@
             onchange={() => { save(); setBackground(settings.background).catch(() => {}); }} /></label>
       </section>
       <section>
-        <h4>Updates</h4>
-        <p class="version">Installierte Version: <strong>{__APP_VERSION__}</strong></p>
-        <div class="seg-lg" role="group" aria-label="Updates">
-          {#each UPDATE_MODES as m (m.id)}
-            <button aria-pressed={settings.updates === m.id} onclick={() => { settings.updates = m.id; save(); }}>{m.label}</button>
-          {/each}
-        </div>
-        <p class="hint">{settings.updates === "off" ? "Briefkarsten sucht nicht nach neuen Versionen."
-          : settings.updates === "notify" ? "Briefkarsten sucht beim Start und alle 12 Stunden auf GitHub nach einer neuen Version und zeigt einen Hinweis, wenn es eine gibt."
-          : "Neue Versionen werden im Hintergrund geladen und auf ihre Signatur geprüft. Danach fragt Briefkarsten, ob es zum Installieren neu starten soll."}
-          Automatisch installieren lassen sich nur das Windows-Setup und das AppImage. Bei der portablen Version sowie beim .deb- und Arch-Paket erscheint nur ein Hinweis.</p>
-        <button class="link" disabled={updater.checking} onclick={() => checkForUpdate(true)}>
-          {updater.checking ? "Suche läuft …" : "Jetzt nach Updates suchen"}</button>
-        {#if updater.lastResult}<p class="hint">{updater.lastResult}</p>{/if}
+        <h4>Version</h4>
+        <p class="version">Installiert ist <strong>{__APP_VERSION__}</strong>.</p>
+        <p class="hint">Das ist eine eigenständige Testausgabe des neuen Designs. Sie sucht nicht selbst nach Updates und läuft unabhängig vom bisherigen Briefkarsten, mit eigenen Konten, Einstellungen und Daten.</p>
       </section>
     {:else if tab === "appearance"}
       <section class="grid">
+        <span class="rowlbl">Mailliste</span>
+        <div>
+          <div class="seg" role="group" aria-label="Mailliste">
+            {#each listModes as m (m.id)}
+              <button aria-pressed={settings.listMode === m.id} onclick={() => { settings.listMode = m.id; save(); }}><m.icon size={16} strokeWidth={1.75} />{m.label}</button>
+            {/each}
+          </div>
+          <p class="hint">„Automatisch“ zeigt Karten und wechselt zur Tabelle, sobald die Liste breit genug ist, zum Beispiel ohne Lesebereich.</p>
+        </div>
+        <span class="rowlbl">Lesebereich</span>
+        <div>
+          <div class="seg" role="group" aria-label="Lesebereich">
+            {#each panes as p (p.id)}
+              <button aria-pressed={settings.readingPane === p.id} onclick={() => { settings.readingPane = p.id; save(); }}><p.icon size={16} strokeWidth={1.75} />{p.label}</button>
+            {/each}
+          </div>
+          <p class="hint">Bei „Aus“ öffnet ein Klick die Mail über der Liste. Ein Doppelklick macht das immer. Reicht der Platz rechts nicht, öffnet sich die Mail ebenfalls über der Liste.</p>
+        </div>
+        <span class="rowlbl">Leisten</span>
+        <div>
+          <label class="toggle"><span>Schmale Ordnerleiste<small>Nur Symbole statt Namen. In schmalen Fenstern klappt sie von selbst ein.</small></span>
+            <input type="checkbox" class="switch" bind:checked={settings.foldersCollapsed} onchange={save} /></label>
+          <label class="toggle"><span>Tagesspalte<small>Rechts neben der Mail: Absender, Monatskalender und die nächsten Termine.</small></span>
+            <input type="checkbox" class="switch" bind:checked={settings.dayColumn} onchange={save} /></label>
+        </div>
+        <span class="rowlbl">Spalten</span>
+        <div>
+          <p class="hint top">Gelten für die Tabelle. Am Griff ziehst du eine Spalte an ihren Platz. In der Tabelle selbst geht das auch am Spaltenkopf, dort änderst du an der Kante die Breite.</p>
+          <ColumnList hints />
+        </div>
+      </section>
+      <section class="grid">
         <span class="rowlbl">Modus</span>
-        <div class="seg-lg" role="group" aria-label="Modus">
+        <div class="seg" role="group" aria-label="Modus">
           {#each themes as t (t.id)}
             <button aria-pressed={settings.theme === t.id} onclick={() => { settings.theme = t.id; update(); }}><t.icon size={16} strokeWidth={1.75} />{t.label}</button>
           {/each}
@@ -397,20 +367,20 @@
           <p class="hint">Ist die Option aus, erscheinen HTML-Mails im dunklen Modus dunkel mit heller Schrift. Bilder bleiben dabei unverändert.</p>
         </div>
         <span class="rowlbl">Stil</span>
-        <div class="seg-lg" role="group" aria-label="Stil">
+        <div class="seg" role="group" aria-label="Stil">
           {#each styles as t (t.id)}
             <button aria-pressed={settings.style === t.id} onclick={() => { settings.style = t.id; update(); }}><t.icon size={16} strokeWidth={1.75} />{t.label}</button>
           {/each}
         </div>
         <span class="rowlbl">Schrift</span>
-        <div class="seg-lg" role="group" aria-label="Schrift">
+        <div class="seg" role="group" aria-label="Schrift">
           {#each fonts as f (f.id)}
             <button aria-pressed={settings.font === f.id} onclick={() => { settings.font = f.id; update(); }}><span class="font-sample" data-font={f.id}>Ag</span>{f.label}</button>
           {/each}
         </div>
         <span class="rowlbl">Layoutgröße</span>
         <div>
-          <div class="seg-lg" role="group" aria-label="Layoutgröße">
+          <div class="seg" role="group" aria-label="Layoutgröße">
             {#each densities as d (d.id)}
               <button aria-pressed={(settings.density ?? "normal") === d.id} onclick={() => { settings.density = d.id; update(); }}><d.icon size={16} strokeWidth={1.75} />{d.label}</button>
             {/each}
@@ -447,7 +417,7 @@
       </section>
       <section>
         <h4>Avatare</h4>
-        <div class="seg-lg" role="group" aria-label="Avatare">
+        <div class="seg" role="group" aria-label="Avatare">
           <button aria-pressed={settings.avatars !== "initials"} onclick={() => { settings.avatars = "logos"; save(); setNotifications(settings.notifications, true).catch(() => {}); }}><Globe size={16} strokeWidth={1.75} />Logos der Absender</button>
           <button aria-pressed={settings.avatars === "initials"} onclick={() => { settings.avatars = "initials"; save(); setNotifications(settings.notifications, false).catch(() => {}); }}><CaseUpper size={16} strokeWidth={1.75} />Initialen</button>
         </div>
@@ -472,12 +442,8 @@
             onchange={(e) => { const on = e.currentTarget.checked; gpu = on; setHardwareAcceleration(on).catch(() => {}); }} /></label>
       </section>
       {/if}
-    {:else if tab === "ribbon"}
+    {:else if tab === "menus"}
       <p class="hint top">Lege für jedes Menü fest, welche Einträge in welcher Reihenfolge erscheinen und ob sie zusätzlich zum Symbol beschriftet sind.</p>
-      <MenuEditor title="Obere Menüleiste" hint="Die Schaltflächen in der oberen Menüleiste." all={RIBBON_ITEMS} items={settings.ribbon} text={settings.ribbonText}
-        open={openMenu === "ribbon"} ontoggle={() => toggleMenu("ribbon")}
-        onchange={(items, text) => { settings.ribbon = items as RibbonId[]; settings.ribbonText = text as RibbonId[]; save(); }}
-        ondefault={() => { settings.ribbon = [...DEFAULT_RIBBON]; settings.ribbonText = [...DEFAULT_RIBBON_TEXT]; save(); }} />
       {#each MENUS as m (m.id)}
         {@const conf = menuConf(settings.menus, m.id)}
         <MenuEditor title={m.title} hint={m.hint} all={m.items} items={conf.items} text={m.defaultText ? conf.text : null}
@@ -721,6 +687,7 @@
       {/each}
       </ul>
       <button class="add" onclick={onadd}><Plus size={16} /> Konto hinzufügen …</button>
+      <button class="add" onclick={onpst} disabled={!accounts.length}><Archive size={16} /> Outlook-Datendatei (PST) importieren …</button>
       <details class="msapp">
         <summary>Eigene Microsoft-App (Outlook.com, Hotmail, Live)</summary>
         <p class="hint top">Für die Anmeldung mit Microsoft braucht Briefkarsten die Client-ID einer registrierten App.
@@ -736,78 +703,49 @@
       </details>
     {/if}
     {#if error}<div class="error" role="alert">{error}</div>{/if}
-      </div>
-    </div>
-  </div>
-</div>
+  </div></div>
+</section>
 
 <style>
-  .backdrop {
-    position: fixed; inset: 0; background: rgb(0 0 0 / 0.35);
-    display: flex; align-items: center; justify-content: center; z-index: 10;
-  }
-  .dialog {
-    width: min(780px, 94vw); height: min(640px, 88vh); display: flex; overflow: hidden;
-    /* In der Größe änderbar an allen Rändern und Ecken (.rs), wie ein normales Fenster. */
-    position: relative; min-width: 560px; min-height: 360px; max-width: 98vw; max-height: 96vh;
-    background: var(--pane); color: var(--text); border-radius: var(--r-xl);
-    box-shadow: var(--shadow-dialog);
-  }
-  .side {
-    width: 190px; flex: none; padding: 18px 10px; display: flex; flex-direction: column; gap: 14px;
-    background: color-mix(in srgb, var(--accent-base) 4%, var(--bg)); border-right: 1px solid var(--border);
-  }
-  .grab { cursor: move; user-select: none; }
-  /* Unsichtbare Anfasser zum Ändern der Größe: 6 Pixel an den Rändern, 12 in den Ecken. */
-  .rs { position: absolute; z-index: 5; touch-action: none; }
-  .rs.n, .rs.s { left: 12px; right: 12px; height: 6px; cursor: ns-resize; }
-  .rs.n { top: 0; }
-  .rs.s { bottom: 0; }
-  .rs.w, .rs.e { top: 12px; bottom: 12px; width: 6px; cursor: ew-resize; }
-  .rs.w { left: 0; }
-  .rs.e { right: 0; }
-  .rs.nw, .rs.ne, .rs.sw, .rs.se { width: 12px; height: 12px; }
-  .rs.nw { top: 0; left: 0; cursor: nwse-resize; }
-  .rs.se { bottom: 0; right: 0; cursor: nwse-resize; }
-  .rs.ne { top: 0; right: 0; cursor: nesw-resize; }
-  .rs.sw { bottom: 0; left: 0; cursor: nesw-resize; }
-  .side h2 { margin: 0 8px; font-size: var(--fs-lg); font-weight: 600; }
+  .side { flex: none; width: 280px; display: flex; flex-direction: column; padding: 18px 12px 12px; overflow-y: auto; }
+  .side h1 { margin: 0 8px 14px; font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.01em; }
   .side [role="tablist"] { display: flex; flex-direction: column; gap: 2px; }
-  .side [role="tab"] {
-    display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r-md);
-    color: var(--muted); font-size: var(--fs-md); text-align: left;
-  }
-  .side [role="tab"]:hover { background: var(--hover); color: var(--text); }
-  /* Wie der gewählte Ordner: helle Karte mit kurzem, rundem Balken in der Akzentfarbe. */
-  .side [role="tab"] { position: relative; }
-  .side [role="tab"][aria-selected="true"] { background: var(--pane); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 0.06); }
-  .side [role="tab"][aria-selected="true"]::before {
-    content: ""; position: absolute; left: 0; top: 24%; bottom: 24%; width: 3px; border-radius: var(--r-pill); background: var(--accent);
-  }
-  .side [role="tab"][aria-selected="true"] :global(svg) { color: var(--accent); }
+  .side [role="tab"] { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 14px; }
+  .side [role="tab"]:hover { background: var(--soft); }
+  .side [role="tab"][aria-selected="true"] { background: var(--accent-soft); }
+  .ico { flex: none; display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; background: var(--soft); color: var(--muted); }
+  [aria-selected="true"] .ico { background: var(--pane); color: var(--accent); }
+  .lbl { flex: 1; min-width: 0; line-height: 1.35; }
+  .lbl strong { display: block; font-weight: 600; }
+  .lbl small { display: block; font-size: var(--fs-sm); color: var(--muted); }
+  .quit { display: flex; align-items: center; gap: 10px; margin-top: auto; padding: 10px 12px; border-radius: var(--r-md); color: var(--muted); font-size: var(--fs-md); font-weight: 500; }
+  .quit:hover { background: var(--hover); color: var(--text); }
   .pane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  header { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px 10px 24px; border-bottom: 1px solid var(--border); }
-  .title { margin: 0; font-size: var(--fs-base); font-weight: 600; }
-  .content { flex: 1; overflow-y: auto; padding: 4px 24px 24px; }
-  h4 { margin: 0 0 8px; font-size: var(--fs-md); font-weight: 600; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 6px 28px; }
+  .title { margin: 0; font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.01em; }
+  .content { flex: 1; overflow-y: auto; padding: 0 28px 28px; }
+  .inner { max-width: 760px; }
+  @media (max-width: 1000px) {
+    .side { width: 68px; padding: 14px 8px; }
+    .side h1, .lbl { display: none; }
+    .side [role="tab"] { padding: 7px; }
+    .quit { font-size: 0; justify-content: center; }
+  }
+  h4 { margin: 0 0 8px; font-size: var(--fs-base); font-weight: 700; }
   .muted { color: var(--muted); font-weight: 400; font-size: var(--fs-sm); }
   .icon { padding: 6px; border-radius: var(--r-md); display: flex; color: var(--muted); }
   .icon:hover:not(:disabled) { background: var(--hover); color: var(--text); }
   .icon:disabled { opacity: 0.3; cursor: default; }
-  section { padding: 14px 0; }
-  section + section { border-top: 1px solid var(--border); }
-  section.grid .seg-lg { justify-self: start; }
-  section.grid { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 12px 12px; }
+  .inner > section { padding: 16px 0; }
+  .inner > section + section { border-top: 1px solid var(--border); }
+  section.grid .seg { justify-self: start; }
+  .seg { flex-wrap: wrap; }
+  /* Schalter und Texte in den Zeilen liegen so auf einer Linie mit den Beschriftungen links. */
+  section.grid .toggle:first-child { padding-top: 4px; }
+  section.grid { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: 18px 16px; }
   section.grid .rowlbl { font-size: var(--fs-md); font-weight: 600; align-self: start; padding-top: 7px; }
-  .seg-lg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; }
-  .seg-lg button {
-    display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: var(--fs-md); color: var(--muted);
-  }
-  .seg-lg button + button { border-left: 1px solid var(--border); }
-  .seg-lg button:hover { background: var(--hover); color: var(--text); }
-  .seg-lg button[aria-pressed="true"] { background: var(--sel-bg); color: var(--accent); font-weight: 600; }
-  .seg-lg button[aria-pressed="true"] :global(svg) { color: var(--accent); }
   .font-sample { font-size: var(--fs-base); font-weight: 600; }
+  .font-sample[data-font="figtree"] { font-family: "Figtree Variable", sans-serif; }
   .font-sample[data-font="inter"] { font-family: "Inter Variable", sans-serif; }
   .font-sample[data-font="system"] { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
   .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
@@ -829,34 +767,24 @@
   .toggle { display: flex; flex-direction: row; align-items: center; gap: 16px; padding: 6px 0; color: var(--text); font-size: var(--fs-md); cursor: pointer; }
   .toggle > span { flex: 1; display: flex; flex-direction: column; gap: 3px; }
   .toggle small { color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
-  .switch {
-    appearance: none; flex: none; width: 34px; height: 20px; border-radius: var(--r-xl); position: relative; cursor: pointer;
-    background: color-mix(in srgb, var(--muted) 45%, transparent); transition: background 0.15s;
-  }
-  .switch::after {
-    content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
-    background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.3); transition: transform 0.15s;
-  }
-  .switch:checked { background: var(--accent); }
-  .switch:checked::after { transform: translateX(14px); }
-  .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-md); color: var(--muted); }
   .sig { margin-top: 10px; }
   .name { margin-top: 10px; }
   .name input { width: 100%; }
   .add {
     display: inline-flex; align-items: center; gap: 6px; margin: 12px 0 4px; padding: 7px 12px;
-    border: 1px dashed var(--border); border-radius: var(--r-lg); color: var(--accent); font-size: var(--fs-md);
+    border-radius: var(--r-lg); background: var(--soft); font-size: var(--fs-md); font-weight: 600;
   }
-  .add:hover { background: var(--hover); border-color: var(--accent); }
+  .add + .add { margin-left: 8px; }
+  .add:hover:not(:disabled) { background: var(--accent-soft); }
+  .add:disabled { opacity: 0.5; }
   textarea, select, .name input {
     font: inherit; color: var(--text); background: var(--bg); padding: 6px 8px;
     border: 1px solid var(--border); border-radius: var(--r-md);
   }
   textarea { resize: vertical; }
   .sub { margin: 8px 0 0 16px; padding-left: 14px; border-left: 2px solid var(--border); }
-  .hint.good { display: flex; align-items: center; gap: 6px; color: #107c41; }
-  :global(:root[data-theme="dark"]) .hint.good { color: #4cc38a; }
+  .hint.good { display: flex; align-items: center; gap: 6px; color: var(--good); }
   .hint.bad { color: var(--danger); }
   .hint .inline { margin-left: 6px; color: var(--accent); font-size: inherit; }
   .hint .inline:hover { text-decoration: underline; }
@@ -871,7 +799,7 @@
     border: 1px solid var(--border); border-radius: var(--r-md); font-family: ui-monospace, monospace;
   }
   .msapp .msrow { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-  .msapp .save { padding: 5px 14px; border: 1px solid var(--border); border-radius: var(--r-md); }
+  .msapp .save { padding: 5px 14px; border-radius: var(--r-md); background: var(--soft); font-weight: 600; }
   .msapp .save:hover { background: var(--hover); }
   .msapp .ok { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); color: var(--muted); }
   .addform { display: flex; gap: 8px; margin-top: 10px; }
@@ -879,7 +807,7 @@
     flex: 1; font: inherit; color: var(--text); background: var(--bg); padding: 5px 8px;
     border: 1px solid var(--border); border-radius: var(--r-sm);
   }
-  .addform button { padding: 5px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); }
+  .addform button { padding: 5px 12px; border-radius: var(--r-md); background: var(--soft); font-weight: 600; }
   .addform button:disabled { opacity: 0.5; cursor: default; }
   .items { list-style: none; margin: 0; padding: 0; }
   .items li { display: flex; align-items: center; gap: 4px; padding: 4px 0; border-bottom: 1px solid var(--border); }
@@ -901,20 +829,20 @@
   .cache-head { display: flex; align-items: baseline; justify-content: space-between; font-size: var(--fs-md); }
   .cache .hint { margin: 4px 0 8px; }
   .cache-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: var(--fs-md); }
-  .cache-actions button { padding: 5px 12px; border: 1px solid var(--border); border-radius: var(--r-md); }
+  .cache-actions button { padding: 5px 12px; border-radius: var(--r-md); background: var(--soft); font-weight: 600; }
   .cache-actions button:hover:not(:disabled) { background: var(--hover); }
   .cache-actions button:disabled { opacity: 0.6; }
   .link { margin-top: 10px; color: var(--accent); font-size: var(--fs-md); }
   .link-danger { margin-top: 10px; color: var(--danger); font-size: var(--fs-md); }
   .path code { font-size: var(--fs-sm); word-break: break-all; padding: 3px 6px; border-radius: var(--r-sm); background: var(--hover); }
   .row-btns { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
-  .row-btns button:not(.link) { padding: 5px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: var(--fs-md); }
+  .row-btns button:not(.link) { padding: 5px 12px; border-radius: var(--r-md); background: var(--soft); font-weight: 600; font-size: var(--fs-md); }
   .row-btns .link { margin-top: 0; }
-  .row-btns .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .row-btns .primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
   .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: var(--fs-md); }
   .confirm span { flex-basis: 100%; }
-  .confirm button { padding: 5px 12px; border: 1px solid var(--border); border-radius: var(--r-md); }
-  .confirm .danger { background: #c50f1f; border-color: #c50f1f; color: #fff; }
+  .confirm button { padding: 5px 12px; border-radius: var(--r-md); background: var(--soft); font-weight: 600; }
+  .confirm .danger { background: #c50f1f; color: #fff; }
   .error { background: var(--error-bg); color: var(--error-text); padding: 8px 10px; border-radius: var(--r-md); font-size: var(--fs-md); margin-top: 8px; }
   .textscale { width: auto; min-width: 140px; }
   .version { margin: 0 0 8px; color: var(--muted); }

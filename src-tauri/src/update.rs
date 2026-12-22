@@ -16,6 +16,11 @@ pub fn pubkey() -> &'static str {
     PUBKEY.trim()
 }
 
+/// „Briefkarsten Neu“ ist ein Testbuild ohne eigene Releases. Das `latest.json` im Repo gehört
+/// zum bisherigen Briefkarsten und würde es über diese Installation legen. Deshalb fragt dieser
+/// Build nichts ab und installiert nichts (auch in `tauri.conf.json` steht keine Adresse).
+const ENABLED: bool = false;
+
 const RELEASES: &str = "https://github.com/n3rvn3t/briefkarsten/releases/latest";
 
 #[derive(Serialize, Clone)]
@@ -37,7 +42,7 @@ struct Progress {
 
 /// Lässt sich diese Installation über den Updater austauschen?
 fn installable() -> bool {
-    if pubkey().is_empty() {
+    if !ENABLED || pubkey().is_empty() {
         return false;
     }
     if cfg!(windows) {
@@ -59,6 +64,9 @@ fn installable() -> bool {
 /// Fragt das neueste Release ab. `None`, wenn die laufende Version aktuell ist.
 #[tauri::command]
 pub async fn check_update(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
+    if !ENABLED {
+        return Ok(None);
+    }
     let updater = app.updater().map_err(|e| e.to_string())?;
     let update = updater.check().await.map_err(|e| format!("Update-Prüfung fehlgeschlagen: {e}"))?;
     Ok(update.map(|u| UpdateInfo {

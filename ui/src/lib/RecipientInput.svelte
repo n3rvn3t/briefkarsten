@@ -129,7 +129,7 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="field" onclick={() => { open = true; input?.focus(); }}>
+<div class="recips" onclick={() => { open = true; input?.focus(); }}>
   {#each items as raw, i (i + raw)}
     {@const ok = !!emailOf(raw)}
     <span class="chip" class:bad={!ok} title={ok ? raw : `Keine gültige Adresse: ${raw}`} ondblclick={() => edit(i)}>
@@ -161,11 +161,10 @@
 </div>
 
 <style>
-  .field {
+  .recips {
     display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; width: 100%;
-    padding: 3px 0; border-bottom: 1px solid var(--border); cursor: text;
+    padding: 3px 0; cursor: text;
   }
-  .field:focus-within { border-bottom-color: var(--accent); }
   .chip {
     display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 1px 2px 1px 8px;
     border-radius: var(--r-pill); font-size: var(--fs-md); line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;

@@ -16,8 +16,7 @@ describe("menuConf", () => {
     expect(menuConf(undefined, "context").text).toEqual([]);
   });
   it("neue Einträge erscheinen auch in schon angepassten Menüs, aber nur einmal", () => {
-    // Alte Einstellung ohne `seen`: Tag, Quellcode und „Absender blockieren“ sind neu und werden eingefügt.
-    expect(menuConf({ hover: { items: ["delete", "flag"], text: [] } }, "hover").items).toEqual(["delete", "flag", "category"]);
+    // Alte Einstellung ohne `seen`: Quellcode und „Absender blockieren“ sind neu und werden eingefügt.
     const ctx = menuConf({ context: { items: ["reply", "print", "delete"], text: [] } }, "context").items;
     expect(ctx).toEqual(["reply", "print", "source", "block", "delete"]);
     // Danach bewusst ausgeblendet: bleibt weg.

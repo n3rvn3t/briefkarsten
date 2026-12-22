@@ -342,7 +342,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "avatar"
-version = "0.3.6"
+version = "0.4.0-neu1"
 dependencies = [
  "psl",
  "serde",
@@ -441,7 +441,7 @@ dependencies = [
 
 [[package]]
 name = "briefkarsten"
-version = "0.3.6"
+version = "0.4.0-neu1"
 dependencies = [
  "ab_glyph",
  "async-trait",
@@ -2719,7 +2719,7 @@ dependencies = [
 
 [[package]]
 name = "mail-auth"
-version = "0.3.6"
+version = "0.4.0-neu1"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -2743,7 +2743,7 @@ dependencies = [
 
 [[package]]
 name = "mail-core"
-version = "0.3.6"
+version = "0.4.0-neu1"
 dependencies = [
  "ammonia",
  "async-trait",
@@ -2758,7 +2758,7 @@ dependencies = [
 
 [[package]]
 name = "mail-imap"
-version = "0.3.6"
+version = "0.4.0-neu1"
 dependencies = [
  "async-imap",
  "async-trait",
@@ -2785,7 +2785,7 @@ dependencies = [
 
 [[package]]
 name = "mail-pop3"
-version = "0.3.6"
+version = "0.4.0-neu1"
 dependencies = [
  "async-trait",
  "chrono",
@@ -2794,7 +2794,7 @@ dependencies = [
 
 [[package]]
 name = "mail-pst"
-version = "0.3.6"
+version = "0.4.0-neu1"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -2807,7 +2807,7 @@ dependencies = [
 
 [[package]]
 name = "mail-smtp"
-version = "0.3.6"
+version = "0.4.0-neu1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -2819,7 +2819,7 @@ dependencies = [
 
 [[package]]
 name = "mail-store"
-version = "0.3.6"
+version = "0.4.0-neu1"
 dependencies = [
  "chrono",
  "mail-core",

@@ -119,7 +119,7 @@ async fn notification_avatar(app: &AppHandle, from: &Address, verified: bool) ->
 /// Für die Einstellungen: eine Probe-Benachrichtigung, auch im Vordergrund.
 #[tauri::command]
 fn test_notification(app: AppHandle) -> Result<(), String> {
-    show_notification(&app, "Briefkarsten", "So sehen Benachrichtigungen bei neuer Mail aus.")
+    show_notification(&app, "Briefkarsten Neu", "So sehen Benachrichtigungen bei neuer Mail aus.")
 }
 
 impl Notify for Events {
@@ -364,7 +364,7 @@ fn new_window(app: &AppHandle, label: &str, url: tauri::WebviewUrl, title: &str,
 
 /// Das Hauptfenster neu aufbauen, nachdem es beim Schließen in den Infobereich entfernt wurde.
 pub(crate) fn open_main(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
-    new_window(app, "main", tauri::WebviewUrl::default(), "Briefkarsten", (1280.0, 800.0), (900.0, 560.0))
+    new_window(app, "main", tauri::WebviewUrl::default(), "Briefkarsten Neu", (1280.0, 800.0), (900.0, 560.0))
 }
 
 /// Den Mail-Editor in einem eigenen Fenster öffnen. Der Inhalt bleibt bis zur Übergabe im Speicher.

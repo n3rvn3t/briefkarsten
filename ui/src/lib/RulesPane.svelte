@@ -210,7 +210,7 @@
   .rl-warn { margin: 0; font-size: var(--fs-sm); color: var(--danger); }
   .rl-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .rl-actions button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--r-sm); border: 1px solid var(--border); }
-  .rl-actions .primary { border-color: var(--accent-base); background: var(--accent-base); color: #fff; }
+  .rl-actions .primary { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
   .rl-actions button:disabled { opacity: 0.55; cursor: default; }
   .rl-spacer { flex: 1; }
   .rl-note { margin: 0; font-size: var(--fs-md); color: var(--muted); }

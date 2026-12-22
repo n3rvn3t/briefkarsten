@@ -1,7 +1,7 @@
 <script lang="ts">
   // Ein Feld für Suche und Befehle (Strg+F, Strg+K). Beim Tippen filtert die Mailliste sofort;
   // darunter stehen die Mailsuche (Eingabe) und passende Befehle, Ordner und Verschiebeziele.
-  import { tick } from "svelte";
+  import { tick, type Snippet } from "svelte";
   import Search from "@lucide/svelte/icons/search";
   import { searchEntries, type Command, type Entry } from "./palette";
   import { addOperator, OPERATORS } from "./search";
@@ -15,6 +15,7 @@
     onsearch,
     oninput,
     onescape,
+    extra,
   }: {
     value: string;
     field?: HTMLInputElement;
@@ -28,9 +29,11 @@
     oninput: () => void;
     /** Esc bei laufender Suche: Suche beenden. Gibt true zurück, wenn es etwas zu beenden gab. */
     onescape: () => boolean;
+    /** Knöpfe am Ende des Felds (Filter). */
+    extra?: Snippet;
   } = $props();
 
-  let open = $state<{ top: number; right: number } | null>(null);
+  let open = $state<{ top: number; left: number; width: number } | null>(null);
   let cmds = $state<Command[]>([]);
   let active = $state(-1);
   let list: HTMLElement | undefined = $state();
@@ -45,10 +48,11 @@
   const groupOf = (e: Entry) => (e.kind === "cmd" ? e.cmd.group : "Mails");
 
   function show() {
-    const r = field?.getBoundingClientRect();
+    const r = field?.closest(".searchbox")?.getBoundingClientRect();
     if (!r) return;
     cmds = commands();
-    open = { top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) };
+    const width = Math.min(Math.max(440, r.width), window.innerWidth - 16);
+    open = { top: r.bottom + 6, left: Math.max(8, Math.min(r.left, window.innerWidth - width - 8)), width };
   }
 
   function run(e: Entry, shift = false) {
@@ -88,12 +92,12 @@
   }
 </script>
 
-<label class="searchbox" class:filled={!!value}><Search size={15} />
-  <input class="search" type="search" bind:this={field} bind:value placeholder="Suchen oder Befehl (Strg+F)" aria-label="Suchen oder Befehl"
+<label class="searchbox field"><Search size={18} />
+  <input class="search" type="search" bind:this={field} bind:value placeholder="Mails durchsuchen" title="Suchen oder Befehl eingeben (Strg+F)" aria-label="Suchen oder Befehl"
     role="combobox" aria-expanded={!!open} aria-controls="search-list" aria-activedescendant={active >= 0 ? `search-${active}` : undefined}
     oninput={() => { if (!open) show(); oninput(); }} onfocus={show} onblur={() => (open = null)} onkeydown={keydown} />
   {#if open}
-    <div class="searchmenu" style="top: {open.top}px; right: {open.right}px">
+    <div class="searchmenu" style="top: {open.top}px; left: {open.left}px; width: {open.width}px">
       <div class="ops" role="group" aria-label="Suchoperatoren">
         {#each OPERATORS as o (o.insert)}
           <button type="button" tabindex="-1" title={o.label} onmousedown={(e) => e.preventDefault()}
@@ -119,28 +123,28 @@
       <p>Tippen filtert die Liste sofort · <code>-wort</code> schließt aus · Datum als 31.03.2024</p>
     </div>
   {/if}
+  {@render extra?.()}
 </label>
 
 <style>
   .searchmenu {
-    position: fixed; z-index: 15; width: 440px; max-width: calc(100vw - 16px); max-height: 65vh;
-    display: flex; flex-direction: column; border-radius: var(--r-lg); overflow: hidden;
-    background: var(--pane); border: 1px solid var(--border); box-shadow: var(--shadow-pop); color: var(--text);
+    position: fixed; z-index: 15; max-height: 65vh;
+    display: flex; flex-direction: column; border-radius: var(--r-xl); overflow: hidden;
+    background: var(--pane); box-shadow: var(--shadow-pop); color: var(--text);
   }
   .ops { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; border-bottom: 1px solid var(--border); }
   .ops button {
-    padding: 2px 7px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg);
+    padding: 2px 8px; border: 0; border-radius: 7px; background: var(--soft);
     font: inherit; cursor: pointer;
   }
   .ops button:hover { background: var(--hover); }
   code { font-size: var(--fs-sm); color: var(--accent); }
   .items { overflow-y: auto; padding: 4px 6px; min-height: 0; }
   .group {
-    padding: 8px 8px 3px; font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.04em;
-    text-transform: uppercase; color: var(--muted);
+    padding: 8px 8px 3px; font-size: var(--fs-sm); font-weight: 600; color: var(--muted);
   }
   .items button {
-    display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: var(--r-md);
+    display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border: 0; border-radius: var(--r-md);
     background: none; color: inherit; font: inherit; font-size: var(--fs-md); text-align: left; cursor: pointer;
   }
   .items button :global(svg) { position: static; color: var(--muted); flex: none; }
@@ -148,7 +152,7 @@
   .label { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   kbd {
     font: inherit; font-size: var(--fs-xs); color: var(--muted); padding: 1px 6px; flex: none;
-    border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg);
+    border-radius: 6px; background: var(--soft);
   }
   .none { padding: 12px; color: var(--muted); text-align: center; }
   p { margin: 0; padding: 6px 12px; border-top: 1px solid var(--border); font-size: var(--fs-sm); color: var(--muted); }

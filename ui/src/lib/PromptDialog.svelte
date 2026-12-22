@@ -102,7 +102,7 @@
   .error { background: var(--error-bg); color: var(--error-text); padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--fs-md); }
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
   .actions button { padding: 6px 14px; border-radius: var(--r-sm); border: 1px solid var(--border); }
-  .actions .primary { border-color: var(--accent-base); background: var(--accent-base); color: #fff; }
+  .actions .primary { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
   .actions .primary.danger { border-color: #c50f1f; background: #c50f1f; }
   .actions button:disabled { opacity: 0.6; cursor: default; }
 </style>

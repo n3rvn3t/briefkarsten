@@ -5,11 +5,14 @@ import type { SortBy } from "./sort";
 import { isUpdateMode, type UpdateMode } from "./update.svelte";
 import { cleanCategories, DEFAULT_CATEGORIES, type Category } from "./categories";
 import type { MenuConf, MenuId } from "./menus";
+import { cleanColumns, defaultColumns, type ColumnState, type ListMode } from "./columns";
+import { onColor, textColor } from "./accent";
 
 export type Theme = "system" | "light" | "dark";
 export type ReadingPane = "right" | "bottom" | "off";
 
 export const ACCENTS = [
+  { id: "indigo", name: "Indigo", color: "#4338a8" },
   { id: "blue", name: "Blau", color: "#0f6cbd" },
   { id: "teal", name: "Petrol", color: "#037c84" },
   { id: "green", name: "Grün", color: "#107c41" },
@@ -30,31 +33,28 @@ export function colorOf(c: string | undefined | null): string | null {
   return ACCENTS.find((a) => a.id === c)?.color ?? null;
 }
 
-/** Knöpfe der Menüleiste; Reihenfolge hier = Standard. */
-export const RIBBON_ITEMS = [
-  { id: "new", label: "Neue E-Mail", group: 0 },
-  { id: "reply", label: "Antworten", group: 1 },
-  { id: "replyAll", label: "Allen antworten", group: 1 },
-  { id: "forward", label: "Weiterleiten", group: 1 },
-  { id: "delete", label: "Löschen", group: 2 },
-  { id: "archive", label: "Archivieren", group: 2 },
-  { id: "flag", label: "Markieren", group: 2 },
-  { id: "unread", label: "Gelesen/Ungelesen", group: 2 },
-  { id: "category", label: "Tag", group: 3 },
-  { id: "snooze", label: "Wiedervorlage", group: 3 },
-  { id: "print", label: "Drucken / PDF", group: 3 },
-  { id: "sync", label: "Senden/Empfangen", group: 4 },
+/** Befehle für die ausgewählte Mail und das Postfach, wie sie im Suchfeld (Strg+F) stehen. */
+export const ACTIONS = [
+  { id: "new", label: "Neue Mail" },
+  { id: "reply", label: "Antworten" },
+  { id: "replyAll", label: "Allen antworten" },
+  { id: "forward", label: "Weiterleiten" },
+  { id: "delete", label: "Löschen" },
+  { id: "archive", label: "Archivieren" },
+  { id: "flag", label: "Markieren" },
+  { id: "unread", label: "Gelesen/Ungelesen" },
+  { id: "category", label: "Tag" },
+  { id: "snooze", label: "Wiedervorlage" },
+  { id: "print", label: "Drucken / PDF" },
+  { id: "sync", label: "Jetzt abgleichen" },
 ] as const;
-export type RibbonId = (typeof RIBBON_ITEMS)[number]["id"];
-export const DEFAULT_RIBBON: RibbonId[] = RIBBON_ITEMS.map((i) => i.id);
-/** Standard: kompakt, nur die wichtigsten Knöpfe mit Text. */
-export const DEFAULT_RIBBON_TEXT: RibbonId[] = ["new", "reply", "sync"];
+export type ActionId = (typeof ACTIONS)[number]["id"];
 
 export type Style = "modern" | "classic";
 
 export interface Settings {
   theme: Theme;
-  /** Modern: abgerundete Karten auf getöntem Hintergrund; klassisch: flache Flächen mit Linien. */
+  /** Modern: runde Tafeln mit Abstand auf getöntem Grund; klassisch: Flächen bis zum Rand mit Linien. */
   style: Style;
   accent: AccentChoice;
   readingPane: ReadingPane;
@@ -67,12 +67,12 @@ export interface Settings {
   listHeight: number;
   /** Stammordner je Konto-ID; "" = keiner, fehlt = automatisch. */
   rootFolder: Record<string, string>;
-  /** Sichtbare Knöpfe der Menüleiste in dieser Reihenfolge. */
-  ribbon: RibbonId[];
-  /** Knöpfe, die es beim letzten Start schon gab (für neu hinzugekommene). */
-  ribbonSeen: RibbonId[];
-  /** Knöpfe, die neben dem Symbol auch ihre Beschriftung zeigen. */
-  ribbonText: RibbonId[];
+  /** Mailliste als Karten oder Tabelle; „auto“ richtet sich nach dem Platz. */
+  listMode: ListMode;
+  /** Spalten der Tabelle: Reihenfolge, sichtbar oder nicht, Breite (siehe columns.ts). */
+  columns: ColumnState[];
+  /** Tagesspalte rechts (Kontakt, Kalender, Termine) eingeblendet. */
+  dayColumn: boolean;
   /** Desktop-Benachrichtigung bei neuer Mail. */
   notifications: boolean;
   /** Beim Schließen im Infobereich (Tray) weiterlaufen. */
@@ -89,8 +89,6 @@ export interface Settings {
   mailLight: string[];
   /** Mails mit gleichem Betreff als Unterhaltung zusammenfassen (bei Sortierung nach Datum). */
   conversations: boolean;
-  /** Schnellfilter über der Mailliste nur als Symbole statt als Text. */
-  quickIcons: boolean;
   /** Eingeklappte Konten in der Ordnerleiste. */
   collapsed: string[];
   /** Signatur je Konto-ID als Klartext. */
@@ -129,8 +127,8 @@ export interface Settings {
   accountAccent: boolean;
   /** Zuletzt gewählte Kalenderansicht. */
   calView: "day" | "workweek" | "week" | "month";
-  /** Schrift der Oberfläche: Inter (mitgeliefert) oder die Systemschrift. */
-  font: "inter" | "system";
+  /** Schrift der Oberfläche: Figtree oder Inter (beide mitgeliefert) oder die Systemschrift. */
+  font: "figtree" | "inter" | "system";
   /** Sortierung der Mailliste. */
   sortBy: SortBy;
   sortAsc: boolean;
@@ -157,17 +155,17 @@ export function clampPercent(v: unknown, min: number, max: number): number {
 export const DEFAULTS: Settings = {
   theme: "system",
   style: "modern",
-  accent: "blue",
+  accent: "indigo",
   readingPane: "right",
   density: "normal",
-  folderWidth: 230,
+  folderWidth: 220,
   foldersCollapsed: false,
-  listWidth: 380,
+  listWidth: 372,
   listHeight: 320,
   rootFolder: {},
-  ribbon: DEFAULT_RIBBON,
-  ribbonSeen: DEFAULT_RIBBON,
-  ribbonText: DEFAULT_RIBBON_TEXT,
+  listMode: "auto",
+  columns: defaultColumns(),
+  dayColumn: false,
   notifications: true,
   background: false,
   linkCheck: true,
@@ -176,7 +174,6 @@ export const DEFAULTS: Settings = {
   mailWhite: false,
   mailLight: [],
   conversations: false,
-  quickIcons: false,
   trustedImages: [],
   phishTrusted: [],
   collapsed: [],
@@ -189,7 +186,7 @@ export const DEFAULTS: Settings = {
   animMail: true,
   animFolders: true,
   calView: "month",
-  font: "inter",
+  font: "figtree",
   hiddenFolders: {},
   closedFolders: {},
   moreOpen: [],
@@ -210,22 +207,6 @@ const SORT_IDS = ["date", "from", "to", "subject", "unread", "flagged", "attachm
 
 const KEY = "briefkarsten.settings";
 
-/** Knöpfe der ersten Version, bevor `ribbonSeen` gespeichert wurde. */
-const FIRST_RIBBON = ["new", "reply", "replyAll", "forward", "delete", "flag", "unread", "sync"];
-
-/** Neue Knöpfe in eine gespeicherte Leiste einmal einfügen, hinter den nächsten
- *  vorhandenen Vorgänger aus der Standardreihenfolge; danach entscheidet der
- *  Nutzer, ob sie bleiben. */
-export function addNewItems(ribbon: RibbonId[], seen: string[]): RibbonId[] {
-  DEFAULT_RIBBON.forEach((id, i) => {
-    if (seen.includes(id) || ribbon.includes(id)) return;
-    let at = -1;
-    for (let j = i - 1; j >= 0 && at < 0; j--) at = ribbon.indexOf(DEFAULT_RIBBON[j]);
-    ribbon.splice(at + 1, 0, id);
-  });
-  return ribbon;
-}
-
 /** Früher ein gemeinsamer Schalter „animations“: war er aus, bleiben beide neuen aus. */
 export function migrateAnimations(raw: Record<string, unknown>) {
   if (raw.animations === false) {
@@ -242,26 +223,23 @@ export const UNDO_SEND = [0, 5, 10, 20, 30];
 function load(): Settings {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    const known = new Set<string>(DEFAULT_RIBBON);
-    const ribbon: RibbonId[] = Array.isArray(raw.ribbon) ? raw.ribbon.filter((x: string) => known.has(x)) : [...DEFAULT_RIBBON];
-    if (Array.isArray(raw.ribbon)) addNewItems(ribbon, Array.isArray(raw.ribbonSeen) ? raw.ribbonSeen : FIRST_RIBBON);
-    raw.ribbonSeen = [...DEFAULT_RIBBON];
     const trustedImages = Array.isArray(raw.trustedImages) ? raw.trustedImages.filter((x: unknown) => typeof x === "string") : [];
     const phishTrusted = Array.isArray(raw.phishTrusted) ? raw.phishTrusted.filter((x: unknown) => typeof x === "string") : [];
     const mailLight = Array.isArray(raw.mailLight) ? raw.mailLight.filter((x: unknown) => typeof x === "string") : [];
-    const ribbonText = Array.isArray(raw.ribbonText) ? raw.ribbonText.filter((x: string) => known.has(x)) : [...DEFAULT_RIBBON_TEXT];
     migrateAnimations(raw);
     if (!SORT_IDS.includes(raw.sortBy)) { delete raw.sortBy; delete raw.sortAsc; }
     if (!isUpdateMode(raw.updates)) delete raw.updates;
     if (!isHexColor(raw.accent) && !ACCENTS.some((a) => a.id === raw.accent)) delete raw.accent;
     raw.textScale = clampPercent(raw.textScale, 50, 200);
     raw.mailZoom = clampPercent(raw.mailZoom, MAIL_ZOOM.min, MAIL_ZOOM.max);
+    if (!["auto", "cards", "table"].includes(raw.listMode)) delete raw.listMode;
+    if (!["figtree", "inter", "system"].includes(raw.font)) delete raw.font;
     if (!UNDO_SEND.includes(raw.undoSend)) delete raw.undoSend;
     if (!raw.menus || typeof raw.menus !== "object" || Array.isArray(raw.menus)) raw.menus = {};
     return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) }, replySignature: { ...(raw.replySignature ?? {}) },
-      hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, folderColors: { ...(raw.folderColors ?? {}) }, folderCounts: cleanFolderCounts(raw.folderCounts), moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], ribbon, ribbonText, trustedImages, phishTrusted, mailLight, categories: cleanCategories(raw.categories) };
+      hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, folderColors: { ...(raw.folderColors ?? {}) }, folderCounts: cleanFolderCounts(raw.folderCounts), moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], columns: cleanColumns(raw.columns), trustedImages, phishTrusted, mailLight, categories: cleanCategories(raw.categories) };
   } catch {
-    return { ...DEFAULTS, menus: {}, rootFolder: {}, signatures: {}, replySignature: {}, hiddenFolders: {}, closedFolders: {}, accountColors: {}, folderColors: {}, folderCounts: {}, moreOpen: [], ribbon: [...DEFAULT_RIBBON], ribbonSeen: [...DEFAULT_RIBBON], ribbonText: [...DEFAULT_RIBBON_TEXT], trustedImages: [], categories: cleanCategories(undefined) };
+    return { ...DEFAULTS, menus: {}, rootFolder: {}, signatures: {}, replySignature: {}, hiddenFolders: {}, closedFolders: {}, accountColors: {}, folderColors: {}, folderCounts: {}, moreOpen: [], columns: defaultColumns(), trustedImages: [], categories: cleanCategories(undefined) };
   }
 }
 
@@ -271,17 +249,23 @@ export function save() {
   localStorage.setItem(KEY, JSON.stringify(settings));
 }
 
+const darkQuery = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
+darkQuery?.addEventListener("change", () => { if (settings.theme === "system") applyAppearance(); });
+
 /** Modus und Akzentfarbe auf das Dokument anwenden. */
 export function applyAppearance(s: Settings = settings) {
   const root = document.documentElement;
-  if (s.theme === "system") delete root.dataset.theme;
-  else root.dataset.theme = s.theme;
+  // „Wie System“ gleich auflösen: So braucht das CSS jede Farbe nur einmal je Modus.
+  root.dataset.theme = s.theme === "system" ? (darkQuery?.matches ? "dark" : "light") : s.theme;
   root.dataset.style = s.style === "classic" ? "classic" : "modern";
-  root.dataset.font = s.font === "system" ? "system" : "inter";
+  root.dataset.font = s.font;
   root.dataset.density = s.density === "compact" || s.density === "wide" ? s.density : "normal";
   root.dataset.motionMail = s.animMail === false ? "off" : "on";
   root.dataset.motionFolders = s.animFolders === false ? "off" : "on";
-  root.style.setProperty("--accent-base", accentColor(s, activeAccount));
+  const accent = accentColor(s, activeAccount);
+  root.style.setProperty("--accent-base", accent);
+  root.style.setProperty("--accent-on", onColor(accent));
+  root.style.setProperty("--accent-text", textColor(accent));
   applyTextScale(s.textScale);
 }
 
@@ -328,7 +312,7 @@ export function accountTint(id: string, index: number): string {
   const own = accountColor(id);
   if (own) return own;
   // Reihenfolge so, dass benachbarte Konten deutlich verschiedene Töne bekommen.
-  const order: Accent[] = ["orange", "violet", "teal", "pink", "green", "red", "blue"];
+  const order: Accent[] = ["blue", "orange", "violet", "teal", "pink", "green", "red"];
   const pool = order.filter((id) => id !== settings.accent);
   return ACCENTS.find((a) => a.id === pool[index % pool.length])!.color;
 }
@@ -384,6 +368,14 @@ function cleanFolderCounts(raw: unknown): Record<string, Record<string, FolderCo
     out[acc] = Object.fromEntries(Object.entries(map as Record<string, unknown>).filter(([, v]) => v === "unread" || v === "total")) as Record<string, FolderCount>;
   }
   return out;
+}
+
+/** Beim ersten Laden eines Kontos stehen selten gebrauchte Ordner unter „Mehr“. Danach
+ *  entscheidet der Nutzer (Rechtsklick auf den Ordner). */
+export function initHiddenFolders(account: string, paths: string[]) {
+  if (settings.hiddenFolders[account]) return;
+  settings.hiddenFolders[account] = paths;
+  save();
 }
 
 /** Ist der Ordner (oder einer seiner Elternordner) ausgeblendet? */

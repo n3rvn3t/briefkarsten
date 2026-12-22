@@ -1,4 +1,4 @@
-// Zustand der Statusanzeige neben der Suche (reine Logik, getestet in syncstatus.test.ts).
+// Zustand der Statuszeile in der Ordnerleiste (reine Logik, getestet in syncstatus.test.ts).
 //
 // Der Stand eines Kontos richtet sich nach dem letzten Ergebnis: Jede Antwort des Servers
 // („mail://online“) löscht einen Fehler, jeder Fehler setzt ihn. Offline ist kein roter Fehler,
