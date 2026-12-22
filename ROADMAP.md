@@ -8,11 +8,11 @@ Legende: ✅ vorhanden · 🟡 teilweise · ⬜ geplant
 
 Die ersten Vorabversionen 0.3.5-RC1 bis RC4 wurden zurückgezogen (unter Linux Absturz beim Start bzw. schwarzes Fenster). Messwerte unten, die eine dieser Versionen nennen, bleiben gültig. Die fertige Version 0.3.5 erschien im Dezember 2026; 0.3.6-RC1 und 0.3.6-RC2 waren Vorabversionen; die fertige Version 0.3.6 erschien am 17. Dezember 2026 und wird per Auto-Update verteilt.
 
-**Briefkarsten Neu (0.4.0-neu2, Testausgabe auf eigenem Zweig, Dezember 2026):** Das neue Design läuft als eigene App neben dem bisherigen Briefkarsten. Es baut auf dem Stand von 0.3.7 auf und ist kein Release.
+**Briefkarsten Neu (0.4.0-neu3, Testausgabe auf eigenem Zweig, Dezember 2026):** Das neue Design läuft als eigene App neben dem bisherigen Briefkarsten. Es baut auf dem Stand von 0.3.7 auf und ist kein Release.
 
 | Bereich | Stand |
 |---|---|
-| Neues Design (0.4.0-neu2) | Ruhige Tafeln auf getöntem Grund, hell und dunkel mit frei wählbarer Akzentfarbe, Schrift Figtree, Stil Klassisch weiter wählbar ✅ · Menüleiste und Hauptmenü entfallen, ihre Funktionen stehen im Lesebereich, im Menü „Mehr“, im Ansicht-Menü und in den Einstellungen ✅ · Mailliste als Karten oder Tabelle, automatisch nach Platz oder fest ✅ · Tabelle mit eigenen Spalten für Tags, Markierung, Wichtigkeit, Anhang und Textauszug, ein- und ausschaltbar, verschiebbar, Breite änderbar ✅ · schmale Ordnerleiste, in kleinen Fenstern von selbst ✅ · Tagesspalte mit Absender, Monatskalender und Terminen ✅ · Einstellungen als Ansicht statt als Fenster ✅ · eigene Kennung, Daten und Schlüsselbund-Einträge, keine Update-Suche ✅ · Ordner frei anordnen, Postausgang mit festem Platz, ausgeblendete Ordner schwächer unter „Mehr“ (neu2) ✅ · eigene Fensterleiste, wahlweise die des Systems (neu2) ✅ · Kurzhinweise und Auswahllisten im App-Design (neu2) ✅ · Menü mit Einstellungen und Beenden neben „Neue Mail“ (neu2) ✅ · lange Listen im Datenschutz eingeklappt und durchsuchbar (neu2) ✅ · lange Microsoft-Tokens im Windows-Schlüsselbund auf mehrere Einträge verteilt (neu2) ✅ · Zahl der Entwürfe sinkt sofort beim Senden (neu2) ✅ · Kalender- und Farbauswahl in Eingabefeldern noch im Systemdesign ⬜ · eigenes Logo ⬜ |
+| Neues Design (0.4.0-neu3) | Ruhige Tafeln auf getöntem Grund, hell und dunkel mit frei wählbarer Akzentfarbe, Schrift Figtree, Stil Klassisch weiter wählbar ✅ · Menüleiste und Hauptmenü entfallen, ihre Funktionen stehen im Lesebereich, im Menü „Mehr“, im Ansicht-Menü und in den Einstellungen ✅ · Mailliste als Karten oder Tabelle, automatisch nach Platz oder fest ✅ · Tabelle mit eigenen Spalten für Tags, Markierung, Wichtigkeit, Anhang und Textauszug, ein- und ausschaltbar, verschiebbar, Breite änderbar ✅ · schmale Ordnerleiste, in kleinen Fenstern von selbst ✅ · Tagesspalte mit Absender, Monatskalender und Terminen ✅ · Einstellungen als Ansicht statt als Fenster ✅ · eigene Kennung, Daten und Schlüsselbund-Einträge, keine Update-Suche ✅ · Ordner frei anordnen, Postausgang mit festem Platz, ausgeblendete Ordner schwächer unter „Mehr“ (neu2) ✅ · eigene Fensterleiste, wahlweise die des Systems (neu2) ✅ · Kurzhinweise und Auswahllisten im App-Design (neu2) ✅ · Menü mit Einstellungen und Beenden neben „Neue Mail“ (neu2) ✅ · lange Listen im Datenschutz eingeklappt und durchsuchbar (neu2) ✅ · lange Microsoft-Tokens im Windows-Schlüsselbund auf mehrere Einträge verteilt (neu2) ✅ · Zahl der Entwürfe sinkt sofort beim Senden (neu2) ✅ · Kästchen, Regler, Zahlenfelder sowie Datums-, Uhrzeit- und Farbauswahl im App-Design (neu3) ✅ · „Neue Mail“ und die Ansichtsknöpfe füllen die Ordnerleiste (neu3) ✅ · Dichte der Mailliste und Gruppen nach Tagen wählbar (neu3) ✅ · Mehrfachauswahl mit Anzahl und Aktionen im Lesebereich (neu3) ✅ · graue Platzhalter beim Laden (neu3) ✅ · Antworten und Weiterleiten im Originalformat (neu3) ✅ · Rechtschreibprüfung für Deutsch und Englisch mit den Wörterbüchern des Systems (neu3) ✅ · Volltextsuche über lokal gespeicherte Mails (neu3) ✅ · Zeitpunkt geplanter Mails im Postausgang sichtbar und änderbar (neu3) ✅ · eigenes App-Symbol (neu3) ✅ · Rechtschreibprüfung und App-Symbol unter Windows testen ⬜ |
 | Konten | Cache-Größe je Konto mit „Komprimieren“ und „Cache leeren“ ✅ · IMAP und SMTP mit Passwort ✅ · Gmail per OAuth2 ✅ (die Google-App ist veröffentlicht, aber noch nicht von Google geprüft: Google zeigt einen Warnhinweis, höchstens 100 Konten) · Gmail mit App-Passwort als eigene Karte im Kontodialog (0.3.6) ✅ · fehlende Sonderordner (Gesendet, Entwürfe, Papierkorb) werden auf neuen Postfächern angelegt (0.3.6) ✅ · Microsoft per OAuth2 🟡 (eingebaut, Test mit echtem Konto steht aus) · POP3 🟡 (nur Grundgerüst) · mehrere Konten mit „Alle Posteingänge“, Reihenfolge per Ziehen in der Ordnerleiste, Anzeigename, Farbe und Signatur je Konto ✅ |
 | Ordner | Sonderordner mit Rollen und Symbolen, Stammordner wählbar, anlegen, umbenennen, verschieben, löschen, Farben, ausblenden, Konten und Ordner einklappbar, Zähler je Ordner wählbar (ungelesene oder Gesamtzahl in eckigen Klammern, „Entwürfe“ standardmäßig [n]; 0.3.5), ganze Ordnerleiste zur schmalen Symbolleiste einklappbar (fester Ausklapp-Pfeil oben) ✅ · 0.3.7: Gesamtzahl „[n]“ sinkt sofort beim Löschen, Verwerfen und Verschieben, nicht erst beim nächsten Abgleich ✅ |
 | Lesen | Lesebereich rechts/unten/aus, als gelesen erst beim Wechsel zu einer anderen Mail oder einem anderen Ordner, sichere HTML-Ansicht, externe Bilder je Absender erlauben, Linkprüfung, Phishing-Hinweis, Unterhaltungen, Zoom, Quellcode anzeigen, dunkle Mails im dunklen Modus mit farbechten Bildern und Logos (Text, Hintergründe und Rahmen werden umgefärbt, immer helle Schrift auf dunklem Grund, Knöpfe und farbige Abschnitte behalten ihren Farbton, dunkel gestaltete Blöcke bleiben dunkel; 0.3.5), einzelne Mail per Sonne/Mond hell zeigen (gemerkt je Mail), Wichtigkeit hoch/niedrig in der Mailliste ✅ · 0.3.6: Mails mit eigener dunkler Darstellung und schon dunkle Mails bleiben unverändert (helle Flächen mit heller Schrift darin werden abgedunkelt, etwa bei Google-Sicherheitsmails), Seitenhintergrund der Mail nahtlos ohne abgesetzten Kasten oder hellen Streifen, moderne Farbangaben (oklch, oklab, lab, lch, color()) werden richtig umgefärbt, kein weißes Aufblitzen (Mail erscheint erst umgefärbt, spätestens nach 250 ms), Linkleiste unten links im Lesebereich mit Linkprüfung (lange Adressen mit „…“ gekürzt), Newsletter abbestellen (List-Unsubscribe, bevorzugt Ein-Klick nach RFC 8058) ✅ · 0.3.7: Online-Linkprüfung über Google Safe Browsing v5 (Einstellungen › Datenschutz, standardmäßig aus, eigener API-Schlüssel): Linkleiste zeigt beim Überfahren ein Ladesymbol und dann das Ergebnis, der Klick nutzt das zwischengespeicherte Ergebnis und warnt bei Meldungen mit „Trotzdem öffnen“ ✅ |
@@ -32,7 +32,7 @@ Die ersten Vorabversionen 0.3.5-RC1 bis RC4 wurden zurückgezogen (unter Linux A
 ## Als Nächstes
 
 - ⬜ „Briefkarsten Neu“ mit echten Konten unter Windows und Linux testen, danach entscheiden, ob das neue Design das bisherige ablöst
-- ⬜ Eigenes Logo für „Briefkarsten Neu“ (bisher das vorhandene App-Symbol)
+- ⬜ Beim Ablösen des bisherigen Briefkarsten dessen Konten und Einstellungen automatisch übernehmen, ohne Nachfrage; vorher prüfen, ob Passwörter und Anmeldungen mitkommen
 - 🟡 CalDAV und CardDAV: Grundlage liegt im Zweig `feat/dav`, Abgleich von Kalender und Kontakten fehlt noch
 - 🟡 PST-Import mit echten Outlook-Dateien testen
 - 🟡 Microsoft-Anmeldung mit echtem Konto testen
@@ -41,14 +41,14 @@ Die ersten Vorabversionen 0.3.5-RC1 bis RC4 wurden zurückgezogen (unter Linux A
 - ⬜ Tray unter Linux und Taskleisten-Zähler unter KDE mit 0.3.6-RC1 testen
 - ⬜ Sync-Status mit echtem Ruhezustand, WLAN-Wechsel und falschem Passwort testen (0.3.6)
 - ⬜ Online-Linkprüfung (0.3.7) mit echtem API-Schlüssel und Googles Testseiten (testsafebrowsing.appspot.com) prüfen
-- ⬜ Antworten und Weiterleiten im Originalformat: Gestaltung und Bilder der Mail bleiben erhalten statt nur als Text zitiert zu werden (Schwerpunkt der Version nach 0.3.7)
+- 🟡 Antworten und Weiterleiten im Originalformat: Gestaltung und Bilder der Mail bleiben erhalten (in 0.4.0-neu3 umgesetzt, Test mit vielen echten Mails steht aus)
 
 **Vorschläge aus einem Vergleich mit anderen Mailclients (15. Dezember 2026, noch keiner Version zugeordnet)**
-- 🟡 Flüssigere Oberfläche: einheitliche Schriftgrößen, Eckenradien und Schatten, kurze Einblendung der Menüs und weiche Übergänge sind da (0.3.6), dazu Kalender und Kontakte als Karte, besser lesbare Vorschautexte und Rottöne passend zu Hell und Dunkel, einheitlich gewählte Knöpfe und Reiter, schärfere Avatare und überarbeitete Beschreibungstexte (0.3.7); offen sind eine Abstandsskala, Übergänge beim Auf- und Zuklappen und Platzhalter statt leerer Flächen beim Laden
+- 🟡 Flüssigere Oberfläche: einheitliche Schriftgrößen, Eckenradien und Schatten, kurze Einblendung der Menüs und weiche Übergänge sind da (0.3.6), dazu Kalender und Kontakte als Karte, besser lesbare Vorschautexte und Rottöne passend zu Hell und Dunkel, einheitlich gewählte Knöpfe und Reiter, schärfere Avatare und überarbeitete Beschreibungstexte (0.3.7); Platzhalter beim Laden sind in 0.4.0-neu3 da, offen sind eine Abstandsskala und Übergänge beim Auf- und Zuklappen
 - ✅ Hardwarebeschleunigung überall standardmäßig an, ohne sie keine Animationen (0.3.6)
 - ✅ Gmail im Kontodialog mit App-Passwort, Server vorausgefüllt, Knopf zur Google-Seite (0.3.6)
 - ✅ Senden rückgängig (0.3.6)
-- 🟡 Später senden: geplante Mails warten mit ihrem Zeitpunkt im Postausgang (0.3.6); ein eigener Ordner „Geplant“ mit „Zeit ändern“ fehlt noch
+- ✅ Später senden: geplante Mails warten im Postausgang (0.3.6), dort steht der Zeitpunkt und lässt sich ändern (0.4.0-neu3); ein eigener Ordner ist nicht geplant
 - ⬜ Eigene Tastenkürzel: frei belegbar, Übersicht aller Kürzel (vorerst zurückgestellt)
 - ✅ Absender blockieren (0.3.6)
 - 🟡 Markenlogos nur bei bestandener DMARC-Prüfung (Favicons in 0.3.6); BIMI-Logos fehlen noch
@@ -62,8 +62,7 @@ Die ersten Vorabversionen 0.3.5-RC1 bis RC4 wurden zurückgezogen (unter Linux A
 - ⬜ Auf zbus 6 umsteigen, sobald ksni und die Tauri-Plugins es nutzen (sie hängen noch an zbus 5)
 
 **Schreiben**
-- ⬜ Rechtschreibprüfung
-- ⬜ Vorlagen für häufige Nachrichten
+- ⬜ Textvorlagen im Editor für häufige Nachrichten
 - ⬜ Lesebestätigung anfordern und beantworten
 - ⬜ Mehrere Absenderadressen (Aliase) je Konto mit Auswahl im Editor
 - ⬜ Automatisches Cc oder Bcc je Konto
@@ -78,6 +77,9 @@ Die ersten Vorabversionen 0.3.5-RC1 bis RC4 wurden zurückgezogen (unter Linux A
 - ⬜ Papierkorb und Spam nach einstellbarer Zeit automatisch leeren
 - ⬜ Profile: Konten zu Gruppen wie „Arbeit“ und „Privat“ bündeln
 - ⬜ Download-Umfang je Konto (nur Kopfzeilen, Mails, mit Anhängen) und Ordner vom Abgleich ausnehmen
+
+**Darstellung**
+- ⬜ Fertige Farbthemen zur Auswahl
 
 **Größere Vorschläge aus dem Vergleich mit anderen Mailclients**
 - ⬜ Anzeige der offline wartenden Aktionen (die Warteschlange selbst gibt es seit 0.3.6)

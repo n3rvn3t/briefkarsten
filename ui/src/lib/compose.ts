@@ -20,6 +20,8 @@ export interface ComposeInit {
   files?: OutgoingAttachment[];
   /** Eintrag im Postausgang, der durch diese Fassung ersetzt wird. */
   outbox?: { accountId: string; id: number } | null;
+  /** Bisher geplanter Sendezeitpunkt (Millisekunden), wenn eine geplante Mail bearbeitet wird. */
+  plannedFor?: number | null;
   /** Inhalt ist noch nirgends gespeichert (etwa nach „Rückgängig“): beim Schließen als Entwurf sichern. */
   unsaved?: boolean;
   /** Wichtigkeit (hoch/niedrig); fehlt = normal. */
@@ -90,7 +92,16 @@ function quoteHeader(m: Message): string {
   return rows.map(([k, v]) => `<b>${k}:</b> ${escapeHtml(v)}`).join("<br>");
 }
 
-function quoted(m: Message): string {
+/** Kennung vor externen Bildern, die der Editor nicht laden darf (`BLOCKED_IMAGE` im Backend). */
+const ORIGINAL_BLOCKED = 'src="blockiert:';
+/** Beim Speichern und Senden steht wieder die echte Adresse da. Als Text ersetzen: Ein Bildelement
+ *  mit dieser Adresse würde sofort geladen. */
+export const restoreImages = (html: string) => html.replaceAll(ORIGINAL_BLOCKED, 'src="');
+export const hasBlockedImages = (html: string) => html.includes(ORIGINAL_BLOCKED);
+
+/** `original`: die bereinigte Originalmail mit Gestaltung und Bildern; ohne sie wird der Text zitiert. */
+function quoted(m: Message, original: string | null): string {
+  if (original) return `<p><br></p><p><br></p><hr><div class="quote-head">${quoteHeader(m)}</div><div class="quote-original">${original}</div>`;
   const body = escapeHtml(m.text_body ?? "").replace(/\n/g, "<br>");
   return `<p><br></p><p><br></p><hr><div class="quote-head">${quoteHeader(m)}</div><blockquote>${body}</blockquote>`;
 }
@@ -129,12 +140,12 @@ export function swapSignature(editor: HTMLElement, signature: string) {
 }
 
 export function initCompose(mode: ComposeMode, accounts: Account[], accountId: string, m: Message | null,
-  signature: string | null = null): ComposeInit {
-  const c = composeBase(mode, accounts, accountId, m);
+  signature: string | null = null, original: string | null = null): ComposeInit {
+  const c = composeBase(mode, accounts, accountId, m, original);
   return signature ? { ...c, bodyHtml: withSignature(c.bodyHtml, signature) } : c;
 }
 
-function composeBase(mode: ComposeMode, accounts: Account[], accountId: string, m: Message | null): ComposeInit {
+function composeBase(mode: ComposeMode, accounts: Account[], accountId: string, m: Message | null, original: string | null): ComposeInit {
   const base: ComposeInit = { accountId, to: "", cc: "", subject: "", bodyHtml: "<p><br></p>", inReplyTo: null, references: [] };
   if (mode === "new" || !m) return base;
 
@@ -143,7 +154,7 @@ function composeBase(mode: ComposeMode, accounts: Account[], accountId: string, 
   const unique = (l: Address[]) => l.filter((a, i) => l.findIndex((b) => b.email.toLowerCase() === a.email.toLowerCase()) === i);
 
   if (mode === "forward") {
-    return { ...base, subject: prefixed("WG", m.summary.subject), bodyHtml: quoted(m) };
+    return { ...base, subject: prefixed("WG", m.summary.subject), bodyHtml: quoted(m, original) };
   }
   const replyTo = m.reply_to.length ? m.reply_to : [m.summary.from];
   let to = replyTo;
@@ -157,7 +168,7 @@ function composeBase(mode: ComposeMode, accounts: Account[], accountId: string, 
     to: to.map(formatAddress).join("; "),
     cc: cc.map(formatAddress).join("; "),
     subject: prefixed("AW", m.summary.subject),
-    bodyHtml: quoted(m),
+    bodyHtml: quoted(m, original),
     inReplyTo: m.message_id,
     references: m.references,
   };
@@ -169,6 +180,8 @@ export function htmlToText(root: Node): string {
     if (node.nodeType === Node.TEXT_NODE) return (node.textContent ?? "").replace(/\u00a0/g, " ");
     if (!(node instanceof HTMLElement)) return "";
     const inner = () => Array.from(node.childNodes).map(conv).join("");
+    const quote = () => "\n" + inner().trim().split("\n").map((l) => (l.trim() ? `> ${l.trimEnd()}` : ">")).join("\n").replace(/(?:>\n){2,}/g, ">\n") + "\n";
+    if (node.classList.contains("quote-original")) return quote();
     switch (node.tagName) {
       case "BR":
         return "\n";
@@ -177,7 +190,9 @@ export function htmlToText(root: Node): string {
       case "LI":
         return `\n• ${inner().trim()}\n`;
       case "BLOCKQUOTE":
-        return "\n" + inner().trim().split("\n").map((l) => (l ? `> ${l}` : ">")).join("\n") + "\n";
+        return quote();
+      case "TR":
+        return `\n${Array.from(node.children).map((c) => conv(c).trim()).filter(Boolean).join("  ")}\n`;
       case "A": {
         const text = inner();
         const href = node.getAttribute("href");
@@ -193,7 +208,7 @@ export function htmlToText(root: Node): string {
 export function buildDraft(init: ComposeInit, to: string, cc: string, bcc: string, subject: string, editor: HTMLElement,
   attachments: OutgoingAttachment[] = [], importance: Importance = "normal"): { draft: Draft; bad: string[] } {
   const t = parseAddresses(to), c = parseAddresses(cc), b = parseAddresses(bcc);
-  const html = `<!doctype html><html><body style="font-family: Segoe UI, Arial, sans-serif; font-size: 11pt">${editor.innerHTML}</body></html>`;
+  const html = `<!doctype html><html><body style="font-family: Segoe UI, Arial, sans-serif; font-size: 11pt">${restoreImages(editor.innerHTML)}</body></html>`;
   return {
     draft: {
       to: t.ok, cc: c.ok, bcc: b.ok, subject, text: htmlToText(editor), html,

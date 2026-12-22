@@ -144,6 +144,7 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "send_outbox_item":
       throw "Noch keine Verbindung zum Postausgangsserver. Die Nachricht wartet weiter.";
     case "hold_outbox":
+    case "schedule_outbox":
       return null;
     case "open_compose_window":
       sessionStorage.setItem("bk.compose", JSON.stringify(args.init));
@@ -326,6 +327,14 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
       return args.folder === "INBOX" && args.accountId !== "work" ? messages : [];
     case "snooze_labels":
       return args.folder === "Wiedervorlage" ? [["s2", Math.floor(Date.now() / 1000) + 3600 * 16], ["s3", Math.floor(Date.now() / 1000) + 86400 * 4]] : [];
+    case "quote_source":
+      return args.folder === "INBOX" ? mockOriginal : null;
+    case "spell_languages":
+      return ["de", "en"];
+    case "spell_check":
+      return (args.words as string[]).filter((w) => ["Rechnugn", "wrold", "Donerstag"].includes(w));
+    case "spell_suggest":
+      return args.word === "Donerstag" ? ["Donnerstag", "Donnerstags"] : args.word === "wrold" ? ["world", "would"] : ["Rechnung", "Rechnungen", "Rechnen"];
     case "search_messages": {
       const q = String(args.query).toLowerCase();
       return messages.filter((m) => `${m.subject} ${m.from.name ?? ""} ${m.from.email} ${m.preview}`.toLowerCase().includes(q));
@@ -393,3 +402,9 @@ export function mock(cmd: string, args: Record<string, unknown> = {}): unknown {
   }
   throw new Error(`Unbekannter Befehl ${cmd}`);
 }
+
+/** Gestaltete Mail für das Zitat beim Antworten, wie sie das Backend bereinigt liefert. */
+const mockOriginal = `<div style="font-family:Georgia,serif;color:#333"><table width="100%" cellpadding="0" cellspacing="0" style="background-color:#0b7a75"><tr><td style="padding:18px 22px;color:#ffffff;font-size:22px">Stadtwerke Musterstadt</td></tr></table>
+<p style="margin:16px 0">Guten Tag,</p><p>Ihre Rechnung für Dezember liegt bereit.</p>
+<table cellpadding="6" style="border-collapse:collapse"><tr><td style="border:1px solid #cccccc">Strom</td><td style="border:1px solid #cccccc">84,20 €</td></tr><tr><td style="border:1px solid #cccccc">Wasser</td><td style="border:1px solid #cccccc">31,75 €</td></tr></table>
+<img src="blockiert:https://bilder.example/banner.png" alt="Banner" width="220" height="60"></div>`;

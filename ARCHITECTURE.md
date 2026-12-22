@@ -40,6 +40,8 @@ briefkarsten/
 │   │                 Kontakte, Kalender und zwischengespeicherte Favicons
 │   ├── mail-pst      Outlook-Datendateien lesen (Microsofts outlook-pst) und
 │   │                 jede Mail als RFC 822 bauen; RTF-Körper → HTML (MS-OXRTFEX)
+│   ├── spell         Rechtschreibprüfung mit den Wörterbüchern des Systems
+│   │                 (Windows: ISpellChecker, Linux: hunspell über `spellbook`)
 │   └── avatar        Absender-Avatare: Hauptdomain fürs Logo (Public Suffix
 │                     List, Crate `psl`), Fallback Initialen mit stabiler Farbe
 ├── src-tauri/        Tauri-App: Commands, Events ans Frontend, `engine` (Abgleich,
@@ -130,7 +132,26 @@ Hinweise, die nur den vollständig sichtbaren Text wiederholen, entfallen. `Sele
 `<select>`: Der Fokus bleibt auf dem Knopf, die Liste hängt über `portal.ts` am Ende der Seite.
 `accountOptions` (`accounts.ts`) nennt den Anbieter, wenn zwei Konten dieselbe Adresse haben.
 
-**Mailliste:** `showsTable` (`ui/src/lib/columns.ts`) entscheidet nach `settings.listMode` und der
+**Eingaben:** Kästchen, Auswahlpunkte, Schieberegler und Zahlenfelder gestaltet `app.css` für die
+ganze App. `DatePicker`, `TimePicker` und `ColorPicker` ersetzen die Fenster des Systems. Datum und
+Farbe nutzen `Float.svelte`: Die Auswahl hängt am Ende der Seite, `placeNear` legt sie an den Knopf.
+`inFloating` sorgt dafür, dass ein Klick darin das Fenster darunter offen lässt.
+`SchedulePicker.svelte` (Vorschläge und eigene Zeit) dient dem Editor und dem Postausgang.
+
+**Platzhalter:** Solange eine leere Liste oder eine Mail lädt, erscheinen graue Balken (`.skel`),
+bei Listen nach 120, bei Mails nach 150 Millisekunden. Sie pulsieren nur, wenn Bewegungen erlaubt
+sind. `selectMessage` verwirft Antworten zu einer Mail, die inzwischen nicht mehr gewählt ist.
+
+**Mehrfachauswahl:** `bulkActions` in `App.svelte` ist die eine Liste aller Aktionen. Der
+Lesebereich zeigt daraus große Knöpfe; ohne Lesebereich oder bei offenem Editor steht sie als Leiste
+über der Liste. Was in `settings` nicht gewählt ist, liegt unter „Mehr“.
+
+**App-Symbol:** Quelle ist `src-tauri/icons/icon-source.svg`, für kleine Größen
+`icon-source-small.svg`. Die Dateien nicht mit `tauri icon` neu erzeugen, die kleinen Größen in
+`icon.ico` und den PNGs sind eigens gezeichnet.
+
+**Mailliste:** `settings.density` setzt nur die Abstände der Mailliste, `settings.groupByDay`
+schaltet die Zwischenüberschriften bei Sortierung nach Datum. `showsTable` (`ui/src/lib/columns.ts`) entscheidet nach `settings.listMode` und der
 gemessenen Breite (ab 680 Pixel) zwischen Karten und Tabelle. Beide nutzen dieselbe virtuelle
 Liste; beim Wechsel werden die gemessenen Blockhöhen verworfen. `settings.columns` hält je Spalte
 Kennung, Sichtbarkeit und Breite in ihrer Reihenfolge; `cleanColumns` ergänzt fehlende und
@@ -374,6 +395,12 @@ Task-Manager oben.
   `HtmlView` bekommt `light` und lässt die Abdunkelung weg. Gemerkt werden die
   Mails in `settings.mailLight` (localStorage) über die Message-ID, sonst Konto,
   Ordner und Nummer, höchstens 1000 Einträge (`ui/src/lib/mailtheme.ts`).
+- **Volltextsuche:** `mail-store` führt je Konto einen FTS5-Index (nur Wörter, ohne Textkopie) in
+  der verschlüsselten Datenbank. Neue Mailtexte kommen beim Speichern hinein, ältere holt
+  `index_texts` nach dem Start im Hintergrund nach, ein Trigger entfernt gelöschte. Beim Tippen
+  filtert die Oberfläche zuerst selbst und übernimmt nach 200 Millisekunden die Treffer von
+  `search_messages` (`withLoaded` in `search.ts`). Gefunden wird nur in Mails, deren Inhalt lokal
+  liegt.
 - **Suche und Befehle in einem Feld** (`ui/src/lib/SearchBox.svelte`, ab 0.3.6;
   vorher eigene Befehlspalette). Strg+F und Strg+K setzen den Fokus ins Suchfeld über
   der Mailliste. Tippen filtert die Mailliste sofort; die Liste darunter (`searchEntries` in
@@ -388,6 +415,20 @@ Task-Manager oben.
   von dort („Starte Briefkarsten Simulator“).
 
 ## Datenfluss
+
+**Antworten im Originalformat:** `quote_source` liest die Rohmail, `mail_core::html::quote` schreibt
+ihre Stilregeln in die Elemente (`css-inline`, ohne Netzzugriff), bereinigt sie und bettet
+mitgeschickte Bilder ein. `compose.ts` setzt das Ergebnis in `.quote-original`. Sind externe Bilder
+nicht erlaubt, trägt ihre Adresse im Editor den Vorsatz `blockiert:` und wird nicht geladen;
+`buildDraft` entfernt ihn beim Senden. Mails ohne HTML-Teil werden als Text zitiert.
+
+**Rechtschreibprüfung:** `ui/src/lib/spell.ts` sammelt die Wörter des eigenen Texts (ohne Zitat,
+Signatur, Links), fragt unbekannte über `spell_check` beim Crate `spell` ab und unterstreicht sie mit
+der CSS Custom Highlight API, der Text der Mail bleibt dabei unverändert. Ein Wort gilt als richtig,
+wenn es im deutschen oder im englischen Wörterbuch steht. Eigene Wörter liegen in
+`settings.dictionary`. Kann die WebView keine Markierungen zeichnen, prüft sie selbst.
+
+**Geplante Mails:** `schedule_outbox` ändert `send_at` einer wartenden Mail im Postausgang.
 
 1. Senden legt die Mail sofort in den Postausgang (`Engine::queue`) und sendet sie
    im Hintergrund (`deliver_queued`). Alle Wege zum Server (sofort, `send_due`, `flush_outbox`,
@@ -585,7 +626,8 @@ Task-Manager oben.
   Service wie GNOME Keyring/KWallet) oder im Tresor mit Master-Passwort (siehe
   oben). Nie in Konfigurationsdateien. Windows nimmt je Eintrag höchstens 2560 Byte an, manche
   Tokens von Microsoft sind länger. `secrets.rs` verteilt lange Werte deshalb auf mehrere Einträge
-  (`set_split`); der Haupteintrag verweist erst auf die neuen Teile, wenn alle geschrieben sind.
+  (`set_chunked`, höchstens 1000 UTF-16-Zeichen je Teil, im Format von 0.3.7); Einträge aus
+  0.4.0-neu2 bleiben lesbar.
 - **Lokaler Cache** (Mailliste, Mailinhalte, Ordner, Postausgang, Regeln) liegt je
   Konto in einer mit **SQLCipher** komplett verschlüsselten SQLite-Datei
   (AES-256-CBC mit HMAC-SHA512 je Seite), Kontakte und Kalender in `local.db`.

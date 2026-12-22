@@ -1,7 +1,7 @@
 <script lang="ts">
   import { accountOptions } from "./accounts";
   import Select from "./Select.svelte";
-  import { discardDraft, frequentAddresses, holdOutbox, listContacts, openFile, removeOutbox, saveDraft, sentAddresses, saveFile, sendMessage, systemFonts } from "./api";
+  import { spellSuggest, discardDraft, frequentAddresses, holdOutbox, listContacts, openFile, removeOutbox, saveDraft, sentAddresses, saveFile, sendMessage, systemFonts } from "./api";
   import { onDestroy, type Snippet } from "svelte";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Check from "@lucide/svelte/icons/check";
@@ -30,12 +30,16 @@
   import Smile from "@lucide/svelte/icons/smile";
   import Clock from "@lucide/svelte/icons/clock";
   import { EMOJI_GROUPS, loadRecent, pushRecent, saveRecent } from "./emoji";
-  import { buildDraft, fontOptions, swapSignature, withSentHistory, attachmentWord, ownText, TEXT_COLORS, type ComposeInit } from "./compose";
+  import { buildDraft, fontOptions, hasBlockedImages, swapSignature, withSentHistory, attachmentWord, ownText, TEXT_COLORS, type ComposeInit } from "./compose";
   import ContactPicker from "./ContactPicker.svelte";
   import RecipientInput from "./RecipientInput.svelte";
   import type { Suggestion } from "./compose";
-  import { settings } from "./settings.svelte";
-  import { sendLaterOptions } from "./snooze";
+  import { save as saveSettings, settings } from "./settings.svelte";
+  import ColorPicker from "./ColorPicker.svelte";
+  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+  import { inFloating, portal } from "./portal";
+  import SchedulePicker from "./SchedulePicker.svelte";
+  import { canHighlight, SpellChecker } from "./spell";
   import type { Account, Importance, OutgoingAttachment } from "./types";
 
   let { init, accounts, onclose, onsent, ondiscarded, onsaved, maximized = false, onmaximize, ondetach, title = "Neue Mail", extra }: {
@@ -174,6 +178,7 @@
 
   $effect(() => {
     editor.innerHTML = start.bodyHtml;
+    speller?.later(0);
     checkAttach();
     // Bei Antworten in die erste Zeile, sonst ins Empfängerfeld.
     if (start.to) {
@@ -222,16 +227,15 @@
   // mit 16 Standardfarben und einem Farbwähler für eigene Farben.
   let textColor = $state(TEXT_COLORS[4]);
   let pop = $state<"color" | "emoji" | "later" | "more" | null>(null);
-  // „Später senden“: eigene Zeit als Wert für <input type="datetime-local">.
-  let laterValue = $state("");
-  const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  /** Vorbelegter Zeitpunkt für „Später senden“: der bisher geplante, sonst in einer Stunde. */
+  const laterStart = () => new Date(Math.max(start.plannedFor ?? 0, Date.now() + 3600_000));
   function applyColor(c: string) {
     textColor = c;
     pop = null;
     styled("foreColor", c);
   }
   function closePops(e: MouseEvent) {
-    if (pop && !(e.target as Element | null)?.closest?.(".popwrap")) pop = null;
+    if (pop && !(e.target as Element | null)?.closest?.(".popwrap") && !inFloating(e.target)) pop = null;
   }
 
   // Emojis: Gruppen und die zuletzt benutzten (lokal gemerkt).
@@ -312,6 +316,48 @@
       error = String(e);
     }
   }
+
+  // Rechtschreibprüfung (spell.ts). Kann die WebView keine eigenen Markierungen zeichnen, prüft sie selbst.
+  const ownSpell = canHighlight();
+  let speller: SpellChecker | null = null;
+  $effect(() => {
+    if (!ownSpell || !settings.spellcheck) return;
+    const s = new SpellChecker(editor, () => settings.dictionary);
+    speller = s;
+    s.later(0);
+    return () => { s.stop(); speller = null; };
+  });
+  let spellMenu = $state<{ x: number; y: number; items: (MenuItem | "sep")[] } | null>(null);
+  async function editorMenu(e: MouseEvent) {
+    const hit = speller?.at(e.clientX, e.clientY);
+    // Sonst bleibt das Menü der WebView mit Kopieren und Einfügen.
+    if (!hit) return;
+    e.preventDefault();
+    const at = { x: e.clientX, y: e.clientY };
+    const words = await spellSuggest(hit.word).catch(() => [] as string[]);
+    const replace = (w: string) => {
+      editor.focus();
+      const sel = getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(hit.range);
+      document.execCommand("insertText", false, w);
+      dirty = true;
+      speller?.later(0);
+    };
+    spellMenu = { ...at, items: [
+      ...(words.length ? words.map((w) => ({ label: w, action: () => replace(w) })) : [{ label: "Keine Vorschläge", disabled: true, action: () => {} }]),
+      "sep",
+      { label: `„${hit.word}“ ins Wörterbuch`, action: () => {
+        settings.dictionary = [...settings.dictionary, hit.word];
+        saveSettings();
+        speller?.later(0);
+      } },
+    ] };
+  }
+
+  /** Externe Bilder der Originalmail lädt der Editor nicht; ein Hinweis erklärt die Lücken. */
+  // svelte-ignore state_referenced_locally
+  let imagesHint = $state(hasBlockedImages(start.bodyHtml));
 
   // Kein window.prompt (in WebViews nicht überall verfügbar): kleines Eingabefeld in der Leiste.
   function startLink() {
@@ -503,7 +549,7 @@
 <svelte:window onmousedown={closePops} onkeydown={(e) => { if (e.key === "Escape" && pop) { e.stopPropagation(); pop = null; } }} />
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="composer" aria-label="Neue Nachricht" onkeydown={keys} oninput={() => { dirty = true; checkAttach(); }}>
+<section class="composer" aria-label="Neue Nachricht" onkeydown={keys} oninput={() => { dirty = true; checkAttach(); speller?.later(); }}>
   <div class="bar">
     <h1 class="el">{title}</h1>
     <span class="state" role="status">{#if saving}Speichert …{:else if savedAt}<span title="Wird beim Schreiben automatisch gespeichert">Entwurf gespeichert {savedAt.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</span>{/if}</span>
@@ -512,19 +558,12 @@
       <span class="btnsplit">
         <button class="btn primary" onclick={() => { later = null; send(); }} disabled={busy} title="Senden (Strg+Enter)"><SendIcon size={17} /> {busy ? "Wird gesendet …" : "Senden"}</button>
         <button class="btn primary" disabled={busy} aria-label="Später senden" title="Später senden" aria-expanded={pop === "later"}
-          onclick={() => { laterValue = localInput(new Date(Date.now() + 3600_000)); pop = pop === "later" ? null : "later"; }}><ChevronDown size={15} /></button>
+          onclick={() => (pop = pop === "later" ? null : "later")}><ChevronDown size={15} /></button>
       </span>
       {#if pop === "later"}
         <div class="pop later" role="dialog" aria-label="Später senden">
           <div class="poptitle">Später senden</div>
-          {#each sendLaterOptions() as o (o.label)}
-            <button class="opt" onclick={() => sendLater(o.at)}><span>{o.label}</span><span class="hint">{o.hint}</span></button>
-          {/each}
-          <form class="own" onsubmit={(e) => { e.preventDefault(); if (laterValue) sendLater(new Date(laterValue)); }}>
-            <input type="datetime-local" bind:value={laterValue} aria-label="Datum und Uhrzeit" />
-            <button type="submit" disabled={!laterValue}>Planen</button>
-          </form>
-          <p class="hint">Die Mail wartet im Postausgang und geht zu diesem Zeitpunkt raus, sobald Briefkarsten läuft.</p>
+          <SchedulePicker start={laterStart()} onpick={sendLater} hint="Die Mail wartet im Postausgang und geht zu diesem Zeitpunkt raus, sobald Briefkarsten läuft." />
         </div>
       {/if}
     </span>
@@ -588,8 +627,17 @@
     </div>
   {/if}
 
+  {#if imagesHint}
+    <div class="attachhint info" role="status">
+      <ImageIcon size={15} />
+      <span class="msg">Externe Bilder der Originalmail sind hier nicht geladen, sie gehen aber mit.</span>
+      <span class="acts"><button onclick={() => (imagesHint = false)} title="Hinweis ausblenden" aria-label="Hinweis ausblenden"><X size={14} /></button></span>
+    </div>
+  {/if}
+
   <div class="editor" ondragover={(e) => e.dataTransfer?.types.includes("Files") && e.preventDefault()} ondrop={drop} bind:this={editor} contenteditable="true" role="textbox" aria-multiline="true"
-    aria-label="Nachrichtentext" tabindex="0" onpaste={paste}></div>
+    aria-label="Nachrichtentext" tabindex="0" onpaste={paste} oncontextmenu={editorMenu} onblur={() => speller?.later()}
+    spellcheck={!ownSpell && settings.spellcheck}></div>
 
   {#if files.length}
     <div class="files" aria-label="Anhänge">
@@ -627,11 +675,11 @@
               <button class="sw" class:on={c === textColor} style:background={c} title={c} aria-label="Farbe {c}" onmousedown={(e) => e.preventDefault()} onclick={() => applyColor(c)}></button>
             {/each}
           </div>
-          <label class="custom">
+          <div class="custom">
             <span class="rainbow"></span> Eigene Farbe …
-            <input type="color" value={textColor} onchange={(e) => applyColor(e.currentTarget.value)} />
+            <ColorPicker label="Eigene Schriftfarbe" value={textColor} onchange={applyColor} />
             <span class="hex">{textColor.toUpperCase()}</span>
-          </label>
+          </div>
         </div>
       {/if}
     </span>
@@ -673,6 +721,11 @@
     <button onclick={() => cmd("removeFormat")} title="Formatierung entfernen" aria-label="Formatierung entfernen"><RemoveFormatting size={16} /></button>
   </div>
 </section>
+
+{#if spellMenu}
+  <!-- Ans Ende der Seite: Der Lesebereich ist ein eigener Bezugsrahmen und schnitte das Menü ab. -->
+  <div use:portal><ContextMenu {...spellMenu} onclose={() => (spellMenu = null)} /></div>
+{/if}
 
 {#if picking}
   <ContactPicker field={picking} current={{ to, cc, bcc }} onpick={picked} onclose={() => (picking = null)} />
@@ -716,7 +769,6 @@
   .fmt .sw:hover { transform: scale(1.12); background-blend-mode: normal; }
   .fmt .sw.on { outline: 2px solid var(--accent); outline-offset: 2px; }
   .custom { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: var(--fs-md); cursor: pointer; position: relative; }
-  .custom input { position: absolute; left: 0; top: 10px; width: 22px; height: 22px; opacity: 0; cursor: pointer; }
   .rainbow { width: 22px; height: 22px; border-radius: 50%; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); border: 1px solid rgb(0 0 0 / 0.15); }
   .hex { margin-left: auto; font-family: ui-monospace, monospace; font-size: var(--fs-sm); color: var(--muted); }
   .emojis { width: 316px; }
@@ -746,14 +798,7 @@
   .lo { display: flex; color: var(--info); }
   .impchip { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: var(--r-pill); background: var(--soft); font-size: var(--fs-sm); font-weight: 600; color: var(--info); }
   .impchip.high { color: var(--danger); }
-  .pop.later { width: 280px; display: flex; flex-direction: column; gap: 2px; }
-  .later .opt { display: flex; justify-content: space-between; gap: 12px; padding: 6px 8px; border-radius: var(--r-sm); text-align: left; }
-  .later .opt:hover { background: var(--hover); }
-  .later .hint { color: var(--muted); font-size: var(--fs-sm); }
-  .later p.hint { margin: 8px 0 0; }
-  .later .own { display: flex; gap: 6px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
-  .later .own input { flex: 1; min-width: 0; font: inherit; font-size: var(--fs-md); color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 3px 6px; }
-  .later .own button { padding: 3px 10px; border: 1px solid var(--border); border-radius: var(--r-sm); }
+  .pop.later { width: 300px; }
   .bar .state { color: var(--muted); font-size: var(--fs-sm); margin: 0 6px; white-space: nowrap; }
   button:disabled { opacity: 0.6; cursor: default; }
   .fields { display: grid; flex: none; grid-template-columns: 62px minmax(0, 1fr); align-items: center; padding: 0 22px; }
@@ -775,11 +820,20 @@
   .editor { flex: 1; overflow-y: auto; padding: 18px 22px; line-height: 1.55; outline: none; }
   .editor :global(blockquote) { margin: 0 0 0 4px; padding-left: 10px; border-left: 2px solid var(--border); color: var(--muted); }
   .editor :global(.quote-head) { font-size: var(--fs-md); margin: 8px 0; }
+  /* Die Originalmail bringt eigene Farben für weißen Grund mit, auch im dunklen Modus. „contain“
+     hält ihre Gestaltung in diesem Kasten. */
+  .editor :global(.quote-original) { contain: content; overflow-x: auto; color-scheme: light; background: #ffffff; color: #1b1b1b; border-radius: var(--r-md); }
+  :global([data-theme="dark"]) .editor :global(.quote-original) { padding: 14px 16px; }
+  .editor :global(.quote-original *) { box-sizing: content-box; }
+  .editor :global(.quote-original blockquote) { color: inherit; }
+  .editor :global(.quote-original a) { color: #0b57d0; }
+  @container (max-width: 420px) { .bar h1 { display: none; } .bar .state { flex: 1; } }
   .editor :global(hr) { border: 0; border-top: 1px solid var(--border); }
   .attachhint {
     display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 14px 0; padding: 8px 12px; border-radius: 14px; font-size: var(--fs-md);
     background: color-mix(in srgb, #f7c948 22%, var(--pane));
   }
+  .attachhint.info { background: var(--soft); }
   .attachhint .msg { flex: 1; min-width: 160px; }
   .attachhint .acts { display: flex; gap: 6px; flex-wrap: nowrap; }
   .attachhint button { padding: 3px 10px; border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--text) 20%, transparent); }

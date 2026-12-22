@@ -2,6 +2,7 @@
   // Tags verwalten: Name und Farbe sind lokal, gespeichert wird auf dem
   // Server nur das Schlüsselwort an der Mail. Umbenennen ändert daher nichts
   // an bereits markierten Mails; Entfernen blendet den Tag nur aus.
+  import ColorPicker from "./ColorPicker.svelte";
   import Plus from "@lucide/svelte/icons/plus";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
@@ -56,10 +57,10 @@
                 <button role="option" aria-selected={col === c.color} class:sel={col === c.color} style:background={col}
                   aria-label={col} onclick={() => setColor(i, col)}></button>
               {/each}
-              <label class="ct-custom" class:sel={!CATEGORY_COLORS.includes(c.color)} style:--c={c.color} title="Eigene Farbe wählen">
-                <input type="color" value={c.color} aria-label="Eigene Farbe für {c.name}"
-                  oninput={(e) => { settings.categories[i].color = e.currentTarget.value; }} onchange={(e) => setColor(i, e.currentTarget.value)} />
-              </label>
+              <span class="ct-custom" class:sel={!CATEGORY_COLORS.includes(c.color)} style:--c={c.color} title="Eigene Farbe wählen">
+                <ColorPicker value={c.color} label="Eigene Farbe für {c.name}"
+                  oninput={(v) => { settings.categories[i].color = v; }} onchange={(v) => setColor(i, v)} />
+              </span>
             </span>
           {/if}
         </span>
@@ -90,7 +91,6 @@
   .ct-custom { position: relative; width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; cursor: pointer;
     background: conic-gradient(#e81123, #ff8c00, #fff100, #16c60c, #0078d7, #886ce4, #e81123); }
   .ct-custom.sel { background: var(--c); border-color: var(--text); }
-  .ct-custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: none; padding: 0; }
   .ct-name { flex: 1; min-width: 0; font: inherit; font-size: var(--fs-md); color: var(--text); background: var(--bg); padding: 5px 7px; border: 1px solid var(--border); border-radius: var(--r-sm); }
   .ct-kw { font-size: var(--fs-xs); color: var(--muted); min-width: 90px; }
   .ct-add { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; max-width: 560px; }

@@ -1031,14 +1031,16 @@ async fn search_messages(
     query: String,
     account_id: Option<String>,
     folder: Option<String>,
+    local: Option<bool>,
 ) -> Result<Vec<SummaryWithAvatar>, String> {
     let engine = state.engine()?;
     let found = match (account_id, folder) {
+        (Some(a), Some(f)) if local == Some(true) => engine.search_local(&a, Some(&f), &query, 2000)?,
         (Some(a), Some(f)) => engine.search_server(&a, &f, &query, 200).await?,
         _ => {
             let mut all = Vec::new();
             for a in engine.accounts() {
-                all.extend(engine.search_local(&a.id, &query, 500)?);
+                all.extend(engine.search_local(&a.id, None, &query, 500)?);
             }
             all.sort_by(|x, y| y.date.cmp(&x.date));
             all.truncate(500);
@@ -1094,6 +1096,36 @@ async fn get_message(
         auth_results: m.auth_results.into_iter().next(),
         unsubscribe: mail_core::parse::unsubscribe(&raw),
     })
+}
+
+/// Die Originalmail als HTML für das Zitat beim Antworten und Weiterleiten: Gestaltung und Bilder
+/// bleiben erhalten. `None`, wenn die Mail kein HTML enthält. Externe Bilder lädt der Editor nur,
+/// wenn sie für diese Mail freigegeben sind (`allow_remote`).
+#[tauri::command]
+async fn quote_source(state: State<'_, AppState>, account_id: String, folder: String, id: String, allow_remote: bool) -> Result<Option<String>, String> {
+    let (m, raw) = state.engine()?.get_message(&account_id, &folder, &id).await?;
+    Ok(m.html_body.as_deref().map(|html| {
+        let images = mail_core::parse::inline_images(&raw).into_iter().map(|(cid, mime, data)| (cid, (mime, data))).collect();
+        mail_core::html::quote(html, images, allow_remote)
+    }))
+}
+
+/// Welche Wörterbücher die Rechtschreibprüfung auf diesem Gerät findet („de“, „en“).
+#[tauri::command(async)]
+fn spell_languages() -> Vec<&'static str> {
+    spell::languages()
+}
+
+/// Prüft Wörter mit den Wörterbüchern des Systems und gibt die unbekannten zurück.
+#[tauri::command(async)]
+fn spell_check(words: Vec<String>) -> Vec<String> {
+    spell::unknown(words)
+}
+
+/// Vorschläge für ein falsch geschriebenes Wort.
+#[tauri::command(async)]
+fn spell_suggest(word: String) -> Vec<String> {
+    spell::suggest(&word)
 }
 
 /// Ergebnis von „Abbestellen“: erledigt (Ein-Klick oder Mail) oder eine Webseite zum Öffnen.
@@ -1438,6 +1470,17 @@ fn undo_send(state: State<'_, AppState>, account_id: String, id: i64) -> Result<
     state.engine()?.undo_send(&account_id, id)
 }
 
+/// Sendezeitpunkt einer wartenden Mail ändern.
+#[tauri::command]
+fn schedule_outbox(app: AppHandle, state: State<'_, AppState>, account_id: String, id: i64, send_at: i64) -> Result<(), String> {
+    if send_at <= chrono::Utc::now().timestamp() {
+        return Err("Der Zeitpunkt liegt nicht in der Zukunft.".into());
+    }
+    state.engine()?.outbox_schedule(&account_id, id, send_at)?;
+    Events(app).outbox(&account_id);
+    Ok(())
+}
+
 #[tauri::command]
 async fn set_seen(state: State<'_, AppState>, account_id: String, folder: String, id: String, seen: bool) -> Result<(), String> {
     state.engine()?.set_seen(&account_id, &folder, &id, seen).await
@@ -1522,6 +1565,8 @@ fn start(app: &AppHandle, state: &AppState, engine: Result<Arc<Engine>, String>)
             due.send_due(&notify).await;
         }
     });
+    let texts = engine.clone();
+    tauri::async_runtime::spawn(async move { texts.index_texts().await });
     start_idle(app.clone(), engine.clone());
     netwatch::spawn(engine.clone(), Events(app.clone()));
     // Abgleiche (auch per IDLE und beim Öffnen von Ordnern) hinterlassen freien, aber
@@ -1826,6 +1871,11 @@ pub fn run() {
             message_source,
             send_outbox_item,
             hold_outbox,
+            schedule_outbox,
+            quote_source,
+            spell_languages,
+            spell_check,
+            spell_suggest,
             open_compose_window,
             take_compose_init,
             save_file,

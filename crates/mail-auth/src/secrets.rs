@@ -17,18 +17,18 @@ pub trait SecretStore: Send + Sync {
 }
 
 /// Echter Schlüsselbund über das Crate `keyring`. Lange Werte liegen darin in mehreren
-/// Einträgen, siehe `set_split`.
+/// Einträgen, siehe `set_chunked`.
 pub struct OsKeyring;
 
 impl SecretStore for OsKeyring {
     fn get(&self, name: &str) -> Result<Option<String>, AuthError> {
-        get_split(&RawKeyring, name)
+        get_chunked(&RawKeyring, name)
     }
     fn set(&self, name: &str, value: &str) -> Result<(), AuthError> {
-        set_split(&RawKeyring, name, value)
+        set_chunked(&RawKeyring, name, value)
     }
     fn delete(&self, name: &str) -> Result<(), AuthError> {
-        delete_split(&RawKeyring, name)
+        delete_chunked(&RawKeyring, name)
     }
 }
 
@@ -62,28 +62,34 @@ impl SecretStore for RawKeyring {
     }
 }
 
-/// Die Windows-Anmeldeinformationsverwaltung nimmt je Eintrag höchstens 2560 Byte an, und
-/// zwar in UTF-16. Manche Refresh-Tokens von Microsoft (z. B. nach einer Anmeldung mit
-/// Passkey) sind länger. Ein Teil bleibt mit 1200 UTF-16-Einheiten (2400 Byte) darunter.
-const PART_UNITS: usize = 1200;
-/// Steht statt des Werts im Haupteintrag, wenn er aufgeteilt ist: Kennung, Satz, Anzahl.
-const PARTS_MARK: &str = "briefkarsten-teile:";
+/// Höchstlänge je Eintrag in UTF-16-Einheiten. Die Windows-Anmeldeinformationsverwaltung nimmt
+/// höchstens 2560 Byte in UTF-16 an, und manche Refresh-Tokens von Microsoft (z. B. nach einer
+/// Anmeldung mit Passkey) sind länger. 1000 Einheiten (2000 Byte) bleiben sicher darunter.
+const CHUNK_UNITS: usize = 1000;
+/// Inhalt des Haupteintrags, wenn der Wert in Teilen liegt: `bk-chunks:<Anzahl>`. Die Teile heißen
+/// `name#part0`, `name#part1` … Dasselbe Format nutzt der bisherige Briefkarsten ab 0.3.7.
+const CHUNK_MARK: &str = "bk-chunks:";
+/// Format von 0.4.0-neu2: Kennung, Satz („a“ oder „b“) und Anzahl; Teile `name#a1`, `name#a2` …
+/// Wird nur noch gelesen und beim nächsten Speichern ersetzt.
+const OLD_MARK: &str = "briefkarsten-teile:";
 
-fn part_name(name: &str, set: &str, i: usize) -> String {
-    format!("{name}#{set}{i}")
-}
-
-/// Satz („a“ oder „b“) und Anzahl der Teile, wenn der Haupteintrag auf Teile verweist.
-fn parts_of(main: &str) -> Option<(&str, usize)> {
-    let (set, n) = main.strip_prefix(PARTS_MARK)?.split_once(':')?;
-    Some((set, n.parse().ok()?))
+/// Namen der Teile, auf die ein Haupteintrag verweist; leer, wenn er den Wert selbst enthält.
+fn chunk_names(name: &str, main: &str) -> Vec<String> {
+    if let Some(n) = main.strip_prefix(CHUNK_MARK).and_then(|n| n.parse::<usize>().ok()) {
+        return (0..n).map(|i| format!("{name}#part{i}")).collect();
+    }
+    let old = main.strip_prefix(OLD_MARK).and_then(|m| m.split_once(':'));
+    match old.and_then(|(set, n)| Some((set, n.parse::<usize>().ok()?))) {
+        Some((set, n)) => (1..=n).map(|i| format!("{name}#{set}{i}")).collect(),
+        None => Vec::new(),
+    }
 }
 
 fn split_value(value: &str) -> Vec<String> {
     let mut parts = vec![String::new()];
     let mut units = 0;
     for c in value.chars() {
-        if units + c.len_utf16() > PART_UNITS {
+        if units + c.len_utf16() > CHUNK_UNITS {
             parts.push(String::new());
             units = 0;
         }
@@ -93,52 +99,49 @@ fn split_value(value: &str) -> Vec<String> {
     parts
 }
 
-fn get_split(raw: &dyn SecretStore, name: &str) -> Result<Option<String>, AuthError> {
+fn get_chunked(raw: &dyn SecretStore, name: &str) -> Result<Option<String>, AuthError> {
     let Some(main) = raw.get(name)? else { return Ok(None) };
-    let Some((set, n)) = parts_of(&main) else { return Ok(Some(main)) };
-    let mut out = String::new();
-    for i in 1..=n {
+    let names = chunk_names(name, &main);
+    if names.is_empty() {
+        return Ok(Some(main));
+    }
+    let mut value = String::new();
+    for n in names {
         // Fehlt ein Teil, ist der Wert unbrauchbar: wie „nicht vorhanden“ behandeln, dann
         // verlangt die App eine neue Anmeldung.
-        let Some(part) = raw.get(&part_name(name, set, i))? else { return Ok(None) };
-        out.push_str(&part);
+        let Some(part) = raw.get(&n)? else { return Ok(None) };
+        value.push_str(&part);
     }
-    Ok(Some(out))
+    Ok(Some(value))
 }
 
-/// Legt einen Wert ab, lange Werte in mehreren Einträgen. Die neuen Teile kommen neben die
-/// alten, und erst danach zeigt der Haupteintrag auf sie. Bricht das Schreiben ab, bleibt
-/// deshalb der alte Wert lesbar.
-fn set_split(raw: &dyn SecretStore, name: &str, value: &str) -> Result<(), AuthError> {
-    let before = raw.get(name)?;
-    let old = before.as_deref().and_then(parts_of);
+/// Speichert einen Wert, lange Werte in mehreren Einträgen. Teile eines früheren Werts, die
+/// der neue nicht mehr braucht, verschwinden danach.
+fn set_chunked(raw: &dyn SecretStore, name: &str, value: &str) -> Result<(), AuthError> {
+    let old = raw.get(name).ok().flatten().map(|m| chunk_names(name, &m)).unwrap_or_default();
     let parts = split_value(value);
+    let mut kept = Vec::new();
     if parts.len() == 1 {
         raw.set(name, value)?;
     } else {
-        let set = if old.is_some_and(|(s, _)| s == "a") { "b" } else { "a" };
-        for (i, part) in parts.iter().enumerate() {
-            raw.set(&part_name(name, set, i + 1), part)?;
+        let main = format!("{CHUNK_MARK}{}", parts.len());
+        kept = chunk_names(name, &main);
+        for (n, part) in kept.iter().zip(&parts) {
+            raw.set(n, part)?;
         }
-        raw.set(name, &format!("{PARTS_MARK}{set}:{}", parts.len()))?;
+        raw.set(name, &main)?;
     }
-    delete_parts(raw, name, old)
-}
-
-fn delete_split(raw: &dyn SecretStore, name: &str) -> Result<(), AuthError> {
-    // Lässt sich der Haupteintrag nicht lesen, wenigstens ihn löschen.
-    let before = raw.get(name).ok().flatten();
-    raw.delete(name)?;
-    delete_parts(raw, name, before.as_deref().and_then(parts_of))
-}
-
-fn delete_parts(raw: &dyn SecretStore, name: &str, parts: Option<(&str, usize)>) -> Result<(), AuthError> {
-    if let Some((set, n)) = parts {
-        for i in 1..=n {
-            raw.delete(&part_name(name, set, i))?;
-        }
+    for n in old.iter().filter(|n| !kept.contains(n)) {
+        raw.delete(n)?;
     }
     Ok(())
+}
+
+fn delete_chunked(raw: &dyn SecretStore, name: &str) -> Result<(), AuthError> {
+    // Lässt sich der Haupteintrag nicht lesen, wenigstens ihn löschen.
+    let names = raw.get(name).ok().flatten().map(|m| chunk_names(name, &m)).unwrap_or_default();
+    raw.delete(name)?;
+    names.iter().try_for_each(|n| raw.delete(n))
 }
 
 /// Flüchtiger Speicher für Tests.
@@ -275,25 +278,40 @@ mod tests {
         let first = "x1Y.".repeat(1000);
         let second = "ä🔑z".repeat(1500);
         assert!(s.set("t", &first).is_err());
-        set_split(&s, "t", &first).unwrap();
-        assert_eq!(get_split(&s, "t").unwrap().as_deref(), Some(first.as_str()));
-        set_split(&s, "t", &second).unwrap();
-        assert_eq!(get_split(&s, "t").unwrap().as_deref(), Some(second.as_str()));
+        set_chunked(&s, "t", &first).unwrap();
+        assert_eq!(get_chunked(&s, "t").unwrap().as_deref(), Some(first.as_str()));
+        set_chunked(&s, "t", &second).unwrap();
+        assert_eq!(get_chunked(&s, "t").unwrap().as_deref(), Some(second.as_str()));
         assert_eq!(count(&s), 1 + split_value(&second).len(), "alte Teile sind weg");
         // Kurzer Wert: wieder ein einziger Eintrag.
-        set_split(&s, "t", "kurz").unwrap();
-        assert_eq!(get_split(&s, "t").unwrap().as_deref(), Some("kurz"));
+        set_chunked(&s, "t", "kurz").unwrap();
+        assert_eq!(get_chunked(&s, "t").unwrap().as_deref(), Some("kurz"));
         assert_eq!(count(&s), 1);
-        set_split(&s, "t", &first).unwrap();
-        delete_split(&s, "t").unwrap();
+        set_chunked(&s, "t", &first).unwrap();
+        delete_chunked(&s, "t").unwrap();
         assert_eq!(count(&s), 0);
     }
 
     #[test]
     fn fehlender_teil_gilt_als_nicht_vorhanden() {
         let s = Limited::default();
-        set_split(&s, "t", &"a".repeat(3000)).unwrap();
-        s.delete("t#a2").unwrap();
-        assert_eq!(get_split(&s, "t").unwrap(), None);
+        set_chunked(&s, "t", &"a".repeat(3000)).unwrap();
+        s.delete("t#part1").unwrap();
+        assert_eq!(get_chunked(&s, "t").unwrap(), None);
+    }
+
+    #[test]
+    fn format_aus_neu2_bleibt_lesbar() {
+        let s = Limited::default();
+        s.set("t", "briefkarsten-teile:b:2").unwrap();
+        s.set("t#b1", "eins ").unwrap();
+        s.set("t#b2", "zwei").unwrap();
+        assert_eq!(get_chunked(&s, "t").unwrap().as_deref(), Some("eins zwei"));
+        // Beim nächsten Speichern entsteht das neue Format, die alten Teile verschwinden.
+        let long = "x".repeat(2500);
+        set_chunked(&s, "t", &long).unwrap();
+        assert_eq!(s.get("t").unwrap().as_deref(), Some("bk-chunks:3"));
+        assert_eq!(s.get("t#b1").unwrap(), None);
+        assert_eq!(get_chunked(&s, "t").unwrap().as_deref(), Some(long.as_str()));
     }
 }

@@ -189,10 +189,12 @@
        Rahmen nicht auf; dann gäbe es keine Linkprüfung. Skripte aus der Mail laufen trotzdem nicht:
        der Bereiniger entfernt sie, und die CSP im Dokument (default-src 'none') sowie die der App
        blockieren jedes Skript, auch eingeschleuste Inline-Handler und javascript:-Links. -->
+  <!-- Name über aria-label: Ein title erschiene beim Überfahren der Mail als Kurzhinweis. -->
+  <!-- svelte-ignore a11y_missing_attribute -->
   <iframe
     bind:this={frame}
     class="mail-html"
-    title="Nachrichteninhalt"
+    aria-label="Nachrichteninhalt"
     sandbox="allow-same-origin allow-scripts"
     referrerpolicy="no-referrer"
     srcdoc={html}

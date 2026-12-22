@@ -573,9 +573,24 @@ impl Engine {
         self.db(account_id)?.lock().unwrap().list(account_id, folder, limit, offset).map_err(err)
     }
 
-    /// Schnelle Suche im lokalen Zwischenspeicher, über alle Ordner eines Kontos.
-    pub fn search_local(&self, account_id: &str, query: &str, limit: u32) -> R<Vec<MessageSummary>> {
-        self.db(account_id)?.lock().unwrap().search(account_id, query, limit).map_err(err)
+    /// Suche im lokalen Zwischenspeicher, auch im ganzen Text der gespeicherten Mails; ohne
+    /// `folder` über alle Ordner des Kontos.
+    pub fn search_local(&self, account_id: &str, folder: Option<&str>, query: &str, limit: u32) -> R<Vec<MessageSummary>> {
+        self.db(account_id)?.lock().unwrap().search(account_id, folder, query, limit).map_err(err)
+    }
+
+    /// Nimmt schon früher gespeicherte Mailtexte nach und nach in die Volltextsuche auf. In
+    /// kleinen Portionen mit Pausen, damit die Oberfläche währenddessen nicht wartet.
+    pub async fn index_texts(&self) {
+        for acc in self.accounts() {
+            while let Ok(db) = self.db(&acc.id) {
+                let n = db.lock().unwrap().index_missing(25).unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(60)).await;
+            }
+        }
     }
 
     /// Volltextsuche auf dem Server in einem Ordner. Treffer werden zwischengespeichert,
@@ -1456,6 +1471,16 @@ impl Engine {
             return Err("Die Nachricht ist schon gesendet.".into());
         }
         held.insert(key);
+        Ok(())
+    }
+
+    /// Sendezeitpunkt eines wartenden Eintrags ändern (Unix-Sekunden, 0 = sofort).
+    pub fn outbox_schedule(&self, account_id: &str, id: i64, send_at: i64) -> R<()> {
+        // Reservieren, damit die Mail nicht gerade währenddessen rausgeht.
+        let _claim = self.claim(account_id, id, true).ok_or("Die Nachricht wird gerade gesendet.")?;
+        if !self.db(account_id)?.lock().unwrap().outbox_schedule(id, send_at).map_err(err)? {
+            return Err("Die Nachricht ist schon gesendet.".into());
+        }
         Ok(())
     }
 

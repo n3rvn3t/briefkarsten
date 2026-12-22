@@ -324,6 +324,18 @@ pub fn attachment_files(raw: &[u8]) -> Vec<crate::OutgoingAttachment> {
         .collect()
 }
 
+/// Text einer Mail für die Volltextsuche: der Mailtext (aus HTML, wenn es keinen Klartext gibt)
+/// und die Namen der Anhänge. Sehr lange Mails zählen bis zu einer Million Zeichen.
+pub fn search_text(raw: &[u8]) -> String {
+    let Some(msg) = MessageParser::default().parse(raw) else { return String::new() };
+    let mut out: String = msg.body_text(0).map(|t| t.chars().take(1_000_000).collect()).unwrap_or_default();
+    for a in list_attachments(&msg) {
+        out.push('\n');
+        out.push_str(&a.name);
+    }
+    out
+}
+
 /// Eingebettete Bilder (Content-ID ohne spitze Klammern → MIME-Typ, Bytes).
 pub fn inline_images(raw: &[u8]) -> Vec<(String, String, Vec<u8>)> {
     let Some(msg) = MessageParser::default().parse(raw) else { return Vec::new() };

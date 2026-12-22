@@ -15,6 +15,12 @@ ihre Regeln an und melden neue Mails.
 **Ansicht-Menü:** Der Knopf rechts neben dem Suchfeld öffnet „Mailliste“ (Automatisch, Karten,
 Tabelle), „Lesebereich“ (Rechts, Unten, Aus), „Schmale Ordnerleiste“, „Tagesspalte“ und „Dunkel“.
 Dieselben Schalter stehen unter Einstellungen › Darstellung.
+Dazu kommt „Dichte der Mailliste“ (Kompakt, Normal, Luftig), die du auch unter Einstellungen ›
+Ansicht findest. Sie ändert nur die Mailliste; „Kompakt“ blendet bei Karten die Vorschauzeile aus.
+
+**Gruppen nach Tagen:** Bei Sortierung nach Datum trennen Zwischenüberschriften wie „Heute“ und
+„Gestern“ die Mails. Unter Einstellungen › Ansicht oder im Menü „Filtern und sortieren“ schaltest du
+„Nach Tagen gruppieren“ aus.
 
 **Fensterleiste:** Briefkarsten zeichnet oben eine eigene schmale Leiste in seiner Farbe. Du ziehst
 das Fenster daran, ein Doppelklick maximiert es, rechts stehen Minimieren, Maximieren und
@@ -74,7 +80,11 @@ Unten in der Ordnerleiste wechselst du zwischen E-Mail, Kalender und Kontakten.
 Infobereich (Tray).
 
 **Mehrere Mails:** Strg+Klick, Umschalt+Klick, Strg+A oder das Kästchen auf dem Absenderbild
-wählen Mails aus. Die Aktionen dafür stehen dann über der Liste.
+wählen Mails aus. Der Lesebereich zeigt dann, wie viele es sind, und große Knöpfe zum Archivieren,
+Verschieben, Vergeben eines Tags, Als-gelesen-Markieren und Löschen; alles Weitere steht unter
+„Mehr“. Ist der Lesebereich aus oder schreibst du gerade eine Mail, stehen die Aktionen über der
+Liste. „Auswahl aufheben“ oder Esc beendet die Auswahl. Welche Knöpfe erscheinen, legst du unter
+Einstellungen › Ansicht › Mehrfachauswahl fest.
 
 **Beenden:** Sind beim Beenden noch Mails zum Schreiben offen, speichert Briefkarsten
 sie vorher als Entwurf. Liegen Mails im Postausgang oder waren Editoren offen, fragt
@@ -179,7 +189,8 @@ stellst du unter Einstellungen › Allgemein › Senden rückgängig ein.
 
 **Später senden:** Der kleine Pfeil rechts neben „Senden“ im Editor bietet „Heute
 Abend“ (bis 17 Uhr), „Morgen früh“, „Montag früh“ und eine eigene Zeit. Die Mail wartet
-im Postausgang, dort steht „Geplant für …“ mit dem Zeitpunkt. Sie geht pünktlich raus,
+im Postausgang, dort steht bei jeder geplanten Mail „Geplant: …“ mit dem Zeitpunkt. Ein Klick darauf
+oder „Zeitpunkt ändern“ in der geöffneten Mail legt eine neue Zeit fest. Sie geht pünktlich raus,
 auch wenn Briefkarsten zwischendurch beendet war (dann beim nächsten Start). „Jetzt
 senden“ schickt sie sofort, „Senden abbrechen“ entfernt sie.
 
@@ -256,9 +267,22 @@ fehlerfrei sind. Ohne Schlüssel oder ohne Verbindung gilt nur die lokale Prüfu
 „Als Entwurf speichern“, Maximieren (die Liste wird ausgeblendet) und ein eigenes Fenster für die Mail. Angehängte Dateien
 lassen sich vor dem Senden mit einem Klick öffnen oder speichern.
 
+**Antworten im Originalformat:** Beim Antworten und Weiterleiten steht die Originalmail mit ihrer
+Gestaltung und ihren Bildern unter deinem Text, im dunklen Modus auf weißem Grund. Sind externe
+Bilder dieses Absenders nicht erlaubt, lädt der Editor sie nicht und weist darauf hin; mitgeschickt
+werden sie trotzdem. Reine Textmails werden als Text zitiert.
+
+**Rechtschreibprüfung:** Unbekannte Wörter unterstreicht der Editor rot, Deutsch und Englisch
+zugleich. Ein Rechtsklick auf das Wort zeigt Vorschläge und nimmt es auf Wunsch in dein Wörterbuch
+auf. Zitate und die Signatur bleiben ausgenommen. Geprüft wird nur auf deinem Rechner mit den
+Wörterbüchern des Systems: unter Windows die der installierten Sprachen, unter Linux die von hunspell
+(Pakete `hunspell-de-de` und `hunspell-en-us`, unter Arch `hunspell-de` und `hunspell-en_us`). Fehlt
+eine Sprache, wird sie nicht geprüft. Ausschalten und eigene Wörter entfernen kannst du unter
+Einstellungen › Allgemein.
+
 **Schriftfarbe, Bilder und Emojis:** Das „A“ mit Farbbalken färbt den markierten
 Text in der zuletzt gewählten Farbe; der kleine Pfeil daneben öffnet 16
-Standardfarben und „Eigene Farbe …“ mit dem Farbwähler des Systems. Das
+Standardfarben und „Eigene Farbe …“ mit einem Farbfeld und der Eingabe als Hex-Wert. Das
 Bild-Symbol fügt ein Bild direkt in den Text ein (höchstens 5 MB je Bild, breite
 Fotos werden auf 640 Pixel verkleinert angezeigt); ein kopiertes Bild oder
 Bildschirmfoto lässt sich auch mit Strg+V einfügen. Beim Senden werden die
@@ -488,7 +512,8 @@ gelesen wird mit Microsofts Bibliothek
 
 ## Suche
 
-Tippen im Suchfeld filtert die angezeigte Liste sofort. **Eingabe** sucht
+Tippen im Suchfeld filtert die angezeigte Liste sofort, auch nach Wörtern im ganzen Text der Mails.
+Das geht ohne Verbindung, findet aber nur Mails, deren Inhalt schon auf dem Rechner liegt. **Eingabe** sucht
 im aktuellen Ordner auf dem Server (Volltext, bei Gmail mit der Gmail-Suche),
 **Umschalt+Eingabe** sucht in allen zwischengespeicherten Ordnern aller Konten.
 Treffer zeigen ihren Ordner; **Esc** oder „Suche beenden“ führt zurück.

@@ -102,6 +102,9 @@ Release entstehen über „Actions › Build › Run workflow“ mit diesem Zwei
 liegen danach als `briefkarsten-neu-windows`, `briefkarsten-neu-linux` und `briefkarsten-neu-arch`
 auf der Seite des Laufs. Signiert wird nicht, weil sich diese Ausgabe nicht selbst aktualisiert.
 
+Die Symbole in `src-tauri/icons` sind fertig gezeichnet. `tauri icon` nicht darauf anwenden, sonst
+gehen die kleinen Größen verloren.
+
 ## CI-Secrets für die Anmeldung
 
 Damit der CI-Build Google-Login enthält, den Inhalt von `oauth/google.json` als
@@ -115,7 +118,7 @@ Repository-Secret `GOOGLE_OAUTH_JSON` hinterlegen (für Microsoft entsprechend
 ## Tests
 
 ```sh
-cargo test --workspace
+cargo test --workspace   # prüft die Rechtschreibung mit, falls hunspell-Wörterbücher installiert sind
 # zusätzlich gegen einen echten IMAP-Server (z. B. lokales Dovecot):
 BRIEFKARSTEN_TEST_IMAP=localhost:993:tls:benutzer:passwort cargo test -p mail-imap --test dovecot
 BRIEFKARSTEN_TEST_SMTP=localhost:587:starttls:benutzer:passwort:empfaenger@example.org cargo test -p mail-smtp --test server

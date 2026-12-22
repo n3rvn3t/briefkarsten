@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ColorPicker from "./ColorPicker.svelte";
+  import Fold from "./Fold.svelte";
   import Select from "./Select.svelte";
   import Rows2 from "@lucide/svelte/icons/rows-2";
   import Rows4 from "@lucide/svelte/icons/rows-4";
@@ -44,6 +46,7 @@
   import { autoRoot, decodeUtf7, rootCandidates } from "./folders";
   import { chooseDataDir, dataLocation, setDataDir, type DataLocation } from "./api";
   import { cacheInfo, clearCache, compactCache, type CacheInfo } from "./api";
+  import { spellLanguages } from "./api";
   import { hardwareAcceleration, setHardwareAcceleration, setOwnTitlebar } from "./api";
   import { blockedSenders, setBlockedSenders } from "./api";
   import { formatBytes } from "./format";
@@ -114,7 +117,7 @@
   const densities: { id: "compact" | "normal" | "wide"; label: string; icon: typeof Sun }[] = [
     { id: "compact", label: "Kompakt", icon: Rows4 },
     { id: "normal", label: "Normal", icon: Rows3 },
-    { id: "wide", label: "Weit", icon: Rows2 },
+    { id: "wide", label: "Luftig", icon: Rows2 },
   ];
   const panes: { id: ReadingPane; label: string; icon: typeof Sun }[] = [
     { id: "right", label: "Rechts", icon: PanelRight },
@@ -201,12 +204,23 @@
   let openAcc = $state<string | null>(null);
   // Aufgeklapptes Menü im Reiter „Ansicht“.
   let openMenu = $state<string | null>(null);
+
+  /** Hinweis, wenn dem System ein Wörterbuch fehlt. */
+  let spellMissing = $state<string | null>(null);
+  spellLanguages().then((l) => {
+    const names = [!l.includes("de") && "Deutsch", !l.includes("en") && "Englisch"].filter(Boolean);
+    if (!names.length) return;
+    const how = navigator.userAgent.includes("Windows")
+      ? "In Windows fügst du es unter „Zeit und Sprache › Sprache und Region“ mit der Sprache hinzu."
+      : "Unter Linux installierst du dafür das Hunspell-Wörterbuch deiner Distribution, etwa „hunspell-de“ oder „hunspell-de-de“ und „hunspell-en_us“ oder „hunspell-en-us“.";
+    spellMissing = `Auf diesem Rechner fehlt das Wörterbuch für ${names.join(" und ")}. ${how} Danach Briefkarsten neu starten.`;
+  }).catch(() => {});
   const toggleMenu = (id: string) => (openMenu = openMenu === id ? null : id);
 
   const TABS = [
     { id: "general", label: "Allgemein", sub: "Lesen, Senden, Meldungen", icon: Settings2 },
     { id: "appearance", label: "Darstellung", sub: "Farben, Schrift, Fenster", icon: Palette },
-    { id: "menus", label: "Ansicht", sub: "Menüs und Spalten", icon: MenuIcon },
+    { id: "menus", label: "Ansicht", sub: "Mailliste, Menüs, Spalten", icon: MenuIcon },
     { id: "accounts", label: "Konten", sub: "Adressen, Signaturen, Import", icon: Users },
     { id: "rules", label: "Regeln", sub: "Mails selbst sortieren lassen", icon: ListFilter },
     { id: "categories", label: "Tags", sub: "Namen und Farben", icon: Tag },
@@ -310,6 +324,17 @@
         <p class="hint">So lange bleibt eine Mail nach „Senden“ im Postausgang. In dieser Zeit holt „Rückgängig“ sie zurück in den Editor.</p>
       </section>
       <section>
+        <label class="toggle"><span><strong>Rechtschreibprüfung</strong>
+          <small>Unterstreicht beim Schreiben unbekannte Wörter, Deutsch und Englisch zugleich. Ein Rechtsklick zeigt Vorschläge. Geprüft wird nur auf deinem Rechner mit den Wörterbüchern des Systems, es geht nichts ins Internet.</small></span>
+          <input type="checkbox" class="switch" bind:checked={settings.spellcheck} onchange={save} /></label>
+        {#if settings.spellcheck && spellMissing}<p class="hint">{spellMissing}</p>{/if}
+        {#if settings.dictionary.length}
+          <Fold title="Eigene Wörter" hint="Diese Wörter gelten als richtig." count={String(settings.dictionary.length)} open={openMenu === "dictionary"} ontoggle={() => toggleMenu("dictionary")}>
+            <div class="ownwords">{#each settings.dictionary as w (w)}<button class="chip on" title="Wort entfernen" onclick={() => { settings.dictionary = settings.dictionary.filter((x) => x !== w); save(); }}>{w}<X size={13} /></button>{/each}</div>
+          </Fold>
+        {/if}
+      </section>
+      <section>
         <label class="toggle"><span><strong>Desktop-Benachrichtigungen</strong>
           <small>Bei neuen Mails, solange Briefkarsten im Hintergrund ist. Die Meldung zeigt Absender und Betreff, bei einer einzelnen Mail auch das Absenderbild (Logo oder Initialen, wie unter „Darstellung“ bei „Avatare“ eingestellt).</small></span>
           <input type="checkbox" class="switch" bind:checked={settings.notifications}
@@ -366,8 +391,8 @@
         </div>
         <span class="rowlbl">Mails</span>
         <div>
-          <label class="check"><input type="checkbox" bind:checked={settings.mailWhite} onchange={save} /> Mails immer mit weißem Hintergrund darstellen</label>
-          <p class="hint">Ist die Option aus, erscheinen HTML-Mails im dunklen Modus dunkel mit heller Schrift. Bilder bleiben dabei unverändert.</p>
+          <label class="toggle"><span>Immer mit weißem Hintergrund<small>Sonst erscheinen HTML-Mails im dunklen Modus dunkel mit heller Schrift. Bilder bleiben dabei unverändert.</small></span>
+            <input type="checkbox" class="switch" bind:checked={settings.mailWhite} onchange={save} /></label>
         </div>
         <span class="rowlbl">Stil</span>
         <div class="seg" role="group" aria-label="Stil">
@@ -390,15 +415,6 @@
             <button aria-pressed={settings.font === f.id} onclick={() => { settings.font = f.id; update(); }}><span class="font-sample" data-font={f.id}>Ag</span>{f.label}</button>
           {/each}
         </div>
-        <span class="rowlbl">Layoutgröße</span>
-        <div>
-          <div class="seg" role="group" aria-label="Layoutgröße">
-            {#each densities as d (d.id)}
-              <button aria-pressed={(settings.density ?? "normal") === d.id} onclick={() => { settings.density = d.id; update(); }}><d.icon size={16} strokeWidth={1.75} />{d.label}</button>
-            {/each}
-          </div>
-          <p class="hint">„Kompakt“ blendet die Vorschauzeile in der Mailliste aus.</p>
-        </div>
         <span class="rowlbl">Textgröße</span>
         <div>
           <Select class="textscale" label="Textgröße" value={settings.textScale} onchange={(v) => { settings.textScale = v; update(); }}
@@ -415,12 +431,12 @@
               {#if settings.accent === a.id}<Check size={14} strokeWidth={2.5} />{/if}
             </button>
           {/each}
-          <label class="swatch custom" style:--c={isHexColor(settings.accent) ? settings.accent : null} class:on={isHexColor(settings.accent)}
+          <span class="swatch custom" style:--c={isHexColor(settings.accent) ? settings.accent : null} class:on={isHexColor(settings.accent)}
             title="Eigene Farbe wählen">
-            <input type="color" aria-label="Eigene Akzentfarbe" value={isHexColor(settings.accent) ? settings.accent : accentColor(settings, null)}
-              oninput={(e) => { settings.accent = e.currentTarget.value as `#${string}`; update(); }} />
             {#if isHexColor(settings.accent)}<Check size={14} strokeWidth={2.5} />{:else}<Plus size={14} strokeWidth={2.5} />{/if}
-          </label>
+            <ColorPicker label="Eigene Akzentfarbe" value={isHexColor(settings.accent) ? settings.accent : accentColor(settings, null)}
+              oninput={(v) => { settings.accent = v as `#${string}`; update(); }} />
+          </span>
         </div>
         <label class="toggle"><span>Akzentfarbe wechselt mit dem angezeigten Konto
           <small>Die Farbe je Konto legst du unter „Konten“ fest.</small></span>
@@ -455,6 +471,17 @@
       {/if}
     {:else if tab === "menus"}
       <section>
+        <h4>Mailliste</h4>
+        <div class="seg" role="group" aria-label="Dichte der Mailliste">
+          {#each densities as d (d.id)}
+            <button aria-pressed={(settings.density ?? "normal") === d.id} onclick={() => { settings.density = d.id; update(); }}><d.icon size={16} strokeWidth={1.75} />{d.label}</button>
+          {/each}
+        </div>
+        <p class="hint">Abstände in der Mailliste. „Kompakt“ blendet bei Karten auch die Vorschauzeile aus.</p>
+        <label class="toggle"><span>Nach Tagen gruppieren<small>Zwischenüberschriften wie „Heute“, „Gestern“ und „Letzte Woche“, wenn die Liste nach Datum sortiert ist.</small></span>
+          <input type="checkbox" class="switch" bind:checked={settings.groupByDay} onchange={save} /></label>
+      </section>
+      <section>
       <h4>Menüs</h4>
       <p class="hint top">Lege für jedes Menü fest, welche Einträge in welcher Reihenfolge erscheinen und ob sie zusätzlich zum Symbol beschriftet sind.</p>
       {#each MENUS as m (m.id)}
@@ -467,8 +494,10 @@
       </section>
       <section>
         <h4>Spalten</h4>
-        <p class="hint top">Gelten für die Tabelle. Am Griff ziehst du eine Spalte an ihren Platz. In der Tabelle selbst geht das auch am Spaltenkopf, dort änderst du an der Kante die Breite.</p>
-        <ColumnList hints />
+        <Fold title="Spalten der Tabelle" hint="Am Griff ziehst du eine Spalte an ihren Platz. In der Tabelle geht das auch am Spaltenkopf, dort änderst du an der Kante die Breite."
+          count="{settings.columns.filter((c) => c.on).length} von {settings.columns.length}" open={openMenu === "columns"} ontoggle={() => toggleMenu("columns")}>
+          <ColumnList hints />
+        </Fold>
       </section>
     {:else if tab === "rules"}
       <RulesPane {accounts} {folders} />
@@ -595,12 +624,12 @@
                       {#if settings.accountColors[a.id] === c.id}<Check size={12} strokeWidth={2.5} />{/if}
                     </button>
                   {/each}
-                  <label class="swatch custom" style:--c={isHexColor(settings.accountColors[a.id]) ? settings.accountColors[a.id] : null}
+                  <span class="swatch custom" style:--c={isHexColor(settings.accountColors[a.id]) ? settings.accountColors[a.id] : null}
                     class:on={isHexColor(settings.accountColors[a.id])} title="Eigene Farbe wählen">
-                    <input type="color" aria-label="Eigene Farbe für {a.email}" value={isHexColor(settings.accountColors[a.id]) ? settings.accountColors[a.id] : accountTint(a.id, i)}
-                      oninput={(e) => { settings.accountColors[a.id] = e.currentTarget.value as `#${string}`; update(); }} />
                     {#if isHexColor(settings.accountColors[a.id])}<Check size={12} strokeWidth={2.5} />{:else}<Plus size={12} strokeWidth={2.5} />{/if}
-                  </label>
+                    <ColorPicker label="Eigene Farbe für {a.email}" value={isHexColor(settings.accountColors[a.id]) ? settings.accountColors[a.id] : accountTint(a.id, i)}
+                      oninput={(v) => { settings.accountColors[a.id] = v as `#${string}`; update(); }} />
+                  </span>
                 </div>
               </div>
               <div class="two">
@@ -745,7 +774,7 @@
   .swatch.custom { position: relative; cursor: pointer; background: conic-gradient(#e81123, #ff8c00, #fff100, #16c60c, #0078d7, #886ce4, #e81123); }
   .swatch.custom.on { background: var(--c); }
   .swatch.custom.on[class] { outline: 2px solid var(--c); outline-offset: 2px; }
-  .swatch.custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: none; padding: 0; }
+  .ownwords { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; }
   .swatch.none { background: var(--pane); color: var(--muted); box-shadow: inset 0 0 0 1px var(--border); }
   .toggle { display: flex; flex-direction: row; align-items: center; gap: 16px; padding: 6px 0; color: var(--text); font-size: var(--fs-md); cursor: pointer; }
   .toggle > span { flex: 1; display: flex; flex-direction: column; gap: 3px; }
@@ -792,7 +821,6 @@
   }
   .addform button { padding: 5px 12px; border-radius: var(--r-md); background: var(--soft); font-weight: 600; }
   .addform button:disabled { opacity: 0.5; cursor: default; }
-  .check { flex: 1; flex-direction: row; align-items: center; gap: 8px; color: inherit; font-size: var(--fs-md); }
   .accounts { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   .acc { border: 1px solid var(--border); border-radius: var(--r-lg); }
   .acc.open { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }

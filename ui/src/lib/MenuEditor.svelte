@@ -2,7 +2,7 @@
   // Einträge eines Menüs ein-/ausblenden, sortieren und (wo möglich) mit Text anzeigen.
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import Fold from "./Fold.svelte";
 
   let { title, hint, all, items, text, open = true, ontoggle, onchange, ondefault }: {
     title: string;
@@ -36,14 +36,7 @@
   }
 </script>
 
-<section class="menued" class:open>
-  <button class="head" onclick={() => ontoggle?.()} aria-expanded={open}>
-    <span class="chev" class:rot={open}><ChevronRight size={16} /></span>
-    <span class="txt"><strong>{title}</strong><span class="hint">{hint}</span></span>
-    <span class="count">{items.length} von {all.length}</span>
-  </button>
-  {#if open}
-  <div class="body">
+<Fold {title} {hint} count="{items.length} von {all.length}" {open} {ontoggle}>
   <ul class="items">
     {#each items as id, i (id)}
       <li>
@@ -63,26 +56,13 @@
     {/each}
   </ul>
   <button class="link" onclick={ondefault}>Standard wiederherstellen</button>
-  </div>
-  {/if}
-</section>
+</Fold>
 
 <style>
-  .menued { border-radius: var(--r-lg); margin-bottom: 8px; background: var(--soft); }
-  .head { width: 100%; display: flex; align-items: center; gap: 8px; padding: 11px 14px 11px 10px; text-align: left; border-radius: var(--r-lg); }
-  .head:hover { background: var(--hover); }
-  .chev { display: flex; color: var(--muted); transition: transform 0.15s; }
-  .chev.rot { transform: rotate(90deg); }
-  .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--fs-md); }
-  .txt strong { font-weight: 600; }
-  .hint { color: var(--muted); font-size: var(--fs-md); }
-  .count { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
-  .body { padding: 2px 14px 12px; }
   .items { list-style: none; margin: 0 0 6px; padding: 0; }
   .items li { display: flex; align-items: center; gap: 4px; padding: 4px 0; border-bottom: 1px solid var(--border); }
   .items li.off { color: var(--muted); }
   .check { flex: 1; display: flex; flex-direction: row; align-items: center; gap: 8px; color: inherit; font-size: var(--fs-md); }
-  .check input { accent-color: var(--accent-base); }
   .pair { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; margin-right: 6px; }
   .pair button { padding: 2px 8px; font-size: var(--fs-sm); color: var(--muted); }
   .pair button + button { border-left: 1px solid var(--border); }

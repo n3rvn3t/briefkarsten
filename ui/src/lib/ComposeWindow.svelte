@@ -4,6 +4,7 @@
   import TitleBar from "./TitleBar.svelte";
   import { inTauri, listAccounts, takeComposeInit } from "./api";
   import type { ComposeInit } from "./compose";
+  import { sendTime } from "./dates";
   import { applyAppearance } from "./settings.svelte";
   import { answerSaveRequests, saveOpenComposers } from "./quit";
   import type { Account } from "./types";
@@ -46,7 +47,7 @@
   function sent(info: { sendAt: number | null; later: boolean }) {
     if (!info.later || !info.sendAt) return closeWindow();
     init = null;
-    note = `Geplant für ${new Date(info.sendAt * 1000).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}. Bis dahin liegt die Nachricht im Postausgang.`;
+    note = `Geplant für ${sendTime(new Date(info.sendAt * 1000))}. Bis dahin liegt die Nachricht im Postausgang.`;
   }
 </script>
 

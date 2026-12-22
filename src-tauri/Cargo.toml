@@ -26,6 +26,7 @@ mail-auth.workspace = true
 mail-store.workspace = true
 mail-pst.workspace = true
 avatar.workspace = true
+spell.workspace = true
 tokio = { workspace = true, features = ["sync", "time"] }
 futures = "0.3"
 getrandom = "0.4"

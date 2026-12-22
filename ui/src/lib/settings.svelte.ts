@@ -58,7 +58,7 @@ export interface Settings {
   style: Style;
   accent: AccentChoice;
   readingPane: ReadingPane;
-  /** Abstände in Ordnerliste und Mailliste. */
+  /** Dichte der Mailliste: kompakt, normal oder luftig. */
   density: "compact" | "normal" | "wide";
   folderWidth: number;
   /** Ordnerleiste zur schmalen Symbolleiste eingeklappt. */
@@ -89,6 +89,12 @@ export interface Settings {
   mailLight: string[];
   /** Mails mit gleichem Betreff als Unterhaltung zusammenfassen (bei Sortierung nach Datum). */
   conversations: boolean;
+  /** Mailliste bei Sortierung nach Datum in Tage gliedern (Heute, Gestern …). */
+  groupByDay: boolean;
+  /** Rechtschreibprüfung im Editor. */
+  spellcheck: boolean;
+  /** Eigene Wörter, die die Rechtschreibprüfung annimmt. */
+  dictionary: string[];
   /** Eingeklappte Konten in der Ordnerleiste. */
   collapsed: string[];
   /** Signatur je Konto-ID als Klartext. */
@@ -180,6 +186,9 @@ export const DEFAULTS: Settings = {
   mailWhite: false,
   mailLight: [],
   conversations: false,
+  groupByDay: true,
+  spellcheck: true,
+  dictionary: [],
   trustedImages: [],
   phishTrusted: [],
   collapsed: [],
@@ -246,9 +255,9 @@ function load(): Settings {
     if (!UNDO_SEND.includes(raw.undoSend)) delete raw.undoSend;
     if (!raw.menus || typeof raw.menus !== "object" || Array.isArray(raw.menus)) raw.menus = {};
     return { ...DEFAULTS, ...raw, rootFolder: { ...(raw.rootFolder ?? {}) }, signatures: { ...(raw.signatures ?? {}) }, replySignature: { ...(raw.replySignature ?? {}) },
-      hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, folderOrder: { ...(raw.folderOrder ?? {}) }, outboxShown: Array.isArray(raw.outboxShown) ? raw.outboxShown : [], titlebar: raw.titlebar === "system" ? "system" : "own", closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, folderColors: { ...(raw.folderColors ?? {}) }, folderCounts: cleanFolderCounts(raw.folderCounts), moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], columns: cleanColumns(raw.columns), trustedImages, phishTrusted, mailLight, categories: cleanCategories(raw.categories) };
+      hiddenFolders: { ...(raw.hiddenFolders ?? {}) }, folderOrder: { ...(raw.folderOrder ?? {}) }, outboxShown: Array.isArray(raw.outboxShown) ? raw.outboxShown : [], titlebar: raw.titlebar === "system" ? "system" : "own", closedFolders: { ...(raw.closedFolders ?? {}) }, accountColors: { ...(raw.accountColors ?? {}) }, folderColors: { ...(raw.folderColors ?? {}) }, folderCounts: cleanFolderCounts(raw.folderCounts), moreOpen: Array.isArray(raw.moreOpen) ? raw.moreOpen : [], dictionary: Array.isArray(raw.dictionary) ? raw.dictionary.filter((x: unknown) => typeof x === "string") : [], columns: cleanColumns(raw.columns), trustedImages, phishTrusted, mailLight, categories: cleanCategories(raw.categories) };
   } catch {
-    return { ...DEFAULTS, menus: {}, rootFolder: {}, signatures: {}, replySignature: {}, hiddenFolders: {}, folderOrder: {}, outboxShown: [], closedFolders: {}, accountColors: {}, folderColors: {}, folderCounts: {}, moreOpen: [], columns: defaultColumns(), trustedImages: [], categories: cleanCategories(undefined) };
+    return { ...DEFAULTS, menus: {}, rootFolder: {}, signatures: {}, replySignature: {}, hiddenFolders: {}, folderOrder: {}, outboxShown: [], closedFolders: {}, accountColors: {}, folderColors: {}, folderCounts: {}, moreOpen: [], dictionary: [], columns: defaultColumns(), trustedImages: [], categories: cleanCategories(undefined) };
   }
 }
 

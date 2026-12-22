@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { attachmentWord, ownText, withSentHistory, htmlToText, initCompose, parseAddresses, splitAddresses, suggestAddresses, swapSignature, fontOptions, cssFamily, FALLBACK_FONTS } from "./compose";
+import { buildDraft, hasBlockedImages, attachmentWord, ownText, withSentHistory, htmlToText, initCompose, parseAddresses, splitAddresses, suggestAddresses, swapSignature, fontOptions, cssFamily, FALLBACK_FONTS } from "./compose";
 import type { Account, Message } from "./types";
 
 const me: Account = {
@@ -166,5 +166,31 @@ describe("Wichtigkeit", () => {
     // Ein weiterbearbeiteter Entwurf bleibt eine Antwort auf dieselbe Mail.
     expect(initFromDraft(m).inReplyTo).toBeNull();
     expect(initFromDraft({ ...m, references: ["r1@x", "r2@x"] }).inReplyTo).toBe("r2@x");
+  });
+});
+
+describe("Antworten im Originalformat", () => {
+  const original = '<table style="color:#fff"><tr><td>Rechnung</td></tr></table><img src="blockiert:https://bild.example/a.png">';
+
+  it("übernimmt Gestaltung und Kopf der Originalmail", () => {
+    const c = initCompose("reply", [me], "a1", msg, undefined, original);
+    expect(c.bodyHtml).toContain(`<div class="quote-original">${original}</div>`);
+    expect(c.bodyHtml).toContain("quote-head");
+    expect(c.bodyHtml).not.toContain("<blockquote>");
+  });
+
+  it("zitiert ohne HTML-Teil weiter den Text", () => {
+    expect(initCompose("forward", [me], "a1", msg).bodyHtml).toContain("<blockquote>");
+  });
+
+  it("schickt gesperrte Bilder mit ihrer echten Adresse", () => {
+    const c = initCompose("forward", [me], "a1", msg, undefined, original);
+    expect(hasBlockedImages(c.bodyHtml)).toBe(true);
+    const ed = document.createElement("div");
+    ed.innerHTML = c.bodyHtml;
+    const { draft } = buildDraft(c, "x@y.de", "", "", "Betreff", ed, [], "normal");
+    expect(draft.html).toContain('src="https://bild.example/a.png"');
+    expect(draft.html).not.toContain("blockiert:");
+    expect(draft.text).toContain("Rechnung");
   });
 });

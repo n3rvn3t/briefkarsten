@@ -120,6 +120,28 @@ const FAVICONS: &str = "CREATE TABLE IF NOT EXISTS favicons (
 /// jeden Ordner. Ohne ihn liest SQLite dafür alle Mails des Kontos. Rein additiv.
 const UNREAD_INDEX: &str = "CREATE INDEX IF NOT EXISTS messages_unread ON messages(account_id, folder) WHERE seen = 0;";
 
+/// Volltextindex über die gespeicherten Mailtexte (FTS5). `texts` ordnet jeder Mail eine feste
+/// Nummer zu: Die `rowid` von `bodies` ändert sich beim Komprimieren (VACUUM). Der Index speichert
+/// nur die Wörter, nicht den Text selbst. Verschwindet ein Mailtext, räumt der Auslöser den Index
+/// mit auf. Rein additiv.
+const FULLTEXT: &str = "CREATE TABLE IF NOT EXISTS texts (
+    nr INTEGER PRIMARY KEY, account_id TEXT NOT NULL, folder TEXT NOT NULL, id TEXT NOT NULL,
+    UNIQUE (account_id, folder, id));
+CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5(
+    body, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 0');
+CREATE TRIGGER IF NOT EXISTS bodies_gone AFTER DELETE ON bodies BEGIN
+    DELETE FROM words WHERE rowid = (SELECT nr FROM texts WHERE account_id=old.account_id AND folder=old.folder AND id=old.id);
+    DELETE FROM texts WHERE account_id=old.account_id AND folder=old.folder AND id=old.id;
+END;";
+
+/// Trägt den Text einer Mail in den Volltextindex ein (ersetzt einen früheren Eintrag).
+fn index_text(tx: &Connection, account_id: &str, folder: &str, id: &str, raw: &[u8]) -> Result<()> {
+    tx.execute("INSERT OR IGNORE INTO texts (account_id, folder, id) VALUES (?1,?2,?3)", params![account_id, folder, id])?;
+    let nr: i64 = tx.query_row("SELECT nr FROM texts WHERE account_id=?1 AND folder=?2 AND id=?3", params![account_id, folder, id], |r| r.get(0))?;
+    tx.execute("INSERT OR REPLACE INTO words (rowid, body) VALUES (?1, ?2)", params![nr, mail_core::parse::search_text(raw)])?;
+    Ok(())
+}
+
 /// Zwischengespeichertes Favicon: Abrufzeit (Unix-Sekunden) und Bild (Typ, Bytes) oder keins.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CachedFavicon {
@@ -346,6 +368,7 @@ impl Store {
         conn.execute_batch(LOCAL_TAGS)?;
         conn.execute_batch(FAVICONS)?;
         conn.execute_batch(UNREAD_INDEX)?;
+        conn.execute_batch(FULLTEXT)?;
         if version < SCHEMA_VERSION {
             conn.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
         }
@@ -709,23 +732,32 @@ impl Store {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
-    /// Sucht in allen zwischengespeicherten Nachrichten eines Kontos (Betreff, Absender, Vorschau).
-    /// Jedes Wort muss vorkommen; Groß- und Kleinschreibung zählen nicht (auch bei Umlauten).
-    /// Suche in allen zwischengespeicherten Ordnern; versteht Operatoren wie
-    /// `from:`, `subject:`, `has:attachment`, `is:unread` (siehe `mail_core::query`).
-    pub fn search(&self, account_id: &str, query: &str, limit: u32) -> Result<Vec<MessageSummary>> {
+    /// Sucht in allen zwischengespeicherten Nachrichten eines Kontos: Betreff, Absender, Empfänger,
+    /// Vorschau und der ganze Text der gespeicherten Mails. Jedes Wort muss vorkommen; Groß- und
+    /// Kleinschreibung zählen nicht (auch bei Umlauten). Im Mailtext zählen Wortanfänge.
+    /// Versteht Operatoren wie `from:`, `subject:`, `has:attachment`, `is:unread`
+    /// (siehe `mail_core::query`). `folder` beschränkt die Suche auf einen Ordner.
+    pub fn search(&self, account_id: &str, folder: Option<&str>, query: &str, limit: u32) -> Result<Vec<MessageSummary>> {
         let q = mail_core::query::Query::parse(query);
         if q.is_empty() {
             return Ok(Vec::new());
         }
+        // Je Wort die Mails, in deren Text es vorkommt.
+        let mut in_text = std::collections::HashMap::new();
+        for w in q.words.iter().chain(&q.not_words) {
+            if !in_text.contains_key(w.as_str()) {
+                in_text.insert(w.as_str(), self.text_hits(account_id, w)?);
+            }
+        }
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT {READ_COLS} FROM messages WHERE account_id=?1 ORDER BY date DESC"
+            "SELECT {READ_COLS} FROM messages WHERE account_id=?1 AND (?2 IS NULL OR folder=?2) ORDER BY date DESC"
         ))?;
-        let rows = stmt.query_map(params![account_id], summary_row)?;
+        let rows = stmt.query_map(params![account_id, folder], summary_row)?;
         let mut out = Vec::new();
         for row in rows {
             let m = row?;
-            if q.matches(&m) {
+            let key = (m.folder.clone(), m.id.clone());
+            if q.matches_with(&m, |w| in_text.get(w).is_some_and(|hits| hits.contains(&key))) {
                 out.push(m);
                 if out.len() as u32 >= limit {
                     break;
@@ -733,6 +765,38 @@ impl Store {
             }
         }
         Ok(out)
+    }
+
+    /// Ordner und IDs der Mails, deren Text ein Wort mit diesem Anfang (oder die Wortfolge) enthält.
+    fn text_hits(&self, account_id: &str, word: &str) -> Result<std::collections::HashSet<(String, String)>> {
+        // Als Zeichenkette in Anführungszeichen hat nichts darin eine Sonderbedeutung.
+        if !word.chars().any(char::is_alphanumeric) {
+            return Ok(Default::default());
+        }
+        let expr = format!("\"{}\"*", word.replace('"', " ").replace('\0', " "));
+        let mut stmt = self.conn.prepare(
+            "SELECT t.folder, t.id FROM words w JOIN texts t ON t.nr = w.rowid WHERE words MATCH ?1 AND t.account_id=?2",
+        )?;
+        let rows = stmt.query_map(params![expr, account_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Nimmt bis zu `limit` gespeicherte Mailtexte in den Volltextindex auf, die noch fehlen (aus
+    /// der Zeit vor dem Index). Gibt zurück, wie viele es waren; 0 heißt fertig.
+    pub fn index_missing(&mut self, limit: u32) -> Result<usize> {
+        let tx = self.conn.transaction()?;
+        let rows: Vec<(String, String, String, Vec<u8>)> = tx
+            .prepare(
+                "SELECT account_id, folder, id, raw FROM bodies b
+                 WHERE NOT EXISTS (SELECT 1 FROM texts t WHERE t.account_id=b.account_id AND t.folder=b.folder AND t.id=b.id) LIMIT ?1",
+            )?
+            .query_map([limit], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+            .collect::<std::result::Result<_, _>>()?;
+        for (account, folder, id, raw) in &rows {
+            index_text(&tx, account, folder, id, raw)?;
+        }
+        tx.commit()?;
+        Ok(rows.len())
     }
 
     pub fn summary(&self, account_id: &str, folder: &str, id: &str) -> Result<Option<MessageSummary>> {
@@ -902,6 +966,7 @@ impl Store {
             "INSERT OR REPLACE INTO bodies VALUES (?1,?2,?3,?4)",
             params![account_id, folder, id, raw],
         )?;
+        index_text(&tx, account_id, folder, id, raw)?;
         tx.execute(
             "UPDATE messages SET preview=?4, attachments=?5 WHERE account_id=?1 AND folder=?2 AND id=?3",
             params![account_id, folder, id, preview, has_attachments],
@@ -1078,6 +1143,12 @@ impl Store {
     pub fn outbox_stop(&mut self, id: i64, error: &str) -> Result<()> {
         self.conn.execute("UPDATE outbox SET attempts = MAX(attempts, 3), last_error = ?2 WHERE id=?1", params![id, error])?;
         Ok(())
+    }
+
+    /// Neuer Sendezeitpunkt (Unix-Sekunden, 0 = sofort). Frühere Fehlversuche zählen nicht mehr,
+    /// damit die Mail zum neuen Zeitpunkt auch wirklich rausgeht.
+    pub fn outbox_schedule(&mut self, id: i64, send_at: i64) -> Result<bool> {
+        Ok(self.conn.execute("UPDATE outbox SET send_at=?2, attempts=0, last_error='' WHERE id=?1", params![id, send_at])? > 0)
     }
 
     pub fn outbox_remove(&mut self, id: i64) -> Result<()> {
@@ -1285,11 +1356,11 @@ mod tests {
         b.folder = "Archiv".into();
         b.preview = "die äpfel sind da".into();
         s.upsert(&[a, b, msg("3", 300, false)]).unwrap();
-        let r = s.search("a", "ÄPFEL", 50).unwrap();
+        let r = s.search("a", None, "ÄPFEL", 50).unwrap();
         assert_eq!(r.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["2", "1"]);
-        assert_eq!(s.search("a", "rechnung äpfel", 50).unwrap().len(), 1);
-        assert!(s.search("a", "  ", 50).unwrap().is_empty());
-        assert!(s.search("b", "äpfel", 50).unwrap().is_empty());
+        assert_eq!(s.search("a", None, "rechnung äpfel", 50).unwrap().len(), 1);
+        assert!(s.search("a", None, "  ", 50).unwrap().is_empty());
+        assert!(s.search("b", None, "äpfel", 50).unwrap().is_empty());
     }
 
     #[test]
@@ -1486,5 +1557,60 @@ mod tests {
         // Ordner bleiben, damit die Ordnerleiste nicht leer wird.
         assert_eq!(s.folders("a").unwrap().len(), 1);
         s.compact().unwrap();
+    }
+
+    const BRIEF: &[u8] = b"From: anna@firma.de\r\nSubject: Hallo\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nDie Jahresrechnung liegt im \xc3\x9cbergabeordner, Aktenzeichen AB-4711.";
+
+    fn treffer(s: &Store, q: &str) -> Vec<String> {
+        s.search("a", None, q, 50).unwrap().into_iter().map(|m| m.id).collect()
+    }
+
+    #[test]
+    fn volltextsuche_im_mailtext() {
+        let mut s = Store::in_memory().unwrap();
+        s.upsert(&[msg("1", 1, true), msg("2", 2, true)]).unwrap();
+        assert!(treffer(&s, "übergabeordner").is_empty());
+        s.put_body("a", "INBOX", "1", BRIEF, "", false).unwrap();
+        for q in ["übergabeordner", "ÜBERGABE", "jahres aktenzeichen", "ab-47", "\"liegt im\""] {
+            assert_eq!(treffer(&s, q), ["1"], "{q}");
+        }
+        assert!(treffer(&s, "\"im liegt\"").is_empty());
+        assert_eq!(treffer(&s, "-übergabeordner"), ["2"]);
+        assert!(s.search("a", Some("Archiv"), "übergabeordner", 50).unwrap().is_empty());
+        // Sonderzeichen der Suchsprache von SQLite dürfen nichts auslösen.
+        for q in ["\"", "*", "a*b\"c", "NEAR(", "^x", "ab OR"] {
+            treffer(&s, q);
+        }
+        // Komprimieren vergibt interne Zeilennummern neu; der Index muss dazu passen.
+        s.put_body("a", "INBOX", "2", BRIEF, "", false).unwrap();
+        s.delete_message("a", "INBOX", "1").unwrap();
+        s.compact().unwrap();
+        assert_eq!(treffer(&s, "übergabeordner"), ["2"]);
+        s.clear_mail_cache("a").unwrap();
+        let left: i64 = s.conn.query_row("SELECT count(*) FROM texts", [], |r| r.get(0)).unwrap();
+        assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn fruehere_mailtexte_kommen_in_den_index() {
+        let mut s = Store::in_memory().unwrap();
+        s.upsert(&[msg("1", 1, true), msg("2", 2, true)]).unwrap();
+        for id in ["1", "2"] {
+            s.conn.execute("INSERT INTO bodies VALUES ('a','INBOX',?1,?2)", params![id, BRIEF]).unwrap();
+        }
+        assert!(treffer(&s, "übergabeordner").is_empty());
+        assert_eq!((s.index_missing(1).unwrap(), s.index_missing(5).unwrap(), s.index_missing(5).unwrap()), (1, 1, 0));
+        assert_eq!(treffer(&s, "übergabeordner").len(), 2);
+    }
+
+    #[test]
+    fn sendezeitpunkt_laesst_sich_aendern() {
+        let mut s = Store::in_memory().unwrap();
+        let id = s.outbox_add("ich@x.de", &["a@b.de".into()], "Hallo", b"raw", 100).unwrap();
+        s.outbox_stop(id, "abgelehnt").unwrap();
+        assert!(s.outbox_schedule(id, 500).unwrap());
+        let o = &s.outbox().unwrap()[0];
+        assert_eq!((o.send_at, o.attempts, o.last_error.as_str()), (500, 0, ""));
+        assert!(!s.outbox_schedule(id + 1, 500).unwrap());
     }
 }

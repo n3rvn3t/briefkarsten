@@ -31,10 +31,45 @@ pub fn sanitize_for_editor(html: &str, images: HashMap<String, (String, Vec<u8>)
     clean(html, images, false, true).html
 }
 
-/// Stilangabe, die im Editor nichts zu suchen hat. `\\` leitet in CSS verschlüsselte Zeichen ein.
-fn style_escapes(style: &str) -> bool {
-    let s = style.to_ascii_lowercase();
-    ["url", "image", "position", "\\", "/*"].iter().any(|bad| s.contains(bad))
+/// Kennung vor der Adresse externer Bilder, die im Editor nicht geladen werden dürfen. Die
+/// Oberfläche nimmt sie beim Speichern und Senden wieder weg (`ORIGINAL_BLOCKED` in compose.ts).
+pub const BLOCKED_IMAGE: &str = "blockiert:";
+
+/// Die Originalmail für das Zitat im Editor. Stilregeln aus `<style>` wandern in die Elemente
+/// (so machen es auch andere Mailprogramme), danach gilt dieselbe Bereinigung wie für Entwürfe.
+pub fn quote(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_remote: bool) -> String {
+    // Riesige Mails nicht umrechnen, das würde den Editor aufhalten.
+    let inlined = if html.len() < 2 * 1024 * 1024 {
+        css_inline::CssInliner::options().link_tags(css_inline::TagHandling::Remove).build().inline(html).ok()
+    } else {
+        None
+    };
+    let html = inlined.unwrap_or_else(|| html.to_string());
+    // Schrift und Hintergrund stehen oft am <body>, der beim Bereinigen wegfällt.
+    let html = match html.find("<body") {
+        Some(i) => format!("{}<div{}", &html[..i], &html[i + 5..]).replace("</body>", "</div>"),
+        None => html,
+    };
+    clean(&html, images, allow_remote, true).html
+}
+
+/// Entfernt Stilangaben, die im Editor nichts zu suchen haben: solche, die Adressen laden oder
+/// Elemente aus dem Editor herausheben. `\\` leitet in CSS verschlüsselte Zeichen ein.
+fn editor_style(style: &str) -> Option<String> {
+    let kept: Vec<&str> = style
+        .split(';')
+        .filter(|d| {
+            let d = d.to_ascii_lowercase();
+            !d.trim().is_empty() && !["url", "image", "position", "transform", "animation", "\\", "/*"].iter().any(|bad| d.contains(bad))
+        })
+        .collect();
+    (!kept.is_empty()).then(|| kept.join(";"))
+}
+
+/// Klassen der App gehören nicht in zitierte Mails; nur die Kennungen des Zitats selbst bleiben.
+fn editor_class(class: &str) -> Option<String> {
+    let kept: Vec<&str> = class.split_whitespace().filter(|c| matches!(*c, "quote-head" | "quote-original")).collect();
+    (!kept.is_empty()).then(|| kept.join(" "))
 }
 
 fn clean(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_remote: bool, editor: bool) -> SafeHtml {
@@ -99,7 +134,11 @@ fn clean(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_remote: b
                     }
                     if is_remote(v) {
                         flag.store(true, Ordering::Relaxed);
-                        return allow_remote.then(|| value.into());
+                        return match (allow_remote, editor) {
+                            (true, _) => Some(value.into()),
+                            (false, true) => Some(format!("{BLOCKED_IMAGE}{v}").into()),
+                            (false, false) => None,
+                        };
                     }
                     None
                 }
@@ -108,7 +147,8 @@ fn clean(html: &str, images: HashMap<String, (String, Vec<u8>)>, allow_remote: b
                     let l = value.trim().to_ascii_lowercase();
                     (l.starts_with("http:") || l.starts_with("https:") || l.starts_with("mailto:")).then(|| value.into())
                 }
-                (_, "style") if editor && style_escapes(value) => None,
+                (_, "style") if editor => editor_style(value).map(Into::into),
+                (_, "class") if editor => editor_class(value).map(Into::into),
                 _ => Some(value.into()),
             }
         })
@@ -237,6 +277,23 @@ mod tests {
         let html = "<html><head><meta name=\"color-scheme\" content=\"dark\"></head><style>body{display:none}</style>\
             <p style=\"color:red\">a</p><p style=\"position:fixed\">b</p><p style=\"background:u\\72l(https://x.de/z.png)\">c</p>";
         assert_eq!(sanitize_for_editor(html, HashMap::new()), "<p style=\"color:red\">a</p><p>b</p><p>c</p>");
+    }
+
+    #[test]
+    fn zitat_behaelt_gestaltung_und_bilder() {
+        let html = "<html><head><style>.kopf{color:red;position:fixed} td{padding:4px}</style></head>\
+            <body style=\"font-family:Georgia\"><table><tr><td class=\"kopf btn\">Hallo</td></tr></table>\
+            <img src=\"cid:logo\"><img src=\"https://x.de/a.png\"><script>x()</script></body></html>";
+        let images: HashMap<_, _> = [("logo".to_string(), ("image/png".to_string(), vec![1, 2, 3]))].into();
+        let q = quote(html, images.clone(), false);
+        assert!(q.starts_with("<div style=\"font-family:"), "{q}");
+        assert!(q.contains("color:red") || q.contains("color: red"), "{q}");
+        assert!(q.contains("padding"), "{q}");
+        assert!(!q.contains("position") && !q.contains("btn") && !q.contains("script") && !q.contains("<style"), "{q}");
+        assert!(q.contains("src=\"data:image/png;base64,AQID\""), "{q}");
+        // Externe Bilder laden im Editor nur mit Freigabe, ihre Adresse geht aber nicht verloren.
+        assert!(q.contains("src=\"blockiert:https://x.de/a.png\""), "{q}");
+        assert!(quote(html, images, true).contains("src=\"https://x.de/a.png\""));
     }
 
     #[test]

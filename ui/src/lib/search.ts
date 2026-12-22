@@ -109,6 +109,13 @@ function localDay(iso: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+/** Treffer der Volltextsuche, nach Datum. Mails, die die Liste schon kennt, kommen aus ihr: So wirken
+ *  Änderungen (gelesen, markiert) sofort. */
+export function withLoaded(hits: MessageSummary[], loaded: MessageSummary[], key: (m: MessageSummary) => string): MessageSummary[] {
+  const known = new Map(loaded.map((m) => [key(m), m]));
+  return hits.map((h) => known.get(key(h)) ?? h).sort((a, b) => b.date.localeCompare(a.date));
+}
+
 export function matches(q: Query, m: MessageSummary): boolean {
   const from = `${m.from.name ?? ""} ${m.from.email}`.toLowerCase();
   const to = (m.to ?? []).map((a) => `${a.name ?? ""} ${a.email}`).join(" ").toLowerCase();

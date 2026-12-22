@@ -2,6 +2,7 @@
   // Kleines Fenster an einem Knopf (Ansicht, Filter, Spalten). Bleibt beim Umschalten offen und
   // schließt bei Klick daneben, Esc oder wenn sich die Fenstergröße ändert.
   import type { Snippet } from "svelte";
+  import { inFloating } from "./portal";
 
   let { at, label, width = 300, onclose, children }: {
     /** Knopf oder Stelle, an der das Fenster hängt. */
@@ -29,8 +30,8 @@
 </script>
 
 <svelte:window onresize={onclose}
-  onmousedown={(e) => !el?.contains(e.target as Node) && onclose()}
-  onkeydowncapture={(e) => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); onclose(); } }} />
+  onmousedown={(e) => !el?.contains(e.target as Node) && !inFloating(e.target) && onclose()}
+  onkeydowncapture={(e) => { if (e.key === "Escape" && !document.querySelector(".floatpop, .selectlist")) { e.stopPropagation(); e.preventDefault(); onclose(); } }} />
 
 <div class="popover" role="dialog" aria-label={label} tabindex="-1" bind:this={el} style:width="{width}px"
   style:left="{pos?.left ?? 0}px" style:top="{pos?.top ?? 0}px" style:max-height={pos ? `${pos.max}px` : null} style:visibility={pos ? null : "hidden"}>

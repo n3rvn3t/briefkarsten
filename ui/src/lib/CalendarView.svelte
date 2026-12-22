@@ -1,4 +1,6 @@
 <script lang="ts">
+  import DatePicker from "./DatePicker.svelte";
+  import TimePicker from "./TimePicker.svelte";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Plus from "@lucide/svelte/icons/plus";
@@ -329,14 +331,14 @@
           </div>
           <!-- svelte-ignore a11y_autofocus -->
           <label>Titel<input bind:value={form.title} autofocus={!form.id} /></label>
-          <label class="check"><input type="checkbox" bind:checked={form.allDay} /> Ganztägig</label>
+          <label class="check"><span>Ganztägig</span><input type="checkbox" class="switch" bind:checked={form.allDay} /></label>
           <div class="dt">
-            <label>Beginn<input type="date" bind:value={form.startDate} onchange={startChanged} required /></label>
-            {#if !form.allDay}<label>&nbsp;<input type="time" bind:value={form.startTime} onchange={startChanged} required /></label>{/if}
+            <div class="fld"><span>Beginn</span><DatePicker bind:value={form.startDate} onchange={startChanged} label="Beginn" /></div>
+            {#if !form.allDay}<div class="fld time"><span>&nbsp;</span><TimePicker bind:value={form.startTime} onchange={startChanged} label="Beginn, Uhrzeit" /></div>{/if}
           </div>
           <div class="dt">
-            <label>Ende<input type="date" bind:value={form.endDate} min={form.startDate} required /></label>
-            {#if !form.allDay}<label>&nbsp;<input type="time" bind:value={form.endTime} required /></label>{/if}
+            <div class="fld"><span>Ende</span><DatePicker bind:value={form.endDate} min={form.startDate} label="Ende" /></div>
+            {#if !form.allDay}<div class="fld time"><span>&nbsp;</span><TimePicker bind:value={form.endTime} label="Ende, Uhrzeit" /></div>{/if}
           </div>
           <label>Ort<input bind:value={form.location} /></label>
           <label>Beschreibung<textarea bind:value={form.description} rows="5"></textarea></label>
@@ -429,10 +431,11 @@
   .head { display: flex; align-items: center; justify-content: space-between; }
   .close { display: flex; padding: 4px; border-radius: var(--r-md); color: var(--muted); }
   .close:hover { background: var(--hover); }
-  label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-md); color: var(--muted); }
-  label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); }
+  label, .fld { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-md); color: var(--muted); }
+  label.check { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; color: var(--text); }
   .dt { display: flex; gap: 8px; }
-  .dt label { flex: 1; }
+  .dt .fld { flex: 1; min-width: 0; }
+  .dt .time { flex: 0 0 96px; }
   input:not([type="checkbox"]), textarea {
     font: inherit; color: var(--text); background: var(--soft); padding: 8px 10px;
     border: 1px solid transparent; border-radius: var(--r-md); resize: vertical; min-width: 0;
