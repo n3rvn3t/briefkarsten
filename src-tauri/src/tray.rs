@@ -382,8 +382,8 @@ mod tests {
     #[test]
     fn zaehler_nur_an_vorhandene_desktop_dateien() {
         let dirs = vec![std::path::PathBuf::from("/a"), std::path::PathBuf::from("/b")];
-        let only_arch = launcher::uris(|p| p == std::path::Path::new("/b/briefkarsten.desktop"), &dirs);
-        assert_eq!(only_arch, ["application://briefkarsten.desktop"]);
+        let only_arch = launcher::uris(|p| p == std::path::Path::new("/b/briefkarsten-neu.desktop"), &dirs);
+        assert_eq!(only_arch, ["application://briefkarsten-neu.desktop"]);
         assert_eq!(launcher::uris(|_| false, &dirs).len(), 3);
     }
 

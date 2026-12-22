@@ -47,7 +47,7 @@ briefkarsten/
 │                     Offline-Warteschlange, PST-Import), Favicon-Cache
 │                     (`favicons`), Tray, Fensterlage (`winstate`),
 │                     Auto-Update, Datenordner (`paths`), Systemschriften
-├── ui/               Svelte-Frontend (Drei-Spalten-Layout, Menüleiste, Kalender,
+├── ui/               Svelte-Frontend (Ordner, Mailliste, Lesebereich, Kalender,
 │                     Kontakte, Einstellungen, Minispiel)
 ├── packaging/arch/   PKGBUILD für Arch Linux / CachyOS
 └── docs/             Anleitung, Entwicklung, Bildschirmfotos
@@ -56,9 +56,19 @@ briefkarsten/
 Abhängigkeiten zeigen nur nach innen: Protokoll-Crates kennen `mail-core`,
 `src-tauri` setzt alles zusammen. Jedes Crate ist einzeln testbar.
 
+## Briefkarsten Neu
+
+Dieser Zweig baut eine eigenständige App, die neben dem bisherigen Briefkarsten läuft. Getrennt
+sind Kennung (`org.briefkarsten.neu` in `tauri.conf.json` und `src-tauri/src/paths.rs`, daraus
+folgen Datenordner und WebView-Profil), Programmname (`briefkarsten-neu`), Dienstname im
+Schlüsselbund (`SERVICE` in `crates/mail-auth/src/secrets.rs`), AppUserModelID, Tray-Kennung und
+Arch-Paket. Die Update-Suche ist aus (`ENABLED` in `src-tauri/src/update.rs`, keine Adressen in
+`tauri.conf.json`), sonst würde das Auto-Update die Testausgabe durch das bisherige Programm
+ersetzen.
+
 ## Portable Windows-Version
 
-Neben MSI/EXE-Installer gibt es eine ZIP-Datei mit `Briefkarsten.exe`. Unter
+Neben MSI/EXE-Installer gibt es eine ZIP-Datei mit `Briefkarsten Neu.exe`. Unter
 Windows ist die EXE immer portabel: Konfiguration und verschlüsselter Cache
 liegen in `data\` neben der EXE (`src-tauri/src/paths.rs`). Ins Benutzerprofil
 geht es nur, wenn der Ordner nicht beschreibbar ist (Programme), der
@@ -90,16 +100,35 @@ Beim ersten Start wählt man, wo die Zugangsdaten liegen:
 
 ## Darstellung
 
-Hell, Dunkel oder automatisch nach System, Stil „Modern“ (getönter Hintergrund,
-abgerundete Karten) oder „Klassisch“, dazu Akzentfarben aus einer Palette oder
-frei gewählt (Farbwähler), auf Wunsch je Konto. Umgesetzt über CSS-Variablen,
-die Einstellungen liegen im localStorage der WebView.
+Hell, Dunkel oder automatisch nach System, Stil „Modern“ (Tafeln mit Abstand und runden Ecken)
+oder „Klassisch“ (Flächen bis zum Rand mit Linien), dazu Akzentfarben aus einer Palette oder
+frei gewählt, auf Wunsch je Konto. Alle Farben leiten sich in `ui/src/app.css` per `color-mix`
+aus `--accent-base` ab. `applyAppearance` setzt dazu `--accent-on` (Schrift auf dem Akzent) und
+`--accent-text` (Akzent als Schrift auf hellem Grund); `ui/src/lib/accent.ts` rechnet beide so
+aus, dass der Kontrast auch bei hellen Farben wie Gelb reicht. „Wie System“ löst die App selbst
+auf, `data-theme` ist immer `light` oder `dark`. Die Einstellungen liegen im localStorage der
+WebView.
 
-Die Ordnerleiste lässt sich zur schmalen Symbolleiste einklappen (Pfeil bei „Alle
-Posteingänge“, sichtbar beim Überfahren der Ordnerleiste, oder Ziehen unter etwa
-110 Pixel): oben ein fester Ausklapp-Pfeil, darunter „Alle Posteingänge“,
-Ordner-Symbole in Kontofarbe, Ungelesen-Zahl als Abzeichen, Trennstriche zwischen
-Konten, Hinweis-Pfeile beim Scrollen. Schnellaktionen in der Mailliste erscheinen
+**Aufbau** (`App.svelte`): `.sidebar`, `.stage` und auf Wunsch die Tagesspalte
+(`DayColumn.svelte`). In `.stage` liegt die Mailansicht `.main` mit Liste und Lesebereich.
+Kalender, Kontakte und Einstellungen (`SettingsView.svelte`) legen sich als `.over` darüber, die
+Mailansicht bleibt darunter eingehängt, damit Entwurf und Scrollstand erhalten bleiben. `pane` ist
+der wirksame Lesebereich: Bei „Rechts“ und weniger als 720 Pixel Platz gilt er als aus, dann
+öffnet sich die Mail über der Liste (`fullView`), ohne die Einstellung zu ändern.
+
+**Mailliste:** `showsTable` (`ui/src/lib/columns.ts`) entscheidet nach `settings.listMode` und der
+gemessenen Breite (ab 680 Pixel) zwischen Karten und Tabelle. Beide nutzen dieselbe virtuelle
+Liste; beim Wechsel werden die gemessenen Blockhöhen verworfen. `settings.columns` hält je Spalte
+Kennung, Sichtbarkeit und Breite in ihrer Reihenfolge; `cleanColumns` ergänzt fehlende und
+entfernt unbekannte. `gridTemplate` macht daraus die Rasterspalten für Kopf und Zeilen: Betreff
+und Textauszug teilen sich den übrigen Platz, die anderen sind fest. `TableHead.svelte` sortiert,
+verschiebt und ändert Breiten, `ColumnList.svelte` (Ansicht-Menü und Einstellungen) schaltet und
+sortiert die Spalten.
+
+Die Ordnerleiste klappt zur Symbolleiste ein (Knopf, Ziehen unter 130 Pixel oder von selbst unter
+1020 Pixel Fensterbreite). Sie zeigt dann je Konto einen Buchstaben und Ordner nur für das gewählte
+Konto. `initHiddenFolders` legt Junk, Papierkorb und Wiedervorlage beim ersten Laden unter
+„Mehr“. Schnellaktionen in der Mailliste erscheinen
 nur beim Überfahren oder bei Tastaturfokus. Den Gelesen-Status setzt `SeenOnLeave`
 (`ui/src/lib/seen.ts`) erst beim Wechsel zu einer anderen Mail, einem anderen Ordner, der
 Suche oder einem anderen Filter; ein Umschalten von Hand verwirft die Vormerkung.
@@ -129,8 +158,8 @@ Geschenke und Weihnachtsmann kommen nicht zufällig, sondern nach einem Plan je 
 (`levelItems`, `State.plan`), damit der Rekord vergleichbar bleibt; `nextDrops` liefert die
 Entfernung zum nächsten Paketkasten oder Weihnachtsmann für die Anzeige. Der Test
 `minigame.bot.test.ts` spielt mit einem vorausschauenden Testspieler über alle Stufen und
-stellt sicher, dass jede Runde ohne Schaden schaffbar ist. Statt einer Statusleiste unten zeigt ein Ring neben
-der Suche den Abgleich (grün aktuell, gelb drehend beim Abgleich, grau offline, rot bei Fehler),
+stellt sicher, dass jede Runde ohne Schaden schaffbar ist. Unten in der Ordnerleiste zeigt ein Ring
+mit kurzem Text den Abgleich (grün aktuell, gelb drehend beim Abgleich, grau offline, rot bei Fehler),
 ein Klick zeigt den Stand je Konto. Die Logik steht in `ui/src/lib/syncstatus.ts`: Der Stand
 eines Kontos richtet sich nach dem letzten Ergebnis (`mail://online` löscht Fehler und
 „offline“), Ordnerfehler stehen nur im Statusfenster, und `noticeFor` sorgt dafür, dass jede
@@ -141,24 +170,22 @@ Stattdessen folgt dem Zeiger `.drag-ghost` (Position aus `dragover` im Fenster, 
 Es beginnt in Zeilengröße und schrumpft per Übergang auf ein Kärtchen mit Absenderbild,
 Absender und Anzahl. Ohne Hardwarebeschleunigung oder mit reduzierter Bewegung springt es sofort.
 
-Schrift ist die mitgelieferte Variable Font Inter (OFL), wahlweise die
+Schrift ist die mitgelieferte Variable Font Figtree (OFL), wahlweise Inter (OFL) oder die
 Systemschrift; Symbole kommen aus dem Linien-Icon-Set Lucide (ISC).
 
 Einheitliche Maße (seit 0.3.6) kommen aus CSS-Variablen in `ui/src/app.css`:
-Schriftgrößen `--fs-xs` bis `--fs-xl` (11, 12, 13, 14, 16 und 20 Pixel), Eckenradien
-`--r-xs` bis `--r-xl` (2, 4, 6, 8 und 12 Pixel) und `--r-pill`, Schatten `--shadow-card` für
-Karten auf dem getönten Hintergrund, `--shadow-pop` für Menüs und `--shadow-dialog` für Dialoge, Dauern `--dur-fast` (120 ms) und `--dur-slow`
+Schriftgrößen `--fs-xs` bis `--fs-xl` (12, 13, 14, 15, 17 und 24 Pixel), Eckenradien
+`--r-xs` bis `--r-xl` (3, 8, 10, 12 und 16 Pixel) und `--r-pill`, dazu `--radius` und `--gap` für die Tafeln (20 und 12 Pixel,
+im Stil „Klassisch“ 0), Schatten `--shadow-pop` für Menüs und `--shadow-dialog` für Dialoge, Dauern `--dur-fast` (120 ms) und `--dur-slow`
 (200 ms). Menüs und Aufklapplisten (`[role=menu]`, `[role=listbox]` ohne Klasse `static`)
 blenden mit der Animation `bk-pop` ein, Hover-Zustände gehen weich über. Seit 0.3.7
 sind auch Rot, Blau und Gelb für Hinweise Variablen mit eigenen Werten für Hell und Dunkel
-(`--danger`, `--info`, `--warn`, `--error-bg`, `--error-text`), Kalender und Kontakte bilden im
-Stil „Modern“ dieselbe Karte wie die Mailansicht, und ein gemeinsamer `:focus-visible`-Rahmen
+(`--danger`, `--info`, `--warn`, `--error-bg`, `--error-text`), Kalender und Kontakte nutzen
+dieselben Tafeln wie die Mailansicht, und ein gemeinsamer `:focus-visible`-Rahmen
 zeigt bei Bedienung mit der Tastatur die aktuelle Stelle. Ebenfalls seit 0.3.7 sehen gewählte
 Knöpfe in Knopfgruppen (Lesebereich, Schnellfilter, Kategorien, Kalender-Ansicht, Wichtigkeit,
-Menü-Editor, Kontaktauswahl) überall gleich aus: zarte Akzentfläche `--sel-bg` mit Akzentschrift.
-Der gewählte Reiter der Einstellungen gleicht dem gewählten Ordner (Karte mit kurzem
-Akzentbalken). Der Ring in der Kontofarbe um Avatare in „Alle Posteingänge“ ist 2 Pixel breit
-und deckend, Logos haben ganzzahlige Größen, damit sie bei Windows-Skalierung mittig und
+Menü-Editor, Kontaktauswahl) überall gleich aus (Klasse `.seg`: helle Fläche mit Akzentschrift).
+In „Alle Posteingänge“ trägt der Avatar auf Karten einen Punkt in der Kontofarbe. Logos haben ganzzahlige Größen, damit sie bei Windows-Skalierung mittig und
 scharf bleiben. Meldet der
 Command `gpu_active`, dass die Hardwarebeschleunigung aus ist, setzt `main.ts`
 `data-motion="off"` am Wurzelelement; dann sind alle Animationen und Übergänge aus, weil
@@ -239,11 +266,6 @@ zugeschnitten. Freigestellte Logos stehen bei 62 % der Avatargröße auf einem w
 Kreis, im hellen wie im dunklen Modus (ab 0.3.6; vorher im dunklen Modus ein dunkler
 Kreis). Gemessen wird einmal je Bild (`logoFills`).
 
-Das Einstellungsfenster schließt nur über X oder Esc, lässt sich an der Kopfzeile
-verschieben (die Kopfzeile bleibt im Bild) und seit 0.3.7 an jedem Rand und jeder Ecke in der
-Größe ändern; dabei bewegt sich nur die gezogene Seite (`resizeBox`). Lage und Größe gelten bis
-zum Neustart (`ui/src/lib/dialogbox.ts`).
-
 ## Arbeitsspeicher
 
 Den größten Teil belegt die WebView, nicht der Rust-Teil. Deshalb:
@@ -316,20 +338,22 @@ Task-Manager oben.
 
 ## Menüs
 
-- **Hauptmenü** (☰ links oben): Konto hinzufügen, PST-Import, Einstellungen,
-  Darstellung, Beenden (schließt auch das Tray-Symbol, mit Rückfrage bei offenen
-  Editoren oder Mails im Postausgang). Tags und Regeln liegen in
-  den Einstellungen.
-- **Anpassbar** unter Einstellungen › Menüs: obere Menüleiste, Symbolleiste im
+- **Kein Hauptmenü und keine Menüleiste:** „Neue Mail“ und der Wechsel zu Kalender, Kontakten und
+  Einstellungen stehen in der Ordnerleiste, Aktionen für eine Mail im Lesebereich. „Mehr“ (…) dort
+  zeigt über `mailItems` alle Befehle des Kontextmenüs, die nicht als Knopf in der Leiste stehen.
+  PST-Import liegt in Einstellungen › Konten, „Beenden“ unten links in den Einstellungen (mit
+  Rückfrage bei offenen Editoren oder Mails im Postausgang).
+- **Ansicht, Filter und Spalten** öffnen sich als kleine Fenster am Knopf (`ui/src/lib/Popover.svelte`).
+- **Anpassbar** unter Einstellungen › Menüs (`ui/src/lib/menus.ts`): Symbolleiste im
   Lesebereich, Schnellaktionen der Mailliste, Mehrfachauswahl und Kontextmenü.
   Einträge ein- und ausblenden, sortieren, mit oder ohne Text.
-- **Mail hell/dunkel** (Sonne/Mond in der Symbolleiste, nur im dunklen Modus):
+- **Mail hell/dunkel** (unter „Mehr“ oder als Knopf, nur im dunklen Modus):
   `HtmlView` bekommt `light` und lässt die Abdunkelung weg. Gemerkt werden die
   Mails in `settings.mailLight` (localStorage) über die Message-ID, sonst Konto,
   Ordner und Nummer, höchstens 1000 Einträge (`ui/src/lib/mailtheme.ts`).
 - **Suche und Befehle in einem Feld** (`ui/src/lib/SearchBox.svelte`, ab 0.3.6;
-  vorher eigene Befehlspalette). Strg+F und Strg+K setzen den Fokus ins Suchfeld oben
-  rechts. Tippen filtert die Mailliste sofort; die Liste darunter (`searchEntries` in
+  vorher eigene Befehlspalette). Strg+F und Strg+K setzen den Fokus ins Suchfeld über
+  der Mailliste. Tippen filtert die Mailliste sofort; die Liste darunter (`searchEntries` in
   `ui/src/lib/palette.ts`) zeigt zuerst „In ‚Ordner‘ suchen“ (Eingabe) und „In allen
   Ordnern suchen“ (Umschalt+Eingabe), darunter passende Befehle, Ordner und
   Verschiebeziele. Enthält die Eingabe Suchoperatoren (`from:`, `-wort`,
@@ -417,7 +441,7 @@ Task-Manager oben.
     mit `bk://drafts-saved` (höchstens 5 Sekunden Wartezeit). Danach fragt die App, wenn
     Editoren offen waren oder der Postausgang (`list_outbox`) nicht leer ist; mit Mails im
     Postausgang beendet sie sich nach 20 Sekunden von selbst. Wege dorthin: „Beenden“ im
-    Hauptmenü, Schließen des Hauptfensters (`onCloseRequested`; läuft die App im
+    Einstellungen, Schließen des Hauptfensters (`onCloseRequested`; läuft die App im
     Hintergrund weiter, werden nur die Entwürfe gesichert) und „Beenden“ im Tray
     (`request_quit`): Läuft die Oberfläche, bekommt sie `app://quit-request`; ohne
     Oberfläche wird sie nur geöffnet, wenn es etwas zu fragen gibt (`take_quit_request`),
@@ -596,7 +620,8 @@ Task-Manager oben.
   Sitzung über den Dialog gespeichert wurden. Programme, Skripte, Verknüpfungen,
   Installationspakete und Office-Dateien mit Makros werden nie direkt geöffnet, nur
   gespeichert (`RISKY` in `src-tauri/src/lib.rs`, gleiche Liste in `ui/src/lib/attachments.ts`).
-- **Updates** werden nur installiert, wenn die Signatur zu `src-tauri/updater.pub` passt.
+- **Updates** werden nur installiert, wenn die Signatur zu `src-tauri/updater.pub` passt; in
+  „Briefkarsten Neu“ ist die Update-Suche ausgeschaltet.
 
 ## Google (Gmail) und Microsoft OAuth2
 

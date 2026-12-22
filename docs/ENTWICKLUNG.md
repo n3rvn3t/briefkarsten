@@ -95,6 +95,13 @@ Pull Requests und Pushes auf `main` prüfen nur unter Linux (Oberfläche, Tests,
 Sicherheitsprüfung). Windows- und Arch-Pakete baut die CI nur bei einem Release
 oder per „Run workflow“, um Actions-Minuten zu sparen.
 
+### Testausgabe „Briefkarsten Neu“
+
+Der Zweig mit dem neuen Design baut eine eigene App (Kennung `org.briefkarsten.neu`). Pakete ohne
+Release entstehen über „Actions › Build › Run workflow“ mit diesem Zweig und ohne „Release“; sie
+liegen danach als `briefkarsten-neu-windows`, `briefkarsten-neu-linux` und `briefkarsten-neu-arch`
+auf der Seite des Laufs. Signiert wird nicht, weil sich diese Ausgabe nicht selbst aktualisiert.
+
 ## CI-Secrets für die Anmeldung
 
 Damit der CI-Build Google-Login enthält, den Inhalt von `oauth/google.json` als
@@ -162,7 +169,7 @@ statt rot, Ordnerfehler ohne roten Ring, Fehler bis zur nächsten Antwort des Se
 jede Meldung nur einmal.
 
 Die Mock-Daten im Browser-Modus enthalten eine Mail mit hoher und eine mit niedriger
-Wichtigkeit; „Beenden“ im Hauptmenü zeigt dort die Rückfrage, weil der Mock-Postausgang
+Wichtigkeit; „Beenden“ in den Einstellungen zeigt dort die Rückfrage, weil der Mock-Postausgang
 zwei Mails hat.
 
 Im Browser-Modus (`npm --prefix ui run dev`) lassen sich Ereignisse nachstellen,
